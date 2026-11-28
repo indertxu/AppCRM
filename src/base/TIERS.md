@@ -205,6 +205,16 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-28 23:20 · Base · Home: the rest of Enterprise's home (report cards, two by two, photos in "whose figures")
+- files: src/base/pages/homepage/{HomePage.tsx, HomePage.css, shared/WhoPick.tsx, reports/HomeReports.tsx + .css (new, Enterprise's, pointed at Base's own pages/reports: ReportsHome.compute, ReportsPage fromSaved/TEMPLATES, ReportCharts, reportsEngine)}
+- Compared with Enterprise's home as of today: the look, the loading/arrival animation, the cards and the customisation were already the same (ported 22 Nov). What Base still lacked, now ported:
+  - Reports as cards: "Add to your home" › Reports lists your saved reports, those shared with you and the ready-made ones; each goes on the board as a card showing one of its charts, its figures or its first rows (switch in the card's bar / size menu), as many as you like; a click opens it in Reports (?report=). Only with access to Reports.
+  - Two by two on narrower screens (< 980 px wide board; < 760 one under the other): the board places the cards itself, the saved layout stays for wide screens; while adjusting it says "widen the window to move and resize".
+  - Profile photos in the "whose figures" picker (WhoPick).
+- Not ported (not in Base): deals / sales cards, projects, Enterprise-only notifications (projects, report shares, hand-overs), the invite "what do you bill" step, the deal page's free placement. The sign-in screen and its animation are the shared kernel, so Base already has Enterprise's.
+- tags: none (no DB; reads sales_reports like Base's Reports page)
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
 ### 2026-11-28 22:50 · Base · Sign-in always lands on Home
 - files: src/base/BaseApp.tsx
 - After signing in, the kernel sign-in sends you back to the page you were on when the session ended (`takeReturnTo` in LoginPage.tsx `launch()`), so you could land on Billing, Tasks… instead of Home. Base now checks the sign-in's "just signed in" mark (`next:just-signed-in`, cleared by Home when it opens): if it's fresh and you're not on /home, it goes to /home first. Opening a link or a bookmark while already signed in still opens that page; /w/<slug> sites are left alone.
