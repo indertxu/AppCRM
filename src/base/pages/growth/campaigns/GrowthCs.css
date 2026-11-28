@@ -1,0 +1,102 @@
+/* =====================================================================
+   BASE · Growth › Customer success (2026-11-28) — Marketing and Customer success on one page.
+   The Customer success page (clients/ClientsPage.tsx, `embed`) shows inside Growth's body; its tabs,
+   the owner pick and its Actions sit in Growth's bar. This file gives it Growth's look: light canvas,
+   no dark hero band, the figures as the home's (first deep pine, second lime, the rest white),
+   the tabs a grey track with names and the lime pill.
+   Every rule starts with `html .mk.mk-mod` so it beats ClientsPage.css's dark `.cl.cl-ov` rules.
+   ===================================================================== */
+
+/* ---------- in Growth's bar ---------- */
+html .mk.mk-mod .csx-embar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
+html .mk.mk-mod .csx-embar > .am-wrap { margin-left: auto; }
+html .mk.mk-mod .csx-embar .cs4-itabs {
+  height: 44px; box-sizing: border-box; padding: 4px; gap: 2px; border: 0; border-radius: 999px; background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18);
+}
+html .mk.mk-mod .csx-embar .cs4-itab { height: 36px; padding: 0 13px; border-radius: 999px; color: #5d6b65; }
+html .mk.mk-mod .csx-embar .cs4-itab:hover { background: #f1f4f2; color: #101a15; }
+html .mk.mk-mod .csx-embar .cs4-itab.is-on, html .mk.mk-mod .csx-embar .cs4-itab.is-on:hover { background: #d6f46c; color: #101a15; box-shadow: 0 6px 14px -8px rgba(120, 160, 20, 0.75); }
+/* the names always show */
+html .mk.mk-mod .csx-embar .cs4-itab-l { grid-template-columns: 1fr; opacity: 1; margin-left: 7px; transition: none; }
+html .mk.mk-mod .csx-embar .cs4-itab-l > span { font-size: 13px; font-weight: 600; }
+html .mk.mk-mod .csx-embar .cs4-tools { margin-left: 0; }
+html .mk.mk-mod .csx-embar .cs4-sel { width: 210px; }
+html .mk.mk-mod .csx-embar .cs4-sel .sel-trigger {
+  min-height: 44px; border-radius: 999px; padding: 0 16px; border: 0 !important; background: #fff !important; color: #101a15 !important;
+  box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18);
+}
+html .mk.mk-mod .csx-embar .cs4-sel .sel-trigger:hover { background: #fff !important; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 22px 40px -22px rgba(16, 26, 21, 0.32); }
+/* under 1500px the tabs keep only the open one's name */
+@media (max-width: 1500px) {
+  html .mk.mk-mod .csx-embar .cs4-itab:not(.is-on) .cs4-itab-l { grid-template-columns: 0fr; margin-left: 0; }
+  html .mk.mk-mod .csx-embar .cs4-itab:not(.is-on) { padding: 0 11px; }
+  html .mk.mk-mod .csx-embar .cs4-sel { width: 180px; }
+}
+
+/* the Customer success button next to Workflows */
+html .mk.mk-mod .mkh-wf.mkh-cs.is-on { background: #d6f46c; color: #101a15; box-shadow: 0 10px 22px -14px rgba(120, 160, 20, 0.9); }
+
+/* ---------- the page inside Growth's body ---------- */
+html .mk.mk-mod .csx.cs3.cs4.cl.cl-ov.is-embed {
+  height: 100%; min-height: 0; padding: 0; background: transparent; color: #101a15; isolation: auto;
+}
+html .mk.mk-mod .csx.cl.cl-ov.is-embed::before, html .mk.mk-mod .csx.cl.cl-ov.is-embed::after { display: none; }
+
+/* figures: as the home's */
+html .mk.mk-mod .csx.cl.cl-ov.cs4.is-embed .cx-kpis.cs4-kpis { padding: 2px 0 18px; gap: 14px; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi {
+  --kc: #12a374; color: #101a15; border: 0; border-radius: 24px; padding: 18px 20px; background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18);
+}
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi::before, html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi::after { display: none; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 22px 40px -22px rgba(16, 26, 21, 0.32); }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi-ico { width: 32px; height: 32px; border-radius: 50%; background: #e4f5ec; color: #0a6a4a; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi-k { color: #7c8883; font-size: 13px; font-weight: 600; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi-v { color: #101a15; font-size: 30px; letter-spacing: -0.03em; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi-v em, html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi-sub { color: #7c8883; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi-bar { background: #eef1ef; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi-bar i { background: linear-gradient(90deg, #0c875f, #12a374); }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi.tone-gold .cx-kpi-ico { background: #fdf1df; color: #a86412; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi.tone-coral .cx-kpi-ico { background: #ffe9e1; color: #b33a12; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpi.tone-teal .cx-kpi-ico { background: #e0f4f6; color: #0f7f8f; }
+/* the first deep pine, the second fresh lime */
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(1) {
+  background: radial-gradient(120% 120% at 100% 0%, rgba(31, 185, 138, 0.42) 0%, rgba(31, 185, 138, 0) 58%), linear-gradient(140deg, #0f5039 0%, #0a3527 55%, #072419 100%);
+  color: #fff; box-shadow: 0 22px 40px -26px rgba(4, 40, 27, 0.9);
+}
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(1) :is(.cx-kpi-k, .cx-kpi-sub), html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(1) .cx-kpi-v em { color: rgba(255, 255, 255, 0.66); }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(1) .cx-kpi-v { color: #fff; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(1) .cx-kpi-ico { background: rgba(255, 255, 255, 0.1); color: #d6f46c; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(1) .cx-kpi-bar { background: rgba(255, 255, 255, 0.14); }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(1) .cx-kpi-bar i { background: #d6f46c; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(2) {
+  background: radial-gradient(120% 140% at 100% 0%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 55%), #d6f46c; color: #101a15;
+  box-shadow: 0 20px 38px -26px rgba(110, 150, 10, 0.9);
+}
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(2) :is(.cx-kpi-k, .cx-kpi-sub), html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-v em { color: rgba(16, 26, 21, 0.62); }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-ico { background: rgba(16, 26, 21, 0.08); color: #101a15; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-bar { background: rgba(16, 26, 21, 0.1); }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-bar i { background: #101a15; }
+html .mk.mk-mod .csx.cl.cl-ov.is-embed .cs4-kpi-btn { background: rgba(16, 26, 21, 0.08); border: 0; color: #101a15; border-radius: 999px; }
+
+/* the list sheet: full width, no side padding (Growth's body already has it) */
+html .mk.mk-mod .csx.cs4.is-embed .cs4-sheet { padding: 0 0 12px; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-list { border-radius: 26px; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18); border: 0; }
+/* the search and the sort: grey wells */
+html .mk.mk-mod .csx.cs4.is-embed .cs3-search input { height: 44px; padding-left: 38px; border: 0; border-radius: 999px; background: #f1f4f2; box-shadow: none; font-size: 13.5px; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-search input:focus { background: #fff; box-shadow: 0 0 0 3px #d6f46c; outline: none; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-search > svg { left: 15px; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-search kbd { right: 14px; background: #fff; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-sort .sel-trigger { min-height: 44px; border-radius: 999px; border: 0; background: #f1f4f2; }
+/* the quick views: a lime pill for the one on */
+html .mk.mk-mod .csx.cs4.is-embed .cs3-chips button { border: 0; border-radius: 999px; background: #f1f4f2; color: #3a4741; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-chips button:hover { background: #e8ede9; color: #101a15; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-chips button.is-on { background: #d6f46c; color: #101a15; box-shadow: 0 6px 14px -8px rgba(120, 160, 20, 0.75); }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-chips button.is-on em { background: #101a15; color: #d6f46c; }
+/* rows: white pills, a lime ring on hover, initials in mint */
+html .mk.mk-mod .csx.cs4.is-embed .cs3-tr:not(.is-head) { border: 0; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px #eceeed; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-tr:not(.is-head):hover { box-shadow: inset 0 0 0 2px #d6f46c, 0 10px 24px -18px rgba(16, 26, 21, 0.35); }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-tr.is-open { box-shadow: inset 0 0 0 2px #12a374; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-tr .cx-av { border-radius: 50%; background: #e4f5ec; color: #0a6a4a; box-shadow: none; }
+html .mk.mk-mod .csx.cs4.is-embed .cs3-tr.is-head > span { color: #7c8883; font-weight: 650; }

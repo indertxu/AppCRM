@@ -41,6 +41,9 @@ import { KpiStrip, type FigDef } from "./kpiStrip";
 import FormsTab from "./forms/MarketingForms";
 import WebsiteTab from "../website/WebsiteTab";
 import MkWorkflows, { type WfWorld } from "./workflows/MkWorkflows";
+import { CustomerSuccessPage } from "../../clients/ClientsPage";
+import { usePageAccess } from "../../../framework/pageAccess";
+import "./GrowthCs.css";
 import { emailBlock, type MkForm } from "./forms/formsKit";
 import { NumInput } from "../../../framework/NumInput";
 
@@ -1190,7 +1193,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   const eng = useMkEngine(w);
   /** BASE: bumped when something asks for Audiences, so E-mail opens on that view even when it's already showing */
   const [audTick, setAudTick] = useState(0);
-  const [tab, setTabRaw] = useState<MhTab>(() => { if (only) return only; try { const t = sessionStorage.getItem("mk-tab"); if (t === "audiences") { try { sessionStorage.setItem("mk-email-view", "audiences"); } catch { /* */ } } return (t === "calendar" ? "social" : t === "audiences" ? "email" : ["overview", "email", "social", "ads", "forms", "website"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
+  const [tab, setTabRaw] = useState<MhTab>(() => { if (only) return only; try { if (new URLSearchParams(window.location.search).get("s") === "customers") return "overview"; const t = sessionStorage.getItem("mk-tab"); if (t === "audiences") { try { sessionStorage.setItem("mk-email-view", "audiences"); } catch { /* */ } } return (t === "calendar" ? "social" : t === "audiences" ? "email" : ["overview", "email", "social", "ads", "forms", "website"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
   const setTab = (t0: MhTab) => {
     if (only) return;
     if (t0 === "audiences") { try { sessionStorage.setItem("mk-email-view", "audiences"); } catch { /* private mode */ } setAudTick((n) => n + 1); }
@@ -1232,10 +1235,17 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   const [flows, setFlowsRaw] = useState(() => { if (only) return false; try { return sessionStorage.getItem("mk-flows") === "1"; } catch { return false; } });
   const setFlows = (v: boolean) => { setFlowsRaw(v); try { if (v) sessionStorage.setItem("mk-flows", "1"); else sessionStorage.removeItem("mk-flows"); } catch { /* private mode */ } };
   const [flowsOn, setFlowsOn] = useState(0);
+  /** Customer success (2026-11-28): Marketing and Customer success on one page — opened from the Overview, next to Workflows */
+  const { canSee } = usePageAccess();
+  const csOk = !only && canSee("success");
+  // old links to /success and /health land on /growth?s=customers: they open Customer success
+  const [csOn, setCsRaw] = useState(() => { if (only) return false; try { return new URLSearchParams(window.location.search).get("s") === "customers" || sessionStorage.getItem("mk-cs") === "1"; } catch { return false; } });
+  const setCs = (v: boolean) => { setCsRaw(v); try { if (v) sessionStorage.setItem("mk-cs", "1"); else sessionStorage.removeItem("mk-cs"); } catch { /* private mode */ } };
+  const cs = csOn && csOk;
   /** From the home: the tab, the campaign, the post or the list the card's value was about. */
   const wantPost = useRef<string | null>(null);
   useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean }>("/growth", (d) => {
-    setFlows(false); setOvEdit(false);
+    setFlows(false); setOvEdit(false); setCs(false);
     if (d.tab) setTab(d.tab);
     setCamp(d.campaign ? { id: d.campaign } : null);
     wantPost.current = d.post ?? null;
@@ -1343,7 +1353,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
     onTemplates: () => { try { sessionStorage.setItem("mk-email-view", "templates"); } catch { /* private mode */ } go("email"); },
     onConnect: ctx.connect,
   };
-  const openFlows = () => { if (tab !== "overview") go("overview"); setOvEdit(false); setFlows(true); };
+  const openFlows = () => { if (tab !== "overview") go("overview"); setOvEdit(false); setCs(false); setFlows(true); };
+  const openCs = () => { if (tab !== "overview") go("overview"); setOvEdit(false); setFlows(false); setCs(true); };
 
   return (
     <div className={`mk mkh mk-mod ${only ? `is-only is-only-${only}` : ""}`}>
@@ -1364,15 +1375,21 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
             { value: "website", ico: MhIco.web, label: "Website" },
           ]} />
         {tab === "overview" && (
-          <button type="button" className={`mkh-wf ${flows ? "is-on" : ""}`} onClick={() => (flows ? setFlows(false) : openFlows())} aria-pressed={flows}
+          <button type="button" className={`mkh-wf ${flows && !cs ? "is-on" : ""}`} onClick={() => (flows && !cs ? setFlows(false) : openFlows())} aria-pressed={flows && !cs}
             title={flows ? "Back to the overview" : "Workflows: steps that start by themselves after an e-mail, a post or a form"}>
             {MhIco.flow}<span className="mkx-lbl">Workflows</span>{flowsOn > 0 && <em title={`${flowsOn} switched on`}>{flowsOn}</em>}
           </button>
         )}
-        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "ads" || tab === "forms" || tab === "website" ? "is-on" : ""}`} ref={setBar} />
+        {tab === "overview" && csOk && (
+          <button type="button" className={`mkh-wf mkh-cs ${cs ? "is-on" : ""}`} onClick={() => (cs ? setCs(false) : openCs())} aria-pressed={cs}
+            title={cs ? "Back to the overview" : "Customer success: every client account — who looks after it, when we last spoke, health and renewals"}>
+            {MhIco.heart}<span className="mkx-lbl">Customer success</span>
+          </button>
+        )}
+        <div className={`mkh-tools ${(tab === "overview" && cs) || (tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "ads" || tab === "forms" || tab === "website" ? "is-on" : ""}`} ref={setBar} />
         {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
-        <ActionsMenu items={([
+        {!(tab === "overview" && cs) && <ActionsMenu items={([
           ["mail", MkIco.mail, "E-mail campaign", "Write it, pick a list, track who opens", "green", "M", () => ctx.openCampaign("new")],
           ["post", MhIco.social, "Social post", "LinkedIn, Instagram, X… with previews", "blue", "S", () => newPostAt()],
           ["ai", MhIco.spark, "Plan posts with AI", "A series of posts from one brief", "violet", "A", () => ctx.openAi()],
@@ -1387,14 +1404,14 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
           key: "customize-ads", group: "Ads", icon: MhIco.sliders, label: adsEdit ? "Stop customizing" : "Customize Ads", hint: "Choose its figures and cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setAdsEdit((v) => !v),
         }] : tab === "email" && !camp && campaigns.length ? [{
           key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
-        }] : [])} />
+        }] : [])} />}
       </header>}
 
       {(missing || hubMissing) && <MhSetup missing={missing} hubMissing={hubMissing} />}
       {runner.banner && <div className={`mk-banner ${runner.banner.tone === "warn" ? "is-warn" : "is-live"}`}>{runner.banner.tone !== "warn" && <i className="mk-pulse" />}{runner.banner.text}</div>}
 
       {/* the bar stays; each tab keeps its own tools still and scrolls only its content (the composer and a report scroll as a whole) */}
-      <main className="mkh-body is-fixed" key={`${audTick}:${tab}${camp ? `:${camp.id}` : ""}${flows && tab === "overview" ? ":flows" : ""}`}>
+      <main className="mkh-body is-fixed" key={`${audTick}:${tab}${camp ? `:${camp.id}` : ""}${flows && tab === "overview" ? ":flows" : ""}${cs && tab === "overview" ? ":cs" : ""}`}>
         {/* campaigns, posts and the calendar show as soon as their own tables are read; lists and the composer wait for the CRM */}
         {tab === "website" ? <WebsiteTab bar={bar} toast={setToast} />
           : tab === "forms" ? <FormsTab lists={lists} toast={setToast} bar={bar} onListsChanged={reloadMk}
@@ -1402,6 +1419,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
             pendingTpl = { id: "", name: f.name, subject: f.settings.title || f.name, preheader: f.settings.intro ?? null, body_html: `<p>Hi {{first_name}},</p><p></p>${emailBlock(f)}<p>Best regards,</p>`, used_count: 0, created_by: null, created_at: "", updated_at: "" };
             ctx.openCampaign("new");
           }} />
+          : tab === "overview" && cs ? <CustomerSuccessPage embed={{ bar }} />
           : !mkReady ? <MkLoading /> : tab === "overview" ? (flows ? <MkWorkflows w={wfWorld} onBack={() => { setFlows(false); void reloadMk(); }} /> : <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />)
           : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab x={ctx} />)
           : tab === "social" ? <SocialTab x={ctx} />
@@ -1439,6 +1457,7 @@ interface HubCtx {
 export type MkCalNav = { view: "month" | "week"; anchor: Date; dir: 1 | -1; onWeek: (d: Date) => void };
 
 const MhIco = {
+  heart: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /><path d="M8.5 12h2l1-2 1.6 4 1-2h1.4" /></svg>,
   web: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13h5M8 16h8" /></svg>,
   flow: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="6" r="2.6" /><circle cx="18" cy="18" r="2.6" /><path d="M6 8.6V12a3 3 0 0 0 3 3h6.4M18 15.4V9a3 3 0 0 0-3-3h-6.4" /></svg>,
   form: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="M8 8h8M8 12h8M8 16h4" /></svg>,

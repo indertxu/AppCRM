@@ -3550,7 +3550,12 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   );
 }
 
-export function CustomerSuccessPage() {
+/**
+ * `embed` (2026-11-28): Customer success inside Growth (Marketing + Customer success on one page) — opened from the
+ * Overview with the "Customer success" button next to Workflows. No own header: its tabs, the owner pick and its
+ * Actions go into Growth's bar (`embed.bar`); the figures and the accounts list fill Growth's body.
+ */
+export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | null } } = {}) {
   const cat = useCsCatalog();
   const nav = useNavigate();
   const [cs, setCs] = useState<CsData | null>(null);
@@ -4434,38 +4439,51 @@ export function CustomerSuccessPage() {
   };
 
   const ren90Value = ren90.reduce((t, x) => t + lineAnnual(x.l), 0);
+  /* the header's pieces: in the page's own header, or (embedded) in Growth's bar */
+  const csNav = (
+    <nav className="cs4-itabs" role="tablist" aria-label="Customer health">
+      {TABS.map((t) => (
+        <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} aria-label={t.label}
+          className={`cs4-itab ${tab === t.key ? "is-on" : ""}`} onClick={() => setTab(t.key)}>
+          <CsIco n={t.icon} s={17} /><span className="cs4-itab-l" aria-hidden="true"><span>{t.label}</span></span>
+        </button>
+      ))}
+    </nav>
+  );
+  const csTools = (
+    <div className="cs4-tools">
+      <div className="cs4-sel">
+        <Select size="sm" value={scope === "mine" ? "__me" : owner} searchable
+          onChange={(v) => { if (v === "__me") { setScope("mine"); setOwner(""); } else { setScope("all"); setOwner(v); } }}
+          options={[{ value: "", label: "Everyone's accounts" }, ...(cat.me ? [{ value: "__me", label: "My portfolio" }] : []), ...cat.pickable.filter((p) => p.id !== cat.me).map((p) => ({ value: p.id, label: p.name }))]} />
+      </div>
+    </div>
+  );
+  const csActions = (
+    <ActionsMenu items={[
+      { key: "seq", group: "Automatic e-mails", label: "New follow-up sequence", hint: "Blueprints sent every few days to the clients you pick", icon: AM_ICON.plus, primary: true, tone: "green", onSelect: () => { setTab("followups"); setFuCmd({ k: "seq", n: Date.now() }); } },
+      { key: "tpl", group: "Automatic e-mails", label: "New e-mail blueprint", hint: "A styled e-mail with the client's name filled in", icon: AM_ICON.plus, tone: "blue", onSelect: () => { setTab("followups"); setFuCmd({ k: "tpl", n: Date.now() }); } },
+      { key: "send", group: "Automatic e-mails", label: "Send what's due now", hint: "Otherwise they go out on their own every hour", icon: AM_ICON.import, tone: "violet", onSelect: sendDue },
+      { key: "mail", group: "Contacts", label: mailBusy ? "Reading Outlook…" : "Read e-mails from Outlook now", hint: mailHint, icon: AM_ICON.import, tone: "blue", onSelect: readMail },
+      { key: "tasks", group: "Follow-up tasks", label: "Create follow-up tasks now", hint: "For accounts past their contact cadence", icon: AM_ICON.fields, tone: "amber", onSelect: runNow },
+      ...(snap ? [] : [{ key: "freeze", group: "Revenue", label: `Freeze today's ARR as the ${year} base`, hint: "NRR and churn are measured against it", icon: AM_ICON.export, tone: "blue" as const, onSelect: freeze }]),
+    ]} />
+  );
+
   return (
-    <div className="csx cs3 cs4 cl cl-ov fh" ref={fhRef} onPointerMove={fhMove} onPointerLeave={fhLeave}>
+    <div className={`csx cs3 cs4 cl cl-ov fh ${embed ? "is-embed" : ""}`} ref={fhRef} onPointerMove={fhMove} onPointerLeave={fhLeave}>
+      {embed ? (embed.bar ? createPortal(<div className="csx-embar">{csNav}{csTools}{csActions}</div>, embed.bar) : null) : (
       <header className="cl-bar cs4-bar">
         <div className="cl-bar-left">
           <h1 className="cl-title">Customer health</h1>
-          <nav className="cs4-itabs" role="tablist" aria-label="Customer health">
-            {TABS.map((t) => (
-              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} aria-label={t.label}
-                className={`cs4-itab ${tab === t.key ? "is-on" : ""}`} onClick={() => setTab(t.key)}>
-                <CsIco n={t.icon} s={17} /><span className="cs4-itab-l" aria-hidden="true"><span>{t.label}</span></span>
-              </button>
-            ))}
-          </nav>
+          {csNav}
         </div>
-        <div className="cs4-tools">
-          <div className="cs4-sel">
-            <Select size="sm" value={scope === "mine" ? "__me" : owner} searchable
-              onChange={(v) => { if (v === "__me") { setScope("mine"); setOwner(""); } else { setScope("all"); setOwner(v); } }}
-              options={[{ value: "", label: "Everyone's accounts" }, ...(cat.me ? [{ value: "__me", label: "My portfolio" }] : []), ...cat.pickable.filter((p) => p.id !== cat.me).map((p) => ({ value: p.id, label: p.name }))]} />
-          </div>
-        </div>
+        {csTools}
         <div className="cl-actions">
-          <ActionsMenu items={[
-            { key: "seq", group: "Automatic e-mails", label: "New follow-up sequence", hint: "Blueprints sent every few days to the clients you pick", icon: AM_ICON.plus, primary: true, tone: "green", onSelect: () => { setTab("followups"); setFuCmd({ k: "seq", n: Date.now() }); } },
-            { key: "tpl", group: "Automatic e-mails", label: "New e-mail blueprint", hint: "A styled e-mail with the client's name filled in", icon: AM_ICON.plus, tone: "blue", onSelect: () => { setTab("followups"); setFuCmd({ k: "tpl", n: Date.now() }); } },
-            { key: "send", group: "Automatic e-mails", label: "Send what's due now", hint: "Otherwise they go out on their own every hour", icon: AM_ICON.import, tone: "violet", onSelect: sendDue },
-            { key: "mail", group: "Contacts", label: mailBusy ? "Reading Outlook…" : "Read e-mails from Outlook now", hint: mailHint, icon: AM_ICON.import, tone: "blue", onSelect: readMail },
-            { key: "tasks", group: "Follow-up tasks", label: "Create follow-up tasks now", hint: "For accounts past their contact cadence", icon: AM_ICON.fields, tone: "amber", onSelect: runNow },
-            ...(snap ? [] : [{ key: "freeze", group: "Revenue", label: `Freeze today's ARR as the ${year} base`, hint: "NRR and churn are measured against it", icon: AM_ICON.export, tone: "blue" as const, onSelect: freeze }]),
-          ]} />
+          {csActions}
         </div>
       </header>
+      )}
 
       <div className="cx-kpis cs4-kpis" style={{ ["--n" as any]: 5 }}>
         {[

@@ -208,6 +208,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 00:55 · Base · Growth: Marketing and Customer success on one page — a "Customer success" button next to Workflows (step 1)
+- files: src/base/pages/clients/ClientsPage.tsx (CustomerSuccessPage gets `embed`), src/base/pages/growth/campaigns/{MarketingHub.tsx, GrowthCs.css (new)}
+- The user's plan: one page for growth — e-mail campaigns serve both outside marketing and Customer success. Step 1 (this): on Growth's Overview, next to Workflows, a "Customer success" button (only with access to the Customer success page) opens Base's Customer success inside Growth: figures (ARR, NRR, expansion, churn, renewals 90 d) and the Accounts list — each client's owners (or "No owner"), priority, health, last contact against its cadence (Never / N d ago, the bar), renewal and ARR; a click opens the account's panel (health, priority, contact log, owners, automatic e-mails, products, upsells, QBRs). Its tabs (Accounts · Automatic e-mails · Upsells · QBRs · Revenue), the owner pick and its Actions go into Growth's bar; Growth's own Actions step aside while it shows. Old /success and /health links (→ /growth?s=customers) open it.
+- `CustomerSuccessPage({ embed: { bar } })`: no own header — csNav / csTools / csActions (the header's pieces, unchanged) are portalled into `embed.bar`; without `embed` it's the page as before (no route uses it on its own today).
+- GrowthCs.css: Growth's look on it (no dark hero band; figures as the home's — first pine, second lime, the rest white; tabs a white track with names and the lime pill; rows white with a lime ring; grey wells for search / sort; mint initials).
+- Next (step 2, the user's "emailing"): Customer success's automatic e-mails into Growth › E-mail with the campaigns.
+- tags: none (no DB; same tables as before: client_cs_owners, client_contacts_log, cs_* …). IDEA→ENT: Enterprise has Marketing and Customer success as two pages.
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
 ### 2026-11-29 00:35 · Base · Billing › To invoice: the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header
 - files: src/base/pages/billing/{BillingPage.tsx, BillingModern.css}
 - The row of stage chips under the figures is gone (more height for the list): a drop-down after the search shows the stage with its colour dot and count; its menu lists each one with a line on what it is, the count and a check; lime when a stage other than Everything is picked. The "23 of 23 items · Sorted by" chips stay as on Invoiced.
