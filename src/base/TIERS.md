@@ -205,6 +205,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 00:35 · Base · Billing › To invoice: the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header
+- files: src/base/pages/billing/{BillingPage.tsx, BillingModern.css}
+- The row of stage chips under the figures is gone (more height for the list): a drop-down after the search shows the stage with its colour dot and count; its menu lists each one with a line on what it is, the count and a check; lime when a stage other than Everything is picked. The "23 of 23 items · Sorted by" chips stay as on Invoiced.
+- To fit the bar: on To invoice the search is narrower (wider while typing); "Auto · 1 Dec" folds to its dot under 1600px; under 1360px Views is its icon and the paddings tighten (checked at 1280 / 1440 / 1680).
+- tags: none
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
 ### 2026-11-29 00:20 · Base · Orbit & Billing: view switches always show their names; Enterprise's 23 Nov look (white header bar, grey wells, lime tabs, mint initials, lime figure)
 - files: src/base/pages/orbit/{OrbitSwitch.tsx, OrbitModern.css}, src/base/pages/billing/{BillingPage.tsx, BillingModern.css}
 - The view switches (Orbit: All · Contacts · Companies · Clients; Billing: Invoiced · To invoice · Time · Workflows) no longer fold to icons: every view shows its icon and name, always (the hover intent is gone; To invoice's count sits after the name).

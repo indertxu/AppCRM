@@ -366,3 +366,58 @@
 @media (max-width: 1360px) {
   .bz.bm .bz-head:has(.bf-seg) .bf-new { width: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
 }
+
+/* ---------- To invoice: the stage as a drop-down in the header (was a row of chips under the figures) ---------- */
+.bz.bm .bz-stp { position: relative; flex-shrink: 0; }
+.bz.bm .bz-stp-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px 0 16px; border: 0; border-radius: 999px;
+  background: var(--bm-well); color: var(--bm-ink); font: 600 13.5px "Inter", system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background 0.15s, box-shadow 0.15s;
+}
+.bz.bm .bz-stp-btn:hover { background: var(--bm-well-h); }
+.bz.bm .bz-stp-btn > svg:first-child { color: var(--bm-green); }
+.bz.bm .bz-stp-btn em, .bz.bm .bz-stp-dot em { width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--bm-green)); }
+.bz.bm .bz-stp-btn i, .bz.bm .bz-stp-opt > i { font-style: normal; min-width: 22px; height: 22px; padding: 0 7px; box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; background: #fff; color: var(--bm-ink); font-size: 11.5px; font-weight: 800; }
+.bz.bm .bz-stp-chev { width: 15px; height: 15px; color: var(--bm-mute); transition: transform 0.2s; }
+.bz.bm .bz-stp.is-open .bz-stp-chev { transform: rotate(180deg); }
+.bz.bm .bz-stp.is-open .bz-stp-btn { background: #fff; box-shadow: 0 0 0 3px var(--bm-lime); }
+.bz.bm .bz-stp.is-set .bz-stp-btn { background: var(--bm-lime); }
+.bz.bm .bz-stp.is-set .bz-stp-btn i { background: var(--bm-ink); color: var(--bm-lime); }
+.bz.bm .bz-stp.is-set .bz-stp-chev { color: var(--bm-ink); }
+.bz.bm :is(.bz-stp-btn, .bz-stp-opt).is-auto { --c: #7a4fd0; }
+.bz.bm :is(.bz-stp-btn, .bz-stp-opt).is-manual { --c: #c98a12; }
+.bz.bm :is(.bz-stp-btn, .bz-stp-opt).is-tobill { --c: #0e9a6a; }
+.bz.bm .bz-stp-pop {
+  position: absolute; z-index: 61; top: calc(100% + 10px); left: 0; width: 330px; padding: 8px; border-radius: 22px; background: #fff;
+  box-shadow: 0 24px 60px -24px rgba(4, 30, 20, 0.5), 0 0 0 1px rgba(10, 111, 77, 0.08); animation: bz-row-in 0.22s var(--ease);
+}
+.bz.bm .bz-stp-h { display: block; padding: 8px 12px 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--bm-mute); }
+.bz.bm .bz-stp-opt {
+  width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 18px; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 16px;
+  background: none; color: var(--bm-ink); font: inherit; text-align: left; cursor: pointer;
+}
+.bz.bm .bz-stp-opt:hover { background: var(--bm-soft); }
+.bz.bm .bz-stp-opt.is-on { background: #f3fbd9; }
+.bz.bm .bz-stp-dot { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--bm-soft); color: var(--bm-green); }
+.bz.bm .bz-stp-opt.is-on .bz-stp-dot { background: #fff; }
+.bz.bm .bz-stp-t { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.bz.bm .bz-stp-t b { font-size: 13.5px; font-weight: 650; }
+.bz.bm .bz-stp-t small { font-size: 11.5px; color: var(--bm-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bz.bm .bz-stp-opt > i { background: var(--bm-soft); }
+.bz.bm .bz-stp-ck { color: var(--bm-green); display: grid; place-items: center; }
+/* with the stage drop-down in the bar: a narrower search (wider while you type), "Auto · 1 Dec" folds to its dot under 1600px */
+.bz.bm .bz-head:has(.bz-stp) .bz-search input { width: 230px; }
+.bz.bm .bz-head:has(.bz-stp) .bz-search input:focus { width: 280px; }
+@media (max-width: 1600px) {
+  .bz.bm .bz-head:has(.bz-stp) .bz-gear { width: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .bz.bm .bz-head:has(.bz-stp) .bz-gear i { margin: 0; }
+}
+@media (max-width: 1360px) {
+  .bz.bm .bz-head:has(.bz-stp) .bz-search input { width: 170px; }
+  .bz.bm .bz-head:has(.bz-stp) .ob-title button { padding: 0 11px; }
+  .bz.bm .bz-head:has(.bz-stp) .bz-head .fx-btn, .bz.bm .bz-head:has(.bz-stp) .fx-btn { padding: 0 13px; }
+}
+@media (max-width: 1360px) {
+  .bz.bm .bz-head:has(.bz-stp) .fx-btn.is-views { width: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .bz.bm .bz-head:has(.bz-stp) .bz-stp-btn { padding: 0 10px 0 12px; gap: 6px; }
+  .bz.bm .bz-head:has(.bz-stp) { gap: 8px; }
+}

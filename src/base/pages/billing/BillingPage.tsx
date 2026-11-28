@@ -280,6 +280,10 @@ export default function BillingPage() {
             {q && <button onClick={() => setQ("")} aria-label="Clear">×</button>}
           </label>
         )}
+        {view === "toinvoice" && (
+          <StagePick value={stage} onChange={setStage}
+            counts={{ all: toRows.length, auto: toRows.filter((r) => r.stage === "auto").length, manual: toRows.filter((r) => r.stage === "manual").length, tobill: toRows.filter((r) => r.stage === "tobill").length }} />
+        )}
         {isList && (
           <FilterBar fields={fields} view={lview} onView={setLview} total={total} shown={shown} noun={noun}
             saved={[invSaved, toSaved, timeSaved][T]} onSaved={[setInvSaved, setToSaved, setTimeSaved][T]} openSignal={filtersTick} />
@@ -325,16 +329,8 @@ export default function BillingPage() {
         {view === "toinvoice" && (
           <>
             <BzKpis defs={TO_KPIS(auto)} rows={toShown} prefKey="billingToKpis" fallback={TO_KPI_DEFAULT} ready={!!invoices && !!unbilled} />
-            <div className="bz-toolbar">
-              <div className="bz-chips">
-                {(["all", "auto", "manual", "tobill"] as const).map((k) => (
-                  <button key={k} className={`bz-chip is-${k} ${stage === k ? "is-on" : ""}`} onClick={() => setStage(k)}>
-                    {k !== "all" && <em />}{k === "all" ? "Everything" : STAGE_LABEL[k]}<i>{k === "all" ? toRows.length : toRows.filter((r) => r.stage === k).length}</i>
-                  </button>
-                ))}
-              </div>
-              <FilterChips fields={TO_FIELDS} view={toView} onView={setToView} onEdit={() => setFiltersTick((x) => x + 1)} shown={toShown.length} total={toRows.length} noun={noun} />
-            </div>
+            {/* the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header now (2026-11-28) */}
+            <FilterChips fields={TO_FIELDS} view={toView} onView={setToView} onEdit={() => setFiltersTick((x) => x + 1)} shown={toShown.length} total={toRows.length} noun={noun} />
             <BzList<ToRow> ready={!!invoices && !!unbilled} rows={toShown} all={toRows} fields={TO_FIELDS} cols={toCols} view={toView} onView={setToView}
               nameLabel="Client" rowKey={(r) => r.key} rowClass={(r) => `is-${r.stage}`}
               onOpen={(r) => (r.inv ? void openInvoice(r.inv) : r.cid && void newInvoice(r.cid, r.entries ?? []))}
@@ -785,6 +781,49 @@ function BzSwitch({ on, onPick, badge }: { on: View; onPick: (v: View) => void; 
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** To invoice's stage, as a drop-down in the header: Everything · Proposed · automatic · Proposed · manual · To bill. */
+const STAGE_HINT: Record<Stage | "all", string> = {
+  all: "Drafts and work not on an invoice yet",
+  auto: "Drafts the monthly cutoff made",
+  manual: "Drafts someone started by hand",
+  tobill: "Work and shipments logged, not on an invoice",
+};
+function StagePick({ value, onChange, counts }: { value: Stage | "all"; onChange: (v: Stage | "all") => void; counts: Record<Stage | "all", number> }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open]);
+  const label = (k: Stage | "all") => (k === "all" ? "Everything" : STAGE_LABEL[k]);
+  return (
+    <div className={`bz-stp ${value !== "all" ? "is-set" : ""} ${open ? "is-open" : ""}`}>
+      <button type="button" className={`bz-stp-btn is-${value}`} onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} title="Which ones to show">
+        {value === "all" ? <Ico d={IC.box} s={15} /> : <em />}
+        <span>{label(value)}</span><i>{counts[value]}</i>
+        <svg className="bz-stp-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <>
+          <div className="bz-kx-scrim" onMouseDown={() => setOpen(false)} />
+          <div className="bz-stp-pop" role="listbox" aria-label="Show">
+            <b className="bz-stp-h">Show</b>
+            {(["all", "auto", "manual", "tobill"] as const).map((k) => (
+              <button key={k} type="button" role="option" aria-selected={value === k} className={`bz-stp-opt is-${k} ${value === k ? "is-on" : ""}`} onClick={() => { onChange(k); setOpen(false); }}>
+                <span className="bz-stp-dot">{k === "all" ? <Ico d={IC.box} s={14} /> : <em />}</span>
+                <span className="bz-stp-t"><b>{label(k)}</b><small>{STAGE_HINT[k]}</small></span>
+                <i>{counts[k]}</i>
+                <span className="bz-stp-ck">{value === k && <Ico d={IC.check} s={14} />}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
