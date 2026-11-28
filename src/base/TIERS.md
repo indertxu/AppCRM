@@ -205,6 +205,19 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-28 23:50 · Base · Tasks: Enterprise's task desk as of today (loading, board picking, Archived, calendar to-do panel, photos)
+- files: src/base/pages/homepage/shared/{HomeTodo.tsx, TicketsModern.css (Enterprise's, unchanged otherwise)}, src/base/framework/avatars.tsx, src/base/api/appUrl.ts (new: Base's copy of Enterprise's publicOrigin), src/base/pages/calendar/{CalendarPage.tsx, CalendarTodo.css (new, Enterprise's)}
+- Everything Enterprise changed in HomeTodo.tsx / TicketsModern.css / avatars.tsx since c21ca04 (the version Base's desk was ported from on 23 Nov), applied to Base's copy (patch; the hunks on Enterprise-only parts adapted). In short:
+  - A real loading state: rows (or board columns) shaped like the real ones, shimmering, "Loading tasks…" — no empty list flashing "Nothing on your plate" while loading.
+  - Board: tick a card (or a whole column) to pick it, Shift-click picks the run, then drag or delete them together.
+  - Quick filters › Archived: the put-away tasks, with a way to delete them from there.
+  - Links in task e-mails / notices open the live site even when sent from a local copy (publicOrigin).
+  - Profile photos: anyone without a photo gets theirs from LinkedIn or Outlook (once a day, edge function `profile-photo` action `auto`, Enterprise's); `outlookAvatar()` available.
+  - Calendar › To-do panel: the home desk's look (CalendarTodo.css), and widened (half the screen) it is the Tasks page itself, with shrink / open-the-page buttons in its header.
+- BASE rules kept (TASKS_ONLY): no tickets, inbox, mail or client-scoped desk (`scope` prop kept but always null).
+- tags: none (no DB). Uses Enterprise's edge function profile-photo (already deployed).
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
 ### 2026-11-28 23:20 · Base · Home: the rest of Enterprise's home (report cards, two by two, photos in "whose figures")
 - files: src/base/pages/homepage/{HomePage.tsx, HomePage.css, shared/WhoPick.tsx, reports/HomeReports.tsx + .css (new, Enterprise's, pointed at Base's own pages/reports: ReportsHome.compute, ReportsPage fromSaved/TEMPLATES, ReportCharts, reportsEngine)}
 - Compared with Enterprise's home as of today: the look, the loading/arrival animation, the cards and the customisation were already the same (ported 22 Nov). What Base still lacked, now ported:

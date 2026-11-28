@@ -29,6 +29,7 @@ import { TicketDesk } from "../homepage/shared/HomeTodo";
 import { PageCover } from "../../framework/AppLayout";
 import "./CalendarPage.css";
 import "./CalendarModern.css";
+import "./CalendarTodo.css";
 import { useNavSection, loadCalendarView, calendarViewFor, canSeeCalendar, levelBase, EMPTY_CAL_VIEW } from "../../framework/pageAccess";
 
 /** Fallback window, used until the configured hours arrive. */
@@ -682,6 +683,12 @@ const [targets, setTargets] = useState<Targets>({ perDay: 1, minPerDay: 0.5, min
   const toggleTodo = () => { setTodoWide(false); setTodoOpen((v) => { try { localStorage.setItem("cal.todo", v ? "0" : "1"); } catch { /* ignore */ } return !v; }); };
   /** The to-do panel's expand: first to half the page, then the Tasks page itself. */
   const [todoWide, setTodoWide] = useState(false);
+  // widened, the to-do is the Tasks page itself: its pop-ups (portalled to <body>) take the page's look while it shows
+  useEffect(() => {
+    if (!todoWide || !todoOpen) return;
+    document.body.classList.add("tkp-on");
+    return () => { if (!document.querySelector(".tkp-page:not(.tkp-float-host)")) document.body.classList.remove("tkp-on"); };
+  }, [todoWide, todoOpen]);
   useEffect(() => {
     (async () => {
       const { data: svc } = await supabase.from("services").select("id, rate_unit").eq("rate_unit", "hour");
@@ -2292,10 +2299,17 @@ onClick={(ev) => { ev.stopPropagation(); if (!opaque(e.userId) && e.merged === 1
       </div>
       </section>
       <aside className="cv-todo" aria-label="Your to-do" aria-hidden={!todoOpen}>
-        <div className="cv-todo-in">{(todoOpen || todoSeen) && <TicketDesk startKind="task" full={todoWide}
-          onExpand={() => { if (todoWide) return false; setTodoWide(true); return true; }}
-          expandTitle={todoWide ? "Open the Tasks page" : "Half the page for your to-do"}
-          onShrink={todoWide ? () => setTodoWide(false) : undefined} />}</div>
+        <div className="cv-todo-in">{(todoOpen || todoSeen) && (todoWide ? (
+          /* widened: the Tasks page itself (its modern look), in half the screen */
+          <div className="tkp-page is-panel">
+            <TicketDesk page startKind="task" onShrink={() => setTodoWide(false)}
+              onExpand={() => false} expandTitle="Open the Tasks page" />
+          </div>
+        ) : (
+          <TicketDesk startKind="task"
+            onExpand={() => { setTodoWide(true); return true; }}
+            expandTitle="Half the page for your to-do" />
+        ))}</div>
       </aside>
       </div>
 
