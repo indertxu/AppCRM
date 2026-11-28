@@ -750,13 +750,11 @@ function BzKpis<T>({ defs, rows, prefKey, fallback, ready }: { defs: KpiDef<T>[]
   );
 }
 
-/* ============================ the view switch: icons, names on hover (as Orbit's) ============================ */
+/* ============================ the view switch: icon + name for every view (always open since 2026-11-28, as Orbit's) ============================ */
 function BzSwitch({ on, onPick, badge }: { on: View; onPick: (v: View) => void; badge: Partial<Record<View, number>> }) {
-  const [openN, setOpenN] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const light = useRef<HTMLSpanElement>(null);
   const placed = useRef(false);
-  const timer = useRef(0);
   const place = (animate: boolean) => {
     const b = box.current?.querySelector<HTMLElement>("button.is-on");
     const l = light.current;
@@ -775,11 +773,9 @@ function BzSwitch({ on, onPick, badge }: { on: View; onPick: (v: View) => void; 
     ro.observe(el);
     return () => ro.disconnect();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const intend = (o: boolean) => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setOpenN(o), o ? 40 : 120); };
   return (
     <div className="ob-nav">
-      <div ref={box} className={`ob-title ${openN ? "is-open" : ""}`} role="tablist" aria-label="Billing views" onMouseEnter={() => intend(true)} onMouseLeave={() => intend(false)}>
+      <div ref={box} className="ob-title is-open is-fixed" role="tablist" aria-label="Billing views">
         <span ref={light} className="ob-light" aria-hidden="true" />
         {(["invoices", "toinvoice", "time", "workflows"] as View[]).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={v === on} aria-label={V_LABEL[v]} title={V_LABEL[v]} className={v === on ? "is-on" : ""} onClick={() => onPick(v)}>

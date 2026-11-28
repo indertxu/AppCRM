@@ -1,12 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { OrbitView } from "./orbitTypes";
-import { useOrbitView, useNavOpen, setNavOpen } from "./orbitContext";
+import { useOrbitView } from "./orbitContext";
 import "./Orbit.css";
 
-/** Where the pointer is: a switch "left" only because the next view came on top of it isn't really left. */
-const pointer = { x: -1, y: -1 };
-if (typeof window !== "undefined") window.addEventListener("pointermove", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; }, { passive: true });
-const overSwitch = () => pointer.x >= 0 && !!document.elementFromPoint(pointer.x, pointer.y)?.closest(".ob-pane.is-on .ob-title");
 
 const LABEL: Record<OrbitView, string> = { all: "All", contacts: "Contacts", companies: "Companies", clients: "Clients" };
 const svg = (children: ReactNode) => (
@@ -21,14 +17,12 @@ const ICON: Record<OrbitView, ReactNode> = {
 };
 
 /**
- * BASE · Orbit's title: an icon per view (All · Contacts · Companies · Clients); point at it (or focus it) and
- * the names open out next to the icons. The light sits under the view you're on and glides to the next one.
- * Open / closed is Orbit's state (not :hover): the view that comes in shows its switch open like the one you clicked.
+ * BASE · Orbit's title: All · Contacts · Companies · Clients, each with its icon and its name (always shown since
+ * 2026-11-28). The light sits under the view you're on and glides to the next one.
  * Every view has its own copy in its header; all of them follow Orbit's current view.
  */
 export default function OrbitSwitch(_: { on?: OrbitView }) {
   const { view: on, views, go } = useOrbitView();
-  const navOpen = useNavOpen();
   const box = useRef<HTMLDivElement>(null);
   const light = useRef<HTMLSpanElement>(null);
   const placed = useRef(false);
@@ -54,17 +48,10 @@ export default function OrbitSwitch(_: { on?: OrbitView }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [views.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** Hover intent: opens after a short beat (passing over it doesn't fling it open), closes a moment after you leave. */
-  const timer = useRef(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const intend = (open: boolean) => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setNavOpen(open || overSwitch()), open ? 40 : 120);
-  };
   return (
     <div className="ob-nav">
-      <div ref={box} className={`ob-title ${navOpen ? "is-open" : ""}`} role="tablist" aria-label="Orbit views"
-        onMouseEnter={() => intend(true)} onMouseLeave={() => intend(false)}>
+      {/* 2026-11-28: always open — every view shows its name (the user's ask); the hover intent is gone */}
+      <div ref={box} className="ob-title is-open is-fixed" role="tablist" aria-label="Orbit views">
         <span ref={light} className="ob-light" aria-hidden="true" />
         {views.map((v) => (
           <button key={v} type="button" role="tab" aria-selected={v === on} aria-label={LABEL[v]} title={LABEL[v]}

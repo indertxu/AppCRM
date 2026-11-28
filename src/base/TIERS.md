@@ -205,6 +205,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 00:20 · Base · Orbit & Billing: view switches always show their names; Enterprise's 23 Nov look (white header bar, grey wells, lime tabs, mint initials, lime figure)
+- files: src/base/pages/orbit/{OrbitSwitch.tsx, OrbitModern.css}, src/base/pages/billing/{BillingPage.tsx, BillingModern.css}
+- The view switches (Orbit: All · Contacts · Companies · Clients; Billing: Invoiced · To invoice · Time · Workflows) no longer fold to icons: every view shows its icon and name, always (the hover intent is gone; To invoice's count sits after the name).
+- Look, as Enterprise's CrmModern / ClientsModern / management BillingModern (23 Nov): the header is one white 26px bar, 76px tall, with search / Filters / Views / counts / cards-list as 48px grey wells inside it (no shadows; Filters lime when on); the switch a grey track with the current view a lime pill in ink (also Workflows · Blueprints · Issuing companies; "New workflow" an ink pill); initials in the mint circle (lime on hover); the second figure fresh lime with ink text (Clients' "Open projects", Billing's "Overdue"); ticks round and lime.
+- Billing › Workflows: nothing wraps in the bar — with its own tabs there, "Auto · 1 Dec" folds to its dot (≤1500px also the tab counts hide), and under 1360px "New workflow" is its + only.
+- New rules appended at the end of OrbitModern.css / BillingModern.css (marked 2026-11-28); some need !important against ClientsModern.css's own !important header rules.
+- tags: none
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
 ### 2026-11-29 00:05 · Base · Calendar: faster loading, and Enterprise's 23 Nov look (livelier entries, header figures as rings, cutoff ring, bell popover)
 - files: src/base/pages/calendar/{CalendarPage.tsx, CalendarModern.css, InvitesTray.css}
 - Faster: the calendar read ~14 things one after another, all again on every month change or colleague added, and every `entry_actuals` row of the company each time. Now the company's lists (clients, projects + services, roles, work types, billing periods, invoices, billing settings, holidays, my series) are read once, all at the same time (again only after a save, reloadKey); for the weeks on screen the entries, targets and vacations are read at the same time, then only the actual hours of those entries (`.in("entry_id", …)` in groups of 200, at once). Answers that arrive after you've moved on are dropped. The working-hours lookup reads its two tables together.

@@ -243,3 +243,108 @@ html .ob-stage .ob-pane .cl.cl-ov, html .ob-stage .ob-pane .cl.cl-ov.fh.cl-mod {
 /* once the blind has come down, the rows keep still: without this, the pages' own row / card entrance
    took over again when .is-settled went on and every row played a second time (the flicker in Clients) */
 .ob-stage .ob-pane.is-in.is-settled :is(.ct-list > .ct-lrow, .co-list > .co-item, .cx-grid > .cx-card, .cx-table > .cx-tr, .ccb-cards > .ccb-card, .ccb-table > .ccb-tr) { animation: none; }
+
+/* =====================================================================
+   2026-11-28 — Enterprise's 23 Nov look (CrmModern.css / ClientsModern.css), on every Orbit view:
+   the header is ONE white 26px bar (as on Tasks), its controls grey wells inside it (no shadows);
+   the view switch always shows its names, the view you're on a lime pill with ink text;
+   initials in a mint circle; the second figure fresh lime; ticks round and lime.
+   Selectors start with `html .ob-stage` so they beat ClientsModern.css (`html .cl.cl-ov.fh.cl-mod …`).
+   ===================================================================== */
+.ob-stage { --om-well: #f1f4f2; --om-well-h: #e8ede9; }
+
+/* the header bar */
+html .ob-stage .ob-pane :is(.ct-head, .co-head),
+html .ob-stage .ob-pane .cl.cl-ov.fh.cl-mod > .cl-bar,
+html .ob-stage .ob-pane .cl.cl-ov > .cl-bar {
+  min-height: 76px; box-sizing: border-box; padding: 14px 16px; gap: 10px; align-items: center;
+  background: var(--om-card); border-radius: 26px; box-shadow: var(--om-shadow);
+}
+html .ob-stage .ob-pane :is(.ct-head, .co-head) { margin-bottom: 20px; }
+html .ob-stage .ob-pane .cl.cl-ov > .cl-bar { margin: 6px 2.6rem 18px; }
+html .ob-stage .ob-pane .ob-nav { margin: 0 4px 0 0; height: 48px; }
+
+/* the switch: a grey track, every view with its name, the current one a lime pill */
+html .ob-stage .ob-title, html .ob-stage .ob-title.is-open, html .ob-stage .ob-title:has(:focus-visible) {
+  height: 48px; padding: 4px; background: var(--om-well); box-shadow: none;
+}
+html .ob-stage .ob-light {
+  top: 4px; bottom: 4px; background: var(--om-lime); box-shadow: 0 6px 14px -8px rgba(120, 160, 20, 0.75), inset 0 0 0 1px rgba(16, 26, 21, 0.04);
+}
+html .ob-stage .ob-title button { height: 40px; padding: 0 14px; color: #5d6b65; font-weight: 600; }
+html .ob-stage .ob-title button:hover { color: var(--om-ink); }
+html .ob-stage .ob-title button.is-on { color: var(--om-ink); }
+html .ob-stage .ob-title button.is-on svg { color: var(--om-ink); }
+html .ob-stage .ob-title .ob-lbl, html .ob-stage .ob-title.is-open .ob-lbl { max-width: 120px; margin-left: 8px; opacity: 1; font-size: 13.5px; transition: none; }
+
+/* controls inside the bar: grey wells */
+html .ob-stage .ob-pane :is(.ct-search, .co-search) input,
+html .ob-stage .ob-pane .cl.cl-ov .cx-search,
+html .ob-stage .ob-pane .cl.cl-ov.fh.cl-mod .cx-search {
+  height: 48px; background: var(--om-well); box-shadow: none; border: 0;
+}
+html .ob-stage .ob-pane :is(.ct-search, .co-search) input:focus,
+html .ob-stage .ob-pane .cl.cl-ov .cx-search:focus-within { background: #fff; box-shadow: 0 0 0 3px var(--om-lime); }
+html .ob-stage .ob-pane :is(.co-head, .ct-head, .cl-bar) .fx-btn {
+  height: 48px; padding: 0 16px; background: var(--om-well); box-shadow: none; border: 0; color: var(--om-ink); font-size: 13.5px;
+}
+html .ob-stage .ob-pane :is(.co-head, .ct-head, .cl-bar) .fx-btn svg { width: 16px; height: 16px; color: var(--om-green); }
+html .ob-stage .ob-pane :is(.co-head, .ct-head, .cl-bar) .fx-btn:hover { background: var(--om-well-h); }
+html .ob-stage .ob-pane :is(.co-head, .ct-head, .cl-bar) .fx-btn.is-open { background: #fff; box-shadow: 0 0 0 3px var(--om-lime); }
+html .ob-stage .ob-pane :is(.co-head, .ct-head, .cl-bar) .fx-btn.is-active { background: var(--om-lime); color: var(--om-ink); }
+html .ob-stage .ob-pane :is(.co-head, .ct-head, .cl-bar) .fx-btn.is-active svg { color: var(--om-ink); }
+html .ob-stage .ob-pane :is(.ct-kpi, .co-kpi) { height: 48px; background: var(--om-well); box-shadow: none; border: 0; }
+html .ob-stage .ob-pane .cl.cl-ov .cx-view, html .ob-stage .ob-pane .cl.cl-ov.fh.cl-mod .cx-view { height: 48px; padding: 4px; background: var(--om-well); box-shadow: none; }
+html .ob-stage .ob-pane .cl.cl-ov .cx-view button { width: 40px; height: 40px; }
+html .ob-stage .ob-pane .cl.cl-ov .cx-view button.is-on,
+html .ob-stage .ob-pane .cl.cl-ov.fh.cl-mod .cx-view button.is-on { background: #fff; color: var(--om-ink); box-shadow: 0 2px 8px -3px rgba(16, 26, 21, 0.25); }
+/* Clients' own header rules use !important (ClientsModern.css): the wells need it too */
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar :is(.cx-search, .fx-btn, .cx-view) {
+  height: 48px; background: var(--om-well) !important; box-shadow: none !important;
+}
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar :is(.cx-search, .fx-btn):hover { background: var(--om-well-h) !important; box-shadow: none !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar .cx-search:focus-within { background: #fff !important; box-shadow: 0 0 0 3px var(--om-lime) !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar .fx-btn svg { color: var(--om-green); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar :is(.fx-btn.is-on, .fx-btn.is-active) { background: var(--om-lime) !important; color: var(--om-ink) !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar .fx-btn[aria-expanded="true"] { background: #fff !important; color: var(--om-ink) !important; box-shadow: 0 0 0 3px var(--om-lime) !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar .cx-view button { width: 40px; height: 40px; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar .cx-view button.is-on { background: #fff; color: var(--om-ink); box-shadow: 0 2px 8px -3px rgba(16, 26, 21, 0.25); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar .am-btn { width: 48px; height: 48px; }
+html .ob-stage .ob-pane :is(.co-head, .ct-head, .cl-bar) .am-btn { width: 48px; height: 48px; }
+
+/* initials: the CRM's mint circle (a logo keeps its own picture) */
+html .ob-stage .ob-pane .co-avatar,
+html .ob-stage .ob-pane .cl.cl-ov .cx-av,
+html .ob-stage .ob-pane .cl.cl-ov.fh.cl-mod .cx-av {
+  background: var(--om-mint); color: var(--om-mint-ink); box-shadow: none; font-family: "Inter", system-ui, sans-serif; font-weight: 700;
+}
+html .ob-stage .ob-pane .co-avatar:has(img), html .ob-stage .ob-pane .cx-av:has(img) { background: #fff; box-shadow: inset 0 0 0 1px var(--om-line); }
+html .ob-stage .ob-pane .cl.cl-ov .cx-card:hover .cx-av, html .ob-stage .ob-pane .co-item:hover .co-avatar { background: var(--om-lime); color: var(--om-ink); }
+
+/* the figures (Clients): the first deep pine, the second fresh lime with ink text */
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) {
+  background: radial-gradient(120% 140% at 100% 0%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 55%), var(--om-lime);
+  box-shadow: 0 20px 38px -26px rgba(110, 150, 10, 0.9);
+}
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) :is(.cx-kpi-k, .cx-kpi-sub, .cx-kpi-swap),
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-v em { color: rgba(16, 26, 21, 0.62); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-v { color: var(--om-ink); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-ico { background: rgba(16, 26, 21, 0.08); color: var(--om-ink); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-bar { background: rgba(16, 26, 21, 0.1); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-bar i { background: var(--om-ink); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-dots i { background: rgba(16, 26, 21, 0.2); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(2) .cx-kpi-dots i.is-on { background: var(--om-ink); }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis { padding-top: 0; }
+
+/* row ticks: round, lime when picked */
+html .ob-stage .ob-pane .bk-check { border-radius: 50%; }
+html .ob-stage .ob-pane .bk-check.is-on, html .ob-stage .ob-pane .bk-check.is-partial { background: var(--om-lime); border-color: var(--om-lime); color: var(--om-ink); }
+/* the older header rules above are more specific (`.ob-stage .ob-pane :is(.ct-head, .co-head) …`): win them here */
+html .ob-stage .ob-pane :is(.ct-head, .co-head) :is(.ct-search, .co-search) input { height: 48px; background: var(--om-well) !important; box-shadow: none !important; border: 0; }
+html .ob-stage .ob-pane :is(.ct-head, .co-head) :is(.ct-search, .co-search) input:hover { background: var(--om-well-h) !important; }
+html .ob-stage .ob-pane :is(.ct-head, .co-head) :is(.ct-search, .co-search) input:focus { background: #fff !important; box-shadow: 0 0 0 3px var(--om-lime) !important; }
+html .ob-stage .ob-pane :is(.ct-head, .co-head) :is(.ct-kpi, .co-kpi) { height: 48px; background: var(--om-well) !important; box-shadow: none !important; }
+html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn { background: var(--om-well) !important; box-shadow: none !important; }
+html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn:hover { background: var(--om-well-h) !important; }
+html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn.is-open { background: #fff !important; box-shadow: 0 0 0 3px var(--om-lime) !important; }
+html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn.is-active { background: var(--om-lime) !important; color: var(--om-ink) !important; }
