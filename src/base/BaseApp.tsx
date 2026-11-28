@@ -44,7 +44,20 @@ function ToTasks() {
   return <Navigate to={`/tasks${s ? `?${s}` : ""}`} replace />;
 }
 
+/** Set by the sign-in the moment it succeeds; Home clears it once it opens. */
+const JUST_SIGNED_IN_KEY = "next:just-signed-in";
+/**
+ * Just signed in → Home first, always. The sign-in sends you back to the page you were
+ * on when the session ended (kernel: takeReturnTo); in Base the first page is Home.
+ */
+function signedInElsewhere(pathname: string): boolean {
+  if (pathname === "/home" || pathname.startsWith("/w/")) return false;
+  try { const v = sessionStorage.getItem(JUST_SIGNED_IN_KEY); return !!v && Date.now() - Number(v) < 15000; } catch { return false; }
+}
+
 export default function BaseApp() {
+  const { pathname } = useLocation();
+  if (signedInElsewhere(pathname)) return <Navigate to="/home" replace />;
   return (
     <Routes>
       {/* a published website (Growth › Website), full screen; visitors without an account need the kernel route (TIERS §8) */}

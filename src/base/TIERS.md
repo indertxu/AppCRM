@@ -193,6 +193,7 @@ Next free number: **161**  ← update this line when you claim one (and say whic
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
+- [ ] **Base → Enterprise (2026-11-28): after signing in, always land on Home (KERNEL, `src/components/login/LoginPage.tsx`).** The user wants every sign-in to open Home first; today `launch()` goes to `takeReturnTo()` (the page the session ended on), so they land on Billing, Projects… Please make `dest` ignore `back` for the app (`/home`, superadmins `/superadmin`), and drop `rememberReturnTo` in ProtectedRoute if nothing else needs it. Base already does it on its side (BaseApp.tsx, see §9 2026-11-28 22:50); Enterprise users still get the old behaviour until this is done.
 - [ ] **Base → Enterprise (2026-11-20): public route for Base websites (KERNEL, `src/components/routes/AppRoutes.tsx`).** Growth › Website publishes sites; visitors have no account. Please add, next to `/f/:token`, outside ProtectedRoute: `const SitePublicPage = lazy(() => import("../../base/pages/growth/website/SitePublic"));` and `<Route path="/w/:slug/*" element={<Suspense fallback={null}><SitePublicPage /></Suspense>} />`. And for the subdomains (`<slug>.<VITE_SITES_DOMAIN>`): at the very top of the router (before sign-in), `if (siteFromLocation())` (exported by the same file) render only `<SitePublicPage />` for every path. Needs `VITE_SITES_DOMAIN` (e.g. `sites.atebiz.com`) in Vercel plus a wildcard domain `*.sites…` on the project (DNS by the user). Until then a published site opens at /w/<slug> only for signed-in Base users (Base route in BaseApp).
 - [x] **Base → Enterprise (2026-11-14): issue CRM invoices to companies (SuperAdmin).** DONE by Enterprise 2026-11-14 23:40 (console › a company › Billing; see §9). SQL 137 adds `tenant_subscription_invoices` (+ `tenant_billing_entities`, the legal entities / tax IDs a company is billed under). Base's Settings › Your account shows them to the company's boss. Please add to SuperAdmin › a tenant: list its billing entities and record / issue invoices into that table (number, dates, users, `price_per_user` per month, `discount_pct`, net, VAT, total, status, `bill_to_*` copied from the entity, PDF url). Only superadmins can write it (RLS).
 - [ ] **Base → Enterprise (2026-11-14): include `src/base/**` in the i18n dictionary.** Base now has the Language picker (Settings › Interface, kernel `i18n.ts`). Texts that only exist in Base (Pipeline library and guide, Integrations panels, Organization steps, Interface page…) are not in `i18n/<lang>.json` yet, so they stay English. Please run the i18n script over `src/base` too (or tell Base how to run it).
@@ -203,6 +204,13 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-11-28 22:50 · Base · Sign-in always lands on Home
+- files: src/base/BaseApp.tsx
+- After signing in, the kernel sign-in sends you back to the page you were on when the session ended (`takeReturnTo` in LoginPage.tsx `launch()`), so you could land on Billing, Tasks… instead of Home. Base now checks the sign-in's "just signed in" mark (`next:just-signed-in`, cleared by Home when it opens): if it's fresh and you're not on /home, it goes to /home first. Opening a link or a bookmark while already signed in still opens that page; /w/<slug> sites are left alone.
+- Enterprise has the same behaviour: request in §8 (kernel fix in LoginPage).
+- tags: none (no DB). IDEA→ENT / KERNEL request §8.
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
 
 ### 2026-11-23 22:35 · Enterprise · New deals start with no product and no value; filter panel height in every browser; 135 auto-valued deals cleared
 - files: src/components/pages/sales/sales/NewTracking.tsx, src/components/pages/clients/ClientsPage.tsx, src/components/pages/companies/CompaniesPage.css
