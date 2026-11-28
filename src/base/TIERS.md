@@ -205,6 +205,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 00:05 · Base · Calendar: faster loading, and Enterprise's 23 Nov look (livelier entries, header figures as rings, cutoff ring, bell popover)
+- files: src/base/pages/calendar/{CalendarPage.tsx, CalendarModern.css, InvitesTray.css}
+- Faster: the calendar read ~14 things one after another, all again on every month change or colleague added, and every `entry_actuals` row of the company each time. Now the company's lists (clients, projects + services, roles, work types, billing periods, invoices, billing settings, holidays, my series) are read once, all at the same time (again only after a save, reloadKey); for the weeks on screen the entries, targets and vacations are read at the same time, then only the actual hours of those entries (`.in("entry_id", …)` in groups of 200, at once). Answers that arrive after you've moved on are dropped. The working-hours lookup reads its two tables together.
+- Look (Enterprise f8c31be, CalendarModern.css / InvitesTray.css appended as-is): entries with a stronger tint and soft gradient, 4px edge, coloured title / time, hover lift in their colour (Outlook / Google ones too); the Week / Month switch with icons and the lime slider; the bell's popover as one white surface with bigger rows.
+- Header figures in Enterprise's form (StatRing): ring + label + value — "On clients · Xh in all" with the ring filled by the share of hours on clients (Base has no day targets); the billing cutoff is a ring that empties as it comes closer (amber ≤ 7 days, red ≤ 3 with a ping), the days slide out on hover / focus.
+- tags: none (no DB)
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
 ### 2026-11-28 23:35 · Base · Tasks: a clear loading state until the tasks are in (no empty list first)
 - files: src/base/pages/homepage/shared/{HomeTodo.tsx, TicketsModern.css}
 - The desk showed "Nothing on your plate" for a moment: the tasks came back before the people (who "me" is), so "Mine" was empty until both were in. The desk now waits for both (`dirDone`: the people loaded or failed) before showing the list or the board — until then the loading rows / columns, and "Mine ···" instead of a 0.

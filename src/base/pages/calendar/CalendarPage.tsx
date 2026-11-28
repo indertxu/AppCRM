@@ -716,10 +716,11 @@ const [targets, setTargets] = useState<Targets>({ perDay: 1, minPerDay: 0.5, min
   };
   useEffect(() => {
     (async () => {
-      const { data: prof } = await supabase.from("profiles")
-        .select("department").eq("id", hoursFor).maybeSingle();
+      const [{ data: prof }, { data }] = await Promise.all([
+        supabase.from("profiles").select("department").eq("id", hoursFor).maybeSingle(),
+        supabase.from("calendar_hours").select("*"),
+      ]);
       const dept = (prof as any)?.department ?? null;
-      const { data } = await supabase.from("calendar_hours").select("*");
       const all = (data ?? []) as any[];
       const pickFor = (wd: number) =>
         all.find((r) => r.weekday === wd && r.scope === "user" && r.scope_ref === hoursFor)
@@ -751,34 +752,30 @@ const [targets, setTargets] = useState<Targets>({ perDay: 1, minPerDay: 0.5, min
   const OVERLAY = ["#12b57f", "#5b8def", "#d98324", "#a259d9"];
   const colourOf = (uid: string) => OVERLAY[Math.max(0, seenIds.indexOf(uid))] ?? OVERLAY[0];
   /**
-   * Work-type colours are picked freely, so some come out far too bright for
-   * white text (#e0fd08, #7eea57). Rather than switch those entries to dark
-   * ink — which would leave two different text colours on one screen — the
-   * fill itself is deepened until it is no lighter than the green already in
-   * use. Hue is kept, so a yellow work type still reads as yellow.
+   * Entries are drawn as light tints with a coloured bar and coloured text, so their colour no longer has to be
+   * deepened for white text: it is made lively instead (the home's palette) — more saturated, and lifted out of the
+   * muddy range (a mustard reads as amber, a dark red as a bright one). Hue is kept; greys stay grey.
    */
-  const MAX_LUM = 0.35;
   const readableBg = (hex: string): string => {
-    const h = (hex || "").replace("#", "").trim();
-    const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+    const h0 = (hex || "").replace("#", "").trim();
+    const full = h0.length === 3 ? h0.split("").map((c) => c + c).join("") : h0;
     if (!/^[0-9a-fA-F]{6}$/.test(full)) return hex;
-    let r = parseInt(full.slice(0, 2), 16);
-    let g = parseInt(full.slice(2, 4), 16);
-    let b = parseInt(full.slice(4, 6), 16);
-    const chan = (c: number) => {
-      const v = c / 255;
-      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-    };
-    const lum = () => 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
-    let guard = 0;
-    while (lum() > MAX_LUM && guard < 60) {
-      r = Math.round(r * 0.94);
-      g = Math.round(g * 0.94);
-      b = Math.round(b * 0.94);
-      guard += 1;
+    const r = parseInt(full.slice(0, 2), 16) / 255, g = parseInt(full.slice(2, 4), 16) / 255, b = parseInt(full.slice(4, 6), 16) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0, s = 0, l = (mx + mn) / 2;
+    if (d > 0) {
+      s = d / (1 - Math.abs(2 * l - 1));
+      h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h = (h * 60 + 360) % 360;
     }
-    const hx = (n: number) => n.toString(16).padStart(2, "0");
-    return `#${hx(r)}${hx(g)}${hx(b)}`;
+    if (s < 0.12) return `#${full}`;
+    s = Math.min(0.95, s * 1.12 + 0.06);
+    const minL = h >= 35 && h <= 75 ? 0.5 : h < 20 || h >= 330 ? 0.5 : h >= 180 && h < 265 ? 0.46 : 0.41;
+    l = Math.max(minL, Math.min(0.58, l));
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    const [r1, g1, b1] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    const hx = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, "0");
+    return `#${hx(r1)}${hx(g1)}${hx(b1)}`;
   };
   /** The colour an entry is drawn in: the person's when overlaying, else its work type. */
   const bgOf = (userId: string, typeColor?: string | null) =>
@@ -829,51 +826,91 @@ const [targets, setTargets] = useState<Targets>({ perDay: 1, minPerDay: 0.5, min
   const [firstLoad, setFirstLoad] = useState(true);
   // Never leave the cover up if the first fetch fails.
   useEffect(() => { const t = window.setTimeout(() => setFirstLoad(false), 9000); return () => window.clearTimeout(t); }, []);
-useEffect(() => {
+  /* ---- what the calendar reads (2026-11-28, faster): the company's lists (clients, projects, work types,
+     billing periods, holidays…) once, all at the same time; and for the weeks on screen only the entries,
+     their actual hours, vacations and targets — also at the same time. Before, ~14 reads ran one after
+     another on every month change, and every actual of the company was read each time. ---- */
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [cl, pjAll, sv, pjLines, roleList, wt, bp, inv, bs, hol, srs] = await Promise.all([
+        supabase.from("clients").select("id, name"),
+        supabase.from("projects").select("id, service_id"),
+        supabase.from("services").select("id, name"),
+        // Each project's roles with their own rate; old projects read through their legacy columns.
+        supabase.from("projects").select("id, role_lines, consultor_days, connector_days, supervision_days, price_per_day, supervision_price, discount_mode, discount_value, supervision_discount_mode, supervision_discount_value"),
+        loadRoles().catch(() => [] as ClientRole[]),
+        supabase.from("work_types").select("*").order("created_at"),
+        supabase.from("billing_periods").select("period, cutoff_date"),
+        supabase.from("invoices").select("project_id, period, status"),
+        supabase.from("billing_settings").select("default_cutoff_day, vacation_days_per_year, hours_per_day").eq("id", "default").maybeSingle(),
+        supabase.from("holidays").select("holiday_date, name"),
+        // Repeating entries of mine (76_calendar_series.sql; nothing if it isn't run yet).
+        myId ? supabase.from("calendar_series").select("*").eq("user_id", myId) : Promise.resolve({ data: null, error: true }),
+      ]);
+      if (!alive) return;
+      setClientNames(Object.fromEntries((((cl as any).data ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name])));
+      // which of a client's services (projects) a piece of work was for
+      const svName = new Map((((sv as any).data ?? []) as any[]).map((x) => [String(x.id), String(x.name ?? "")]));
+      setProjNames(Object.fromEntries((((pjAll as any).data ?? []) as any[]).map((x) => [String(x.id), svName.get(String(x.service_id)) || "Project"])));
+      const legacy = legacyRoleMap(roleList);
+      setAllRoles(roleList);
+      setProjLines(Object.fromEntries((((pjLines as any).data ?? []) as Record<string, unknown>[]).map((r) =>
+        [r.id as string, resolvedLinesOf({ roleLines: roleLinesOfRow(r) }, legacy)])));
+      setWorkTypes((((wt as any).data ?? []) as { id: string; name: string | null; client_related: boolean; color: string | null }[]).map((r) => ({
+        id: r.id,
+        name: r.name ?? "",
+        clientRelated: !!r.client_related,
+        color: r.color ?? "#12b57f",
+      })));
+      const bpRows = (bp as any).data as { period: string; cutoff_date: string }[] | null;
+      if (bpRows) setCutoffs(Object.fromEntries(bpRows.map((r) => [r.period, r.cutoff_date])));
+      const invRows = (inv as any).data as any[] | null;
+      if (invRows) setLockedBills(new Set(invRows.filter((r) => r.status === "sent" || r.status === "paid").map((r) => `${r.project_id}|${r.period}`)));
+      const bsRow = (bs as any).data;
+      if (bsRow) {
+        setVacationAllowance(Number(bsRow.vacation_days_per_year ?? 22));
+        setHoursPerDay(Number(bsRow.hours_per_day) || 8);
+        setDefaultCutoffDay(Number(bsRow.default_cutoff_day) || 0);
+      }
+      setHolidays((((hol as any).data ?? []) as any[]).map((h) => ({ date: h.holiday_date, name: h.name ?? "" })));
+      if (!(srs as any).error) setSeries(Object.fromEntries((((srs as any).data ?? []) as SeriesRow[]).map((r) => [r.id, r])));
+    })();
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey, myId]);
+
+  useEffect(() => {
+    let alive = true;
     (async () => {
       // Only the weeks around the one on screen. Loading two years to draw
       // five days made every visit wait, and a plain select stops at a
       // thousand rows anyway, so the far months came back empty.
       const from = new Date(weekStart); from.setDate(from.getDate() - 60);
       const to = new Date(weekStart); to.setDate(to.getDate() + 60);
-      const ce: any[] = [];
-      for (let page = 0; ; page += 1000) {
-        const { data: rows } = await supabase
-          .from("calendar_entries").select("*").in("user_id", seenIds)
-          .gte("entry_date", isoOf(from)).lte("entry_date", isoOf(to))
-          .order("entry_date", { ascending: true })
-          .range(page, page + 999);
-        ce.push(...(rows ?? []));
-        if (!rows || rows.length < 1000) break;
-      }
+      const entriesP = (async () => {
+        const ce: any[] = [];
+        for (let page = 0; ; page += 1000) {
+          const { data: rows } = await supabase
+            .from("calendar_entries").select("*").in("user_id", seenIds)
+            .gte("entry_date", isoOf(from)).lte("entry_date", isoOf(to))
+            .order("entry_date", { ascending: true })
+            .range(page, page + 999);
+          ce.push(...(rows ?? []));
+          if (!rows || rows.length < 1000) break;
+        }
+        return ce;
+      })();
+      // Targets come from Management (per-consultant, monthly). We load THIS
+      // user's row and subdivide the monthly figures per view (see monthlyTargets).
+      const [ce, ut, vac] = await Promise.all([
+        entriesP,
+        Promise.resolve(supabase.from("user_targets").select("min_days_month, min_billing_month, high_days_month, high_billing_month").in("user_id", seenIds).maybeSingle()).then((r: any) => r?.data ?? null).catch(() => null),
+        Promise.resolve(supabase.from("vacations").select("id, vacation_date").in("user_id", seenIds)).then((r: any) => r?.data ?? []).catch(() => []),
+      ]);
+      if (!alive) return;
       setFirstLoad(false);
       setEntries((ce ?? []).map((r: Record<string, unknown>) => toEntry(r)));
-
-const { data: ea } = await supabase.from("entry_actuals").select("*");
-      setActuals(Object.fromEntries(((ea ?? []) as Record<string, unknown>[]).map((r) => [
-        r.entry_id as string,
-        {
-          startMin: Number(r.actual_start_min) || 0,
-          endMin: Number(r.actual_end_min) || 0,
-          billable: Number(r.actual_billable) || 0,
-          reason: (r.reason as string) ?? "",
-        },
-      ])));
-
-      const { data: cl } = await supabase.from("clients").select("id, name");
-      setClientNames(Object.fromEntries(((cl ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name])));
-      // which of a client's services (projects) a piece of work was for
-      const [{ data: pjAll }, { data: sv }] = await Promise.all([supabase.from("projects").select("id, service_id"), supabase.from("services").select("id, name")]);
-      const svName = new Map(((sv ?? []) as any[]).map((s) => [String(s.id), String(s.name ?? "")]));
-      setProjNames(Object.fromEntries(((pjAll ?? []) as any[]).map((p) => [String(p.id), svName.get(String(p.service_id)) || "Project"])));
-
-      // Targets now come from Management (per-consultant, monthly). We load THIS
-      // user's row and subdivide the monthly figures per view (see monthlyTargets).
-      const { data: ut } = await supabase
-        .from("user_targets")
-        .select("min_days_month, min_billing_month, high_days_month, high_billing_month")
-        .in("user_id", seenIds)
-        .maybeSingle();
       setTargets({
         perDay: 0,
         minPerDay: 0,
@@ -883,53 +920,25 @@ const { data: ea } = await supabase.from("entry_actuals").select("*");
         highPerMonth: Number(ut?.high_days_month) || 0,
         highRevenueMonth: Number(ut?.high_billing_month) || 0,
       });
-
-      // Each project's roles with their own rate; old projects read through their legacy columns.
-      const [{ data: pj }, roleList] = await Promise.all([
-        supabase.from("projects").select("id, role_lines, consultor_days, connector_days, supervision_days, price_per_day, supervision_price, discount_mode, discount_value, supervision_discount_mode, supervision_discount_value"),
-        loadRoles(),
-      ]);
-      const legacy = legacyRoleMap(roleList);
-      setAllRoles(roleList);
-      setProjLines(Object.fromEntries(((pj ?? []) as Record<string, unknown>[]).map((r) =>
-        [r.id as string, resolvedLinesOf({ roleLines: roleLinesOfRow(r) }, legacy)])));
-
-      const { data } = await supabase.from("work_types").select("*").order("created_at");
-      setWorkTypes((data ?? []).map((r: { id: string; name: string | null; client_related: boolean; color: string | null }) => ({
-        id: r.id,
-        name: r.name ?? "",
-        clientRelated: !!r.client_related,
-        color: r.color ?? "#12b57f",
-      })));
-
-      const { data: bp } = await supabase.from("billing_periods").select("period, cutoff_date");
-      if (bp) setCutoffs(Object.fromEntries((bp as { period: string; cutoff_date: string }[]).map((r) => [r.period, r.cutoff_date])));
-      const { data: inv } = await supabase.from("invoices").select("project_id, period, status");
-      if (inv) setLockedBills(new Set((inv as any[])
-        .filter((r) => r.status === "sent" || r.status === "paid")
-        .map((r) => `${r.project_id}|${r.period}`)));
-      const { data: bs } = await supabase.from("billing_settings").select("default_cutoff_day, vacation_days_per_year, hours_per_day").eq("id", "default").maybeSingle();
-      if (bs) {
-        setVacationAllowance(Number(bs.vacation_days_per_year ?? 22));
-        setHoursPerDay(Number(bs.hours_per_day) || 8);
-      }
-
-      const { data: hol } = await supabase.from("holidays").select("holiday_date, name");
-      setHolidays(((hol ?? []) as any[]).map((h) => ({ date: h.holiday_date, name: h.name ?? "" })));
-
-      const { data: vac } = await supabase.from("vacations").select("id, vacation_date").in("user_id", seenIds);
       setVacations(((vac ?? []) as any[]).map((v) => ({ id: v.id, date: v.vacation_date })));
-      if (bs) setDefaultCutoffDay(Number(bs.default_cutoff_day) || 0);
 
-      // Repeating entries of mine (76_calendar_series.sql; nothing if it isn't run yet).
-      if (myId) {
-        const { data: srs, error: sErr } = await supabase.from("calendar_series").select("*").eq("user_id", myId);
-        if (!sErr) setSeries(Object.fromEntries(((srs ?? []) as SeriesRow[]).map((r) => [r.id, r])));
-      }
+      // the actual hours of these entries only (in groups of 200 ids, all at once)
+      const ids = (ce as any[]).map((r) => String(r.id));
+      const groups: string[][] = [];
+      for (let i = 0; i < ids.length; i += 200) groups.push(ids.slice(i, i + 200));
+      const eas = await Promise.all(groups.map((g) => Promise.resolve(supabase.from("entry_actuals").select("*").in("entry_id", g)).then((r: any) => (r?.data ?? []) as any[]).catch(() => [] as any[])));
+      if (!alive) return;
+      setActuals(Object.fromEntries(eas.flat().map((r: Record<string, unknown>) => [
+        r.entry_id as string,
+        {
+          startMin: Number(r.actual_start_min) || 0,
+          endMin: Number(r.actual_end_min) || 0,
+          billable: Number(r.actual_billable) || 0,
+          reason: (r.reason as string) ?? "",
+        },
+      ])));
     })();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => { alive = false; };
     // weekStart too: the window follows whatever week is on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seenKey, reloadKey, weekStart.getFullYear(), weekStart.getMonth()]);
@@ -1672,8 +1681,14 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
           </div>
           <div className="cal-view-seg" data-view={view}>
             <span className="cal-view-slider" />
-            <button className={view === "week" ? "is-on" : ""} onClick={() => switchView("week")} title="Week (W)">Week</button>
-            <button className={view === "month" ? "is-on" : ""} onClick={() => switchView("month")} title="Month (M)">Month</button>
+            <button className={view === "week" ? "is-on" : ""} onClick={() => switchView("week")} title="Week (W)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M9.2 10v10M14.8 10v10" /></svg>
+              <span>Week</span>
+            </button>
+            <button className={view === "month" ? "is-on" : ""} onClick={() => switchView("month")} title="Month (M)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M3.5 15h17M9.2 10v10M14.8 10v10" /></svg>
+              <span>Month</span>
+            </button>
           </div>
           <div className="cv-nav">
             {/* Today only shows once you leave the current week / month (it slides in and out) */}
@@ -1714,17 +1729,27 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
             const ships = list.filter((e) => e.kind === "shipment").length;
             return (
               <div key={uid} className="cv-stat" title={`${nameOf(uid) || "You"}: ${num2(onClients)}h on clients · ${num2(all)}h logged in all${ships ? ` · ${ships} shipment${ships === 1 ? "" : "s"}` : ""}`}>
-                {viewingOther && <i className="cv-stat-dot" style={{ background: colourOf(uid) }} />}
-                {viewingOther && <span className="cv-stat-who">{uid === myId ? "You" : (nameOf(uid) || "").split(" ")[0]}</span>}
-                <b><CountUp v={onClients} dec={1} /><em>h</em></b>
-                {!viewingOther && <span className="cv-stat-sub">on clients · {num2(all)}h in all</span>}
+                {/* Enterprise's figure (2026-11-23): ring + label + value; the ring fills with the share of the hours on clients */}
+                <StatRing tone={viewingOther ? colourOf(uid) : "#12a374"} plan={null} done={all > 0 ? (onClients / all) * 100 : null} icon="days" />
+                <span className="cv-stat-txt">
+                  <span className="cv-stat-k">{viewingOther ? (uid === myId ? "You" : (nameOf(uid) || "").split(" ")[0]) : <>On clients <em>· {num2(all)}h in all</em></>}</span>
+                  <span className="cv-stat-v"><b><CountUp v={onClients} dec={1} /><em>h</em></b></span>
+                </span>
               </div>
             );
           })}
           {baseCut && (
-            <div className={`cv-stat is-cut ${baseCut.left <= 3 ? "is-hot" : ""}`} title={`Work logged up to ${baseCut.label} is invoiced the day after (Billing › Automatic invoices)`}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 21V4h11l-1.5 4H20l-1.5 4H15v9" /></svg>
-              <span>{baseCut.left === 0 ? "Cutoff today" : `${baseCut.left}d to cutoff`}</span>
+            <div className={`cv-stat is-cut ${baseCut.left <= 3 ? "is-hot" : baseCut.left <= 7 ? "is-warm" : ""}`} tabIndex={0}
+              title={`Work logged up to ${baseCut.label} is invoiced the day after (Billing › Automatic invoices)`} aria-label={`Billing cutoff: ${baseCut.label}`}>
+              {/* a ring that empties as the cutoff comes closer, a lock in it; the days slide out on hover */}
+              <span className="cv-cut-ring" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle className="is-track" cx="12" cy="12" r="10" /><circle className="is-val" cx="12" cy="12" r="10" pathLength={100} strokeDasharray="100" strokeDashoffset={100 - Math.round(Math.max(0, Math.min(1, baseCut.left / 30)) * 100)} /></svg>
+                <svg className="cv-cut-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="11" width="12" height="9" rx="2" /><path d="M9 11V8a3 3 0 0 1 6 0v3" /></svg>
+              </span>
+              <span className="cv-cut-l">
+                <span className="cv-stat-k">Billing cutoff</span>
+                <span className="cv-cut-v">{baseCut.left === 0 ? "Cutoff today" : <><b>{baseCut.left} {baseCut.left === 1 ? "day" : "days"}</b> · {baseCut.label}</>}</span>
+              </span>
             </div>
           )}
         </div>
@@ -2425,3 +2450,21 @@ attendees: modal.attendees,
     </div>
   );
 }
+
+/** A KPI's ring in the header: how far along it is (planned lightly, confirmed in full), or just its icon when there is no target. */
+function StatRing({ tone, plan, done, icon }: { tone: string; plan: number | null; done: number | null; icon: "days" | "euro" }) {
+  const off = (p: number | null) => 100 - Math.round(Math.max(0, Math.min(100, p ?? 0)));
+  return (
+    <span className="cv-ring" style={{ ["--tone" as string]: tone }} aria-hidden="true">
+      <svg viewBox="0 0 36 36">
+        <circle className="is-track" cx="18" cy="18" r="15" />
+        {plan !== null && <circle className="is-plan" cx="18" cy="18" r="15" pathLength={100} strokeDasharray="100" strokeDashoffset={off(plan)} />}
+        {done !== null && <circle className="is-val" cx="18" cy="18" r="15" pathLength={100} strokeDasharray="100" strokeDashoffset={off(done)} />}
+      </svg>
+      {icon === "days"
+        ? <svg className="cv-ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></svg>
+        : <svg className="cv-ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.5 6.5A7 7 0 1 0 17.5 17.5M4 10.5h9M4 13.5h9" /></svg>}
+    </span>
+  );
+}
+
