@@ -1,0 +1,143 @@
+/* JourneyRoad — a journey drawn as a road (see JourneyRoad.tsx) */
+.jr { --jr-ink: #111815; --jr-lime: #c3ef5c; --jr-pine: #1d8a62; position: relative; min-width: 0; min-height: 0; width: 100%; height: 100%; border-radius: 22px; overflow: hidden; font-family: "Inter", system-ui, sans-serif;
+  background: radial-gradient(70% 60% at 88% 45%, rgba(195, 239, 92, 0.18), transparent 70%), radial-gradient(60% 70% at 8% 60%, rgba(29, 138, 98, 0.08), transparent 70%), linear-gradient(180deg, #fafbfa, #f1f4f2); }
+.jr::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(17, 24, 21, 0.07) 1px, transparent 1.2px); background-size: 22px 22px; mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); pointer-events: none; }
+.jr-road { position: absolute; inset: 0; overflow: visible; }
+.jr-road path { fill: none; stroke-linecap: round; }
+/* the road draws itself, segment after segment, at one even pace */
+.jr-edge, .jr-way { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: jr-draw var(--step, 0.4s) linear forwards; animation-delay: var(--t, 0s); }
+.jr-edge { stroke: #fff; filter: drop-shadow(0 10px 14px rgba(17, 24, 21, 0.14)); }
+.jr-way { stroke: url(#jr-g); }
+.jr-seg.is-lane-replied .jr-way { stroke: #c3ef5c; } .jr-seg.is-lane-opened .jr-way { stroke: #1d8a62; } .jr-seg.is-lane-none .jr-way { stroke: #b9c2bd; }
+@keyframes jr-draw { to { stroke-dashoffset: 0; } }
+/* then the dashes flow towards the goal */
+.jr-dash { stroke: rgba(255, 255, 255, 0.9); stroke-width: 2; stroke-dasharray: 2 10; opacity: 0; animation: jr-fade 0.5s ease forwards, jr-flow 1.4s linear infinite; animation-delay: calc(var(--t, 0s) + var(--step, 0.4s)), 0s; }
+@keyframes jr-fade { to { opacity: 1; } }
+@keyframes jr-flow { to { stroke-dashoffset: -12; } }
+.jr-seg { transition: opacity 0.35s; }
+.jr-seg.is-off { opacity: 0.18; }
+.jr-runner { fill: #e9ffb0; opacity: 0; }
+/* the share that went on */
+.jr-pct { position: absolute; z-index: 2; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--jr-ink); color: #fff; font-size: 11px; font-weight: 700;
+  box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.6); animation: jr-chip 0.45s cubic-bezier(0.34, 1.45, 0.5, 1) both; animation-delay: var(--t, 0s); transition: opacity 0.35s; }
+.jr-pct svg { color: var(--jr-lime); }
+.jr-pct.is-off { opacity: 0.22; }
+@keyframes jr-chip { from { opacity: 0; transform: translate(-50%, -50%) scale(0.4); } }
+.jr-lane-k { position: absolute; z-index: 2; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 10px; border-radius: 999px; background: #fff; color: #3a4741; font-size: 11.5px; font-weight: 650; white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 8px 16px -12px rgba(17, 24, 21, 0.45); animation: jr-chip 0.45s cubic-bezier(0.34, 1.45, 0.5, 1) both; animation-delay: var(--t, 0s); transition: opacity 0.35s; }
+.jr-lane-k em { font-style: normal; font-weight: 800; color: var(--jr-ink); }
+.jr-lane-k small { font-size: 10.5px; color: #9aa39e; }
+.jr-lane-k.is-lane-replied { background: var(--jr-ink); color: #fff; } .jr-lane-k.is-lane-replied em { color: var(--jr-lime); }
+.jr-lane-k.is-off { opacity: 0.3; }
+/* a stop: it pops in as the road reaches it */
+.jr-stop { position: absolute; z-index: 3; width: 0; height: 0; animation: jr-pop 0.55s cubic-bezier(0.34, 1.56, 0.5, 1) both; animation-delay: var(--t, 0s); transition: opacity 0.35s; }
+@keyframes jr-pop { from { opacity: 0; transform: scale(0.3); } }
+.jr-stop.is-off { opacity: 0.32; }
+.jr-pin { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: 52px; height: 52px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #fff; color: #3a4741; cursor: pointer;
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.75), 0 12px 24px -10px rgba(17, 24, 21, 0.5); transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.5, 1), box-shadow 0.25s; }
+.jr-pin svg { width: 19px; height: 19px; }
+.jr-pin:hover { transform: translate(-50%, -50%) scale(1.1); }
+.jr-stop.is-compact .jr-pin { width: 40px; height: 40px; }
+.jr-stop.is-compact .jr-pin svg { width: 16px; height: 16px; }
+.jr-stop.is-start .jr-pin { background: var(--jr-ink); color: #fff; }
+.jr-stop.is-got .jr-pin, .jr-stop.is-mail .jr-pin { background: #fff; color: var(--jr-pine); }
+.jr-stop.is-opened .jr-pin, .jr-stop.is-lane-opened .jr-pin { background: var(--jr-pine); color: #fff; }
+.jr-stop.is-clicked .jr-pin { background: #9bd13a; color: #16220a; }
+.jr-stop.is-wait .jr-pin { background: #fff; color: #a8721a; }
+.jr-stop.is-task .jr-pin { background: #efe9fe; color: #6d4fd6; }
+.jr-stop.is-end .jr-pin, .jr-stop.is-lane-none .jr-pin { background: #eef1ef; color: #3a4741; }
+.jr-stop.is-lane-replied .jr-pin { background: var(--jr-ink); color: var(--jr-lime); }
+.jr-stop.is-goal .jr-pin { width: 64px; height: 64px; background: radial-gradient(circle at 50% 35%, #247d59, #0a2a1e); color: var(--jr-lime); box-shadow: 0 0 0 5px var(--jr-lime), 0 16px 30px -10px rgba(10, 42, 30, 0.8); }
+.jr-stop.is-goal .jr-pin::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; box-shadow: 0 0 0 0 rgba(195, 239, 92, 0.55); animation: jr-pulse 2.4s ease-out infinite; animation-delay: calc(var(--t, 0s) + 0.6s); }
+@keyframes jr-pulse { 0% { box-shadow: 0 0 0 0 rgba(195, 239, 92, 0.55); } 70%, 100% { box-shadow: 0 0 0 18px rgba(195, 239, 92, 0); } }
+.jr-flag { position: absolute; top: -26px; left: 50%; width: 2px; height: 24px; background: var(--jr-ink); transform-origin: bottom; animation: jr-flag-up 0.5s cubic-bezier(0.34, 1.56, 0.5, 1) both; animation-delay: calc(var(--t, 0s) + 0.3s); }
+.jr-flag::after { content: ""; position: absolute; top: 0; left: 2px; width: 17px; height: 11px; border-radius: 0 3px 3px 0; background: var(--jr-lime); box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.4); transform-origin: left; animation: jr-wave 2.6s ease-in-out infinite; }
+@keyframes jr-flag-up { from { transform: scaleY(0); } }
+@keyframes jr-wave { 0%, 100% { transform: skewY(0deg) scaleX(1); } 50% { transform: skewY(-6deg) scaleX(0.9); } }
+.jr-stop.is-hit .jr-pin { box-shadow: 0 0 0 5px var(--jr-ink), 0 12px 24px -10px rgba(17, 24, 21, 0.5); }
+.jr-out { position: absolute; left: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: 230px; }
+.jr-stop.is-down .jr-out { top: 40px; }
+.jr-stop.is-up .jr-out { bottom: 40px; flex-direction: column-reverse; }
+.jr-stop.is-goal.is-down .jr-out { top: 50px; }
+.jr-stop.is-goal.is-up .jr-out { bottom: 66px; }
+.jr-stop.is-compact .jr-out { top: 28px; gap: 5px; max-width: 170px; }
+.jr-stop.is-compact.is-up .jr-out { top: auto; bottom: 28px; }
+.jr-here { position: absolute; top: -6px; right: -8px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; background: var(--jr-ink); color: #fff;
+  font-style: normal; font-size: 11px; font-weight: 750; box-shadow: 0 0 0 2px #fff; animation: jr-chip 0.45s cubic-bezier(0.34, 1.45, 0.5, 1) both; animation-delay: calc(var(--t, 0s) + 0.2s); }
+.jr-here.is-sel { background: var(--jr-lime); color: #16220a; box-shadow: 0 0 0 2px var(--jr-ink); }
+.jr-here.is-hit { box-shadow: 0 0 0 3px #9bd13a; }
+.jr-lab { display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.2; }
+.jr-tag { margin-bottom: 4px; padding: 2px 8px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.1); font-size: 10.5px; font-weight: 700; color: #3a4741; white-space: nowrap; }
+.jr-tag.is-lane-replied { background: var(--jr-ink); color: var(--jr-lime); }
+.jr-tag.is-lane-opened { background: #dff1e8; color: #0a6a4a; }
+.jr-lab b { max-width: 210px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #3a4741; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-lab em { font-style: normal; font: 750 24px/1.15 "Inter", system-ui, sans-serif; letter-spacing: -0.03em; color: var(--jr-ink); }
+.jr-lab em small { font-size: 12px; font-weight: 650; color: #9aa39e; letter-spacing: 0; }
+.jr-lab i { max-width: 210px; font-style: normal; font-size: 11px; color: #7b8580; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jr-stop.is-compact .jr-lab b { max-width: 160px; font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
+.jr-stop.is-compact .jr-lab em { font-size: 17px; }
+.jr-stop.is-compact .jr-lab i { max-width: 160px; }
+.jr-stop.is-goal .jr-lab em { color: #0f3d2c; }
+.jr-park { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 10px 9px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.94); cursor: pointer; font-family: inherit;
+  box-shadow: 0 1px 2px rgba(17, 24, 21, 0.06), 0 12px 24px -16px rgba(17, 24, 21, 0.45); transition: box-shadow 0.2s, transform 0.35s cubic-bezier(0.34, 1.56, 0.5, 1);
+  animation: jr-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--t, 0s) + 0.18s); }
+@keyframes jr-rise { from { opacity: 0; transform: translateY(8px); } }
+.jr-stop.is-up .jr-park { animation-name: jr-drop; }
+@keyframes jr-drop { from { opacity: 0; transform: translateY(-8px); } }
+.jr-park:hover { transform: translateY(-2px); }
+.jr-park.is-sel { box-shadow: 0 0 0 2px var(--jr-ink), 0 12px 24px -16px rgba(17, 24, 21, 0.45); }
+.jr-park.is-replied, .jr-park.is-lane-replied { background: var(--jr-ink); }
+.jr-park.is-replied.is-sel { box-shadow: 0 0 0 2px var(--jr-lime), 0 12px 24px -16px rgba(17, 24, 21, 0.45); }
+.jr-park.is-failed { background: #fdf0ee; }
+.jr-pk { font-size: 11.5px; font-weight: 650; color: #3a4741; white-space: nowrap; }
+.jr-park.is-replied .jr-pk, .jr-park.is-lane-replied .jr-pk { color: var(--jr-lime); }
+.jr-stop.is-compact .jr-park { padding: 6px 8px 7px; gap: 4px; }
+.jr-stop.is-compact .jr-pk { font-size: 10.5px; }
+.jr-avs { display: flex; padding-left: 7px; }
+.jr-av { flex: none; width: 30px; height: 30px; margin-left: -7px; display: grid; place-items: center; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; background: #eef1ef; color: #3a4741; font-size: 10px; font-weight: 700; cursor: pointer; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.5, 1); }
+.jr-stop.is-compact .jr-av { width: 24px; height: 24px; margin-left: -6px; font-size: 8.5px; }
+.jr-park.is-opened .jr-av, .jr-park.is-lane-opened .jr-av { background: #dff1e8; color: #0a6a4a; }
+.jr-park.is-clicked .jr-av { background: #eef7dc; color: #3d6b10; }
+.jr-park.is-replied .jr-av, .jr-park.is-lane-replied .jr-av { background: var(--jr-lime); color: #16220a; border-color: var(--jr-ink); }
+.jr-park.is-failed .jr-av { background: #fdecea; color: #b3261e; }
+.jr-av.has-t { box-shadow: 0 0 0 2px var(--k, #c9bdf5); }
+.jr-av.is-t-done { --k: #9bd13a; } .jr-av.is-t-accepted { --k: #7c5ce0; } .jr-av.is-t-late { --k: #e0796b; } .jr-av.is-t-waiting { --k: #c9bdf5; }
+.jr-av:hover { transform: translateY(-3px) scale(1.14); z-index: 2; }
+.jr-av.is-hit { transform: scale(1.2); box-shadow: 0 0 0 3px var(--jr-ink); z-index: 3; }
+.jr-av.is-more { background: var(--jr-ink); color: #fff; cursor: default; }
+.jr-park.is-replied .jr-av.is-more, .jr-park.is-lane-replied .jr-av.is-more { background: #fff; color: var(--jr-ink); }
+.jr-av.is-more:hover { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .jr-edge, .jr-way { animation: none; stroke-dashoffset: 0; }
+  .jr-dash { animation: none; opacity: 1; }
+  .jr-stop, .jr-pct, .jr-lane-k, .jr-park, .jr-flag, .jr-flag::after, .jr-stop.is-goal .jr-pin::after { animation: none; }
+  .jr-runner { display: none; }
+}
+
+/* the mouse on a stop: the road up to it lights up, the rest steps back; the stop lifts and says what it holds */
+.jr-seg { transition: opacity 0.3s ease, filter 0.3s ease; }
+.jr-seg.is-dim { opacity: 0.22; }
+.jr-seg.is-hl .jr-way { filter: drop-shadow(0 0 7px rgba(195, 239, 92, 0.75)); }
+.jr-pct { transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.5, 1); }
+.jr-pct.is-dim { opacity: 0.25; }
+.jr-pct.is-hl { transform: translate(-50%, -50%) scale(1.08); }
+.jr-stop { transition: opacity 0.3s ease, filter 0.3s ease; }
+.jr-stop.is-dim { opacity: 0.38; filter: saturate(0.6); }
+.jr-stop.is-hov { z-index: 8; }
+.jr-stop.is-hov .jr-pin { transform: translate(-50%, -50%) scale(1.16); box-shadow: 0 0 0 5px #fff, 0 0 0 10px rgba(195, 239, 92, 0.6), 0 20px 34px -12px rgba(17, 24, 21, 0.55); }
+.jr-stop.is-on:not(.is-hov) .jr-pin { box-shadow: 0 0 0 5px #fff, 0 0 0 8px rgba(195, 239, 92, 0.35), 0 12px 24px -10px rgba(17, 24, 21, 0.5); }
+.jr-lab em { display: inline-block; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.5, 1); }
+.jr-stop.is-hov .jr-lab em { transform: scale(1.1); }
+.jr-stop.is-hov .jr-lab b { color: var(--jr-ink); }
+.jr-park:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px rgba(17, 24, 21, 0.12), 0 18px 30px -16px rgba(17, 24, 21, 0.55); }
+.jr-park.is-replied:hover, .jr-park.is-lane-replied:hover { box-shadow: 0 0 0 2px var(--jr-lime), 0 18px 30px -16px rgba(17, 24, 21, 0.6); }
+.jr-tip { position: absolute; left: 0; bottom: 34px; z-index: 9; transform: translate(-50%, 6px) scale(0.96); display: flex; flex-direction: column; align-items: center; padding: 7px 11px; border-radius: 12px; background: var(--jr-ink); color: #fff; white-space: nowrap; line-height: 1.25; pointer-events: none; opacity: 0;
+  box-shadow: 0 14px 28px -14px rgba(0, 0, 0, 0.7); transition: opacity 0.18s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.5, 1); }
+.jr-tip b { font-size: 12px; font-weight: 700; color: var(--jr-lime); }
+.jr-tip i { font-style: normal; font-size: 11px; color: rgba(255, 255, 255, 0.72); }
+.jr-stop.is-goal .jr-tip { bottom: 44px; }
+.jr-stop.is-up .jr-tip { bottom: auto; top: 34px; transform: translate(-50%, -6px) scale(0.96); }
+.jr-stop.is-goal.is-up .jr-tip { top: 44px; }
+.jr-stop.is-hov .jr-tip { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.jr-stop.is-down:not(.is-compact) .jr-out { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.5, 1); }
+@media (prefers-reduced-motion: reduce) { .jr-tip, .jr-pct, .jr-seg, .jr-stop { transition: none; } }

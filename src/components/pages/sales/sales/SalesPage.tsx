@@ -6,6 +6,8 @@ import { useLocation } from "react-router-dom";
 import { EMPTY_RANGES, activeRangeCount, type SalesRanges } from "./SalesRangeFilter";
 import { ColumnHead, type ColumnHeadProps } from "../../../framework/ColumnHead";
 import SalesForecast, { type ForecastKpis } from "./SalesForecast";
+import SalesFunnel, { funnelPipelineOf } from "./SalesFunnel";
+import Select from "../../../framework/Select";
 import { supabase } from "../../../api/supabase";
 import { listCompanies, listContacts, myProfile, sessionUserId, loadPrefs, savePref, type Company, type Contact } from "../../companies/companiesApi";
 import { listPipelines, loadPipeline, loadPhasesByPipeline, sortPipelines, moveDealsToPipeline, type Pipeline, type Phase } from "../../settings/pipelineApi";
@@ -125,6 +127,7 @@ const SO_ICON = {
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
   board: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z",
   forecast: "M6 3v18M6 6.5h9M6 12h12M6 17.5h7M3.5 6.5h5M3.5 12h5M3.5 17.5h5",
+  funnel: "M3 5h18M6 10h12M9 15h6M11 20h2",
   clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2",
   report: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   export: "M12 4v11M7 10l5 5 5-5M5 20h14",
@@ -581,8 +584,8 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
   const [pendingHandover, setPendingHandover] = useState<{ plan: HandoverPlan; t: Tracking; phaseId: string; phases: Phase[] } | null>(null);
   /** Custom deal fields (Actions → Deal fields). */
   const [trackingFields, setTrackingFields] = useState<TrackingField[]>(() => snap0?.trackingFields ?? []);
-  const [view, setView] = useState<"list" | "kanban" | "forecast">("list");
-  useNavSection("/sales", 0, (part) => { if (part === "list" || part === "kanban" || part === "forecast") setView(part); });
+  const [view, setView] = useState<"list" | "kanban" | "funnel" | "forecast">("list");
+  useNavSection("/sales", 0, (part) => { if (part === "list" || part === "kanban" || part === "funnel" || part === "forecast") setView(part); });
   // List columns: saved per person (profile prefs), with a local copy so they show at once.
   const [cols, setCols] = useState<string[]>(() => {
     try { const v = JSON.parse(localStorage.getItem(COLS_PREF) ?? "null"); return Array.isArray(v) ? v : DEFAULT_COLS; } catch { return DEFAULT_COLS; }
@@ -599,6 +602,14 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
     savePref(COLS_PREF, next).catch(() => {});
   };
   const [fcKpi, setFcKpi] = useState<ForecastKpis | null>(null);
+  // Forecast switches, in the header: it always opens by month, at full value; "Today" brings today into view.
+  const [fcGroup, setFcGroup] = useState<"month" | "day">("month");
+  const [fcMode, setFcMode] = useState<"full" | "weighted">("full");
+  const [fcJump, setFcJump] = useState(0);
+  // Funnel switches, in the header too: which pipeline, and deals or value
+  const [fnPipe, setFnPipe] = useState("");
+  const [fnMeasure, setFnMeasure] = useState<"count" | "value">("count");
+  useEffect(() => { if (view === "forecast") { setFcGroup("month"); setFcMode("full"); } }, [view]);
   /** The forecast's own figures, offered first in its figure picker. */
   const fcDefs = useMemo<KpiDef[]>(() => {
     const k = fcKpi, eur = (n: number) => Math.round(n).toLocaleString("de-DE");
@@ -982,7 +993,8 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
   const canImport = !!perms?.import.value;
   const exportLevel = perms?.export.value ?? "none";
   const createLevel = perms?.create.value ?? "none";
-  const allowedViews = (["list", "kanban", "forecast"] as const).filter((v) => !perms || perms.views[v === "kanban" ? "board" : v].value);
+  // the funnel follows the list's permission (it shows the same deals, by stage)
+  const allowedViews = (["list", "kanban", "funnel", "forecast"] as const).filter((v) => !perms || perms.views[v === "kanban" ? "board" : v === "funnel" ? "list" : v].value);
   const access = useMemo(() => (perms ? accessFromPerms({
     me: me?.id ?? null, perms, roles: salesRoles, phaseByPipe, events: phaseEvents, handovers,
     onDeal: (t) => !!me && ((trackAssignees[t.id] ?? []).includes(me.id) || trackOwners[t.id] === me.id),
@@ -1234,6 +1246,8 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredBase, fStatus, sort, dview.sort, dealFields, probView, phaseByPipe, potentialTotals, me, titleById]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the funnel's pipeline: the one picked in the header, else the first with deals in view
+  const fnPid = useMemo(() => funnelPipelineOf(visiblePipelines, shown, fnPipe), [visiblePipelines, shown, fnPipe]);
 
   // Clicking the KPI card that is already active clears the filter again.
   // Status cards combine: Active + Won shows both; clicking an active card removes it.
@@ -1877,7 +1891,7 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
     <>
     <div className="sl sl-ov fh sl-mod" ref={fhRef} onPointerMove={soPointer} onPointerLeave={fhLeave} style={dealShown ? { display: "none" } : undefined}
       aria-busy={!!dealView && !dealShown || undefined}>
-      <header className="sl-head">
+      <header className={`sl-head ${view === "forecast" || view === "funnel" ? "is-fc" : ""}`}>
         <h1 className="sl-title">Deals</h1>
         <div className="so-hsearch">
           <span className="so-hsearch-ico" aria-hidden="true"><SoIcon d={SO_ICON.search} w={2.1} /></span>
@@ -1888,9 +1902,34 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
           <FilterBar fields={dealFields} view={dview} onView={setDView} total={mine.length} shown={shown.length} noun={["deal", "deals"]}
             saved={savedViews} onSaved={setSavedViews} openSignal={filtersTick} />
         </div>
+        {view === "funnel" && (
+          <div className="so-fcctl">
+            <Select className="so-fnpipe" value={fnPid} onChange={(v) => setFnPipe(v)} aria-label="Pipeline"
+              options={visiblePipelines.map((p) => ({ value: p.id, label: p.name, hint: `${shown.filter((t) => t.pipeline_id === p.id).length.toLocaleString("de-DE")} deals` }))} />
+            <span className="so-fcseg" role="tablist" aria-label="Measure">
+              <button type="button" role="tab" aria-selected={fnMeasure === "count"} className={fnMeasure === "count" ? "is-on" : ""} onClick={() => setFnMeasure("count")}>Deals</button>
+              <button type="button" role="tab" aria-selected={fnMeasure === "value"} className={fnMeasure === "value" ? "is-on" : ""} onClick={() => setFnMeasure("value")}>Value</button>
+            </span>
+          </div>
+        )}
+        {view === "forecast" && (
+          <div className="so-fcctl">
+            <span className="so-fcseg" role="tablist" aria-label="Group the forecast">
+              <button type="button" role="tab" aria-selected={fcGroup === "month"} className={fcGroup === "month" ? "is-on" : ""} onClick={() => setFcGroup("month")}>Month</button>
+              <button type="button" role="tab" aria-selected={fcGroup === "day"} className={fcGroup === "day" ? "is-on" : ""} onClick={() => setFcGroup("day")}>Day</button>
+            </span>
+            <span className="so-fcseg" role="tablist" aria-label="Value shown">
+              <button type="button" role="tab" aria-selected={fcMode === "full"} className={fcMode === "full" ? "is-on" : ""} onClick={() => setFcMode("full")} title="Each deal at its full value">Full value</button>
+              <button type="button" role="tab" aria-selected={fcMode === "weighted"} className={fcMode === "weighted" ? "is-on" : ""} onClick={() => setFcMode("weighted")} title="Each deal's value × its close probability">Weighted</button>
+            </span>
+            <button type="button" className="so-fctoday" onClick={() => setFcJump((x) => x + 1)} title="Jump to today">
+              <SoIcon d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 15h.01" w={2} />Today
+            </button>
+          </div>
+        )}
         {allowedViews.length > 1 && (
           <div className="so-views" data-view={view} role="tablist" aria-label="View">
-            <span className="so-views-pill" aria-hidden="true" style={{ transform: `translateX(${Math.max(0, allowedViews.indexOf(view)) * 94}px)` }} />
+            <span className="so-views-pill" aria-hidden="true" style={{ ["--vi" as string]: Math.max(0, allowedViews.indexOf(view)), transform: `translateX(${Math.max(0, allowedViews.indexOf(view)) * 94}px)` } as CSSProperties} />
             {allowedViews.includes("list") && (
               <button type="button" role="tab" aria-selected={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => setView("list")}>
                 <SoIcon d={SO_ICON.list} w={1.9} />List
@@ -1899,6 +1938,11 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
             {allowedViews.includes("kanban") && (
               <button type="button" role="tab" aria-selected={view === "kanban"} className={view === "kanban" ? "is-on" : ""} onClick={() => setView("kanban")}>
                 <SoIcon d={SO_ICON.board} w={1.9} />Board
+              </button>
+            )}
+            {allowedViews.includes("funnel") && (
+              <button type="button" role="tab" aria-selected={view === "funnel"} className={view === "funnel" ? "is-on" : ""} onClick={() => setView("funnel")}>
+                <SoIcon d={SO_ICON.funnel} w={1.9} />Funnel
               </button>
             )}
             {allowedViews.includes("forecast") && (
@@ -1983,7 +2027,15 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
               ownerName={(t) => (trackOwners[t.id] ? employeeById.get(trackOwners[t.id])?.name ?? null : null)}
               productName={(t) => productName(t.product_id)}
               onOpen={openDeal}
+              group={fcGroup}
+              valueMode={fcMode}
+              jumpSignal={fcJump}
             />
+          </div>
+        ) : view === "funnel" ? (
+          <div className="sl-scroll is-funnel">
+            <SalesFunnel trackings={shown} pipelineId={fnPid} measure={fnMeasure} phaseByPipe={phaseByPipe} events={phaseEvents}
+              potentialTotals={potentialTotals} trackTitle={trackTitle} companyName={companyName} onOpen={openDeal} />
           </div>
         ) : view === "kanban" ? (
           <KanbanView

@@ -5,15 +5,17 @@ import Select from "../../../framework/Select";
 import DatePicker from "../../../framework/DatePicker";
 import { NumInput } from "../../../framework/NumInput";
 import type { Product } from "../../settings/catalogApi";
-import ContractTermsForm, { Pct, Sec, Ico, TermInput, ContractSteps } from "./ContractTermsForm";
+import ContractTermsForm, { Pct, Sec, Ico, TermInput, StepsProvider, type StepsCtx } from "./ContractTermsForm";
 import ContractConfirm, { useEscape } from "./ContractConfirm";
 import { graceLabel } from "./ContractPlan";
-import ContractSummary, { PriceMatrix } from "./ContractSummary";
+import { PriceMatrix } from "./ContractSummary";
 import {
   contractFigures, contractDates, itemFigure, pricingMatrix, saveDealContract, deleteDealContract, uid, termLabel, PAY_LABEL,
   type DealContract, type ContractItem,
 } from "./contractsApi";
 import "./ContractTerms.css";
+import "./ContractModern.css";
+import { ContractTrack, ContractMilestones, PaymentPlan } from "./ContractPlan";
 
 import { PicOr } from "../../../framework/avatars";
 /* =====================================================================
@@ -26,6 +28,15 @@ import { PicOr } from "../../../framework/avatars";
 const num = (v: string) => { const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? n : 0; };
 const DOC = "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4";
 const BOX = "M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5";
+/** The six steps, asked one at a time, in plain words. */
+const STEPS: { id: string; label: string; q: string; help: string; ico: string }[] = [
+  { id: "includes", label: "Products", q: "What does the contract include?", help: "Add the products and fill in how much of each. Prices come from each product's calculator.", ico: "M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5" },
+  { id: "length", label: "Length", q: "How long do they commit?", help: "The longer they commit, the bigger the discount from the template.", ico: "M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" },
+  { id: "dates", label: "Dates", q: "When is it signed, and when does it start?", help: "Not signed yet? Leave it — dates count from today until you set it.", ico: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" },
+  { id: "pay", label: "Payment", q: "How will they pay?", help: "Paying earlier can earn a discount.", ico: "M2 7h20v12H2zM2 11h20M6 15h4" },
+  { id: "discounts", label: "Discounts", q: "Any discounts for this deal?", help: "Optional. Tick one from the template or add your own.", ico: "M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01" },
+  { id: "terms", label: "Terms", q: "Invoicing, increments and renewal", help: "Already set from the template — change it only if something else was agreed.", ico: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4" },
+];
 const billLabel = (p: Product) => (p.billing === "recurring" ? (p.billing_period === "yearly" ? "Yearly" : "Monthly") : "One-time");
 
 export default function ContractModal({ contract, products, money, readOnly, onClose, onSaved, onDeleted }: {
@@ -57,12 +68,46 @@ export default function ContractModal({ contract, products, money, readOnly, onC
     setD({ items: [...d.items, { id: uid(), product_id: pid, tier_id: p.tiers[0]?.id ?? null, values, quantity: 1 }] });
   };
   const dirty = JSON.stringify(c) !== JSON.stringify(contract);
+  // one step at a time: the stepper on top, Back / Next at the bottom, the summary on the right jumps to any step
+  const [step, setStep] = useState<string>("includes");
+  const [seen, setSeen] = useState<Set<string>>(() => new Set(c.id ? STEPS.map((s) => s.id) : ["includes"]));
+  const go = (id: string) => { setStep(id); setSeen((x) => new Set(x).add(id)); requestAnimationFrame(() => document.querySelector(".ctm3-body")?.scrollTo({ top: 0, behavior: "smooth" })); };
+  const si = Math.max(0, STEPS.findIndex((s) => s.id === step));
+  const cur = STEPS[si];
+  const stepsCtx: StepsCtx = { open: step, setOpen: (id) => { if (id) go(id); }, order: STEPS.map((s) => s.id), done: seen, finish: () => {} };
   const [ask, setAsk] = useState<null | "close" | "remove">(null);
   const close = () => { if (dirty && !readOnly) { setAsk("close"); return; } onClose(); };
   useEscape(() => { if (ask) setAsk(null); else close(); });
   const dt = contractDates(d);
   const pd = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   const itemsYear = d.items.reduce((s, it) => s + itemFigure(it, byId.get(it.product_id)).perYear, 0);
+  const yMax = Math.max(1, ...f.years.map((y) => Math.max(y.list, y.net)));
+  const onDisc = d.discounts.filter((x) => x.on);
+  /** What each step is set to, in a few words (stepper + summary). */
+  const stepValue = (id: string): string => {
+    if (id === "includes") { const names = [...d.items.map((it) => byId.get(it.product_id)?.name ?? "Product"), ...(Number(d.fee) ? ["Fee"] : [])]; return names.length ? names.join(", ") : "Nothing yet"; }
+    if (id === "length") return termLabel(d.term);
+    if (id === "dates") return pd(dt.start);
+    if (id === "pay") return PAY_LABEL[d.payment];
+    if (id === "discounts") return onDisc.length ? onDisc.map((x) => x.name || "Discount").join(", ") : "None";
+    return d.autoRenew ? `Renews · ${d.noticeDays ?? 0} days' notice` : "Ends, no renewal";
+  };
+  /** …and in two or three words, under each step on top. */
+  const stepShort = (id: string): string => {
+    if (id === "includes") { const n = d.items.length + (Number(d.fee) ? 1 : 0); return n ? `${n} item${n === 1 ? "" : "s"} · ${money(itemsYear + (Number(d.fee) || 0))}` : "Nothing yet"; }
+    if (id === "dates") return pd(dt.start);
+    if (id === "discounts") return onDisc.length ? `${onDisc.length} applied` : "None";
+    if (id === "terms") return d.autoRenew ? "Renews" : "Ends";
+    return stepValue(id);
+  };
+  const stepFig = (id: string): string | null => {
+    if (id === "includes") return itemsYear + (Number(d.fee) || 0) > 0 ? `${money(itemsYear + (Number(d.fee) || 0))}/yr` : null;
+    if (id === "length") return f.durationPct ? `−${f.durationPct}%` : null;
+    if (id === "pay") return f.paymentPct ? `−${f.paymentPct}%` : null;
+    if (id === "discounts") return onDisc.length ? `−${onDisc.map((x) => (x.mode === "pct" ? `${x.value}%` : money(x.value))).join(" ")}` : null;
+    if (id === "dates") return `→ ${pd(f.end)}`;
+    return null;
+  };
 
   const save = async () => {
     setBusy(true); setErr(null);
@@ -82,22 +127,43 @@ export default function ContractModal({ contract, products, money, readOnly, onC
 
   return createPortal(
     <div className="ctm-back" onMouseDown={close}>
-      <div className="ctm" role="dialog" aria-modal="true" aria-label="Contract" onMouseDown={(e) => e.stopPropagation()}>
-        <header className="ctm-h">
-          <span className="ctm-ico" aria-hidden="true"><Ico d={DOC} /></span>
-          <div className="ctm-h-t">
-            <em>Contract on the deal{readOnly ? " · read only" : ""}</em>
-            <input className="ctm-name" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} placeholder="Name the contract" disabled={readOnly} aria-label="Contract name" />
-          </div>
-          <span className="ctm-pill" title="What it comes to with these terms">
-            <span><em>{termLabel(d.term)} · {PAY_LABEL[d.payment]}</em><b>{money(f.total)}</b></span>
-          </span>
-          <button type="button" className="ctm-x" onClick={close} aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
-        </header>
+      <div className="ctm ctm2 ctm3" role="dialog" aria-modal="true" aria-label="Contract" onMouseDown={(e) => e.stopPropagation()}>
+        {/* ============================================ panel 1 · the contract, step by step */}
+        <section className="ctm2-calc">
+          <header className="ctm-h ctm2-head">
+            <span className="ctm-ico" aria-hidden="true"><Ico d={DOC} /></span>
+            <div className="ctm-h-t">
+              <em>Contract on the deal{readOnly ? " · read only" : ""}</em>
+              <input className="ctm-name" value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} placeholder="Name the contract" disabled={readOnly} aria-label="Contract name" />
+            </div>
+            {!readOnly && c.id && <button type="button" className="ctm-del" onClick={() => setAsk("remove")} disabled={busy}>Remove from the deal</button>}
+            <button type="button" className="ctm-x" onClick={close} aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          </header>
 
-        <div className="ctm-body">
-          <fieldset className="ctm-main" disabled={readOnly}>
-            <ContractSteps order={["includes", "length", "dates", "pay", "discounts", "terms"]} start={c.id || readOnly ? null : "includes"} allDone={!!c.id}>
+          {/* the steps: where you are, what's done, jump to any */}
+          <nav className="ctm3-steps" aria-label="Contract steps">
+            {STEPS.map((s, i) => {
+              const val = stepShort(s.id);
+              return (
+                <button key={s.id} type="button" className={`ctm3-step ${s.id === step ? "is-on" : ""} ${seen.has(s.id) && s.id !== step ? "is-done" : ""}`} onClick={() => go(s.id)} aria-current={s.id === step ? "step" : undefined}>
+                  <span className="ctm3-step-n">{seen.has(s.id) && s.id !== step ? <Ico d="M5 12l5 5 9-10" w={2.6} /> : i + 1}</span>
+                  <span className="ctm3-step-t"><b>{s.label}</b><em title={val}>{val}</em></span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="ctm3-q" key={step}>
+            <span className="ctm3-q-ico" aria-hidden="true"><Ico d={cur.ico} w={2} /></span>
+            <div>
+              <em>Step {si + 1} of {STEPS.length}</em>
+              <h3>{cur.q}</h3>
+              <p>{cur.help}</p>
+            </div>
+          </div>
+
+          <fieldset className="ctm-main ctm2-main ctm3-body" disabled={readOnly}>
+            <StepsProvider value={stepsCtx}>
             <Sec id="includes" summary={d.items.length || Number(d.fee) ? `${[...d.items.map((it) => byId.get(it.product_id)?.name ?? "Product"), ...(Number(d.fee) ? ["Fee of its own"] : [])].join(" · ")} — ${money(itemsYear + (Number(d.fee) || 0))} a year` : "Nothing yet — add products or a fee"} icon={BOX} n={1} title="What it includes" sub="Each product at what its calculator gives — its own discounts, term and increments are left out: the contract's apply"
               aside={d.items.length > 0 ? <span className="ctm-sec-fig">{money(itemsYear + (Number(d.fee) || 0))}<em>a year</em></span> : undefined}>
               <div className="ctm-items">
@@ -204,23 +270,120 @@ export default function ContractModal({ contract, products, money, readOnly, onC
                   </div>
                 ),
               }} />
-            </ContractSteps>
+            </StepsProvider>
           </fieldset>
 
-          <aside className="ctm-side">
-            <ContractSummary f={f} money={money} note={!d.signed && !d.start ? "Not signed yet: dates count from today until you set the signing day." : undefined}
-              matrix={<PriceMatrix m={m} term={d.term} payment={d.payment} money={money} onPick={readOnly ? undefined : (t, p) => setD({ term: t, payment: p })} />} />
-          </aside>
-        </div>
+          <footer className="ctm3-nav">
+            <button type="button" className="ctm3-back" onClick={() => si > 0 && go(STEPS[si - 1].id)} disabled={si === 0}>
+              <Ico d="M19 12H5M11 18l-6-6 6-6" w={2.2} />Back
+            </button>
+            <span className="ctm3-prog" aria-hidden="true"><i style={{ width: `${((si + 1) / STEPS.length) * 100}%` }} /></span>
+            {si < STEPS.length - 1 ? (
+              <button type="button" className="ctm3-next" onClick={() => go(STEPS[si + 1].id)}>
+                Next: {STEPS[si + 1].label}<span><Ico d="M5 12h14M13 6l6 6-6 6" w={2.4} /></span>
+              </button>
+            ) : !readOnly ? (
+              <button type="button" className="ctm3-next is-save" onClick={save} disabled={busy || (!dirty && !!c.id)}>
+                {busy ? "Saving…" : c.id ? "Save contract" : "Add to the deal"}<span><Ico d="M5 12l5 5 9-10" w={2.6} /></span>
+              </button>
+            ) : <span />}
+          </footer>
+        </section>
 
-        <footer className="ctm-f">
-          {err && <p className="ctm-err">{err}</p>}
-          {!readOnly && c.id && <button type="button" className="ctm-del" onClick={() => setAsk("remove")} disabled={busy}>Remove from the deal</button>}
-          <span className="ctm-f-sp" />
-          <span className="ctm-f-sum">Year 1 <b>{money(f.firstYear)}</b> · {f.invoices.length} invoice{f.invoices.length === 1 ? "" : "s"}</span>
-          <button type="button" className="ctm-btn" onClick={close}>{readOnly ? "Close" : "Cancel"}</button>
-          {!readOnly && <button type="button" className="ctm-btn is-main" onClick={save} disabled={busy || (!dirty && !!c.id)}>{busy ? "Saving…" : c.id ? "Save contract" : "Add to the deal"}</button>}
-        </footer>
+        {/* ============================================ panel 2 · what it comes to, live */}
+        <aside className="ctm2-viz">
+          <div className="ctm2-viz-head">
+            <span className="ctm2-live"><i />Live result</span>
+            <span className="ctm2-term">{termLabel(d.term)} · {PAY_LABEL[d.payment]}</span>
+          </div>
+          <div className="ctm2-hero">
+            <span className="ctm2-hero-k">Contract total</span>
+            <b className="ctm2-hero-v">{money(f.total)}</b>
+            <div className="ctm2-chips">
+              <span className="ctm2-chip">Year 1 <b>{money(f.firstYear)}</b></span>
+              {f.discount > 0.5 && <span className="ctm2-chip is-save">−{money(f.discount)} · {Math.round((f.discount / Math.max(1, f.list)) * 100)}%</span>}
+              <span className="ctm2-chip">{f.invoices.length} invoice{f.invoices.length === 1 ? "" : "s"}</span>
+            </div>
+          </div>
+
+          <div className="ctm2-viz-scroll">
+            {/* the contract in plain words: each line jumps to its step */}
+            <div className="ctm2-card ctm3-sum">
+              <div className="ctm2-card-h"><b>Summary</b><small>click a line to change it</small></div>
+              {STEPS.map((s) => {
+                const v = stepValue(s.id), fig = stepFig(s.id);
+                return (
+                  <button key={s.id} type="button" className={`ctm3-sum-r ${s.id === step ? "is-on" : ""}`} onClick={() => go(s.id)}>
+                    <span className="ctm3-sum-i" aria-hidden="true"><Ico d={s.ico} w={2} /></span>
+                    <span className="ctm3-sum-k">{s.label}</span>
+                    <span className="ctm3-sum-v" title={v}>{v}</span>
+                    {fig && <b className={fig.startsWith("−") ? "is-off" : ""}>{fig}</b>}
+                  </button>
+                );
+              })}
+              <div className="ctm2-sum">
+                {f.breakdown.map((b, i) => (
+                  <div key={i} className={`ctm2-sum-r ${b.amount < 0 ? "is-off" : ""}`}><span title={b.label}>{b.label}</span><b>{b.amount < 0 ? `−${money(-b.amount)}` : money(b.amount)}</b></div>
+                ))}
+                {f.incrementsWaived && <div className="ctm2-sum-r is-info"><span>Yearly increments waived: paid upfront</span><b>—</b></div>}
+                <div className="ctm2-sum-r is-total"><span>Total</span><b>{money(f.total)}</b></div>
+              </div>
+            </div>
+
+            {/* every contract year: list behind, what's paid in front */}
+            {f.years.length > 0 && (
+              <div className="ctm2-card">
+                <div className="ctm2-card-h"><b>Contract years</b><small>{f.discount > 0.5 ? "list → net" : "net"}</small></div>
+                <div className="ctm2-years" style={{ ["--n" as any]: f.years.length }}>
+                  {f.years.map((y, i) => {
+                    const prev = i > 0 ? f.years[i - 1].net : 0;
+                    const up = prev > 0 && y.share >= 1 && f.years[i - 1].share >= 1 ? (y.net / prev - 1) * 100 : 0;
+                    return (
+                      <div key={y.year} className="ctm2-yr" style={{ ["--h" as any]: `${Math.max(8, (y.net / yMax) * 100)}%`, ["--l" as any]: `${Math.max(8, (y.list / yMax) * 100)}%`, ["--i" as any]: i }} title={`List ${money(y.list)} → ${money(y.net)}`}>
+                        <span className="ctm2-yr-v">{money(y.net)}</span>
+                        <span className="ctm2-yr-col"><s /><i /></span>
+                        <span className="ctm2-yr-k">Y{y.year}{y.share < 1 ? <small>{Math.round(y.share * 12)}m</small> : null}{Math.abs(up) > 0.05 && <em>+{up.toFixed(1)}%</em>}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* more detail, folded: the timeline, every option, the payment plan */}
+            <details className="ctm2-card ctm3-more is-time">
+              <summary><b>Timeline</b><small>{pd(f.start)} → {pd(f.end)}</small><Ico d="m6 9 6 6 6-6" w={2.2} /></summary>
+              <ContractMilestones f={f} />
+              <ContractTrack f={f} />
+              {!d.signed && !d.start && <p className="ctm2-note">Not signed yet — dates count from today until you set the signing day.</p>}
+            </details>
+            <details className="ctm2-card ctm3-more is-plan">
+              <summary><b>Payment plan</b><small>{f.invoices.length} invoice{f.invoices.length === 1 ? "" : "s"}</small><Ico d="m6 9 6 6 6-6" w={2.2} /></summary>
+              <PaymentPlan f={f} money={money} />
+            </details>
+            <details className="ctm2-card ctm3-more is-matrix">
+              <summary><b>Compare every option</b><small>length × payment</small><Ico d="m6 9 6 6 6-6" w={2.2} /></summary>
+              <PriceMatrix m={m} term={d.term} payment={d.payment} money={money} onPick={readOnly ? undefined : (t, p) => setD({ term: t, payment: p })} />
+            </details>
+          </div>
+
+          <div className="ctm2-actions">
+            {err && <p className="ctm-err">{err}</p>}
+            <div className="ctm2-actions-total">
+              <span>Contract value · {termLabel(d.term)}</span>
+              <b>{money(f.total)}</b>
+            </div>
+            <div className="ctm2-actions-btns">
+              <button type="button" className="ctm2-cancel" onClick={close}>{readOnly ? "Close" : "Cancel"}</button>
+              {!readOnly && (
+                <button type="button" className="ctm2-save" onClick={save} disabled={busy || (!dirty && !!c.id)}>
+                  {busy ? "Saving…" : c.id ? "Save contract" : "Add to the deal"}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+                </button>
+              )}
+            </div>
+          </div>
+        </aside>
         {ask === "close" && (
           <ContractConfirm title="Save the contract before closing?" body={c.id ? "You changed this contract; the changes aren't saved yet." : "This contract isn't on the deal yet."}
             onCancel={() => setAsk(null)}

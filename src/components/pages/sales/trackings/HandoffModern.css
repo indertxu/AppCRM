@@ -1,0 +1,182 @@
+/* =====================================================================
+   Handoff in the app's modern look (Client → Contract → Handoff, and the read-only package view).
+   One language with the deal page and the pop-ups: a white header card on a light grey sheet,
+   white cards with a soft lift, grey boxes that turn white with a lime ring, lime for "on",
+   pine for the main action and the totals. Loaded after HandoffClientForm.css / HandoffConfirmServices.css.
+   ===================================================================== */
+html body :is(.hc, .dct, .hx) {
+  --ho-ink: #111815; --ho-mute: #7b8580; --ho-soft: #f3f4f3; --ho-soft2: #f6f7f6; --ho-line: #eef0ef;
+  --ho-mint: #e4f5ec; --ho-mint-ink: #0a6a4a; --ho-lime: #c3ef5c; --ho-lime-ink: #16220a; --ho-tint: #f1f8e3;
+  --ho-pine: radial-gradient(60% 90% at 9% 3%, rgba(99, 236, 186, 0.3), transparent 70%), linear-gradient(150deg, #124a37 0%, #0d3a2b 55%, #0a2e22 100%);
+  --ho-lift: 0 0 0 1px rgba(17, 40, 30, 0.035), 0 1px 2px rgba(17, 40, 30, 0.06), 0 10px 24px -12px rgba(17, 40, 30, 0.15), 0 30px 58px -30px rgba(17, 40, 30, 0.22);
+  --ho-sh: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18);
+  background: #f1f3f2 !important; color: var(--ho-ink); font-family: "Inter", system-ui, sans-serif;
+  border-radius: 28px !important; box-shadow: 0 40px 90px -30px rgba(4, 20, 14, 0.55) !important;
+}
+html body :is(.hc-backdrop, .dct-backdrop, .hx-backdrop) { background: rgba(12, 22, 18, 0.42) !important; backdrop-filter: blur(6px); }
+
+/* ---------- header: a white card ---------- */
+html body :is(.hc-head, .dct-head, .hx-head) {
+  margin: 14px 14px 0; padding: 14px 14px 14px 24px !important; min-height: 0; border-radius: 24px;
+  background: #fff !important; color: var(--ho-ink) !important; box-shadow: var(--ho-lift); border: 0 !important;
+}
+html body :is(.hc-head-glow, .dct-head-glow, .hx-head-glow) { display: none !important; }
+html body :is(.hc-head, .dct-head, .hx-head)::before, html body :is(.hc-head, .dct-head, .hx-head)::after { display: none !important; }
+html body :is(.hc-eyebrow, .dct-eyebrow, .hx-eyebrow) { color: var(--ho-mute) !important; font-size: 12.5px !important; font-weight: 550 !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body :is(.hc-eyebrow, .dct-eyebrow, .hx-eyebrow)::before { background: #9bd13a !important; box-shadow: none !important; }
+html body :is(.hc-title, .dct-title, .hx-title) {
+  background: none !important; -webkit-text-fill-color: currentColor !important; color: var(--ho-ink) !important;
+  font: 700 24px/1.15 "Inter", system-ui, sans-serif !important; letter-spacing: -0.025em !important;
+}
+html body .dct-title :is(span, em, small) { color: var(--ho-mute) !important; -webkit-text-fill-color: currentColor !important; font-weight: 600; }
+html body .dct-title svg { color: var(--ho-mint-ink); }
+/* steps: a grey track, the current one a white pill, done ones with a lime tick */
+html body .dct-steps { gap: 2px !important; padding: 4px; border-radius: 999px; background: var(--ho-soft); }
+html body .dct-steps > li { height: 36px; padding: 0 14px 0 6px !important; border: 0 !important; border-radius: 999px !important; background: none !important; color: #56635d !important; font-size: 13px !important; font-weight: 600 !important; box-shadow: none !important; }
+html body .dct-steps > li::before, html body .dct-steps > li::after { display: none !important; }
+html body .dct-steps > li > i { width: 24px; height: 24px; border-radius: 50%; background: #e4e8e6 !important; color: #3a4741 !important; font: 700 11.5px "Inter", sans-serif !important; box-shadow: none !important; border: 0 !important; }
+html body .dct-steps > li.is-on { background: #fff !important; color: var(--ho-ink) !important; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 6px 14px -10px rgba(17, 24, 21, 0.35) !important; }
+html body .dct-steps > li.is-on > i { background: #111815 !important; color: #fff !important; }
+html body .dct-steps > li.is-done { color: var(--ho-ink) !important; }
+html body .dct-steps > li.is-done > i { background: var(--ho-lime) !important; color: var(--ho-lime-ink) !important; }
+/* header figures, buttons, close */
+html body :is(.hc-head-total, .hx-head-total) { border: 0 !important; border-radius: 999px !important; background: var(--ho-soft) !important; color: var(--ho-ink) !important; box-shadow: none !important; padding: 6px 18px 6px 16px !important; }
+html body :is(.hc-head-total, .hx-head-total) span { color: var(--ho-mute) !important; font-size: 11.5px !important; font-weight: 550 !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body :is(.hc-head-total, .hx-head-total) b { color: var(--ho-ink) !important; font: 700 19px/1.15 "Inter", sans-serif !important; letter-spacing: -0.02em; -webkit-text-fill-color: currentColor; background: none !important; }
+html body :is(.hc-head-total, .hx-head-total) > :is(i, em, svg) { background: #fff !important; color: var(--ho-mint-ink) !important; }
+html body .hx2-headcount { color: var(--ho-mute) !important; }
+html body .hx2-headcount b { color: var(--ho-ink) !important; }
+html body :is(.hc-btn-primary, .hx-btn-primary) {
+  height: 46px; padding: 0 22px !important; border: 0 !important; border-radius: 999px !important;
+  background: var(--ho-pine) !important; color: #fff !important; font: 650 14px "Inter", sans-serif !important;
+  box-shadow: 0 14px 28px -16px rgba(7, 36, 25, 0.85) !important; transition: transform 0.18s, box-shadow 0.2s, opacity 0.2s;
+}
+html body :is(.hc-btn-primary, .hx-btn-primary):hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 18px 32px -16px rgba(7, 36, 25, 0.9) !important; }
+html body :is(.hc-btn-primary, .hx-btn-primary):active:not(:disabled) { transform: scale(0.98); }
+html body :is(.hc-btn-primary, .hx-btn-primary):disabled { background: #e7eae8 !important; color: #a3aca8 !important; box-shadow: none !important; }
+html body :is(.hc-btn-ghost, .hx-btn-ghost) { height: 46px; border: 0 !important; border-radius: 999px !important; background: var(--ho-soft) !important; color: var(--ho-ink) !important; box-shadow: none !important; font-weight: 600; }
+html body :is(.hc-btn-ghost, .hx-btn-ghost):hover { background: #eceeed !important; }
+html body :is(.hc-x, .dct-x, .hx-x) { width: 42px; height: 42px; border: 0 !important; border-radius: 50% !important; background: var(--ho-soft) !important; color: var(--ho-ink) !important; box-shadow: none !important; }
+html body :is(.hc-x, .dct-x, .hx-x):hover { background: #ffe1dc !important; color: #b2361f !important; }
+
+/* ---------- the sheet and its cards ---------- */
+html body :is(.hc-body, .dct-form, .hx2-body) { background: transparent !important; }
+html body :is(.hc-sec, .dct-sec, .hx2-sec) { border: 0 !important; border-radius: 24px !important; background: #fff !important; box-shadow: var(--ho-lift) !important; }
+html body :is(.hc-sec-title, .dct-sec-t) { font: 650 17px "Inter", sans-serif !important; letter-spacing: -0.01em; color: var(--ho-ink) !important; }
+html body :is(.hc-icon, .dct-ico, .hx2-sec-ico) { width: 36px !important; height: 36px !important; border-radius: 50% !important; background: var(--ho-mint) !important; color: var(--ho-mint-ink) !important; box-shadow: none !important; }
+html body .hx2-sec-t b, html body .hx2-sec-t h3 { font-family: "Inter", sans-serif !important; font-weight: 650 !important; }
+html body .hx2-sec-t small, html body .hx2-sec-t p { color: var(--ho-mute) !important; }
+html body :is(.hc-count, .hx2-count, .hx2-sec-t i, .hx2-sec-t em) { background: var(--ho-soft) !important; color: #3a4741 !important; }
+html body :is(.hc-cgroup-t, .hx-egroup-t, .dct-addr-k) { color: var(--ho-mute) !important; font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; border-bottom-color: var(--ho-line) !important; }
+html body :is(.hc, .dct, .hx) :is(.dw-f > label, .dct-of > span, .dct-of > label, .dct-mini > span, .dct-date > span, .hx-ef > span, .hc-crow > label, .hx2-field-l) { color: var(--ho-mute) !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+/* ---------- every box you type in or pick from: grey, white with a lime ring while you are in it ---------- */
+html body :is(.hc, .dct, .hx) :is(input[type="text"], input[type="number"], input[type="email"], input[type="tel"], input[type="url"], input[type="search"], input:not([type]), textarea, select, .sel-trigger, .dp-trigger, .tp-trigger) {
+  border: 1px solid transparent !important; background: var(--ho-soft) !important; color: var(--ho-ink); box-shadow: none !important; outline: none !important;
+  transition: background 0.15s, box-shadow 0.18s;
+}
+html body :is(.hc, .dct, .hx) :is(.sel-trigger, .dp-trigger, .tp-trigger, input[type="text"], input:not([type]), input[type="email"], input[type="number"], textarea) { border-radius: 14px !important; }
+html body :is(.hc, .dct, .hx) :is(input[type="text"], input[type="number"], input[type="email"], input[type="tel"], input:not([type]), textarea, select, .sel-trigger, .dp-trigger, .tp-trigger):hover { background: #eceeed !important; }
+html body :is(.hc, .dct, .hx) :is(input[type="text"], input[type="number"], input[type="email"], input[type="tel"], input[type="url"], input[type="search"], input:not([type]), textarea, select, .sel-trigger, .dp-trigger, .tp-trigger):is(:focus, :focus-visible, [aria-expanded="true"]) {
+  background: #fff !important; box-shadow: inset 0 0 0 2px #9bd13a !important;
+}
+html body :is(.hc, .dct, .hx) :is(.sel-trigger, .dp-trigger, .tp-trigger) svg { color: #56635d !important; }
+/* inside grey tiles and grey cards the boxes are white */
+html body :is(.hc, .dct, .hx) :is(.dct-date, .dct-mini, .hc-contact, .hx-card, .hx2-prod, .hx2-signall) :is(input[type="text"], input[type="number"], input[type="email"], input[type="tel"], input:not([type]), textarea, .sel-trigger, .dp-trigger, .tp-trigger, .dct-step) { background: #fff !important; }
+html body :is(.hc, .dct, .hx) :is(.dct-date, .dct-mini, .hc-contact, .hx-card, .hx2-prod, .hx2-signall) :is(input[type="text"], input[type="number"], input[type="email"], input[type="tel"], input:not([type]), textarea, .sel-trigger, .dp-trigger, .tp-trigger):hover:not(:focus):not([aria-expanded="true"]) { background: #fff !important; box-shadow: inset 0 0 0 1px #e3e8e5 !important; }
+html body .dct-step { border: 0 !important; border-radius: 14px !important; box-shadow: none !important; }
+html body .dct-step button { border-radius: 50% !important; background: var(--ho-soft) !important; color: var(--ho-ink) !important; border: 0 !important; }
+html body .dct-step button:hover:not(:disabled) { background: var(--ho-lime) !important; color: var(--ho-lime-ink) !important; }
+
+/* grey tiles (dates, small terms) */
+html body :is(.dct-date, .dct-mini, .hx2-signall, .hx2-field) { border: 0 !important; border-radius: 18px !important; background: var(--ho-soft2) !important; box-shadow: none !important; }
+html body .dct-date small, html body .dct-date em { color: var(--ho-mute) !important; }
+
+/* switches: lime when on */
+html body :is(.hc-toggle, .hx2-switch) { background: #dfe3e1 !important; box-shadow: none !important; border: 0 !important; }
+html body :is(.hc-toggle, .hx2-switch).is-on { background: #9bd13a !important; }
+html body :is(.hc-toggle-knob, .hx2-switch > span, .hx2-switch > i) { background: #fff !important; box-shadow: 0 1px 3px rgba(17, 24, 21, 0.25) !important; }
+html body .hx2-switch:disabled, html body .hx2-switch[aria-disabled="true"] { opacity: 0.55; }
+/* ticks */
+html body .hx2-check { border: 1.5px solid #cfd6d2 !important; background: #fff !important; border-radius: 7px !important; }
+html body .hx2-check.is-on { border-color: var(--ho-lime) !important; background: var(--ho-lime) !important; color: var(--ho-lime-ink) !important; }
+
+/* two-way choices: a grey track with a white pill */
+html body :is(.dct-seg, .lc-seg, .hx2-allnone) { padding: 3px !important; gap: 2px; border: 0 !important; border-radius: 999px !important; background: var(--ho-soft) !important; box-shadow: none !important; }
+html body :is(.dct-seg, .lc-seg, .hx2-allnone) > button { border: 0 !important; border-radius: 999px !important; background: none !important; color: #56635d !important; box-shadow: none !important; font-weight: 600; }
+html body :is(.dct-seg, .lc-seg, .hx2-allnone) > button:hover:not(.is-on) { color: var(--ho-ink) !important; }
+html body :is(.dct-seg, .lc-seg, .hx2-allnone) > button.is-on { background: #fff !important; color: var(--ho-ink) !important; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 6px 14px -10px rgba(17, 24, 21, 0.35) !important; }
+/* flags (newsletter, logo): pills that tint lime when on */
+html body .dct-flag { border: 0 !important; border-radius: 999px !important; background: var(--ho-soft) !important; color: #56635d !important; box-shadow: none !important; }
+html body .dct-flag.is-on { background: var(--ho-tint) !important; color: var(--ho-lime-ink) !important; }
+html body .dct-flag > :is(i, span:first-child) { background: #dfe3e1 !important; box-shadow: none !important; }
+html body .dct-flag.is-on > :is(i, span:first-child) { background: #9bd13a !important; }
+
+/* lines of the contract */
+html body .dct-line { border: 0 !important; border-radius: 20px !important; background: var(--ho-soft2) !important; box-shadow: none !important; }
+html body .dct-line::before { display: none !important; }
+html body :is(.dct-line-ico, .hc-contact-av) { border-radius: 50% !important; background: var(--ho-mint) !important; color: var(--ho-mint-ink) !important; box-shadow: none !important; }
+html body .dct-tag { background: #fff !important; color: #3a4741 !important; }
+html body .dct-ibtn { border: 0 !important; border-radius: 50% !important; background: #fff !important; color: #3a4741 !important; box-shadow: none !important; }
+html body .dct-ibtn:hover { background: var(--ho-lime) !important; color: var(--ho-lime-ink) !important; }
+html body .dct-ibtn.is-del:hover { background: #ffe1dc !important; color: #b2361f !important; }
+html body :is(.lc-inc-year) { border: 0 !important; border-radius: 16px !important; background: var(--ho-soft2) !important; box-shadow: none !important; }
+html body .lc-inc-year.is-first { background: var(--ho-tint) !important; }
+/* add buttons: grey pills, lime on hover (no dashed boxes) */
+html body :is(.dct-sec-add, .hc-add-contact, .hx-svc-c-newbtn) { border: 0 !important; border-radius: 999px !important; background: var(--ho-soft) !important; color: var(--ho-ink) !important; box-shadow: none !important; font-weight: 600; }
+html body :is(.dct-sec-add, .hc-add-contact, .hx-svc-c-newbtn):hover { background: var(--ho-lime) !important; color: var(--ho-lime-ink) !important; }
+html body .hc-next-hint { border: 0 !important; border-radius: 20px !important; background: #fff !important; box-shadow: var(--ho-sh) !important; color: #56635d; }
+html body .hc-next-hint svg { color: var(--ho-mint-ink); }
+
+/* contacts on the client step */
+html body .hc-contact { border: 0 !important; border-radius: 20px !important; background: var(--ho-soft2) !important; box-shadow: none !important; transition: box-shadow 0.2s; }
+html body .hc-contact:hover { box-shadow: inset 0 0 0 1.5px #e3e8e5 !important; }
+html body .hc-billing { border: 0 !important; border-radius: 50% !important; background: #fff !important; color: #7b8580 !important; box-shadow: none !important; }
+html body .hc-billing.is-on { background: var(--ho-lime) !important; color: var(--ho-lime-ink) !important; }
+html body .hc-contact-del { border-radius: 50% !important; background: #fff !important; color: #7b8580 !important; }
+html body .hc-contact-del:hover { background: #ffe1dc !important; color: #b2361f !important; }
+
+/* the contract's summary column */
+html body .dct-sum { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html body :is(.dct-final, .dct-years) { border: 0 !important; border-radius: 22px !important; background: #fff !important; box-shadow: var(--ho-lift) !important; }
+html body .dct-final::before, html body .dct-final::after { display: none !important; }
+html body .dct-final.is-lic :is(b, strong) { color: var(--ho-ink) !important; }
+html body .dct-final.is-svc :is(b, strong) { color: #5b3fb0 !important; }
+html body .dct-final-k { color: var(--ho-mute) !important; text-transform: none !important; letter-spacing: 0 !important; }
+html body .dct-year-bar { background: var(--ho-soft) !important; }
+html body .dct-year-bar > i:first-child, html body .dct-year-bar > .is-lic { background: linear-gradient(90deg, #cdf37a, #aee052) !important; }
+html body .dct-years-h i.is-lic::before { background: #aee052 !important; }
+html body .dct-total { background: var(--ho-pine) !important; border-radius: 22px !important; box-shadow: 0 18px 34px -20px rgba(4, 40, 27, 0.9) !important; }
+html body .dct-total :is(b, strong) { color: #fff !important; }
+html body .dct-total :is(small, span, em) { color: rgba(255, 255, 255, 0.68) !important; }
+html body .dct-miss { border: 0 !important; border-radius: 16px !important; background: #fff4e0 !important; }
+
+/* ---------- the handoff step: nav, service cards, products, notes and tasks ---------- */
+html body .hx2-nav { background: #fff !important; border: 0 !important; box-shadow: none !important; }
+html body .hx2-nav-i { border-radius: 16px !important; transition: background 0.15s; }
+html body .hx2-nav-i:hover { background: var(--ho-soft2) !important; }
+html body .hx2-nav-i.is-active { background: var(--ho-soft) !important; box-shadow: none !important; }
+html body .hx2-nav-i.is-active::before { display: none !important; }
+html body .hx2-nav-ico { border-radius: 50% !important; background: var(--ho-soft) !important; color: #3a4741 !important; }
+html body .hx2-nav-i.is-active .hx2-nav-ico { background: #111815 !important; color: var(--ho-lime) !important; }
+html body .hx2-nav-note { border-radius: 16px !important; background: var(--ho-soft2) !important; }
+html body .hx-card { border: 0 !important; border-radius: 22px !important; background: var(--ho-soft2) !important; box-shadow: none !important; }
+html body .hx-card-accent { display: none !important; }
+html body .hx-card-name { font: 650 16px "Inter", sans-serif !important; }
+html body .hx-card-total { color: var(--ho-ink) !important; font-family: "Inter", sans-serif !important; }
+html body .hx-card-calc { border: 0 !important; border-radius: 50% !important; background: #fff !important; color: #3a4741 !important; box-shadow: none !important; }
+html body .hx-card-calc:hover { background: var(--ho-lime) !important; color: var(--ho-lime-ink) !important; }
+html body :is(.hx-card-rows, .hx-svc-contacts, .hx-card-bill, .hx2-revrows) { border-top-color: #e7eae8 !important; border-bottom-color: #e7eae8 !important; border-top-style: solid !important; border-left: 0 !important; border-right: 0 !important; }
+html body :is(.hx-svc-c-label, .hx-card-bill > span, .hx-card-sign > span) { color: var(--ho-mute) !important; font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body .hx-svc-chip { border: 0 !important; background: #fff !important; color: var(--ho-ink) !important; box-shadow: none !important; }
+html body .hx-svc-chip.is-bill { background: #111815 !important; color: #fff !important; }
+html body .hx-svc-chip.is-bill i { color: var(--ho-lime) !important; }
+html body .hx2-prod { border: 0 !important; border-radius: 20px !important; background: var(--ho-soft2) !important; box-shadow: none !important; }
+html body :is(.hx2-note, .hx2-task) { border: 0 !important; border-radius: 18px !important; background: var(--ho-soft2) !important; box-shadow: none !important; }
+html body .hx2-empty { border: 0 !important; border-radius: 16px !important; background: var(--ho-soft2) !important; }
+html body .hx2-hint { color: var(--ho-mute) !important; }
+html body .hx-card-total, html body .hx-card-total b { color: var(--ho-ink) !important; }
+/* the small term tiles (payment days, non-terminable, contract no.): the value is plain text on the tile until you click it */
+html body :is(.hc, .dct, .hx) .dct-mini :is(input[type="text"], input[type="number"], input:not([type])) { background: transparent !important; padding-left: 0 !important; }
+html body :is(.hc, .dct, .hx) .dct-mini :is(input[type="text"], input[type="number"], input:not([type])):hover:not(:focus) { background: transparent !important; box-shadow: none !important; }
+html body :is(.hc, .dct, .hx) .dct-mini :is(input[type="text"], input[type="number"], input:not([type])):focus { background: #fff !important; padding-left: 8px !important; }

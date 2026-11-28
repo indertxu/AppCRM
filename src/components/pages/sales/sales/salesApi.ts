@@ -649,7 +649,7 @@ const PARTNER_COLS = ["partner_id", "partner_mode", "partner_value"] as const;
 /** Added by 78_partner_periods.sql. */
 const PERIOD_COLS = ["partner_periods", "billing_frequency"] as const;
 const PRODUCT_COLS = [...SHARED_COLS, ...PARTNER_COLS, ...PERIOD_COLS, "tier_id", "increments"] as const;
-const SERVICE_COLS = [...SHARED_COLS, ...PARTNER_COLS, ...PERIOD_COLS, "role_id", "billing_contact_name", "billing_contact_email", "contact_ids"] as const;
+const SERVICE_COLS = [...SHARED_COLS, ...PARTNER_COLS, ...PERIOD_COLS, "role_id", "billing_contact_name", "billing_contact_email", "contact_ids", "bill_to"] as const;
 
 /** Update a revenue line; if the partner columns aren't there yet (SQL 12 not run), save the rest anyway. */
 async function updateLine(table: "tracking_products" | "tracking_potential_services", id: string, row: Record<string, unknown>) {
@@ -1802,6 +1802,8 @@ export async function saveClientProducts(clientId: string, trackingId: string | 
   renewYears?: number | null; annualIncreasePct?: number | null; paymentTermsDays?: number | null;
   contractRef?: string; externalRef?: string;
   billingContactName?: string | null; billingContactEmail?: string | null;
+  /** Invoiced to another company than the client: its legal details and contact (161_line_bill_to.sql); null = the client. */
+  billTo?: Record<string, any> | null;
   /** How a multi-year contract is paid: in `count` terms, each with its own increase over the one before. */
   schedule?: PaymentSchedule | null;
   /** How the final price was built (rows, discounts, total) — shown on the client page (handoff_v3.sql). */
@@ -1827,6 +1829,7 @@ export async function saveClientProducts(clientId: string, trackingId: string | 
     external_ref: p.externalRef || null,
     billing_contact_name: p.billingContactName ?? null,
     billing_contact_email: p.billingContactEmail ?? null,
+    ...(p.billTo ? { bill_to: p.billTo } : {}),
     status: "active",
     ...(p.schedule ? { schedule: p.schedule } : {}),
     ...(p.breakdown ? { breakdown: p.breakdown } : {}),

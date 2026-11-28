@@ -34,6 +34,8 @@ import "./ContactExport.css";
 import "./MarketingOverview.css";
 import "./AudiencesModern.css";
 import "./MarketingCalendar.css";
+import WebsiteTab from "./website/WebsiteTab";
+import AdsTab, { ADS_ICO } from "./ads/AdsTab";
 import { HomeBoard, compactAll, firstFit, newId, COLS, GAP, type BoardItem, type BoardKit } from "../homepage/HomePage";
 import { loadPrefs, savePref } from "../companies/companiesApi";
 import { KpiStrip, type FigDef } from "../sales/sales/DealKpis";
@@ -857,9 +859,13 @@ function parseCsv(text: string): string[][] {
 }
 
 /** The network mark: its colour and a short label. */
-function NetBadge({ n, size = "md", off = false }: { n: Net; size?: "sm" | "md" | "lg"; off?: boolean }) {
-  const m = NETS[n];
-  return <i className={`mkh-net is-${size} ${off ? "is-off" : ""}`} style={{ ["--n" as string]: m.color } as CSSProperties} title={m.label} aria-label={m.label}>{m.short}</i>;
+function NetBadge({ n, size = "md", off = false }: { n: Net; size?: "sm" | "md" | "lg" | "xl"; off?: boolean }) {
+  const m = NETS[n], b = BRANDS[n];
+  return (
+    <i className={`mkh-net is-${size} is-${n} ${off ? "is-off" : ""} ${b ? "has-logo" : ""}`} style={{ ["--n" as string]: m.color } as CSSProperties} title={m.label} aria-label={m.label}>
+      {b ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={b.path} fill="currentColor" /></svg> : m.short}
+    </i>
+  );
 }
 
 /* ---------- data ---------- */
@@ -1175,7 +1181,7 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 }
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
-type MhTab = "overview" | "email" | "social" | "calendar" | "audiences" | "forms";
+type MhTab = "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
 interface CampAgg { total: number; sent: number; failed: number; opened: number; clicked: number; replied: number; bounced: number; unsub: number }
@@ -1208,7 +1214,7 @@ async function loadSendAgg(): Promise<{ by: Map<string, CampAgg>; tracked: boole
 export function MarketingPage() {
   const [w, setW] = useState<MkWorld | null>(null);
   const eng = useMkEngine(w);
-  const [tab, setTabRaw] = useState<MhTab>(() => { try { const t = sessionStorage.getItem("mk-tab"); return (["overview", "email", "social", "calendar", "audiences", "forms"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
+  const [tab, setTabRaw] = useState<MhTab>(() => { try { const t = sessionStorage.getItem("mk-tab"); return (["overview", "email", "social", "calendar", "audiences", "forms", "website", "ads"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
   const setTab = (t: MhTab) => { setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); } catch { /* private mode */ } };
   const [missing, setMissing] = useState(false);
   const [hubMissing, setHubMissing] = useState(false);
@@ -1238,6 +1244,8 @@ export function MarketingPage() {
   const [mkReady, setMkReady] = useState(false);
   /** customizing the Overview (its cards, where they sit and how big) */
   const [ovEdit, setOvEdit] = useState(false);
+  /** customizing the Wallet's board */
+  const [adsEdit, setAdsEdit] = useState(false);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [colsTick, setColsTick] = useState(0);
   /** Workflows (SQL 149): opened from the Overview, next to the tabs */
@@ -1308,7 +1316,7 @@ export function MarketingPage() {
   const optOut = useMemo(() => new Set(unsubs.map((u) => u.email.toLowerCase())), [unsubs]);
   const runner = useCampaignRunner({ campaigns, eng, w, lists, members, optOut, me, onChange: reloadMk });
   const due = posts.filter(isDue);
-  const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setFlows(false); };
+  const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setAdsEdit(false); setFlows(false); };
   const newPostAt = (d?: string) => setPost(blankPost(d ? atISO(d, "09:00") : null));
   // opened from the Calendar's marketing view (pages/calendar/CalendarMarketing.tsx): a campaign, a post, a new post on a day
   // or a new e-mail campaign — and back to the calendar once it's closed
@@ -1370,6 +1378,8 @@ export function MarketingPage() {
             { value: "calendar", ico: MhIco.cal, label: "Calendar" },
             { value: "audiences", ico: MkIco.people, label: "Audiences", count: lists.length || undefined },
             { value: "forms", ico: MhIco.form, label: "Forms", count: forms.length || undefined },
+            { value: "website", ico: MhIco.web, label: "Website" },
+            { value: "ads", ico: ADS_ICO, label: "Wallet" },
           ]} />
         {tab === "overview" && (
           <button type="button" className={`mkh-wf ${flows ? "is-on" : ""}`} onClick={() => (flows ? setFlows(false) : openFlows())} aria-pressed={flows}
@@ -1377,7 +1387,7 @@ export function MarketingPage() {
             {MhIco.flow}<span className="mkx-lbl">Workflows</span>{flowsOn > 0 && <em title={`${flowsOn} switched on`}>{flowsOn}</em>}
           </button>
         )}
-        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" ? "is-on" : ""}`} ref={setBar} />
+        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" ? "is-on" : ""}`} ref={setBar} />
         {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
         <ActionsMenu items={([
@@ -1388,8 +1398,12 @@ export function MarketingPage() {
           ["list", MkIco.list, "Audience list", "Who to reach, by any field", "slate", "L", () => go("audiences")],
           ["form", MhIco.form, "Form", "Questions that fill your contacts", "blue", "F", () => go("forms")],
           ["flow", MhIco.flow, "Workflow", "Follow-ups that start after an e-mail, a post or a form", "green", "W", openFlows],
+          ["website", MhIco.web, "Website", "Your website, made and changed with AI", "violet", "B", () => go("website")],
+          ["ads", ADS_ICO, "Ads wallet", "One budget for Google, LinkedIn, Meta and TikTok ads", "amber", "D", () => go("ads")],
         ] as [string, React.ReactNode, string, string, ActionItem["tone"], string, () => void][]).map(([key, icon, label, hint, tone, shortcut, onSelect]) => ({ key, group: "Marketing", icon, label, hint, tone, shortcut, onSelect } as ActionItem)).concat(tab === "overview" && mkReady && !flows ? [{
           key: "customize", group: "Overview", icon: MhIco.sliders, label: ovEdit ? "Stop customizing" : "Customize the overview", hint: "Choose its cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setOvEdit((v) => !v),
+        }] : tab === "ads" ? [{
+          key: "customize-ads", group: "Wallet", icon: MhIco.sliders, label: adsEdit ? "Stop customizing" : "Customize the wallet", hint: "Choose its figures and cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setAdsEdit((v) => !v),
         }] : tab === "email" && !camp && campaigns.length ? [{
           key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
         }] : [])} />
@@ -1401,7 +1415,9 @@ export function MarketingPage() {
       {/* the bar stays; each tab keeps its own tools still and scrolls only its content (the composer and a report scroll as a whole) */}
       <main className="mkh-body is-fixed" key={`${tab}${camp ? `:${camp.id}` : ""}${flows && tab === "overview" ? ":flows" : ""}`}>
         {/* campaigns, posts and the calendar show as soon as their own tables are read; lists and the composer wait for the CRM */}
-        {tab === "forms" ? <FormsTab lists={lists} toast={setToast} bar={bar} onListsChanged={reloadMk}
+        {tab === "website" ? <WebsiteTab bar={bar} toast={setToast} />
+          : tab === "ads" ? <AdsTab bar={bar} toast={setToast} editing={adsEdit} onEditing={setAdsEdit} />
+          : tab === "forms" ? <FormsTab lists={lists} toast={setToast} bar={bar} onListsChanged={reloadMk}
           onCampaign={(listId) => { pendingList = listId; ctx.openCampaign("new"); }} onEmail={(f) => {
             pendingTpl = { id: "", name: f.name, subject: f.settings.title || f.name, preheader: f.settings.intro ?? null, body_html: `<p>Hi {{first_name}},</p><p></p>${emailBlock(f)}<p>Best regards,</p>`, used_count: 0, created_by: null, created_at: "", updated_at: "" };
             ctx.openCampaign("new");
@@ -1439,6 +1455,7 @@ interface HubCtx {
 }
 
 const MhIco = {
+  web: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M3 9h18M7 6.5h.01M10 6.5h.01M8 13h5M8 16h8" /></svg>,
   flow: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="6" r="2.6" /><circle cx="18" cy="18" r="2.6" /><path d="M6 8.6V12a3 3 0 0 0 3 3h6.4M18 15.4V9a3 3 0 0 0-3-3h-6.4" /></svg>,
   form: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="3" /><path d="M8 8h8M8 12h8M8 16h4" /></svg>,
   tpl: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3" /><path d="M3.5 9h17M9 9v11.5" /></svg>,
@@ -3429,7 +3446,10 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
 /** Marketing › Social: a two-week board of what goes out (or cards for drafts / published), the tools in the page bar. */
 function SocialTab({ x }: { x: HubCtx }) {
   type SView = "upcoming" | "drafts" | "published" | "all";
-  const [view, setView] = useState<SView>("upcoming");
+  const [view, setView] = useState<SView>("all");
+  /** Posts (each one as it will look, with its results) or the two-week calendar */
+  const [mode, setModeRaw] = useState<"posts" | "board">(() => { try { return sessionStorage.getItem("mk-social-mode") === "board" ? "board" : "posts"; } catch { return "posts"; } });
+  const setMode = (m: "posts" | "board") => { setModeRaw(m); try { sessionStorage.setItem("mk-social-mode", m); } catch { /* private mode */ } };
   const [net, setNet] = useState<Net | "all">("all");
   const [q, setQ] = useState("");
   const [acct, setAcct] = useState(false);
@@ -3444,6 +3464,11 @@ function SocialTab({ x }: { x: HubCtx }) {
   const shown = x.posts.filter((p) => inView(p) && match(p))
     .sort((a, b) => {
       const ta = postWhen(a) ? new Date(postWhen(a)!).getTime() : Infinity, tb = postWhen(b) ? new Date(postWhen(b)!).getTime() : Infinity;
+      if (view === "all") {
+        // what's coming first (soonest first), then drafts and ideas, then what's out (newest first)
+        const rank = (p: MkPost) => (p.status === "scheduled" ? 0 : p.status === "published" ? 2 : 1);
+        return rank(a) - rank(b) || (rank(a) === 2 ? tb - ta : ta - tb);
+      }
       return view === "published" ? tb - ta : ta - tb;
     });
   const cnt = (v: SView) => x.posts.filter((p) => inView(p, v)).length;
@@ -3458,15 +3483,25 @@ function SocialTab({ x }: { x: HubCtx }) {
       imp: r.reduce((s0, v) => s0 + (v.impressions ?? 0), 0), react: r.reduce((s0, v) => s0 + (v.likes ?? 0) + (v.comments ?? 0) + (v.shares ?? 0), 0) };
   });
   const li = x.conn.linkedin[0] ?? null;
+  // how each network is doing: published, coming, views and engagement (all time)
+  const perfNets = (() => { const s = new Set<Net>([...usedNets, ...x.accounts.map((a) => a.network)]); if (x.conn.linkedin.length) s.add("linkedin"); const xs = NET_KEYS.filter((n) => s.has(n)); return xs.length ? xs : (["linkedin", "instagram", "facebook", "x"] as Net[]); })();
+  const perfOf = (n: Net | null) => {
+    const ps = x.posts.filter((p) => p.status !== "cancelled" && (!n || p.networks.includes(n)));
+    const rs = ps.flatMap((p) => (n ? [p.results?.[n]] : Object.values(p.results ?? {}))).filter(Boolean) as PostResult[];
+    const views = rs.reduce((s0, v) => s0 + (v.impressions ?? 0), 0), react = rs.reduce((s0, v) => s0 + (v.likes ?? 0) + (v.comments ?? 0) + (v.shares ?? 0), 0);
+    return { out: ps.filter((p) => p.status === "published").length, next: ps.filter((p) => p.status === "scheduled").length, views, react, eng: views ? (react / views) * 100 : null };
+  };
+  const tot = perfOf(null);
+  const who = x.me.company || "Your company";
 
   const tools = (
     <div className="em-tools msc-tools">
-      <div className="msc-sel"><Select size="sm" value={view} onChange={(v) => v && setView(v as SView)} aria-label="Show"
-        options={[{ value: "upcoming", label: `Scheduled · ${cnt("upcoming")}` }, { value: "drafts", label: `Drafts & ideas · ${cnt("drafts")}` }, { value: "published", label: `Published · ${cnt("published")}` }, { value: "all", label: `All · ${cnt("all")}` }]} /></div>
-      {usedNets.length > 1 && (
-        <div className="msc-sel is-net"><Select size="sm" value={net} onChange={(v) => setNet((v || "all") as Net | "all")} aria-label="Network"
-          options={[{ value: "all", label: "All networks" }, ...usedNets.map((n) => ({ value: n, label: NETS[n].label }))]} /></div>
-      )}
+      <div className="msc-mode" role="tablist" aria-label="Show the posts as">
+        <button type="button" role="tab" aria-selected={mode === "posts"} className={mode === "posts" ? "is-on" : ""} onClick={() => setMode("posts")}>{MhIco.grid}<span>Posts</span></button>
+        <button type="button" role="tab" aria-selected={mode === "board"} className={mode === "board" ? "is-on" : ""} onClick={() => setMode("board")}>{MhIco.cal}<span>Calendar</span></button>
+      </div>
+      {mode === "posts" && <div className="msc-sel"><Select size="sm" value={view} onChange={(v) => v && setView(v as SView)} aria-label="Show"
+        options={[{ value: "upcoming", label: `Scheduled · ${cnt("upcoming")}` }, { value: "drafts", label: `Drafts & ideas · ${cnt("drafts")}` }, { value: "published", label: `Published · ${cnt("published")}` }, { value: "all", label: `All · ${cnt("all")}` }]} /></div>}
       <label className={`em-search ${q ? "has-q" : ""}`}>{MkIco.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a post" />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{MhIco.x}</button>}</label>
       <button type="button" className="msc-ico" onClick={x.openImport} title="Import posts from a spreadsheet" aria-label="Import posts">{MhIco.upload}</button>
       <button type="button" className="msc-ai" onClick={() => x.openAi()} title="Plan a series of posts with AI">{MhIco.spark}<span>Plan with AI</span></button>
@@ -3515,9 +3550,23 @@ function SocialTab({ x }: { x: HubCtx }) {
           {due.slice(0, 3).map((p) => <button key={p.id} className="msc-due-b" onClick={() => x.publish(p)}>{p.networks.slice(0, 2).map((n) => <NetBadge key={n} n={n} size="sm" />)}<span>{(p.title || p.body).slice(0, 26)}</span></button>)}
         </div>
       )}
+      <div className="msc-perf">
+        <div className="msc-perf-c is-all">
+          <span className="msc-perf-h"><i className="msc-perf-ico">{MhIco.social}</i><b>All networks</b></span>
+          <b className="msc-perf-v">{fmtN(tot.views)}<em>views</em></b>
+          <span className="msc-perf-s"><b>{tot.out}</b> out · <b>{tot.next}</b> coming · {tot.eng == null ? "no results yet" : <><b>{tot.eng.toFixed(1).replace(".", ",")}%</b></>}</span>
+        </div>
+        {perfNets.map((n) => { const r = perfOf(n); return (
+          <button type="button" key={n} className={`msc-perf-c ${net === n ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties} onClick={() => setNet(net === n ? "all" : n)} title={net === n ? "Show every network" : `Only ${NETS[n].label}`}>
+            <span className="msc-perf-h"><NetBadge n={n} size="lg" /><b>{NETS[n].label}</b></span>
+            <b className="msc-perf-v">{fmtN(r.views)}<em>views</em></b>
+            <span className="msc-perf-s"><b>{r.out}</b> out · <b>{r.next}</b> coming{r.eng != null ? <> · <b>{r.eng.toFixed(1).replace(".", ",")}%</b></> : null}</span>
+          </button>
+        ); })}
+      </div>
       <div className="msc-split">
         <section className="msc-main">
-          {view === "upcoming" ? (
+          {mode === "board" ? (
             <div className="msc-board">
               <div className="msc-board-h">
                 <button className="msc-nav" onClick={() => setWk((v) => v - 2)} aria-label="Two weeks back">‹</button>
@@ -3549,32 +3598,41 @@ function SocialTab({ x }: { x: HubCtx }) {
               {!x.posts.length && <div className="mk-empty-acts"><button className="mk-btn is-big" onClick={x.openImport}>{MhIco.upload}Import a CSV</button><button className="mk-btn is-primary is-big" onClick={() => x.openAi()}>{MhIco.spark}Plan with AI</button></div>}
             </div>
           ) : (
-            <div className="msc-cards">
+            <div className="msc-feed">
               {shown.map((p, i) => {
-                const r = Object.values(p.results ?? {});
-                const reach = r.reduce((s0, v) => s0 + (v.impressions ?? 0), 0), react = r.reduce((s0, v) => s0 + (v.likes ?? 0) + (v.comments ?? 0) + (v.shares ?? 0), 0);
+                const rs = (Object.entries(p.results ?? {}) as [string, PostResult][]).filter(([k]) => p.networks.includes(k as Net)).map(([, v]) => v);
+                const sum = (k: "impressions" | "likes" | "comments" | "shares" | "clicks") => rs.reduce((s0, v) => s0 + (v[k] ?? 0), 0);
+                const img = p.media[0] ?? null;
+                const when = postWhen(p);
                 return (
-                  <article key={p.id} className={`msc-card is-${p.status}`} style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color, ["--i" as string]: Math.min(i, 14) } as CSSProperties} onClick={() => x.openPost(p)} role="button" tabIndex={0}
-                    onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) x.openPost(p); }}>
-                    <div className="msc-card-h">
-                      <span className="msc-chip-n">{p.networks.map((n) => <NetBadge key={n} n={n} size="sm" />)}</span>
-                      <span className={`mkh-st is-${p.status}`}>{isDue(p) ? "Ready" : POST_STATUS[p.status]}</span>
-                      <span className="mk-grow" />
-                      <time>{postWhen(p) ? fmtWhen(postWhen(p)) : "No date"}</time>
-                    </div>
-                    <div className="msc-card-b">
-                      <span><b>{p.title || p.body.split("\n")[0].slice(0, 80) || "Untitled post"}</b><em>{p.body.replace(/\s+/g, " ").slice(0, 220)}</em></span>
-                      {p.media[0] ? (p.media[0].kind === "video" ? <video className="msc-card-img" src={p.media[0].url} muted /> : <img className="msc-card-img" src={p.media[0].url} alt="" />)
-                        : p.link_url && p.link_preview?.image ? <img className="msc-card-img" src={p.link_preview.image} alt="" /> : null}
-                    </div>
-                    <div className="msc-card-f">
-                      {p.series && <small className="mkh-series">{p.series}</small>}
-                      {p.source === "ai" && <small className="mks-tag">AI draft</small>}
-                      <span className="mk-grow" />
-                      {p.status === "published"
-                        ? (reach || react ? <span className="msc-figs"><b>{fmtN(reach)}</b> views · <b>{fmtN(react)}</b> reactions</span> : <span className="msc-figs is-none">No results yet</span>)
-                        : <button className="msc-pub" onClick={(e) => { e.stopPropagation(); x.publish(p); }}>{MkIco.send}Publish</button>}
-                    </div>
+                  <article key={p.id} className={`msc-post is-${p.status} ${isDue(p) ? "is-due" : ""}`} style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color, ["--i" as string]: Math.min(i, 14) } as CSSProperties}
+                    onClick={() => x.openPost(p)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) x.openPost(p); }}>
+                    <header className="msc-post-h">
+                      <span className="msc-post-av">{who.slice(0, 1).toUpperCase()}</span>
+                      <span className="msc-post-who"><b>{who}</b><small>{when ? fmtWhen(when) : "No date yet"}{p.series ? ` · ${p.series}` : ""}</small></span>
+                      <span className="msc-post-nets">{p.networks.map((n) => <NetBadge key={n} n={n} size="md" />)}</span>
+                    </header>
+                    {p.title && <b className="msc-post-t">{p.title}</b>}
+                    <p className="msc-post-x">{p.body || <em>No text yet</em>}</p>
+                    {img ? (
+                      <div className="msc-post-m">{img.kind === "video" ? <video src={img.url} muted /> : <img src={img.url} alt={img.alt ?? ""} />}{p.media.length > 1 && <em>+{p.media.length - 1}</em>}</div>
+                    ) : p.link_url ? (
+                      <div className="msc-post-l">{p.link_preview?.image && <img src={p.link_preview.image} alt="" />}<span><b>{p.link_preview?.title || p.link_url.replace(/^https?:\/\//, "")}</b><small>{p.link_url.replace(/^https?:\/\//, "").split("/")[0]}</small></span></div>
+                    ) : null}
+                    <footer className="msc-post-f">
+                      {p.status === "published" ? (rs.length ? <>
+                        <span title="Views">{MhIco.eye}<b>{fmtN(sum("impressions"))}</b></span>
+                        <span title="Likes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg><b>{fmtN(sum("likes"))}</b></span>
+                        <span title="Comments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H8l-4 4z" /></svg><b>{fmtN(sum("comments"))}</b></span>
+                        <span title="Shares"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg><b>{fmtN(sum("shares"))}</b></span>
+                        {sum("clicks") > 0 && <span title="Clicks">{MhIco.click}<b>{fmtN(sum("clicks"))}</b></span>}
+                      </> : <span className="msc-post-none">Published · no results yet</span>) : <>
+                        <span className={`mkh-st is-${p.status}`}>{isDue(p) ? "Ready now" : POST_STATUS[p.status]}</span>
+                        {p.source === "ai" && <small className="mks-tag">AI draft</small>}
+                        <span className="mk-grow" />
+                        {p.status !== "cancelled" && <button className="msc-pub" onClick={(e) => { e.stopPropagation(); x.publish(p); }}>{MkIco.send}Publish</button>}
+                      </>}
+                    </footer>
                   </article>
                 );
               })}

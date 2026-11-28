@@ -27,11 +27,11 @@ interface Props {
   ownerName: (t: Tracking) => string | null;
   productName: (t: Tracking) => string | null;
   onOpen: (id: string) => void;
-  /** Optional control of the two timeline switches (a saved report remembers them). */
+  /** The two timeline switches (set in the page's header). */
   group?: "day" | "month";
-  onGroupChange?: (g: "day" | "month") => void;
   valueMode?: "weighted" | "full";
-  onValueModeChange?: (m: "weighted" | "full") => void;
+  /** Changes when the page's "Today" button asks the timeline to bring today into view. */
+  jumpSignal?: number;
 }
 
 interface Item {
@@ -163,14 +163,11 @@ function useTopRowSlot(enabled: boolean) {
 export default function SalesForecast({
   onKpis, trackings, potentialTotals, closeDateOf, probOf, fallbackProbOf, probLabel,
   trackTitle, phaseName, ownerName, productName, onOpen,
-  group: groupProp, onGroupChange, valueMode: modeProp, onValueModeChange,
+  group: groupProp, valueMode: modeProp, jumpSignal = 0,
 }: Props) {
-  const [modeS, setModeS] = useState<"weighted" | "full">(modeProp ?? "weighted");
-  const [groupS, setGroupS] = useState<"day" | "month">(groupProp ?? "day");
-  const mode = modeProp ?? modeS;
-  const group = groupProp ?? groupS;
-  const setMode = (m: "weighted" | "full") => { setModeS(m); onValueModeChange?.(m); };
-  const setGroup = (g: "day" | "month") => { setGroupS(g); onGroupChange?.(g); };
+  // the switches live in the page's header, which passes them in: by month and full value unless it says otherwise
+  const mode = modeProp ?? "full";
+  const group = groupProp ?? "month";
   const todayRef = useRef<HTMLDivElement>(null);
   const today = isoOf(new Date());
   const curMonth = today.slice(0, 7);
@@ -249,6 +246,10 @@ export default function SalesForecast({
     setSpan({ from: Math.max(0, todayIdx - 20), to: Math.min(dated.length, todayIdx + FC_STEP) });
     setJumpPending(true);
   };
+  // the header's "Today" button
+  const jumpRef = useRef(jumpToday);
+  jumpRef.current = jumpToday;
+  useEffect(() => { if (jumpSignal) jumpRef.current(); }, [jumpSignal]);
   useEffect(() => {
     if (!jumpPending) return;
     setJumpPending(false);
@@ -256,6 +257,9 @@ export default function SalesForecast({
   }, [jumpPending]);
   // Month view: each month card lists its first deals; "show all" opens the rest of that month.
   const [openMonths, setOpenMonths] = useState<Set<string>>(new Set());
+  // Month view: a month with several deals starts folded (its total only); a click opens its deals.
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  const toggleMonth = (key: string) => setUnfolded((cur) => { const n = new Set(cur); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const [undatedCap, setUndatedCap] = useState(UNDATED_STEP);
 
   const todayMarker = (key: string) => (
@@ -267,27 +271,36 @@ export default function SalesForecast({
     </div>
   );
 
-  const monthHeader = (m: (typeof months)[number], idx: number, withDeals?: Item[]) => {
+  const monthHeader = (m: (typeof months)[number], idx: number, withDeals?: Item[], fold?: { open: boolean }) => {
     const sum = mode === "weighted" ? m.weighted : m.full;
+    const head = (
+      <>
+        <div className="fc-month-top">
+          <h3>{monthTitle(m.key)}</h3>
+          <span className="fc-month-n">{m.list.length} {m.list.length === 1 ? "deal" : "deals"}</span>
+          <b className="fc-month-sum">{eur(sum + m.won)}</b>
+          {fold && <span className="fc-month-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></span>}
+        </div>
+        <div className="fc-month-bar" aria-hidden="true">
+          <i className="is-won" style={{ width: `${(m.won / maxMonth) * 100}%` }} />
+          <i className="is-open" style={{ width: `${(sum / maxMonth) * 100}%` }} />
+        </div>
+        <div className="fc-month-meta">
+          {m.won > 0 && <span><i className="is-won" />{eur(m.won)} won</span>}
+          <span><i className="is-open" />{eur(sum)} {mode === "weighted" ? "weighted" : "in pipeline"}</span>
+          {mode === "weighted" && m.full > 0 && <span className="is-dim">of {eur(m.full)}</span>}
+        </div>
+      </>
+    );
     return (
-      <div className={`fc-month ${m.key < curMonth ? "is-past" : ""} ${m.key === curMonth ? "is-now" : ""} ${withDeals ? "is-group" : ""}`} key={m.key} style={delay(idx)}>
+      <div className={`fc-month ${m.key < curMonth ? "is-past" : ""} ${m.key === curMonth ? "is-now" : ""} ${withDeals ? "is-group" : ""} ${fold ? (fold.open ? "is-unfolded" : "is-folded") : ""}`} key={m.key} style={delay(idx)}>
         <span className="fc-month-side">{m.key.slice(0, 4)}</span>
         <span className="fc-month-node">{monthShort(m.key)}</span>
         <div className="fc-month-body">
-          <div className="fc-month-top">
-            <h3>{monthTitle(m.key)}</h3>
-            <span className="fc-month-n">{m.list.length} {m.list.length === 1 ? "deal" : "deals"}</span>
-            <b className="fc-month-sum">{eur(sum + m.won)}</b>
-          </div>
-          <div className="fc-month-bar" aria-hidden="true">
-            <i className="is-won" style={{ width: `${(m.won / maxMonth) * 100}%` }} />
-            <i className="is-open" style={{ width: `${(sum / maxMonth) * 100}%` }} />
-          </div>
-          <div className="fc-month-meta">
-            {m.won > 0 && <span><i className="is-won" />{eur(m.won)} won</span>}
-            <span><i className="is-open" />{eur(sum)} {mode === "weighted" ? "weighted" : "in pipeline"}</span>
-            {mode === "weighted" && m.full > 0 && <span className="is-dim">of {eur(m.full)}</span>}
-          </div>
+          {fold ? (
+            <button type="button" className="fc-month-head" aria-expanded={fold.open} onClick={() => toggleMonth(m.key)}
+              title={fold.open ? "Fold this month" : `Show the ${m.list.length} deals of ${monthTitle(m.key)}`}>{head}</button>
+          ) : head}
           {withDeals && (
             <div className="fc-glist">
               {(openMonths.has(m.key) ? withDeals : withDeals.slice(0, MONTH_CAP)).map((it, k) => {
@@ -324,7 +337,10 @@ export default function SalesForecast({
   months.forEach((m) => {
     if (group === "month") {
       if (!placed && m.key >= curMonth) { rows.push(todayMarker("today")); placed = true; }
-      rows.push(monthHeader(m, n, m.list)); n += Math.min(m.list.length, MONTH_CAP) + 1;
+      // several deals: folded until opened (the total shows either way); one deal: shown
+      const fold = m.list.length > 1 ? { open: unfolded.has(m.key) } : undefined;
+      const show = !fold || fold.open;
+      rows.push(monthHeader(m, n, show ? m.list : undefined, fold)); n += show ? Math.min(m.list.length, MONTH_CAP) + 1 : 1;
       return;
     }
     // Day view: only the slice [from, to) of the timeline is drawn (its months' headers too).
@@ -388,27 +404,6 @@ export default function SalesForecast({
   return (
     <div className="fc">
       {topRow}
-
-      <div className="fc-bar">
-        <div className="fc-seg" data-mode={group === "day" ? "a" : "b"} role="tablist" aria-label="Grouping">
-          <span className="fc-seg-pill" />
-          <button className={group === "day" ? "is-on" : ""} onClick={() => setGroup("day")}>By day</button>
-          <button className={group === "month" ? "is-on" : ""} onClick={() => setGroup("month")}>By month</button>
-        </div>
-        <div className="fc-seg" data-mode={mode === "weighted" ? "a" : "b"} role="tablist" aria-label="Value">
-          <span className="fc-seg-pill" />
-          <button className={mode === "weighted" ? "is-on" : ""} onClick={() => setMode("weighted")}>Weighted</button>
-          <button className={mode === "full" ? "is-on" : ""} onClick={() => setMode("full")}>Full value</button>
-        </div>
-        <div className="fc-legend">
-          <span><i className="is-hi" />≥ 70%</span>
-          <span><i className="is-mid" />40–69%</span>
-          <span><i className="is-lo" />&lt; 40%</span>
-          <span><i className="is-won" />Won</span>
-          <span><i className="is-late" />Overdue</span>
-        </div>
-        {months.length > 0 && <button className="fc-jump" onClick={jumpToday}>Jump to today</button>}
-      </div>
 
       {months.length === 0 ? (
         <div className="fc-empty">

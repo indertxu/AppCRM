@@ -333,14 +333,16 @@ export default function SettingsPage() {
     const needle = homeQ.trim().toLowerCase();
     const visible = (t: Tile) => viewOpen(t.v) && (crmLead || (t.v !== "companiespage" && t.v !== "contactspage"))
       && (!needle || `${t.title} ${t.sub} ${t.keys ?? ""}`.toLowerCase().includes(needle));
+    // three columns side by side: first you, then your company, then the pages (2026-11-24)
+    const allowed = (t: Tile) => viewOpen(t.v) && (crmLead || (t.v !== "companiespage" && t.v !== "contactspage"));
     const groups = [
-      { k: "workspace", title: "Your company", sub: "Who works here, what you sell and how a client moves through", items: workspace.filter(visible) },
-      { k: "pages", title: "Pages", sub: "What each page of the menu carries and who sees what in it", items: pageTiles.filter(visible) },
-      { k: "you", title: "Just you", sub: "Your own account and how the app looks for you", items: you.filter(visible) },
-    ].filter((g) => g.items.length);
+      { k: "you", title: "You", sub: "Your account, your apps and how Next looks for you", all: you, ico: I("M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", "M4 21a8 8 0 0 1 16 0") },
+      { k: "workspace", title: "Your company", sub: "Who works here, what you sell and how a client moves through", all: workspace, ico: I("M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 9h.01M15 9h.01M9 13h.01M15 13h.01") },
+      { k: "pages", title: "Pages", sub: "What each page of the menu carries and who sees what in it", all: pageTiles, ico: I("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z") },
+    ].map((g) => ({ ...g, total: g.all.filter(allowed).length, items: g.all.filter(visible) })).filter((g) => g.total > 0);
     let n = 0;
     return (
-      <div className="sty">
+      <div className="sty sty-cols" style={{ ["--cols" as any]: Math.max(1, groups.length) }}>
         <header className="sty-hero">
           <div className="sty-hero-txt">
             <h1>Settings</h1>
@@ -353,11 +355,16 @@ export default function SettingsPage() {
           </label>
         </header>
         <div className="sty-body">
-          {groups.length === 0 && <p className="sty-none">Nothing matches “{homeQ}”. Try “security”, “fields” or “import”.</p>}
+          {groups.length === 0 && <p className="sty-none">Nothing to set up here yet.</p>}
           {groups.map((g) => (
             <section key={g.k} className={`sty-group is-${g.k}`}>
-              <div className="sty-group-h"><h2>{g.title}</h2><p>{g.sub}</p></div>
+              <div className="sty-group-h">
+                <span className="sty-group-ico" aria-hidden="true">{g.ico}</span>
+                <div className="sty-group-t"><h2>{g.title}</h2><p title={g.sub}>{g.sub}</p></div>
+                <em className="sty-group-n">{needle ? `${g.items.length}/${g.total}` : g.total}</em>
+              </div>
               <div className={`sty-grid is-${g.k}`}>
+                {g.items.length === 0 && <p className="sty-col-none">Nothing here matches “{homeQ}”.</p>}
                 {g.items.map((t) => (
                   <button key={t.v} className="sty-card" style={{ ["--accent" as any]: t.accent, ["--i" as any]: n++ }} onClick={() => setView(t.v)}>
                     <span className="sty-card-top">

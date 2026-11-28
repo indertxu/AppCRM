@@ -44,8 +44,10 @@ export const Ico = ({ d, w = 1.9 }: { d: string; w?: number }) => (
 );
 
 /* Steps: one section open at a time; done ones fold to a one-line summary. */
-interface StepsCtx { open: string | null; setOpen: (id: string | null) => void; order: string[]; done: Set<string>; finish: (id: string) => void }
+export interface StepsCtx { open: string | null; setOpen: (id: string | null) => void; order: string[]; done: Set<string>; finish: (id: string) => void }
 const AccCtx = createContext<StepsCtx | null>(null);
+/** For a page that drives the steps itself (one at a time, its own stepper): give it the open step. */
+export const StepsProvider = AccCtx.Provider;
 export function ContractSteps({ order, start, allDone, children }: { order: string[]; start: string | null; allDone?: boolean; children: ReactNode }) {
   const [open, setOpenS] = useState<string | null>(start);
   const [done, setDone] = useState<Set<string>>(() => new Set(allDone ? order : []));

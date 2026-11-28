@@ -17,6 +17,7 @@ import { listEmployees, type Employee } from "../../companies/companiesApi";
 import { ChipField, flowDays, dayText, type CsDayRange } from "../../clients/CsFlow";
 import type { MailAcct } from "../../../api/marketingHub";
 import "./MkWorkflows.css";
+import WfJourney from "./WfJourney";
 
 /* ---------- the data ---------- */
 export type WfLane = "replied" | "opened" | "none";
@@ -57,7 +58,7 @@ export interface WfWorld {
   onConnect: () => void;
 }
 interface Tpl { id: string; name: string; subject: string; updated_at: string }
-interface RunRow { workflow_id: string; status: string; node: string }
+interface RunRow { id?: string; workflow_id: string; status: string; node: string; name?: string | null; email?: string | null; updated_at?: string | null }
 /** Every row of a query, 1000 at a time: the API hands back at most 1000 rows per request, so one
  *  big read silently cut the figures off (a workflow showed 0 e-mails though it had sent them all). */
 async function pageAll(q: () => any, page = 1000): Promise<any[]> {
@@ -210,7 +211,7 @@ export default function MkWorkflows({ w, onBack }: { w: WfWorld; onBack: () => v
     const [wf, tp, rn, sd] = await Promise.all([
       supabase.from("mk_workflows").select("*").order("updated_at", { ascending: false }),
       supabase.from("mk_templates").select("id, name, subject, updated_at").order("name"),
-      pageAll(() => supabase.from("mk_workflow_runs").select("workflow_id, status, node").order("id")),
+      pageAll(() => supabase.from("mk_workflow_runs").select("id, workflow_id, status, node, name, email, updated_at").order("id")),
       pageAll(() => supabase.from("marketing_sends").select("workflow_id, wf_node, status, opened_at, clicked_at, replied_at").not("workflow_id", "is", null).order("id")),
     ]);
     if (wf.error) { setMissing(MISSING.test(wf.error.message)); setRows([]); return; }
@@ -389,6 +390,10 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
     setTestRes(data as any);
   };
   const sent = sends.filter((s) => s.status === "sent");
+  // the canvas: the steps (to edit) or the journey (where everyone is)
+  const [view, setView] = useState<"steps" | "journey">(() => { try { return (sessionStorage.getItem("mk-wf-view") as "journey") || "steps"; } catch { return "steps"; } });
+  const pickView = (v: "steps" | "journey") => { setView(v); try { sessionStorage.setItem("mk-wf-view", v); } catch { /* private mode */ } };
+  const showJourney = view === "journey" && !!d.id;
 
   return (
     <section className="mkw is-ed">
@@ -410,7 +415,7 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
         </button>
       </header>
 
-      <div className="mkw-ed">
+      <div className={`mkw-ed ${showJourney ? "is-wide" : ""}`}>
         <aside className="mkw-side">
           <TriggerCard t={d.trigger} onChange={setTrig} w={w} />
           <div className="mkw-box">
@@ -476,7 +481,16 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
           )}
         </aside>
 
-        <div className="mkw-canvas">
+        <div className={`mkw-canvas ${showJourney ? "is-journey" : ""}`}>
+          {d.id && (
+            <div className="mkw-views" role="tablist" aria-label="Show">
+              <button type="button" role="tab" aria-selected={!showJourney} className={!showJourney ? "is-on" : ""} onClick={() => pickView("steps")}><Ico n="flow" s={14} />Steps</button>
+              <button type="button" role="tab" aria-selected={showJourney} className={showJourney ? "is-on" : ""} onClick={() => pickView("journey")}><Ico n="users" s={14} />Journey<em>{runs.length}</em></button>
+            </div>
+          )}
+          {showJourney ? (
+            <WfJourney flow={d.flow} runs={runs} sends={sends} startText={triggerText(d.trigger, w)} tplName={(id) => tpls.find((t) => t.id === id)?.name ?? "An e-mail"} />
+          ) : (<>
           <div className="mkw-start">
             <span className={`mkw-trig is-${d.trigger.kind ?? "none"}`}><Ico n={TRIG_ICO[d.trigger.kind ?? ""] ?? "bolt"} s={16} /></span>
             <span><em>Starts when</em><b>{triggerText(d.trigger, w)}</b></span>
@@ -484,6 +498,7 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
           </div>
           <FlowEditor nodes={d.flow} onChange={(flow) => set({ flow })} tpls={tpls} people={people} stats={nodeStats} onTemplates={async () => { if (dirty) await save(); w.onTemplates(); }} />
           {blocker && d.flow.length > 0 && <p className="mkw-note"><Ico n="warn" s={14} />{blocker}</p>}
+          </>)}
         </div>
       </div>
     </section>

@@ -1,0 +1,13 @@
+/* Who a deal line is invoiced to: company + contact (handoff). Stacked, so it fits the contract's narrow columns. */
+.btp { display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; }
+.btp-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.btp-k { font-size: 11.5px; font-weight: 600; color: #7b8580; }
+.btp-row .sel-trigger { width: 100%; min-width: 0; }
+.btp-note { margin: 0; padding: 8px 10px; border-radius: 12px; background: #f6f7f6; font-size: 12px; line-height: 1.45; color: #56635d; }
+.btp-note b { font-weight: 650; color: #111815; }
+.btp-note em { font-style: normal; color: #b2361f; }
+/* the product's "Bill to" row grows to hold it (the other rows keep their fixed height) */
+.hc-crow.hc-crow-billto { height: auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; padding: 10px 2px 12px; }
+.hc-crow.hc-crow-billto > .hc-billto-sel { width: 100%; }
+/* a service's "Bill to": the label above, the picker under it */
+.hx-card-bill:has(.btp) { flex-direction: column; align-items: stretch; gap: 8px; }

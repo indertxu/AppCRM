@@ -255,3 +255,6 @@
 .ya-photo-acts button.is-li { display: inline-flex; align-items: center; gap: 6px; background: #0a66c2; color: #fff; }
 .ya-photo-acts button.is-li:hover:not(:disabled) { background: #004182; }
 .ya-photo-acts button.is-li svg { width: 13px; height: 13px; }
+.ya-photo-acts button.is-ol { display: inline-flex; align-items: center; gap: 6px; background: #0f6cbd; color: #fff; }
+.ya-photo-acts button.is-ol:hover:not(:disabled) { background: #0c4f8c; }
+.ya-photo-acts button.is-ol svg { width: 13px; height: 13px; }

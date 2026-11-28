@@ -1613,3 +1613,82 @@
 .pe-as-help { flex-basis: 100%; margin: 2px 0 0; padding: 10px 12px; border-radius: 14px; background: #f0f6fd; color: var(--m-ink2); font-size: 12px; line-height: 1.5; }
 .pe-as-help .msc-link { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
 .pe-as-help .msc-link svg { width: 12px; height: 12px; }
+
+/* =====================================================================
+   2026-11-24 · Social: the networks' real marks, how each one is doing, and the posts as they will look
+   ===================================================================== */
+/* a network's mark: its logo in its colour */
+.mkh-net.has-logo { color: #fff; }
+.mkh-net.has-logo svg { width: 58%; height: 58%; display: block; }
+.mkh-net.is-sm.has-logo svg { width: 62%; height: 62%; }
+.mkh-net.is-xl { width: 46px; height: 46px; border-radius: 14px; }
+.mkh-net.is-instagram:not(.is-off) { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+.mkh-net.is-tiktok:not(.is-off), .mkh-net.is-x:not(.is-off), .mkh-net.is-threads:not(.is-off) { background: #111; }
+.mkh-net.is-tiktok:not(.is-off) svg { filter: drop-shadow(1px 1px 0 #ee1d52) drop-shadow(-1px -1px 0 #69c9d0); }
+.mkh-net.is-youtube:not(.is-off) { background: #ff0000; }
+.mkh-net.is-off.has-logo { color: var(--n); }
+
+/* Posts / Calendar */
+.msc-mode { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: #f3f4f3; }
+.msc-mode button { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 12px; border: 0; border-radius: 999px; background: none; color: #7b8580; font: 600 13px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.msc-mode button svg { width: 16px; height: 16px; }
+.msc-mode button:hover:not(.is-on) { color: #111815; }
+.msc-mode button.is-on { background: linear-gradient(135deg, #d8f87e, #c3ef5c); color: #16220a; box-shadow: 0 8px 18px -10px rgba(96, 140, 10, 0.75); }
+
+/* how each network is doing */
+.msc-perf { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 12px; margin: 0 0 12px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
+.msc-perf::-webkit-scrollbar { display: none; }
+.msc-perf-c {
+  position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 16px; border: 0; border-radius: 22px; background: #fff; text-align: left; font: inherit; color: #111815; cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.035), 0 1px 2px rgba(17, 40, 30, 0.06), 0 10px 24px -12px rgba(17, 40, 30, 0.15); transition: transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.2s;
+  animation: em-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.msc-perf-c:not(.is-all):hover { transform: translateY(-2px); box-shadow: 0 0 0 2px color-mix(in srgb, var(--n) 45%, transparent), 0 14px 26px -16px rgba(17, 40, 30, 0.35); }
+.msc-perf-c.is-on { box-shadow: 0 0 0 2px var(--n), 0 14px 26px -16px rgba(17, 40, 30, 0.35); }
+.msc-perf-c.is-all { cursor: default; color: #fff; background: radial-gradient(60% 90% at 9% 3%, rgba(99, 236, 186, 0.3), transparent 70%), linear-gradient(150deg, #124a37 0%, #0d3a2b 55%, #0a2e22 100%); }
+.msc-perf-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.msc-perf-h b { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msc-perf-ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: rgba(255, 255, 255, 0.14); color: #c3ef5c; }
+.msc-perf-ico svg { width: 18px; height: 18px; }
+.msc-perf-v { display: flex; align-items: baseline; gap: 5px; margin-top: 4px; font: 650 24px/1 "Inter", system-ui, sans-serif; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.msc-perf-v em { font-style: normal; font-size: 12px; font-weight: 550; letter-spacing: 0; color: #7b8580; }
+.msc-perf-s { font-size: 12px; color: #7b8580; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msc-perf-s b { color: #111815; font-weight: 650; }
+.msc-perf-c.is-all .msc-perf-v em, .msc-perf-c.is-all .msc-perf-s { color: rgba(255, 255, 255, 0.65); }
+.msc-perf-c.is-all .msc-perf-s b { color: #fff; }
+
+/* the posts, as they will look on the network */
+.msc-feed { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-rows: max-content; gap: 14px; align-content: start; padding: 2px 2px 18px; scrollbar-width: thin; scrollbar-color: #d5ddd9 transparent; }
+.msc-post {
+  position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 16px 12px; border-radius: 24px; background: #fff; cursor: pointer; outline: none;
+  box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.035), 0 1px 2px rgba(17, 40, 30, 0.06), 0 10px 24px -12px rgba(17, 40, 30, 0.15);
+  transition: box-shadow 0.2s, transform 0.25s cubic-bezier(0.34, 1.45, 0.5, 1); animation: em-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--i, 0) * 25ms);
+}
+.msc-post:hover, .msc-post:focus-visible { transform: translateY(-2px); box-shadow: 0 0 0 2px #c3ef5c, 0 16px 30px -18px rgba(17, 40, 30, 0.4); }
+.msc-post.is-due { box-shadow: 0 0 0 2px #f1c96b, 0 10px 24px -12px rgba(17, 40, 30, 0.15); }
+.msc-post.is-draft, .msc-post.is-idea { background: #fbfcfb; }
+.msc-post-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.msc-post-av { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(150deg, #124a37, #0a2e22); color: #c3ef5c; font: 700 15px "Inter", sans-serif; }
+.msc-post-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.msc-post-who b { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msc-post-who small { font-size: 12px; color: #7b8580; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msc-post-nets { flex: none; display: inline-flex; gap: 4px; }
+.msc-post-t { font-size: 14px; font-weight: 650; line-height: 1.35; color: #111815; }
+.msc-post-x { margin: 0; font-size: 13px; line-height: 1.5; color: #3a4741; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.msc-post-x em { color: #a3aca8; }
+.msc-post-m { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 16px; background: #f3f4f3; }
+.msc-post-m :is(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.msc-post-m em { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 999px; background: rgba(17, 24, 21, 0.7); color: #fff; font-size: 11.5px; font-style: normal; font-weight: 650; }
+.msc-post-l { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px; border-radius: 14px; background: #f6f7f6; }
+.msc-post-l img { flex: none; width: 54px; height: 54px; border-radius: 10px; object-fit: cover; }
+.msc-post-l span { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.msc-post-l b { font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msc-post-l small { font-size: 11.5px; color: #7b8580; }
+.msc-post-f { display: flex; align-items: center; gap: 14px; min-height: 34px; margin-top: auto; padding-top: 10px; border-top: 1px solid #f0f2f1; }
+.msc-post-f > span:not(.mk-grow):not(.mkh-st) { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #7b8580; }
+.msc-post-f > span svg { width: 15px; height: 15px; }
+.msc-post-f > span b { font-size: 12.5px; font-weight: 650; color: #111815; font-variant-numeric: tabular-nums; }
+.msc-post-f .msc-post-none { color: #a3aca8 !important; }
+.msc-post-f .msc-pub { height: 32px; }
+.msc-feed { align-items: start; }
+@media (max-width: 1640px) { .msc-mode button { width: 40px; padding: 0; justify-content: center; } .msc-mode button span { display: none; } }

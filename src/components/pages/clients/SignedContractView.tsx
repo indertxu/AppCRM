@@ -260,7 +260,7 @@ export default function SignedContractView({ row, money, onClose, onOpenDeal, on
             <div className="scv-people">
               <Person who="Contact person" name={ct?.contactPerson?.name} role={ct?.contactPerson?.role} email={ct?.contactPerson?.email} phone={ct?.contactPerson?.phone} />
               <Person who="Platform admin" name={ct?.adminUser?.name} email={ct?.adminUser?.email} />
-              <Person who="Billing" name={billingContact?.billing_contact_name} email={billingContact?.billing_contact_email} />
+              <Person who={billingContact?.bill_to?.legal_name || billingContact?.bill_to?.name ? `Billing · ${billingContact.bill_to.legal_name || billingContact.bill_to.name}` : "Billing"} name={billingContact?.billing_contact_name} email={billingContact?.billing_contact_email} />
             </div>
           </ViewSec>
         )}

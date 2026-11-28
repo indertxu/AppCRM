@@ -31,6 +31,8 @@ import TrackingFieldsPanel, { FoldPanel, FoldOpen, FOLD_ICON } from "../extras/T
 import { HomeBoard, compactAll, pushDown, flowShown, firstFit, newId, COLS, GAP, type BoardItem, type BoardKit } from "../../homepage/HomePage";
 import ActionsMenu, { type ActionItem } from "../../../framework/ActionsMenu";
 import HandoverConfirm from "./HandoverConfirm";
+import { CompanyLogo } from "../../companies/CompaniesPage";
+import { billToRow, type BillTo } from "./BillToPicker";
 import { planHandover, performHandover, rolesFor, resolveDealRole, saveDealRoles, orderPhases, type SalesRole, type HandoverPlan } from "../extras/salesRolesApi";
 import DealRolePicker from "../extras/DealRolePicker";
 import type { TrackingField } from "../extras/trackingFieldsApi";
@@ -1867,7 +1869,7 @@ const DK: Record<DkKey, { title: string; hint: string; icon: string; color: stri
   activity: { title: "Activity", hint: "Notes, tasks and meetings", icon: "M22 12h-4l-3 9L9 3l-3 9H2", color: "#0a8a5c", def: [14, 17], full: [7, 8] },
   contacts: { title: "Contacts", hint: "The people at the client", icon: FOLD_ICON.contacts, color: "#2b6ea3", def: [10, 6], full: [6, 4] },
   probability: { title: "Close probability", hint: "Sales and management estimates, close date", icon: FOLD_ICON.probability, color: "#0a6f4d", def: [10, 9], full: [6, 6] },
-  calculator: { title: "Calculator", hint: "Products, services and what the deal is worth", icon: FOLD_ICON.calculator, color: "#0a6f4d", def: [10, 12], full: [6, 6] },
+  calculator: { title: "Price Calculator", hint: "Products, services and what the deal is worth", icon: FOLD_ICON.calculator, color: "#0a6f4d", def: [10, 12], full: [6, 6] },
   proposals: { title: "Proposals", hint: "Scenarios to send the client", icon: FOLD_ICON.proposals, color: "#b07514", def: [14, 7], full: [6, 4] },
   files: { title: "Documents", hint: "The files on this deal", icon: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h4", color: "#5b6cc4", def: [14, 6], full: [6, 4] },
   fields: { title: "Details", hint: "This deal's own fields", icon: FOLD_ICON.details, color: "#4a6b5e", def: [10, 6], full: [6, 4] },
@@ -2026,6 +2028,16 @@ export default function TrackingDetail({ tracking, companies, contacts, products
   const [me, setMe] = useState<{ id: string; role: string; is_superadmin: boolean } | null>(null);
   const [handoffMenu, setHandoffMenu] = useState(false);
   const [teamMenu, setTeamMenu] = useState(false);
+  // the header's status icon menu
+  const [stMenu, setStMenu] = useState(false);
+  const stRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (!stMenu) return;
+    const down = (e: MouseEvent) => { if (!stRef.current?.contains(e.target as Node)) setStMenu(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setStMenu(false); };
+    document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+  }, [stMenu]);
   /* ---- the board: saved with the person; while adjusting, a draft ---- */
   const hasFields = trackingFields.length > 0;
   const [dkBoard, setDkBoard] = useState<DealBoard | null>(null);
@@ -2312,8 +2324,10 @@ export default function TrackingDetail({ tracking, companies, contacts, products
       startDate: p.startDate, oneTimeFee: p.oneTimeFee, nonTerminableYears: p.nonTerminableYears,
       autoRenew: p.autoRenew, renewYears: p.renewYears, annualIncreasePct: p.annualIncreasePct,
       paymentTermsDays: p.paymentTermsDays, contractRef: p.contractRef, externalRef: p.externalRef,
-      billingContactName: data.client.contacts.find((c: any) => c.id === p.billingContactId)?.name ?? null,
-      billingContactEmail: data.client.contacts.find((c: any) => c.id === p.billingContactId)?.email ?? null,
+      // invoiced to another company: its contact; else the client's billing contact for this line
+      billingContactName: p.billTo?.companyId ? (p.billTo.contactName || null) : data.client.contacts.find((c: any) => c.id === p.billingContactId)?.name ?? null,
+      billingContactEmail: p.billTo?.companyId ? (p.billTo.contactEmail || null) : data.client.contacts.find((c: any) => c.id === p.billingContactId)?.email ?? null,
+      billTo: billToRow(p.billTo),
       schedule: scheduleOfProduct(p), breakdown: p.breakdown ?? null,
     })));
     if (pErr) { alert(`Client created, but products failed: ${pErr}`); }
@@ -2377,8 +2391,10 @@ export default function TrackingDetail({ tracking, companies, contacts, products
       startDate: p.startDate, oneTimeFee: p.oneTimeFee, nonTerminableYears: p.nonTerminableYears,
       autoRenew: p.autoRenew, renewYears: p.renewYears, annualIncreasePct: p.annualIncreasePct,
       paymentTermsDays: p.paymentTermsDays, contractRef: p.contractRef, externalRef: p.externalRef,
-      billingContactName: data.client.contacts.find((c: any) => c.id === p.billingContactId)?.name ?? null,
-      billingContactEmail: data.client.contacts.find((c: any) => c.id === p.billingContactId)?.email ?? null,
+      // invoiced to another company: its contact; else the client's billing contact for this line
+      billingContactName: p.billTo?.companyId ? (p.billTo.contactName || null) : data.client.contacts.find((c: any) => c.id === p.billingContactId)?.name ?? null,
+      billingContactEmail: p.billTo?.companyId ? (p.billTo.contactEmail || null) : data.client.contacts.find((c: any) => c.id === p.billingContactId)?.email ?? null,
+      billTo: billToRow(p.billTo),
       schedule: scheduleOfProduct(p), breakdown: p.breakdown ?? null,
     })));
     if (pErr) { alert(`Products failed to save: ${pErr}`); }
@@ -4665,7 +4681,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
                 <span className="sl-fold-ico" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={FOLD_ICON.calculator} /></svg>
                 </span>
-                <span className="sl-panel-title">Calculator</span>
+                <span className="sl-panel-title">Price Calculator</span>
                 <span className="sl-fold-sum" aria-hidden={!dkFoldNow("calculator")}>
                   {activeContracts.length > 0 && `${activeContracts.length} contract${activeContracts.length === 1 ? "" : "s"} · `}{activeTprods.length} product{activeTprods.length === 1 ? "" : "s"} · {activePotentials.length} service{activePotentials.length === 1 ? "" : "s"}
                 </span>
@@ -4878,25 +4894,50 @@ export default function TrackingDetail({ tracking, companies, contacts, products
       )}
       <header className="sl-head sl-d-head">
         <button className="sl-back" onClick={onBack} aria-label="Back">‹</button>
-        <span className="sl-d-avatar">{title.slice(0, 1).toUpperCase()}</span>
+        {/* the client's logo (from its website), else its initial; its name on hover, a click opens it in Companies */}
+        {company ? (
+          <button type="button" className="sl-d-logo" onClick={() => navigate("/companies", { state: { focusCompanyId: company.id } })} title={`${company.name} · open in Companies`} aria-label={`${company.name}: open in Companies`}>
+            <CompanyLogo name={company.name} website={company.website ?? null} className="sl-d-avatar" />
+          </button>
+        ) : <CompanyLogo name={title} website={null} className="sl-d-avatar" />}
         <div className="sl-d-id">
-          {nameEdit !== null ? (
-            <input className="sl-dn-input" autoFocus value={nameEdit} maxLength={120} aria-label="Deal name"
-              placeholder={clientTitle}
-              onChange={(e) => setNameEdit(e.target.value)}
-              onBlur={() => void saveDealName()}
-              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { e.stopPropagation(); setNameEdit(null); } }} />
-          ) : (
-            <h1 className={`sl-title sl-dn-title ${wonLock ? "is-ro" : ""}`} onClick={wonLock ? undefined : () => { setNameErr(null); setNameEdit(dealName.trim() || clientTitle); }} title={wonLock ? undefined : "Rename this deal"}>
-              {title}
-              {!wonLock && <span className="sl-dn-pen" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
-              </span>}
-            </h1>
-          )}
-          {nameErr && <span className="sl-dn-err">{nameErr}</span>}
-          <div className="sl-d-metaline">
-            <span className={`sl-d-badge sl-badge-${status}`}>{statusText(status)}</span>
+          <div className="sl-d-tline">
+            {nameEdit !== null ? (
+              <input className="sl-dn-input" autoFocus value={nameEdit} maxLength={120} aria-label="Deal name"
+                placeholder={clientTitle}
+                onChange={(e) => setNameEdit(e.target.value)}
+                onBlur={() => void saveDealName()}
+                onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { e.stopPropagation(); setNameEdit(null); } }} />
+            ) : (
+              <h1 className={`sl-title sl-dn-title ${wonLock ? "is-ro" : ""}`} onClick={wonLock ? undefined : () => { setNameErr(null); setNameEdit(dealName.trim() || clientTitle); }} title={wonLock ? undefined : "Rename this deal"}>
+                {title}
+                {!wonLock && <span className="sl-dn-pen" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+                </span>}
+              </h1>
+            )}
+            {/* the status as an icon: its name on hover, a click opens the four states */}
+            <span className="sl-d-stwrap" ref={stRef}>
+              <button type="button" className={`sl-d-st is-${status}`} onClick={() => setStMenu((v) => !v)} aria-haspopup="menu" aria-expanded={stMenu}
+                title={`${ST_LABEL[status ?? "active"] ?? statusText(status)} · change the status`} aria-label={`Status: ${ST_LABEL[status ?? "active"] ?? statusText(status)}. Change it`}>
+                {dkIcon(ST_ICON[status ?? "active"] ?? ST_ICON.active)}
+              </button>
+              {stMenu && (
+                <span className="sl-d-stmenu" role="menu">
+                  {(["active", "won", "lost", "paused"] as const).map((st) => {
+                    const off = (st === "won" && !winPhase) || (st === "lost" && !lossPhase);
+                    return (
+                      <button key={st} type="button" role="menuitemradio" aria-checked={status === st} disabled={off}
+                        className={`sl-d-stopt is-${st} ${status === st ? "is-on" : ""}`}
+                        title={off ? "Set a win / loss phase in the pipeline first" : ST_HINT[st]}
+                        onClick={() => { setStMenu(false); if (status !== st) void applyStatus(st); }}>
+                        <i>{dkIcon(ST_ICON[st])}</i><span><b>{ST_LABEL[st]}</b><small>{off ? "Needs a win / loss phase" : ST_HINT[st]}</small></span>
+                      </button>
+                    );
+                  })}
+                </span>
+              )}
+            </span>
             {status === "won" && canEditClosed && (
               <button type="button" className={`sl-d-unlock ${wonUnlocked ? "is-on" : ""}`} onClick={() => setWonUnlocked((v) => !v)}
                 title={wonUnlocked ? "Lock it again: back to read-only" : "Change its details while it stays won (boss, admins and managers)"}>
@@ -4906,19 +4947,9 @@ export default function TrackingDetail({ tracking, companies, contacts, products
                 {wonUnlocked ? "Editing a won deal · lock" : "Edit anyway"}
               </button>
             )}
-            <span className="sl-d-sub">
-              {company ? (
-                <span className="sl-d-co">
-                  <button type="button" className="sl-d-colink" onClick={() => navigate("/companies", { state: { focusCompanyId: company.id } })} title="Open in Companies">{company.name}</button>
-                  <LinksMenu links={companyQuickLinks(company, () => navigate("/companies", { state: { focusCompanyId: company.id } }))} label={`Links for ${company.name}`} />
-                </span>
-              ) : "Contact"}
-              {tracking.contactIds.length > 0 && <> · {tracking.contactIds.map((cid, i) => (
-                <span key={cid}>{i > 0 ? ", " : ""}<button type="button" className="sl-d-colink is-person" onClick={() => navigate("/contacts", { state: { focusContactId: cid } })} title="Open in Contacts">{contactName(cid)}</button></span>
-              ))}</>}
-              {product && ` \u00b7 ${product.name}`}
-            </span>
+            {product && <span className="sl-d-prod">{product.name}</span>}
           </div>
+          {nameErr && <span className="sl-dn-err">{nameErr}</span>}
         </div>
         {/* the deal at a glance, on the header's line: each one opens its card */}
         {(() => {
@@ -5404,6 +5435,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
               const realIds = ((s as any).contactIds ?? []).map(toRealId).filter(Boolean) as string[];
               realIds.forEach((id) => dealContactIds.add(id));
               const bc = byKey((s as any).billingContactId);
+              const bt = (s as any).billTo as BillTo | null | undefined;
               await updatePotentialServiceTerm(s.key, {
                 price: (s.line as any).price, quantity: (s.line as any).quantity,
                 recurring: (s.line as any).recurring, period: (s.line as any).period,
@@ -5412,7 +5444,10 @@ export default function TrackingDetail({ tracking, companies, contacts, products
                 calc_rates: (s.line as any).calc_rates, discount_mode: (s.line as any).discount_mode,
                 discount_value: (s.line as any).discount_value,
                 contact_ids: realIds,
-                billing_contact_name: bc?.name ?? null, billing_contact_email: bc?.email ?? null,
+                billing_contact_name: bt?.companyId ? (bt.contactName || null) : bc?.name ?? null,
+                billing_contact_email: bt?.companyId ? (bt.contactEmail || null) : bc?.email ?? null,
+                // invoiced to another company (161_line_bill_to.sql)
+                bill_to: billToRow(bt),
               } as any).catch(() => {});
             }
             // The deal's contacts = the union of every service's contacts.

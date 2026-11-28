@@ -284,3 +284,46 @@
 .mkw-test-res li b { font-weight: 600; color: var(--m-ink); overflow-wrap: anywhere; }
 .mkw-test-res li em { font-style: normal; color: #b42318; }
 p.mkw-test-res.is-err { margin: 0; }
+
+/* ===== 2026-11-27 — Steps | Journey: the journey as a road (framework/JourneyRoad) ===== */
+.mkw-views { display: inline-flex; gap: 2px; padding: 4px; margin: 0 0 14px; border-radius: 999px; background: #f3f4f3; }
+.mkw-views button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: transparent; color: #6b7570; font: 650 13px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.mkw-views button:hover { color: #111815; }
+.mkw-views button.is-on { background: #fff; color: #111815; box-shadow: 0 4px 10px -6px rgba(17, 24, 21, 0.4); }
+.mkw-views em { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; background: #e3e7e5; font-style: normal; font-size: 10.5px; font-weight: 750; color: #3a4741; }
+.mkw-views button.is-on em { background: #c3ef5c; color: #16220a; }
+.mkw-canvas.is-journey { display: flex; flex-direction: column; overflow-y: auto; }
+.wfj { flex: none; display: flex; flex-direction: column; gap: 12px; }
+.wfj-bar { flex: none; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.wfj-search { display: flex; align-items: center; gap: 8px; height: 40px; width: 280px; max-width: 100%; padding: 0 8px 0 14px; border-radius: 999px; background: #f3f4f3; color: #9aa39e; }
+.wfj-search svg { width: 14px; height: 14px; flex: none; }
+.wfj-search:focus-within { background: #fff; box-shadow: 0 0 0 2px #c3ef5c; }
+.wfj-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 500 13px "Inter", system-ui, sans-serif; color: #111815; }
+.wfj-search button { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #e3e7e5; color: #3a4741; cursor: pointer; }
+.wfj-search button svg { width: 11px; height: 11px; }
+.wfj-figs { margin-left: auto; display: flex; gap: 8px; }
+.wfj-figs > span { display: inline-flex; align-items: baseline; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; background: #f6f7f6; font-size: 12px; color: #7b8580; line-height: 36px; }
+.wfj-figs b { font-size: 15px; font-weight: 750; color: #111815; }
+.wfj-figs > span:first-child { background: #111815; color: rgba(255, 255, 255, 0.65); }
+.wfj-figs > span:first-child b { color: #c3ef5c; }
+.wfj-map { flex: none; height: max(470px, calc(100vh - 390px)); display: flex; }
+.wfj-empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; border-radius: 22px; background: #f6f7f6; color: #7b8580; font-size: 13px; }
+.wfj-empty b { font-size: 15px; color: #111815; }
+.wfj-list { flex: none; max-height: 260px; display: flex; flex-direction: column; border-radius: 20px; background: #f6f7f6; overflow: hidden; animation: wfj-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes wfj-in { from { opacity: 0; transform: translateY(8px); } }
+.wfj-list header { display: flex; align-items: center; gap: 10px; padding: 10px 10px 6px 16px; }
+.wfj-list header b { font-size: 14px; font-weight: 700; color: #111815; }
+.wfj-list header span { font-size: 12px; color: #7b8580; }
+.wfj-list header button { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #fff; color: #3a4741; cursor: pointer; }
+.wfj-list header button svg { width: 12px; height: 12px; }
+.wfj-rows { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; padding: 4px 10px 12px; }
+.wfj-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px 7px 7px; border-radius: 14px; background: #fff; }
+.wfj-row.is-hit { box-shadow: 0 0 0 2px #9bd13a; }
+.wfj-row > i { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #eef1ef; font-style: normal; font-size: 10.5px; font-weight: 700; color: #3a4741; }
+.wfj-row > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.wfj-row b { font-size: 13px; font-weight: 650; color: #111815; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wfj-row em { font-style: normal; font-size: 11px; color: #7b8580; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wfj-rows p { margin: 0; font-size: 12.5px; color: #9aa39e; }
+/* the journey takes the whole width (the settings column steps aside) */
+.mkw-ed.is-wide { grid-template-columns: minmax(0, 1fr); }
+.mkw-ed.is-wide > .mkw-side { display: none; }

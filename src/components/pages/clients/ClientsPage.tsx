@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import DatePicker from "../../framework/DatePicker";
 import { nowMs, setAsOf, todayIso as asOfToday, useAsOf } from "../../framework/asOf";
-import { Fragment, useState, useEffect, useMemo, useRef, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent, type ReactNode } from "react";
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent, type DragEvent as RDragEvent, type ReactNode } from "react";
 import { supabase } from "../../api/supabase";
 import NewClientForm from "./NewClientForm";
 import ClientWorkspace, { CompanyLogo, ClientStatusPicker, isActive, noteLines, renewalOf, lineStartOf, lineAnnual, lineAnnualLast, lineContractValue, lineOneTime, type Line } from "./ClientWorkspace";
@@ -13,7 +13,7 @@ import {
   convertUpsellToDeal, CS_REASONS, UPSELL_STATUSES, SPICED, NEEDS_CS, MOTION_LABEL,
   cadenceOf, setClientPriority, CS_PRIORITIES, loadCsAuto, saveCsTemplate, deleteCsTemplate, saveCsSequence, deleteCsSequence, setCsRun,
   uploadCsFile, removeCsFile, runCsSequences, testCsTemplate, launchCsCampaign, loadTeamMailboxes, CS_TAGS, fillCsTags, renderCsEmail, cleanCsBody, NEEDS_AUTO,
-  scanCsMail, loadCsMailSync, type CsMailSync, csVariantFor, inspectCsFile, previewCsAttachment, saveCsFolder, deleteCsFolder, moveCsTemplate, setClientsCadence, type CsFolder, loadPdfjs, csFileBlob, csUnderEdit, csPatchOf, csLineBox, csStalePatch, CS_PATCH_V, type CsEdit, type CsRgb, type CsPatch, type CsAttachment, type CsVariant, type CsVariantAudience,
+  csVariantFor, inspectCsFile, previewCsAttachment, saveCsFolder, deleteCsFolder, moveCsTemplate, setClientsCadence, type CsFolder, loadPdfjs, csFileBlob, csUnderEdit, csPatchOf, csLineBox, csStalePatch, CS_PATCH_V, type CsEdit, type CsRgb, type CsPatch, type CsAttachment, type CsVariant, type CsVariantAudience,
   type CsData, type CsUpsell, type CsHealthStatus, type CsQbr, type RevenueEvent,
   type CsPriority, type CsAuto, type CsTemplate, type CsSequence, type CsRun, type CsStep, type CsMailLog,
 } from "./useClientsData";
@@ -27,7 +27,8 @@ import { projectValue, signedOf, legacyRoleMap, resolvedLinesOf, roleCounts, rol
 import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
 import { downloadBlob, tableToXlsx, type ExportCell } from "../../framework/exportFile";
 import { ClientImport } from "../contacts/ContactImport";
-import { FilterBar, FilterChips, applyView, emptyView, useSavedViews, useStoredView, type FField } from "../companies/CompaniesPage";
+import { FilterBar, FilterChips, applyView, emptyView, useSavedViews, useStoredView, BulkBar, BulkCheck, useBulkSelection, type BulkAction, type FField, type SavedView } from "../companies/CompaniesPage";
+import { PicOr } from "../../framework/avatars";
 import { loadPrefs, savePref } from "../companies/companiesApi";
 import { countryLabel } from "../contacts/contactProfile";
 import { ensureRenewalDeals, createTracking, setTrackingOwner } from "../sales/sales/salesApi";
@@ -35,6 +36,8 @@ import { loadPipeline } from "../settings/pipelineApi";
 import "../companies/CompaniesPage.css";
 import "./ClientsPage.css";
 import "./ClientsModern.css";
+import "../projects/ProjectsPage.css";
+import "../projects/ProjectsModern.css";
 import "./CsModern.css";
 import { useNavSection, useClientEdit } from "../../framework/pageAccess";
 import { useInactiveIds } from "../../framework/peopleStatus";
@@ -1086,6 +1089,7 @@ const CSI: Record<string, string> = {
   cal: "M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM16 2v4M8 2v4M3 10h18",
   alert: "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z",
+  rows: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01",
   cols: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z",
   repeat: "m17 1 4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3",
   users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
@@ -1125,6 +1129,46 @@ const CSI: Record<string, string> = {
 };
 /** colours a blueprint folder can have */
 const FOLDER_COLORS = ["#0a6f4d", "#2f6fd6", "#7c3aed", "#c2410c", "#b7791f", "#0f766e", "#be185d", "#475569"];
+/** A small menu button for the page header (one line): the menu opens under it, over everything. */
+type CsDropItem = { key: string; label: string; hint?: string; icon?: keyof typeof CSI; n?: number; on?: boolean; disabled?: boolean; onSelect: () => void };
+function CsDrop({ label, icon, items, primary, title, className = "" }: { label: ReactNode; icon?: keyof typeof CSI; items: CsDropItem[]; primary?: boolean; title?: string; className?: string }) {
+  const [pos, setPos] = useState<{ top: number; left: number; w: number } | null>(null);
+  const bRef = useRef<HTMLButtonElement>(null);
+  const mRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pos) return;
+    const out = (e: MouseEvent) => { if (!mRef.current?.contains(e.target as Node) && !bRef.current?.contains(e.target as Node)) setPos(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setPos(null); };
+    const gone = () => setPos(null);
+    document.addEventListener("mousedown", out); document.addEventListener("keydown", key); window.addEventListener("resize", gone);
+    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", key); window.removeEventListener("resize", gone); };
+  }, [pos]);
+  const toggle = () => {
+    if (pos) { setPos(null); return; }
+    const r = bRef.current!.getBoundingClientRect();
+    const w = Math.max(250, r.width);
+    setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), w });
+  };
+  return (
+    <>
+      <button ref={bRef} type="button" className={`csa-drop ${primary ? "is-primary" : ""} ${pos ? "is-open" : ""} ${className}`} onClick={toggle} aria-haspopup="menu" aria-expanded={!!pos} title={title}>
+        {icon && <CsIco n={icon} s={14} />}<span className="csa-drop-l">{label}</span>
+        <svg className="csa-drop-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {pos && createPortal(
+        <div ref={mRef} className="csa-drop-m" role="menu" style={{ top: pos.top, left: pos.left, minWidth: pos.w }}>
+          {items.map((it) => (
+            <button key={it.key} type="button" role="menuitem" className={it.on ? "is-on" : ""} disabled={it.disabled} onClick={() => { setPos(null); it.onSelect(); }}>
+              {it.icon && <span className="csa-drop-i"><CsIco n={it.icon} s={14} /></span>}
+              <span className="csa-drop-t"><b>{it.label}</b>{it.hint && <i>{it.hint}</i>}</span>
+              {it.n != null && <em>{it.n}</em>}
+              {it.on && <span className="csa-drop-ok"><CsIco n="check" s={13} /></span>}
+            </button>
+          ))}
+        </div>, document.body)}
+    </>
+  );
+}
 const CsIco = ({ n, s = 16 }: { n: keyof typeof CSI; s?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={CSI[n]} /></svg>
 );
@@ -1154,8 +1198,8 @@ function useCsCatalog() {
 }
 type CsCatalog = ReturnType<typeof useCsCatalog>;
 
-function CsAvatar({ name, tone = 0, size = 26, title }: { name: string; tone?: number; size?: number; title?: string }) {
-  return <span className={`csx-av is-t${tone % 5}`} style={{ width: size, height: size, fontSize: size * 0.38 }} title={title ?? name}>{csInitials(name)}</span>;
+function CsAvatar({ name, tone = 0, size = 26, title, id }: { name: string; tone?: number; size?: number; title?: string; id?: string | null }) {
+  return <span className={`csx-av is-t${tone % 5}`} style={{ width: size, height: size, fontSize: size * 0.38 }} title={title ?? name}><PicOr id={id} name={name}>{csInitials(name)}</PicOr></span>;
 }
 
 /* ---------- the upsell editor (shared by the page and the client popup) ---------- */
@@ -1563,7 +1607,6 @@ interface CsClient {
   score: number;
 }
 type CsTab = "accounts" | "followups" | "upsells" | "qbr" | "revenue";
-type CsFilter = "all" | "contact" | "risk" | "renew" | "orphan" | "upsell" | "high";
 /** Where a renewal date comes from: the product's own term, its deal's contract, or (no term on file) its yearly anniversary. */
 type CsTermKind = "term" | "deal" | "anniversary";
 const CS_DAY = 864e5;
@@ -1603,7 +1646,6 @@ function csTo(q: CsSequence, c: CsClient, run: CsRun | null, withLeftOut = false
   if (q.recipients === "billing") { const b = cts.filter((x) => x.billing); return out((b.length ? b : main ? [main] : []).map((x) => x.email!.trim())); }
   return out(main ? [main.email!.trim()] : []);
 }
-type CsSort = "priority" | "contact" | "arr" | "renewal" | "name";
 const CH_ICON: Record<string, keyof typeof CSI> = { call: "phone", email: "mail", meeting: "users", visit: "pin" };
 const csAgo = (days: number | null) => (days == null ? "Never" : days === 0 ? "Today" : days === 1 ? "Yesterday" : days < 90 ? `${days} days ago` : days < 365 ? `${Math.round(days / 30)} months ago` : `${(days / 365).toFixed(1).replace(".", ",")} yr ago`);
 const csPct = (n: number) => `${n.toFixed(1).replace(".", ",")}%`;
@@ -1630,16 +1672,6 @@ function CsLocked({ what }: { what: string }) {
       <span className="csx-locked-ico"><CsIco n="lock" s={16} /></span>
       <div><b>{what} switches on with the customer-success tables</b><span>Run <code>17_customer_success.sql</code> in Supabase, then reload this page.</span></div>
     </div>
-  );
-}
-
-/** A small titled block inside the side panel. */
-function CsBlock({ icon, title, right, children, tone = "jade" }: { icon: keyof typeof CSI; title: string; right?: ReactNode; children: ReactNode; tone?: string }) {
-  return (
-    <section className="cs3-block">
-      <header><span className={`cs3-block-ico is-${tone}`}><CsIco n={icon} s={13} /></span><h4>{title}</h4>{right && <span className="cs3-block-r">{right}</span>}</header>
-      {children}
-    </section>
   );
 }
 
@@ -1693,6 +1725,88 @@ function CsPriPick({ value, onPick, disabled, days }: { value: CsPriority | null
   );
 }
 
+/* ---------- the accounts list: its columns (chosen and ordered by each person) and ready-made views ---------- */
+type CsColKey = "priority" | "health" | "contact" | "owners" | "renewal" | "arr" | "upsell" | "products" | "cadence";
+const CS_COL_KEYS: CsColKey[] = ["priority", "health", "contact", "owners", "renewal", "arr", "upsell", "products", "cadence"];
+const CS_COL_DEFAULT: CsColKey[] = ["priority", "health", "contact", "owners", "renewal", "arr"];
+/** The views a person starts with (Views menu): the old quick filters, now ordinary saved views they can change or delete. */
+const CS_PRESET_VIEWS: SavedView[] = [
+  { name: "Needs contact", view: { match: "all", conds: [{ id: "cs-needs", field: "needs", op: "yes" }], sort: [{ key: "contact", dir: "desc" }] } },
+  { name: "At risk", view: { match: "all", conds: [{ id: "cs-risk", field: "health", op: "in", values: ["red", "amber"] }], sort: [] } },
+  { name: "Renewing in 90 days", view: { match: "all", conds: [{ id: "cs-ren", field: "renewIn", op: "lt", min: "91" }], sort: [{ key: "renewal", dir: "asc" }] } },
+  { name: "Open upsell", view: { match: "all", conds: [{ id: "cs-up", field: "upsells", op: "gt", min: "0" }], sort: [{ key: "upsValue", dir: "desc" }] } },
+  { name: "High priority", view: { match: "all", conds: [{ id: "cs-hi", field: "priority", op: "in", values: ["high"] }], sort: [] } },
+  { name: "No owner", view: { match: "all", conds: [{ id: "cs-own", field: "owners", op: "empty" }], sort: [] } },
+];
+const csFold = (s: string) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const csTone = (id: string) => Math.abs([...id].reduce((t, c) => t + c.charCodeAt(0), 0));
+
+/** Whose accounts the page shows: one round button (a face, or the team), a menu with everyone and how many accounts each looks after. */
+function CsOwnerPick({ value, me, people, count, onPick }: {
+  /** "" everyone, "__me" my portfolio, or a person's id */
+  value: string; me: string | null; people: { id: string; name: string }[];
+  count: (id: string) => number; onPick: (v: string) => void;
+}) {
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    if (!at) return;
+    const close = () => setAt(null);
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setAt(null); };
+    window.addEventListener("resize", close); window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("resize", close); window.removeEventListener("keydown", key); };
+  }, [at]);
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "Someone";
+  // the team, as the two people who look after the most accounts
+  const top2 = [...people].filter((p) => count(p.id) > 0).sort((a, b) => count(b.id) - count(a.id)).slice(0, 2);
+  const label = value === "__me" ? "My portfolio" : value ? nameOf(value) : "Everyone's accounts";
+  const face = (v: string, size: number) => v === "__me" && me ? <CsAvatar id={me} name={nameOf(me)} tone={csTone(me)} size={size} />
+    : v ? <CsAvatar id={v} name={nameOf(v)} tone={csTone(v)} size={size} />
+    : <span className={`csa-own-team ${top2.length > 1 ? "is-two" : ""}`} style={{ width: size, height: size }}>
+      {top2.length ? top2.map((p) => <CsAvatar key={p.id} id={p.id} name={p.name} tone={csTone(p.id)} size={Math.round(size * (top2.length > 1 ? 0.6 : 0.8))} />) : <CsIco n="users" s={Math.round(size * 0.5)} />}
+    </span>;
+  const f = csFold(q);
+  const team = people.filter((p) => p.id !== me && (!f || csFold(p.name).includes(f)))
+    .sort((a, b) => count(b.id) - count(a.id) || a.name.localeCompare(b.name));
+  const row = (v: string, title: string, n: number) => (
+    <button key={v || "all"} type="button" role="menuitemradio" aria-checked={value === v} className={value === v ? "is-on" : ""} onClick={() => { onPick(v); setAt(null); setQ(""); }}>
+      {face(v, 32)}
+      <span className="csa-own-t"><b>{title}</b><small>{n} account{n === 1 ? "" : "s"}</small></span>
+      <i className="csa-own-ok" aria-hidden="true"><CsIco n="check" s={12} /></i>
+    </button>
+  );
+  return (
+    <>
+      <button type="button" className={`csa-own ${value ? "is-set" : ""} ${at ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={!!at}
+        aria-label={`Showing ${label}: change whose accounts`} title={`${label} — change whose accounts`}
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { top: r.bottom + 10, right: Math.max(12, window.innerWidth - r.right) }); }}>
+        {face(value, value ? 34 : 36)}
+        {value && <i className="csa-own-dot" aria-hidden="true" />}
+      </button>
+      {at && createPortal(
+        <div className="csa-own-layer" onMouseDown={(e) => { if (e.target === e.currentTarget) setAt(null); }}>
+          <div className="csa-own-pop" role="menu" aria-label="Whose accounts" style={{ top: at.top, right: at.right }}>
+            <header><b>Whose accounts</b><small>The figures and every tab follow it</small></header>
+            {people.length > 6 && (
+              <label className="csa-own-q"><CsIco n="search" s={14} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find someone…" aria-label="Find someone" /></label>
+            )}
+            <div className="csa-own-list">
+              {!f && row("", "Everyone's accounts", count(""))}
+              {!f && me && row("__me", "My portfolio", count(me))}
+              {team.length > 0 && <span className="csa-own-k">The team</span>}
+              {team.map((p) => row(p.id, p.name, count(p.id)))}
+              {f && !team.length && <span className="csa-own-none">Nobody called “{q.trim()}”</span>}
+            </div>
+          </div>
+        </div>, document.body)}
+    </>
+  );
+}
+
+/* ---------- the figures on top: each person picks theirs (pref csKpiSlots), like Clients and Projects ---------- */
+const CS_KPI_DEFAULT = ["arr", "nrr", "expansion", "churn", "renewals"];
+type CsAccSec = "overview" | "contact" | "emails" | "products" | "upsells" | "qbrs" | "revenue";
+
 /* =====================================================================
    Automatic e-mails — blueprints (styled e-mails with the client's name filled in)
    and sequences (which blueprint, after how many days, to which clients).
@@ -1728,14 +1842,21 @@ const audienceText = (q: CsSequence, types: { id: string; name: string }[], acco
   return bits.length ? `Clients with ${bits.join(" · ")}` : "Every client";
 };
 
-function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, say, cmd, onOpenClient, onSendDue, onRunTasks }: {
+function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, say, cmd, onOpenClient, onSendDue, onRunTasks, slot }: {
   auto: CsAuto | null; setAuto: (f: (a: CsAuto | null) => CsAuto | null) => void;
   accounts: CsClient[]; cs: CsData | null; setCs: (f: (d: CsData | null) => CsData | null) => void;
   types: { id: string; name: string }[]; people: Employee[]; me: string | null;
   say: (m: string) => void; cmd: { k: "seq" | "tpl"; n: number } | null;
-  onOpenClient: (id: string) => void; onSendDue: () => void; onRunTasks: () => void;
+  onOpenClient: (id: string, fromReport?: boolean) => void; onSendDue: () => void; onRunTasks: () => void;
+  /** The page header's slot: the tabs and buttons of this panel go up there (2026-11-26). */
+  slot?: HTMLElement | null;
 }) {
   const [view, setView] = useState<"sequences" | "blueprints" | "activity" | "cadence">("sequences");
+  /** cards or a list, for campaigns / sequences and blueprints — one switch in the header, remembered on this browser */
+  const [layout, setLayoutRaw] = useState<"cards" | "list">(() => { try { return localStorage.getItem("cs-fu-layout") === "list" ? "list" : "cards"; } catch { return "cards"; } });
+  const setLayout = (v: "cards" | "list") => { setLayoutRaw(v); try { localStorage.setItem("cs-fu-layout", v); } catch { /* private mode */ } };
+  const [fq, setFq] = useState("");
+  const fNeedle = fq.trim().toLowerCase();
   const [seqKind, setSeqKind] = useState<"all" | "campaign" | "sequence">("all");
   const [tpl, setTpl] = useState<Partial<CsTemplate> | null>(null);
   const [seq, setSeq] = useState<Partial<CsSequence> | null>(null);
@@ -1769,8 +1890,9 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   // a folder that's gone (or was never here): back to all
   const fKey = folder === "all" || folder === "none" || folders.some((f) => f.id === folder) ? folder : "all";
   const inFolder = (t: CsTemplate) => (fKey === "all" ? true : fKey === "none" ? !folderOf(t) : t.folder_id === fKey);
-  const shownTpls = templates.filter(inFolder);
+  const shownTpls = templates.filter(inFolder).filter((t) => !fNeedle || `${t.name ?? ""} ${t.subject ?? ""}`.toLowerCase().includes(fNeedle));
   const tplName = (id: string | null) => templates.find((t) => t.id === id)?.name ?? "—";
+  const logHit = (l: CsMailLog) => !fNeedle || [accounts.find((c) => c.id === l.client_id)?.name ?? "", l.subject ?? "", tplName(l.template_id), (l.to_emails ?? []).join(" ")].join(" ").toLowerCase().includes(fNeedle);
   const pName = (id: string | null | undefined) => (id ? people.find((p) => p.id === id)?.name ?? "Someone" : "—");
   const newSeq = (): Partial<CsSequence> => ({ name: "", active: false, audience: {}, steps: [newStep(templates[0]?.id ?? "", 0)], start_mode: "now", start_days: 30, repeat: false, recipients: "all", sender: "owner", log_contact: true, kind: "sequence" });
   const newCampaign = (): Partial<CsSequence> => ({ ...newSeq(), kind: "campaign", sender: "me" });
@@ -1895,27 +2017,52 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   };
 
   const sub = [
-    { key: "sequences" as const, label: "Campaigns & sequences", n: sequences.length },
-    { key: "blueprints" as const, label: "E-mail blueprints", n: templates.length },
-    { key: "activity" as const, label: "Activity", n: log.filter((l) => new Date(l.sent_at).getTime() > since30).length },
-    { key: "cadence" as const, label: "Priorities & cadence" },
+    { key: "sequences" as const, label: "Campaigns", title: "Campaigns & sequences", n: sequences.length },
+    { key: "blueprints" as const, label: "Blueprints", title: "E-mail blueprints", n: templates.length },
+    { key: "activity" as const, label: "Activity", title: "What went out — last 30 days", n: log.filter((l) => new Date(l.sent_at).getTime() > since30).length },
+    { key: "cadence" as const, label: "Cadence", title: "Priorities & contact cadence" },
   ];
+  // Outlook only shows up here when something's wrong with it (when it works, it needs no mention)
+  const mailWarn = mail && !mail.mail ? (mail.connected ? "Your Outlook has no mail permission — reconnect it with mail" : "Connect your Outlook (Settings › Interface)") : null;
+  // one line, like Accounts: search · what you're looking at ▾ · Send what's due · New ▾
+  const nCamp = sequences.filter((q) => q.kind === "campaign").length;
+  const viewLabel = view === "sequences" ? (seqKind === "campaign" ? "Campaigns" : seqKind === "sequence" ? "Sequences" : "All e-mails") : view === "blueprints" ? "Blueprints" : view === "activity" ? "Activity" : "Cadence";
+  const viewItems: CsDropItem[] = [
+    { key: "all", label: "Campaigns & sequences", hint: "Everything that sends e-mails", icon: "mail", n: sequences.length, on: view === "sequences" && seqKind === "all", onSelect: () => { setView("sequences"); setSeqKind("all"); } },
+    { key: "camp", label: "Only campaigns", hint: "One e-mail, sent once", icon: "send", n: nCamp, on: view === "sequences" && seqKind === "campaign", onSelect: () => { setView("sequences"); setSeqKind("campaign"); } },
+    { key: "seq", label: "Only sequences", hint: "E-mails that go out by themselves", icon: "repeat", n: sequences.length - nCamp, on: view === "sequences" && seqKind === "sequence", onSelect: () => { setView("sequences"); setSeqKind("sequence"); } },
+    { key: "bp", label: "E-mail blueprints", hint: "The e-mails they're made of", icon: "page", n: templates.length, on: view === "blueprints", onSelect: () => setView("blueprints") },
+    { key: "act", label: "Activity", hint: "What went out, opened, failed", icon: "trend", n: sub.find((x) => x.key === "activity")?.n, on: view === "activity", onSelect: () => setView("activity") },
+    { key: "cad", label: "Priorities & cadence", hint: "How often each client hears from you", icon: "clock", on: view === "cadence", onSelect: () => setView("cadence") },
+  ];
+  const top = (
+    <div className="csa-fu-top">
+      <label className="cx-search csa-fu-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <input value={fq} onChange={(e) => setFq(e.target.value)} placeholder={view === "blueprints" ? "Search a blueprint…" : view === "activity" ? "Search a client, e-mail or address…" : "Search campaigns…"} aria-label="Search the e-mails" />
+        {fq ? <button type="button" onClick={() => setFq("")} aria-label="Clear">×</button> : null}
+      </label>
+      <CsDrop className="csa-fu-view" icon="cols" label={viewLabel} title="What to show" items={viewItems} />
+      {(view === "sequences" || view === "blueprints") && (
+        <button type="button" role="switch" aria-checked={layout === "list"} className={`csa-lay is-${layout}`} onClick={() => setLayout(layout === "list" ? "cards" : "list")}
+          aria-label={layout === "list" ? "Show as cards" : "Show as a list"} data-tip={layout === "list" ? "Show as cards" : "Show as a list"}>
+          <span className="csa-lay-knob" aria-hidden="true" />
+          <span className="csa-lay-i is-cards"><CsIco n="grid" s={14} /></span>
+          <span className="csa-lay-i is-list"><CsIco n="rows" s={15} /></span>
+        </button>
+      )}
+      {mailWarn && <span className="cs4-mailst is-warn csa-fu-warn" title={`${mailWarn} — e-mails go out from each client's owner's Outlook, yours, or a team mailbox, as each campaign says`}><i /><span className="cs4-mailst-t">{mailWarn}</span></span>}
+      <button type="button" className="csa-fu-due" disabled={!ready} onClick={onSendDue} title="Send what's due now — otherwise it goes out by itself every hour"><CsIco n="play" s={12} /><span>Send what's due</span></button>
+      <CsDrop primary icon="plus" label="New" title="Create" items={[
+        { key: "camp", label: "New campaign", hint: "One e-mail, sent once when you press Send", icon: "send", disabled: !ready, onSelect: () => { setView("sequences"); setSeq(newCampaign()); } },
+        { key: "seq", label: "New sequence", hint: "E-mails that go out by themselves, again and again", icon: "repeat", disabled: !ready, onSelect: () => { setView("sequences"); setSeq(newSeq()); } },
+        { key: "tpl", label: "New blueprint", hint: "A styled e-mail with the client's name filled in", icon: "page", disabled: !ready, onSelect: () => { setView("blueprints"); setTpl(newTpl()); } },
+      ]} />
+    </div>
+  );
   return (
     <div className="cs4-fu">
-      <div className="cs4-fu-top">
-        <div className="cs4-seg is-light" role="tablist">
-          {sub.map((x) => <button key={x.key} type="button" role="tab" aria-selected={view === x.key} className={view === x.key ? "is-on" : ""} onClick={() => setView(x.key)}>{x.label}{x.n != null && <em>{x.n}</em>}</button>)}
-        </div>
-        {(() => { const txt = mail == null ? "Sent from your team's Outlook" : mail.mail ? `Your Outlook: ${mail.email ?? "connected"}` : mail.connected ? "Your Outlook has no mail permission — reconnect it with mail" : "Connect your Outlook (Settings › Interface)"; return (
-        <span className={`cs4-mailst ${mail?.mail ? "is-ok" : mail ? "is-warn" : ""}`} title={`${txt} — e-mails go out from each client's owner's Outlook, yours, or a team mailbox, as each campaign says`}>
-          <i /><span className="cs4-mailst-t">{txt}</span>
-        </span>); })()}
-        <span className="csx-sp" />
-        {view === "sequences" && <button type="button" className="csx-ghost is-sm cs4-due" disabled={!ready} onClick={onSendDue} title="Send what's due now — otherwise it goes out by itself every hour" aria-label="Send what's due now"><CsIco n="play" s={12} /><span>Send what's due now</span></button>}
-        {view === "sequences" && <button type="button" className="csx-ghost is-sm" disabled={!ready} onClick={() => setSeq(newCampaign())} title="One e-mail, sent once when you press Send"><CsIco n="send" s={12} />New campaign</button>}
-        {view === "sequences" && <button type="button" className="csx-primary is-sm" disabled={!ready} onClick={() => setSeq(newSeq())} title="E-mails that go out by themselves, again and again"><CsIco n="plus" s={13} />New sequence</button>}
-        {view === "blueprints" && <button type="button" className="csx-primary is-sm" disabled={!ready} onClick={() => setTpl(newTpl())}><CsIco n="plus" s={13} />New blueprint</button>}
-      </div>
+      {slot ? createPortal(top, slot) : top}
 
       {!auto ? <PageLoader label="Reading the automations" /> : !ready ? <div className="cs4-fu-scroll"><CsLocked what="Automatic e-mails" /><p className="cs3-empty">Run <code>88_cs_followups.sql</code> in Supabase.</p></div> : (
         <div className="cs4-fu-scroll">
@@ -1923,7 +2070,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
             <CsCampaignBoard sequences={sequences} runs={runs} log={log} templates={templates} clients={accounts} peopleName={pName}
               audience={(q) => audienceText(q, types, accounts)}
               reach={(q) => { const fits = accounts.filter((c) => csFits(q, c)); return { clients: fits.length, people: fits.reduce((n, c) => n + csTo(q, c, null).length, 0) }; }}
-              sending={sending} kind={seqKind} setKind={setSeqKind}
+              sending={sending} kind={seqKind} setKind={setSeqKind} search={fq} hideKinds layout={layout}
               onEdit={(q) => setSeq(q)} onSend={(q) => void sendCampaign(q)} onCopy={(q) => void dupSeq(q)} onDelete={(q) => void dropSeq(q)} onToggle={(q) => void toggleSeq(q)}
               onOpenClient={onOpenClient}
               empty={(
@@ -2002,19 +2149,25 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
                     </>;
                   })()}
                 </div>
-                <div className="cs4-tpls">
+                <div className={`cs4-tpls ${layout === "list" ? "is-list" : ""}`}>
               {shownTpls.map((t, i) => {
                 const used = sequences.filter((q) => q.steps.some((s) => s.template_id === t.id));
                 const accent = t.design?.accent || "#0a6f4d";
                 const fo = folderOf(t);
                 return (
-                  <article key={t.id} className={`cs4-tpl ${dragTpl === t.id ? "is-drag" : ""}`} style={{ ["--i" as any]: i, ["--ac" as any]: accent }}
+                  <article key={t.id} className={`cs4-tpl is-open ${dragTpl === t.id ? "is-drag" : ""}`} style={{ ["--i" as any]: i, ["--ac" as any]: accent }}
+                    role="button" tabIndex={0} aria-label={`Open ${t.name}`}
+                    onClick={(e) => { if (!(e.target as Element).closest("button, .cs4-move-menu")) setTpl(t); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setTpl(t); }}
                     draggable={folders.length > 0} onDragStart={(e) => { setDragTpl(t.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", t.name); }} onDragEnd={() => { setDragTpl(null); setDropOn(null); }}>
-                    <button type="button" className="cs4-tpl-prev" onClick={() => setTpl(t)} title="Edit">
-                      <span className="cs4-tpl-band">{t.design?.brand && <small>{fillCsTags(t.design.brand, csVarsFor(null, "", ""), false)}</small>}<b>{fillCsTags(t.design?.title || t.subject || t.name, csVarsFor(null, "", ""), false)}</b></span>
-                      <span className="cs4-tpl-body">{fillCsTags(plainOf(t.body_html), csVarsFor(null, "", ""), false).slice(0, 220)}</span>
-                      {t.design?.button_label && <span className="cs4-tpl-btn">{t.design.button_label}</span>}
-                    </button>
+                    <div className="cs4-tpl-prev" aria-hidden="true">
+                      <span className="cs4-tpl-paper">
+                        <span className="cs4-tpl-band">{t.design?.brand && <small>{fillCsTags(t.design.brand, csVarsFor(null, "", ""), false)}</small>}<b>{fillCsTags(t.design?.title || t.subject || t.name, csVarsFor(null, "", ""), false)}</b></span>
+                        <span className="cs4-tpl-body">{fillCsTags(plainOf(t.body_html), csVarsFor(null, "", ""), false).slice(0, 220)}</span>
+                        {t.design?.button_label && <span className="cs4-tpl-btn">{t.design.button_label}</span>}
+                      </span>
+                      <span className="cs4-tpl-open"><CsIco n="edit" s={13} />Open</span>
+                    </div>
                     <div className="cs4-tpl-m">
                       <b>{t.name}</b>
                       <i>{t.subject ? fillCsTags(t.subject, csVarsFor(null, "", ""), false) : "No subject"}</i>
@@ -2043,8 +2196,6 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
                           </div>
                         )}
                       </span>
-                      <span className="csx-sp" />
-                      <button type="button" className="csx-ghost is-sm" onClick={() => setTpl(t)}><CsIco n="edit" s={12} />Edit</button>
                     </footer>
                   </article>
                 );
@@ -2074,7 +2225,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
               </div>
               <div className="cs4-log-t">
                 <div className="cs4-log-r is-head"><span>When</span><span>Client</span><span>E-mail</span><span>To</span><span>Status</span></div>
-                {log.filter((l) => logF === "all" || l.status === logF).map((l) => (
+                {log.filter((l) => (logF === "all" || l.status === logF) && logHit(l)).map((l) => (
                   <div className={`cs4-log-r is-${l.status}`} key={l.id}>
                     <span className="cs4-log-d"><b>{csDate(l.sent_at)}</b><i>{new Date(l.sent_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</i></span>
                     <span>{l.client_id ? <button type="button" className="cs3-name" onClick={() => onOpenClient(l.client_id!)}>{accounts.find((c) => c.id === l.client_id)?.name ?? "—"}</button> : "—"}</span>
@@ -2083,7 +2234,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
                     <span><span className="cs4-log-tags"><em className={`cs4-st is-${l.status}`}>{l.status}</em>{l.status === "sent" && (l.replied_at || l.clicked_at || l.opened_at) && <em className={`cs4-st is-${l.replied_at ? "replied" : l.clicked_at ? "clicked" : "opened"}`} title={[l.opened_at ? `Opened ${csDate(l.opened_at)} ${new Date(l.opened_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "", l.clicked_at ? `clicked ${csDate(l.clicked_at)}` : "", l.replied_at ? `replied ${csDate(l.replied_at)}` : ""].filter(Boolean).join(" · ")}>{l.replied_at ? "Replied" : l.clicked_at ? "Clicked" : "Opened"}</em>}</span>{l.error && <i className="cs4-log-err" title={l.error}>{l.error}</i>}</span>
                   </div>
                 ))}
-                {!log.filter((l) => logF === "all" || l.status === logF).length && <p className="cs3-empty">Nothing here yet. Sent e-mails, and the ones that couldn't go out (and why), show here.</p>}
+                {!log.filter((l) => (logF === "all" || l.status === logF) && logHit(l)).length && <p className="cs3-empty">Nothing here yet. Sent e-mails, and the ones that couldn't go out (and why), show here.</p>}
               </div>
             </div>
           )}
@@ -2145,14 +2296,14 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
         </div>
       )}
 
-      {tpl && <CsTemplateEditor initial={tpl} folders={folders} accounts={accounts} people={people} me={me} say={say} onClose={() => setTpl(null)} onSaved={(t) => { upTpl(t); }}
-        onDelete={tpl.id ? () => { const t = templates.find((x) => x.id === tpl.id); setTpl(null); if (t) dropTpl(t); } : undefined} />}
       {confirmQ && (() => {
         const fits = accounts.filter((c) => csFits(confirmQ, c));
         return <CsSendConfirm q={confirmQ} clients={fits.length} people={fits.reduce((n, c) => n + csTo(confirmQ, c, null).length, 0)} templates={templates} sender={confirmQ.from_address || (confirmQ.sender === "owner" ? "each client's owner" : pName(me))} onCancel={() => setConfirmQ(null)} onSend={() => void doSend(confirmQ)} />;
       })()}
-      {seq && <CsSequenceEditor onAutoSaved={upSeq} onSend={(q) => { setSeq(null); void sendCampaign(q); }} initial={seq} templates={templates} folders={folders} accounts={accounts} runs={runs} log={log} types={types} me={me} people={people}
+      {seq && <CsSequenceEditor onAutoSaved={upSeq} onEditTemplate={(id) => { const t = templates.find((x) => x.id === id); if (t) setTpl(t); }} onSend={(q) => { setSeq(null); void sendCampaign(q); }} initial={seq} templates={templates} folders={folders} accounts={accounts} runs={runs} log={log} types={types} me={me} people={people}
         onClose={() => setSeq(null)} onSaved={(q) => { upSeq(q); say(q.kind === "campaign" ? (q.launched_at ? `${q.name} saved` : `${q.name} saved as a draft — send it when you're ready`) : q.active ? `${q.name} saved — it's on` : `${q.name} saved`); }} onNewTemplate={() => { setSeq(null); setView("blueprints"); setTpl(newTpl()); }} />}
+      {tpl && <CsTemplateEditor initial={tpl} folders={folders} accounts={accounts} people={people} me={me} say={say} onClose={() => setTpl(null)} onSaved={(t) => { upTpl(t); }}
+        onDelete={tpl.id ? () => { const t = templates.find((x) => x.id === tpl.id); setTpl(null); if (t) dropTpl(t); } : undefined} />}
     </div>
   );
 }
@@ -3240,10 +3391,12 @@ function CsSendConfirm({ q, clients, people, templates, sender, onCancel, onSend
   );
 }
 
-function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, types, me, people, onClose, onSaved, onAutoSaved, onNewTemplate, onSend }: {
+function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, types, me, people, onClose, onSaved, onAutoSaved, onNewTemplate, onSend, onEditTemplate }: {
   initial: Partial<CsSequence>; templates: CsTemplate[]; folders: CsFolder[]; accounts: CsClient[]; runs: CsRun[]; log: CsMailLog[]; types: { id: string; name: string }[];
   me: string | null; people: Employee[];
   onClose: () => void; onSaved: (q: CsSequence) => void; onNewTemplate: () => void;
+  /** open a step's e-mail blueprint, over the editor */
+  onEditTemplate?: (id: string) => void;
   /** saved by itself while editing (the list keeps up, quietly) */
   onAutoSaved?: (q: CsSequence) => void;
   /** a one-time campaign, saved: send it now */
@@ -3460,7 +3613,7 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   );
   return createPortal(
     <div className="csx-modal-bg cs4-ed-bg" onMouseDown={(e) => { if (e.target === e.currentTarget && tour == null) setAskClose(true); }}>
-      <div className={`cs4-ed is-seq cs5 ${camp ? "is-camp" : ""} ${tourStep?.at ? "is-touring" : ""}`} role="dialog" aria-modal="true" aria-label={camp ? "One-time campaign" : "Follow-up sequence"}>
+      <div className={`cs4-ed is-seq cs5 cs6 ${camp ? "is-camp" : ""} ${tourStep?.at ? "is-touring" : ""}`} role="dialog" aria-modal="true" aria-label={camp ? "One-time campaign" : "Follow-up sequence"}>
         <header className={`cs4-ed-h cs4-sq-h cs5-h ${tourOn("head")}`} data-tour="head">
           <span className="cs4-sq-ico"><CsIco n={camp ? "send" : "repeat"} s={16} /></span>
           <div className="cs4-ed-ht">
@@ -3505,35 +3658,30 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
           </div>
           <button type="button" className="csx-x cs4-sq-x" onClick={() => setAskClose(true)} aria-label="Close"><CsIco n="x" /></button>
         </header>
-        <div className="cs4-ed-b cs5-b">
-            <nav className="cs5-steps is-v" aria-label="Steps">
-              {stepKeys.map((k, i) => (
-                <Fragment key={k}>
-                  {i > 0 && <span className={`cs5-steps-ln ${i <= stepAt ? "is-done" : ""}`} aria-hidden="true" />}
-                  <button type="button" className={`cs5-st ${k === stepK ? "is-on" : ""} ${i < stepAt ? "is-done" : ""} ${problem(k) && i < stepAt ? "is-bad" : ""}`} onClick={() => { setErr(null); setStepK(k); }} aria-current={k === stepK ? "step" : undefined} title={STEP_INFO[k].lead}>
-                    <span className="cs5-st-n">{i < stepAt && !problem(k) ? <CsIco n="check" s={12} /> : i + 1}</span>
-                    <span className="cs5-st-t"><b>{STEP_INFO[k].label}</b><i>{STEP_INFO[k].sub}</i></span>
-                  </button>
-                  {k === stepK && (
-                    <div className="cs5-st-more" key={`more-${k}`}>
-                      <p>{STEP_INFO[k].lead}</p>
-                      {!camp && <button type="button" onClick={() => ask(k)}><CsIco n="info" s={12} />Explain this step</button>}
-                    </div>
-                  )}
-                </Fragment>
-              ))}
-              <p className="cs5-steps-note"><CsIco n="info" s={12} />{footNote}</p>
-              <div className="cs5-nav">
-                {!last ? <button type="button" className="cs5-nn" onClick={next} title={`Next: ${STEP_INFO[stepKeys[stepAt + 1]].label}`}><span>Next: {STEP_INFO[stepKeys[stepAt + 1]].label}</span><CsIco n="arrow" s={14} /></button>
-                  : camp ? (!sent ? <button type="button" className="cs5-nn is-go" disabled={busy || !fits.length || !people_n} onClick={() => save(undefined, true)} title={`Send now to ${ppl(people_n)}`}><CsIco n="send" s={14} /><span>{busy ? "Saving…" : `Send now to ${ppl(people_n)}`}</span></button>
-                    : <button type="button" className="cs5-nn is-go" disabled={busy} onClick={() => save()} title="Save changes"><CsIco n="check" s={14} /><span>{busy ? "Saving…" : "Save changes"}</span></button>)
-                  : <button type="button" className="cs5-nn is-go" disabled={busy} onClick={() => save(true)} title={q.active ? "Save" : "Save and switch on"}><CsIco n="check" s={14} /><span>{busy ? "Saving…" : q.active ? "Save" : "Save and switch on"}</span></button>}
-                {stepAt > 0 && <button type="button" className="cs5-nb" onClick={() => { setErr(null); setStepK(stepKeys[stepAt - 1]); }} title={`Back: ${STEP_INFO[stepKeys[stepAt - 1]].label}`}><span className="cs5-flip"><CsIco n="arrow" s={14} /></span><span>Back</span></button>}
-              </div>
-            </nav>
+        <nav className="cs6-steps" aria-label="Steps">
+          {stepKeys.map((k, i) => {
+            const bad = !!problem(k) && i < stepAt;
+            return (
+              <Fragment key={k}>
+                {i > 0 && <span className={`cs6-ln ${i <= stepAt ? "is-done" : ""}`} aria-hidden="true" />}
+                <button type="button" className={`cs6-st ${k === stepK ? "is-on" : ""} ${i < stepAt ? "is-done" : ""} ${bad ? "is-bad" : ""}`} onClick={() => { setErr(null); setStepK(k); }} aria-current={k === stepK ? "step" : undefined}>
+                  <span className="cs6-st-n">{i < stepAt && !bad ? <CsIco n="check" s={12} /> : i + 1}</span>
+                  <span className="cs6-st-t"><b>{STEP_INFO[k].label}</b><i title={STEP_INFO[k].sub}>{STEP_INFO[k].sub}</i></span>
+                </button>
+              </Fragment>
+            );
+          })}
+        </nav>
+        <div className="cs4-ed-b cs5-b cs6-b">
           <div className="cs5-main">
             {err && <p className="csx-err cs5-err">{err}</p>}
             <div className="cs5-form" ref={formRef}>
+              <div className="cs6-sh">
+                <span className="cs6-sh-k">Step {stepAt + 1} of {stepKeys.length}</span>
+                <h3>{STEP_INFO[stepK].title}</h3>
+                <p>{STEP_INFO[stepK].lead}</p>
+                {!camp && <button type="button" className="cs6-sh-q" onClick={() => ask(stepK)}><CsIco n="info" s={13} />Explain this step</button>}
+              </div>
               {stepK === "who" && (
                 <section className={`cs5-step ${tourOn("who")}`} data-tour="who">
                   <div className="cs5-seg2" role="radiogroup" aria-label="How clients are chosen">
@@ -3614,7 +3762,7 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
                   {flowView === "days" ? <CsFlowCalendar nodes={nodes} templates={templates} people={people} campaign={camp} startAt={sent ? new Date(q.launched_at!) : null} /> : <CsFlowEditor nodes={nodes} onChange={setNodes} templates={templates} folders={folders} people={people} campaign={camp} sent={sent}
                     startAt={sent ? new Date(q.launched_at!) : null}
                     startText={camp ? (sent ? `Day 0 · sent ${csDate(q.launched_at!)}` : "Day 0 · when you press Send — the first e-mail goes out to everyone") : quietN ? `Day 0 · the day the client has gone ${quietN} days without contact${before ? ` (from ${q.start_days ?? 60} days before its renewal)` : ""}` : before ? `Day 0 · ${q.start_days ?? 60} days before the client's renewal` : "Day 0 · the day the client joins"}
-                    stats={flowStats(log, q.id)} here={flowHere(runs, q.id)} onNewTemplate={onNewTemplate} />}
+                    stats={flowStats(log, q.id)} here={flowHere(runs, q.id)} onNewTemplate={onNewTemplate} onEditTemplate={onEditTemplate} />}
                   {!camp && (
                     <div className="cs5-box cs5-end">
                       <div className="cs5-box-h"><b>At the end</b><i>When a client has been through every step.</i></div>
@@ -3739,6 +3887,14 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
             )}
           </aside>
         </div>
+        <footer className="cs6-foot">
+          <p className="cs6-foot-n"><CsIco n="info" s={13} />{footNote}</p>
+          {stepAt > 0 && <button type="button" className="cs6-back" onClick={() => { setErr(null); setStepK(stepKeys[stepAt - 1]); }}><span className="cs5-flip"><CsIco n="arrow" s={14} /></span>Back</button>}
+          {!last ? <button type="button" className="cs6-next" onClick={next}>Next: {STEP_INFO[stepKeys[stepAt + 1]].label}<CsIco n="arrow" s={14} /></button>
+            : camp ? (!sent ? <button type="button" className="cs6-next is-go" disabled={busy || !fits.length || !people_n} onClick={() => save(undefined, true)}><CsIco n="send" s={14} />{busy ? "Saving…" : `Send now to ${ppl(people_n)}`}</button>
+              : <button type="button" className="cs6-next is-go" disabled={busy} onClick={() => save()}><CsIco n="check" s={14} />{busy ? "Saving…" : "Save changes"}</button>)
+            : <button type="button" className="cs6-next is-go" disabled={busy} onClick={() => save(true)}><CsIco n="check" s={14} />{busy ? "Saving…" : q.active ? "Save" : "Save and switch on"}</button>}
+        </footer>
         {peek && peekC && createPortal(
           <div className="cs5-peek" style={{ top: peek.top, left: peek.left }} onMouseEnter={() => { if (peekT.current) window.clearTimeout(peekT.current); }} onMouseLeave={peekClose} role="dialog" aria-label={`${peekC.name}: who gets it`}>
             <div className="cs5-peek-h"><CompanyLogo name={peekC.name} website={peekC.website} className="cx-av csx-logo is-xs" /><span><b>{peekC.name}</b><i>{(() => { const t = csTo(full, peekC, runOf(peekC)).length, al = csTo(full, peekC, runOf(peekC), true).length; return t === al ? `${ppl(al)} get it` : `${t} of ${al} get it`; })()}</i></span></div>
@@ -3807,6 +3963,9 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
 }
 
 export function CustomerSuccessPage() {
+  const [fuSlot, setFuSlot] = useState<HTMLDivElement | null>(null);
+  // menus that open on <body> (Filters, Views) take this page's look while it's open
+  useEffect(() => { document.body.classList.add("csa-body"); return () => document.body.classList.remove("csa-body"); }, []);
   const cat = useCsCatalog();
   const nav = useNavigate();
   const [cs, setCs] = useState<CsData | null>(null);
@@ -3819,8 +3978,30 @@ export function CustomerSuccessPage() {
   const [owner, setOwner] = useState("");
   const [tab, setTab] = useState<CsTab>("accounts");
   useNavSection("/success", 0, (part) => { if (["accounts", "followups", "upsells", "qbr", "revenue"].includes(part)) setTab(part as CsTab); });
-  const [filter, setFilter] = useState<CsFilter>("all");
-  const [sort, setSort] = useState<CsSort>("priority");
+  /** The accounts list: filters and sort (Filters, Views, the column headers), remembered on this browser. */
+  const [view, setView] = useStoredView("cs-accounts-view", emptyView());
+  const [filtersTick, setFiltersTick] = useState(0);
+  const [csSaved, setCsSaved] = useState<SavedView[]>([]);
+  const [cols, setCols] = useState<CsColKey[]>(CS_COL_DEFAULT);
+  const [colEdit, setColEdit] = useState(false);
+  const [dragCol, setDragCol] = useState<CsColKey | null>(null);
+  const [dragOver, setDragOver] = useState<{ key: CsColKey; after: boolean } | null>(null);
+  /** The open account's section (Overview, Contact, E-mails, Business). */
+  const [accTab, setAccTab] = useState<CsAccSec>("overview");
+  /** The figures on top (pref csKpiSlots) and their two pop-overs. */
+  const [kpiSlots, setKpiSlots] = useState<string[]>(CS_KPI_DEFAULT);
+  const [kpiEdit, setKpiEdit] = useState(false);
+  const [slotEdit, setSlotEdit] = useState<{ i: number; top: number; left: number } | null>(null);
+  useEffect(() => {
+    loadPrefs().then((p) => {
+      if (Array.isArray(p.csKpiSlots) && p.csKpiSlots.length) setKpiSlots((p.csKpiSlots as string[]).filter((k) => typeof k === "string").slice(0, 6));
+      setCsSaved(Array.isArray(p.csSavedViews) ? p.csSavedViews : CS_PRESET_VIEWS);
+      if (Array.isArray(p.csColumns)) { const xs = (p.csColumns as string[]).filter((k): k is CsColKey => (CS_COL_KEYS as string[]).includes(k)); if (xs.length) setCols(xs); }
+    }).catch(() => setCsSaved(CS_PRESET_VIEWS));
+  }, []);
+  const saveCsSaved = (list: SavedView[]) => { setCsSaved(list); savePref("csSavedViews", list).catch(() => {}); };
+  const saveCols = (next: CsColKey[]) => { setCols(next); savePref("csColumns", next).catch(() => {}); };
+  const saveKpis = (next: string[]) => { const xs = next.filter(Boolean).slice(0, 6); if (!xs.length) return; setKpiSlots(xs); savePref("csKpiSlots", xs).catch(() => {}); };
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -3829,18 +4010,12 @@ export function CustomerSuccessPage() {
   const [logCh, setLogCh] = useState("call");
   const [recEdit, setRecEdit] = useState<{ seq: string; value: string } | null>(null);
   /** The page's Actions menu asks the follow-ups tab for a new sequence / blueprint. */
-  const [fuCmd, setFuCmd] = useState<{ k: "seq" | "tpl"; n: number } | null>(null);
+  const [fuCmd] = useState<{ k: "seq" | "tpl"; n: number } | null>(null);
   const [logWhy, setLogWhy] = useState("");
   const [logDir, setLogDir] = useState<"out" | "in">("out");
-  const [mailSync, setMailSync] = useState<CsMailSync[]>([]);
-  const [mailBusy, setMailBusy] = useState(false);
-  const [mailCover, setMailCover] = useState<{ read: string[]; unread: string[] } | null>(null);
-  useEffect(() => { loadCsMailSync().then(setMailSync).catch(() => {}); }, []);
   const [qbrNew, setQbrNew] = useState<{ client: string; date: string }>({ client: "", date: "" });
   const [qbrDate, setQbrDate] = useState("");
   const [evNew, setEvNew] = useState<{ client: string; kind: RevenueEvent["kind"]; amount: number; date: string; reason: string } | null>(null);
-  const [sel, setSel] = useState<Set<string>>(new Set());
-  const [bulkOwner, setBulkOwner] = useState("");
   const [ownPick, setOwnPick] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -3914,7 +4089,6 @@ export function CustomerSuccessPage() {
   }, []);
 
   const pName = (id: string | null | undefined) => (id ? cat.people.find((p) => p.id === id)?.name ?? "Someone" : "");
-  const pTone = (id: string) => Math.abs([...id].reduce((t, c) => t + c.charCodeAt(0), 0));
   const healthOf = (id: string) => cs?.health.find((h) => h.client_id === id) ?? null;
 
   const all: CsClient[] = useMemo(() => {
@@ -3987,53 +4161,38 @@ export function CustomerSuccessPage() {
   // ---- the account list ----
   const ready = !!cs?.ready;
   const needsContact = (c: CsClient) => c.days == null || c.days > c.cadence;
-  const atRisk = (c: CsClient) => c.health === "red" || c.health === "amber";
-  const renewing = (c: CsClient) => !!c.ren && c.ren.left <= 90;
-  const FILTERS: { key: CsFilter; label: string; test: (c: CsClient) => boolean; tone: string }[] = [
-    { key: "all", label: "All accounts", test: () => true, tone: "slate" },
-    { key: "contact", label: "Needs contact", test: needsContact, tone: "coral" },
-    { key: "risk", label: "At risk", test: atRisk, tone: "gold" },
-    { key: "renew", label: "Renewing in 90 d", test: renewing, tone: "teal" },
-    { key: "upsell", label: "Open upsell", test: (c) => c.ups > 0, tone: "violet" },
-    { key: "high", label: "High priority", test: (c) => c.priority === "high", tone: "coral" },
-    { key: "orphan", label: "No owner", test: (c) => ready && !c.owners.length, tone: "slate" },
+  const PR_RANK: Record<string, number> = { high: 3, medium: 2, low: 1 };
+  const HE_RANK: Record<string, number> = { red: 3, amber: 2, green: 1 };
+  const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const prodNames = (c: CsClient) => [...new Set(c.lines.filter(isActive).map((l) => String((l as any).name ?? "")).filter(Boolean))];
+  /** What the list can be filtered and sorted by (Filters panel, column headers, saved views). */
+  const fields: FField<CsClient>[] = [
+    { key: "name", label: "Account", group: "Account", type: "text", get: (c) => c.name },
+    { key: "priority", label: "Priority", group: "Account", type: "select", get: (c) => c.priority ?? "", options: () => CS_PRIORITIES.map((p) => ({ value: p.key, label: p.label })), sort: (c) => (c.priority ? PR_RANK[c.priority] : 0) },
+    { key: "health", label: "Health", group: "Account", type: "select", get: (c) => c.health ?? "", options: () => (["green", "amber", "red"] as CsHealthStatus[]).map((h) => ({ value: h, label: HEALTH_TONE[h] })), sort: (c) => (c.health ? HE_RANK[c.health] : 0) },
+    { key: "owners", label: "Owners", group: "Account", type: "multi", get: (c) => c.owners, options: () => cat.people.map((p) => ({ value: p.id, label: p.name })) },
+    { key: "type", label: "Project type", group: "Account", type: "select", get: (c) => c.typeId ?? "", options: () => projTypes.map((t) => ({ value: t.id, label: t.name })) },
+    { key: "contact", label: "Days since last contact", group: "Contact", type: "number", get: (c) => c.days, sort: (c) => c.days ?? 1e6 },
+    { key: "needs", label: "Needs contact", group: "Contact", type: "boolean", get: (c) => needsContact(c) },
+    { key: "cadence", label: "Contact every (days)", group: "Contact", type: "number", get: (c) => c.cadence },
+    { key: "renewal", label: "Next renewal", group: "Revenue", type: "date", get: (c) => (c.ren ? isoDay(c.ren.end) : null) },
+    { key: "renewIn", label: "Renews in (days)", group: "Revenue", type: "number", get: (c) => c.ren?.left ?? null },
+    { key: "arr", label: "ARR", group: "Revenue", type: "number", get: (c) => c.arr },
+    { key: "upsells", label: "Open upsells", group: "Revenue", type: "number", get: (c) => c.ups },
+    { key: "upsValue", label: "Open upsell value", group: "Revenue", type: "number", get: (c) => c.upsValue },
+    { key: "products", label: "Products", group: "Revenue", type: "multi", get: prodNames, options: () => [...new Set(all.flatMap(prodNames))].sort().map((n) => ({ value: n, label: n })) },
   ];
-  const fTest = FILTERS.find((f) => f.key === filter)?.test ?? (() => true);
-  const VIEW_SORT: Partial<Record<CsFilter, CsSort>> = { all: "priority", contact: "contact", risk: "priority", renew: "renewal", upsell: "arr", high: "contact", orphan: "arr" };
-  const pickView = (k: CsFilter) => { setFilter(k); const so = VIEW_SORT[k]; if (so) setSort(so); };
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const xs = clients.filter((c) => fTest(c) && (!s || c.name.toLowerCase().includes(s)));
-    const cmp: Record<CsSort, (a: CsClient, b: CsClient) => number> = {
-      priority: (a, b) => b.score - a.score,
-      contact: (a, b) => b.ratio - a.ratio,
-      arr: (a, b) => b.arr - a.arr,
-      renewal: (a, b) => (a.ren?.left ?? 1e9) - (b.ren?.left ?? 1e9),
-      name: (a, b) => a.name.localeCompare(b.name),
-    };
-    return [...xs].sort((a, b) => cmp[sort](a, b) || a.name.localeCompare(b.name));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clients, filter, sort, q]);
+  const fOf = (k: string) => fields.find((f) => f.key === k);
+  // the search box: the account, its owners or its products
+  const qn = csFold(q);
+  const searched = !qn ? clients : clients.filter((c) => csFold(c.name).includes(qn) || c.owners.some((o) => csFold(pName(o)).includes(qn)) || prodNames(c).some((n) => csFold(n).includes(qn)));
+  // with no sort picked, what needs you comes first
+  const list = applyView(searched, fields, view, (a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  // picking rows: the logo turns into a tick on hover (as in Companies and Contacts), then the bar at the bottom acts on them
+  const listKey = list.map((c) => c.id).join("|");
+  const listIds = useMemo(() => list.map((c) => c.id), [listKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bulk = useBulkSelection(listIds);
   const open = byId(openId);
-  // the panel is drawn first, then it glides in (the heavy render never lands mid-animation);
-  // on close it glides out and is removed afterwards
-  // (the open / closed classes are set straight on the elements: no re-render of the page mid-animation)
-  const [panelId, setPanelId] = useState<string | null>(null);
-  const wsRef = useRef<HTMLDivElement | null>(null);
-  const sideRef = useRef<HTMLElement | null>(null);
-  const setPanelIn = (on: boolean) => { wsRef.current?.classList.toggle("has-open", on); sideRef.current?.classList.toggle("is-in", on); };
-  useEffect(() => {
-    if (openId) {
-      setPanelId(openId);
-      let r2 = 0;
-      const r1 = window.requestAnimationFrame(() => { r2 = window.requestAnimationFrame(() => setPanelIn(true)); });
-      return () => { window.cancelAnimationFrame(r1); window.cancelAnimationFrame(r2); };
-    }
-    setPanelIn(false);
-    const t = window.setTimeout(() => setPanelId(null), 480);
-    return () => window.clearTimeout(t);
-  }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = byId(panelId);
 
   // keyboard: "/" finds, Esc closes the account
   useEffect(() => {
@@ -4055,37 +4214,41 @@ export function CustomerSuccessPage() {
       rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
     }
   };
-  /** Reads the Outlook mailboxes (again and again while there is more: the first time goes a year back). */
-  const readMail = async () => {
-    if (mailBusy) return;
-    setMailBusy(true);
-    let scanned = 0, logged = 0, rounds = 0, err: string | null = null, more = true, unread: string[] = [], read: string[] = [];
-    while (more && rounds < 30) {
-      rounds += 1;
-      say(rounds === 1 ? "Reading Outlook…" : `Reading Outlook… ${scanned.toLocaleString("en-GB")} e-mails read, ${logged} with clients so far`);
-      const r = await scanCsMail();
-      if (r.error) { err = r.error; break; }
-      scanned += r.scanned; logged += r.logged; more = r.more;
-      if (r.unread) unread = r.unread;
-      if (r.read) read = r.read;
-      if (!r.mailboxes) { err = "No mailbox can be read yet: connect Outlook with mail (Settings › Interface), or have a Microsoft admin allow the whole team."; break; }
-      if (r.errors?.length && !r.scanned) { err = r.errors[0]; break; }
-    }
-    const { data } = await supabase.from("client_contacts_log").select("client_id, contacted_at, reason, channel, contact_name, direction, source, logged_by");
-    if (data) setBase((b) => b ? { ...b, logs: data as CsLog[] } : b);
-    loadCsMailSync().then(setMailSync).catch(() => {});
-    setMailBusy(false);
-    setMailCover({ read, unread });
-    const gap = unread.length ? ` · not read yet: ${unread.slice(0, 4).join(", ")}${unread.length > 4 ? ` and ${unread.length - 4} more` : ""}` : "";
-    say(err ? (/unknown action/i.test(err) ? "The mail reader isn't installed yet (outlook-sync)." : err) : `${logged ? `${logged} e-mail${logged === 1 ? "" : "s"} with clients added as contacts` : "Up to date: no new e-mails with clients"} · ${read.length} mailbox${read.length === 1 ? "" : "es"} read${gap}`);
+  /* A client opened from a campaign's report: the browser's Back — or closing the client — goes back to that report
+     (CsCampaigns keeps which report and which of its views in sessionStorage "cs-rep-back"). */
+  const repBack = useRef<string | null>(null);
+  const openFromFollowUps = (id: string, fromReport: boolean) => {
+    if (fromReport) { repBack.current = window.location.pathname; try { window.history.pushState(window.history.state, ""); } catch { /* no history */ } }
+    else repBack.current = null;
+    setTab("accounts"); openAccount(id);
   };
-  const mailHint = (() => {
-    const last = mailSync.map((x) => x.last_run_at).filter(Boolean).sort().pop();
-    if (!mailSync.length) return "Everyone's e-mails with clients become team contacts (a year back the first time)";
-    const n = mailCover ? mailCover.read.length : mailSync.length, of = mailCover ? mailCover.read.length + mailCover.unread.length : 0;
-    return `Last read ${csDate(last!)} · ${of ? `${n} of ${of}` : n} team mailbox${n === 1 && !of ? "" : "es"} · ${mailSync.reduce((t, x) => t + (x.logged || 0), 0)} e-mails found`;
-  })();
-  const openAccount = (id: string) => { setOpenId(id); setLogWhy(""); setLogCh("call"); setLogDir("out"); setOwnPick(false); setQbrDate(""); setRecEdit(null); };
+  useEffect(() => {
+    const on = () => {
+      if (!repBack.current) return;
+      repBack.current = null;
+      try { sessionStorage.setItem("cs-rep-reopen", "1"); } catch { /* private mode */ }
+      setOpenId(null); setTab("followups");
+    };
+    window.addEventListener("popstate", on);
+    return () => window.removeEventListener("popstate", on);
+  }, []);
+  useEffect(() => {
+    if (openId || !repBack.current) return;
+    if (window.location.pathname !== repBack.current) { repBack.current = null; return; }   // it went somewhere else
+    window.history.back();
+  }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** the white pill under the open tab: measured, as the open one shows its name */
+  const tabsRef = useRef<HTMLElement | null>(null);
+  const [tabPill, setTabPill] = useState({ x: 5, w: 36 });
+  useLayoutEffect(() => {
+    const nav = tabsRef.current; if (!nav) return;
+    const put = () => { const b = nav.querySelector<HTMLElement>("button.is-on"); if (b) setTabPill({ x: b.offsetLeft, w: b.offsetWidth }); };
+    put();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(put) : null;
+    ro?.observe(nav); nav.querySelectorAll("button").forEach((b) => ro?.observe(b));
+    return () => ro?.disconnect();
+  }, [tab]);
+  const openAccount = (id: string) => { if (!openId) setAccTab("overview"); setOpenId(id); setLogWhy(""); setLogCh("call"); setLogDir("out"); setOwnPick(false); setQbrDate(""); setRecEdit(null); };
 
   // ---- actions ----
   const doLog = async (id: string) => {
@@ -4140,18 +4303,6 @@ export function CustomerSuccessPage() {
     if (r.error || !r.upsell) { say(r.error ?? "Not saved"); return; }
     upsert(r.upsell); say(`${it.name} noted as ${motion === "cross_sell" ? "a cross-sell" : "an upsell"} for ${c.name}${r.upsell.deal_id ? " — its deal is in Sales" : ""}`);
   };
-  const toggleSel = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const assignBulk = async () => {
-    if (!bulkOwner || !sel.size) return;
-    for (const id of sel) {
-      const c = all.find((x) => x.id === id);
-      const lst = [...new Set([...(c?.owners ?? []), bulkOwner])];
-      const e = await setClientOwners(id, lst, c?.primary ?? bulkOwner);
-      if (e) { say(e); return; }
-    }
-    say(`${pName(bulkOwner)} now looks after ${sel.size} client${sel.size === 1 ? "" : "s"}`);
-    setSel(new Set()); setBulkOwner(""); reload();
-  };
   const toggleOwner = async (c: CsClient, pid: string) => {
     const on = c.owners.includes(pid);
     const lst = on ? c.owners.filter((x) => x !== pid) : [...c.owners, pid];
@@ -4185,342 +4336,439 @@ export function CustomerSuccessPage() {
 
   const loading = !base || !cs;
   const notReady = !!cs && !cs.ready;
-  const TABS: { key: CsTab; label: string; icon: keyof typeof CSI; n?: number | string }[] = [
-    { key: "accounts", label: "Accounts", icon: "users", n: clients.length },
-    { key: "followups", label: "Automatic e-mails", icon: "mail", n: (auto?.sequences ?? []).filter((q) => q.active).length },
-    { key: "upsells", label: "Upsells", icon: "trend", n: openUps.length },
-    { key: "qbr", label: "QBRs", icon: "cal", n: qbrs.filter((x) => x.status === "planned").length },
-    { key: "revenue", label: `Revenue ${year}`, icon: "euro", n: evs.length },
+  const TABS: { key: CsTab; label: string; short: string; icon: keyof typeof CSI; n?: number | string }[] = [
+    { key: "accounts", label: "Accounts", short: "Accounts", icon: "users", n: clients.length },
+    { key: "followups", label: "Automatic e-mails", short: "E-mails", icon: "mail", n: (auto?.sequences ?? []).filter((q) => q.active).length },
+    { key: "upsells", label: "Upsells", short: "Upsells", icon: "trend", n: openUps.length },
+    { key: "qbr", label: "QBRs", short: "QBRs", icon: "cal", n: qbrs.filter((x) => x.status === "planned").length },
+    { key: "revenue", label: `Revenue ${year}`, short: "Revenue", icon: "euro", n: evs.length },
   ];
 
-  /* ---------- the side panel: one account, everything about it ---------- */
-  const accountPanel = (c: CsClient) => {
+  /* ---------- the account: the same pop-up as a project's (header with figures, a menu on the left, white cards) ---------- */
+  const accountModal = (c: CsClient) => {
     const h = healthOf(c.id);
     const logs = (base?.logs ?? []).filter((l) => l.client_id === c.id).sort((a, b) => String(b.contacted_at).localeCompare(String(a.contacted_at)));
     const myUps = (cs?.upsells ?? []).filter((u) => u.client_id === c.id);
+    const openMyUps = myUps.filter((u) => !["won", "lost"].includes(u.status));
     const myQbrs = (cs?.qbrs ?? []).filter((x) => x.client_id === c.id && x.status !== "cancelled").sort((a, b) => a.meeting_date.localeCompare(b.meeting_date));
+    const nextQbr = myQbrs.find((x) => x.status !== "done" && x.meeting_date >= todayIso()) ?? null;
     const myEvs = (cs?.events ?? []).filter((e) => e.client_id === c.id);
     const lines = c.lines.filter(isActive);
     const late = needsContact(c);
-    return (
-      <div className="cs3-acc" key={c.id}>
-        <header className="cs3-acc-h">
-          <CompanyLogo name={c.name} website={c.website} className="cx-av csx-logo is-lg" />
-          <div className="cs3-acc-t">
-            <h3>{c.name}</h3>
-            <span>{[c.priority ? `${c.priority[0].toUpperCase()}${c.priority.slice(1)} priority` : "No priority", c.health ? HEALTH_TONE[c.health] : null, `${c.contacts.filter((x) => x.email).length || "no"} contact${c.contacts.filter((x) => x.email).length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</span>
-          </div>
-          <button type="button" className="csx-ghost is-sm cs4-acc-open" onClick={() => nav(`/clients?client=${c.id}`)} title="Open the client"><CsIco n="arrow" s={13} /><span>Client</span></button>
-          <button type="button" className="csx-x is-sm" onClick={() => setOpenId(null)} aria-label="Close (Esc)" title="Close (Esc)"><CsIco n="x" s={14} /></button>
-        </header>
-        <div className="cs4-acc-figs">
-          <span><i>Recurring</i><b>{c.arr ? csShort(c.arr) : "—"}</b><em>per year</em></span>
-          <span className={c.ren && c.ren.left <= 90 ? "is-hot" : ""}><i>Renewal</i><b>{c.ren ? c.ren.end.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—"}</b><em>{c.ren ? `in ${c.ren.left} days` : "no date"}</em></span>
-          <span className={late ? "is-hot" : ""}><i>Last contact</i><b>{c.days == null ? "Never" : c.days === 0 ? "Today" : `${c.days} d ago`}</b><em title={c.lastUs || c.lastThem ? `${c.lastThem || "Their team"} · ${c.lastUs || "our team"}` : undefined}>{c.lastUs || c.lastThem ? csWho(c.lastUs, c.lastThem, c.lastDir) : c.lastDir === "in" ? "they reached us" : c.lastDir === "out" ? "we reached out" : `every ${c.cadence} days`}</em></span>
-        </div>
+    const nMail = c.contacts.filter((x) => x.email).length;
+    const runRows = auto?.ready ? auto.sequences.map((q) => ({ q, run: auto.runs.find((r) => r.sequence_id === q.id && r.client_id === c.id) ?? null, fits: csFits(q, c, cs, true), left: csQuietLeft(q, c) }))
+      .filter((x) => x.run || (x.q.active && x.fits)) : [];
+    const others = auto?.ready ? auto.sequences.filter((q) => !runRows.some((x) => x.q.id === q.id)) : [];
+    const SECS: { key: CsAccSec; label: string; icon: keyof typeof CSI; n?: number; hint: string }[] = [
+      { key: "overview", label: "Overview", icon: "grid", hint: "How the account is doing" },
+      { key: "contact", label: "Contact", icon: "phone", n: logs.length, hint: "How often we talk, and every call, e-mail and meeting" },
+      { key: "emails", label: "Automatic e-mails", icon: "mail", n: runRows.length, hint: "The sequences this client is in" },
+      { key: "products", label: "Products", icon: "repeat", n: lines.length, hint: "What they pay for, and when each one renews" },
+      { key: "upsells", label: "Upsells", icon: "trend", n: openMyUps.length, hint: "What they could buy next" },
+      { key: "qbrs", label: "QBRs", icon: "cal", n: myQbrs.filter((x) => x.status === "planned").length, hint: "Business reviews, with the SPICED checklist" },
+      ...(myEvs.length ? [{ key: "revenue" as CsAccSec, label: "Revenue", icon: "euro" as keyof typeof CSI, n: myEvs.length, hint: "Expansion, contraction and churn this client brought" }] : []),
+    ];
+    const sec = SECS.find((s) => s.key === accTab) ?? SECS[0];
+    const card = (icon: keyof typeof CSI, title: string, body: ReactNode, right?: ReactNode, tone = "jade", cls = "") => (
+      <section className={`csa-sec is-${tone} ${cls}`}>
+        <header><span className="csa-sec-ico"><CsIco n={icon} s={15} /></span><b>{title}</b>{right && <span className="csa-sec-r">{right}</span>}</header>
+        {body}
+      </section>
+    );
+    const dShort = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const cadPct = c.days == null ? 100 : Math.min(100, (c.days / Math.max(1, c.cadence)) * 100);
+    const priLabel = c.priority ? CS_PRIORITIES.find((p) => p.key === c.priority)?.label : null;
+    const mini = (k: CsAccSec, icon: keyof typeof CSI, label: string, v: ReactNode, sub: ReactNode, cls = "") => (
+      <button type="button" className={`csa-mini ${cls}`} onClick={() => setAccTab(k)}>
+        <span className="csa-mini-k"><i><CsIco n={icon} s={13} /></i>{label}</span>
+        <b>{v}</b><small>{sub}</small>
+      </button>
+    );
 
-        <div className="cs3-acc-b">
-          {/* health */}
-          <CsBlock icon="heart" title="Health" tone={h?.status === "red" ? "coral" : h?.status === "amber" ? "gold" : "jade"}
-            right={h ? <span className="cs3-muted">Updated {csDate(h.updated_at)}</span> : <span className="cs3-muted">Not tracked yet</span>}>
-            {notReady ? <CsLocked what="Health tracking" /> : <>
-              <div className="cs3-health" role="radiogroup" aria-label="Health">
-                {(["green", "amber", "red"] as CsHealthStatus[]).map((st) => (
-                  <button key={st} type="button" role="radio" aria-checked={h?.status === st} className={`is-${st} ${h?.status === st ? "is-on" : ""}`} onClick={() => setHealth(c.id, { status: st })}>
-                    <i />{HEALTH_TONE[st]}
+    return (
+      <div className="pjd-back csa-back" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpenId(null); }}>
+        <div className="pjd csa-m" role="dialog" aria-modal="true" aria-label={`Account: ${c.name}`}>
+          <header className="pjd-hero">
+            <div className="pjd-hero-l">
+              <CompanyLogo name={c.name} website={c.website} className="pjd-av csa-m-av" />
+              <div className="pjd-hero-t">
+                <h2 title={c.name}>{c.name}</h2>
+                <div className="pjd-chips">
+                  {c.health ? <span className={`pjd-chip csa-hchip is-${c.health}`}><i />{HEALTH_TONE[c.health]}</span> : <span className="pjd-chip">Health not set</span>}
+                  {priLabel && <span className={`pjd-chip csa-pchip is-${c.priority}`}><CsIco n="star" s={11} />{priLabel} priority</span>}
+                  <span className="pjd-chip"><CsIco n="users" s={11} />{nMail || "No"} contact{nMail === 1 ? "" : "s"}</span>
+                  <span className={`pjd-chip ${late ? "is-warn" : ""}`}>{late ? `Due a call · every ${c.cadence} d` : `In touch · every ${c.cadence} d`}</span>
+                  <button type="button" className="pjd-chip is-link" onClick={() => { setOpenId(null); nav(`/clients?client=${c.id}`); }}>Open client →</button>
+                </div>
+              </div>
+            </div>
+            <div className="pjd-hero-r">
+              <div className="pjd-hk is-del" title={c.days == null ? "No contact logged yet" : `${c.days} of ${c.cadence} days since the last contact`}>
+                <span className="pjd-hk-ring" aria-hidden="true">
+                  <svg viewBox="0 0 40 40"><circle className="is-bg" cx="20" cy="20" r="16" /><circle className="is-fg" cx="20" cy="20" r="16" pathLength={100} strokeDasharray={`${Math.max(0.01, cadPct)} 100`} /></svg>
+                </span>
+                <span className="pjd-hk-t"><span className="pjd-hk-k">Last contact</span><b className="pjd-hk-v">{c.days == null ? "Never" : c.days === 0 ? "Today" : <>{c.days}<i>d ago</i></>}</b></span>
+              </div>
+              <div className="pjd-hk"><span className="pjd-hk-k">Next renewal</span><b className="pjd-hk-v">{c.ren ? <>{c.ren.end.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}<i>in {c.ren.left} d</i></> : "—"}</b></div>
+              <div className="pjd-hk"><span className="pjd-hk-k">ARR</span><b className="pjd-hk-v">{c.arr ? <>{Math.round(c.arr).toLocaleString("de-DE")}<i>€</i></> : "—"}</b></div>
+              <button type="button" className="pjd-x" onClick={() => setOpenId(null)} aria-label="Close (Esc)" title="Close (Esc)"><CsIco n="x" s={18} /></button>
+            </div>
+          </header>
+
+          <div className="pjd-main">
+            <nav className="pjd-nav" aria-label="Sections">
+              <span className="pjd-nav-k">Account</span>
+              <div className="pjd-nav-card">
+                {SECS.map((x) => (
+                  <button type="button" key={x.key} className={`pjd-nav-i ${sec.key === x.key ? "is-on" : ""}`} onClick={() => setAccTab(x.key)}>
+                    <span className="pjd-nav-ico"><CsIco n={x.icon} s={16} /></span>
+                    <span>{x.label}</span>
+                    {x.n ? <em>{x.n}</em> : null}
                   </button>
                 ))}
               </div>
-              <div className="cs3-health-r">
-                <Select size="sm" value={h?.reason ?? ""} onChange={(v) => setHealth(c.id, { reason: v || null })} placeholder="Why?"
-                  options={[{ value: "", label: "No reason" }, ...CS_REASONS.map((r) => ({ value: r.key, label: r.label }))]} />
-                <input key={`${c.id}-${h?.note ?? ""}`} className="csx-inline is-box" defaultValue={h?.note ?? ""} placeholder="What's going on?"
-                  onBlur={(e) => { if ((e.target.value || null) !== (h?.note ?? null)) setHealth(c.id, { note: e.target.value || null }); }}
-                  onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+              <div className="pjd-nav-foot">
+                <button type="button" className="pjd-btn" onClick={() => quickLog(c)}><CsIco n="phone" s={14} />Log a call</button>
               </div>
-            </>}
-          </CsBlock>
+            </nav>
 
-          {/* priority: how often they should hear from us */}
-          <CsBlock icon="star" title="Priority" tone={c.priority ? PRI_TONE[c.priority] : "jade"}
-            right={<span className="cs3-muted">{cs?.cadence[c.id] ? `own cadence: every ${cs.cadence[c.id]} d` : `every ${c.cadence} days`}</span>}>
-            <div className="cs4-pri" role="radiogroup" aria-label="Priority">
-              {CS_PRIORITIES.map((pp) => (
-                <button key={pp.key} type="button" role="radio" aria-checked={c.priority === pp.key} className={`is-${PRI_TONE[pp.key]} ${c.priority === pp.key ? "is-on" : ""}`} disabled={!ready}
-                  onClick={() => setPri([c.id], c.priority === pp.key ? null : pp.key)}>
-                  <b>{pp.label}</b><i>every {cs?.settings.priority_cadence[pp.key] ?? pp.days} d</i>
-                </button>
-              ))}
-            </div>
-          </CsBlock>
+            <div className="pjd-body is-tabs csa-m-body" data-tab={sec.key} key={sec.key}>
+              <header className="pjd-tabhead">
+                <span className="pjd-tabhead-ico"><CsIco n={sec.icon} s={18} /></span>
+                <div className="pjd-tabhead-t"><h2>{sec.label}</h2><small>{sec.hint}</small></div>
+              </header>
 
-          {/* contact */}
-          <CsBlock icon="phone" title="Contact" tone={late ? "coral" : "jade"}
-            right={<span className="cs3-cadin" title="Get in touch every … days (this client)">every
-              <NumInput type="number" min={1} key={`cad-${c.id}-${cs?.cadence[c.id] ?? ""}`} placeholder={String(cs?.settings.default_cadence_days ?? 30)} defaultValue={cs?.cadence[c.id] ?? ""} disabled={!ready}
-                onBlur={async (e) => { const v = Number(e.target.value) || null; if (v === (cs?.cadence[c.id] ?? null)) return; const er = await setClientCadence(c.id, v); if (er) say(er); else { say(v ? `${c.name}: every ${v} days` : `${c.name} follows the default cadence`); reload(); } }} />days</span>}>
-            <CsCadence c={c} wide />
-            <div className="cs4-dirs">
-              <span className={`is-in ${c.daysIn == null ? "is-none" : ""}`}><em><CsIco n="din" s={12} /></em><span><i>From them</i><b>{c.daysIn == null ? "Not yet" : c.daysIn === 0 ? "Today" : `${c.daysIn} d ago`}</b>{c.daysIn != null && (c.inThem || c.inUs) && <small title={`${c.inThem || "Their team"} wrote to ${c.inUs || "us"}`}>{c.inThem || "Their team"}{c.inUs ? ` → ${c.inUs.split(" ")[0]}` : ""}</small>}</span></span>
-              <span className={`is-out ${c.daysOut == null ? "is-none" : ""}`}><em><CsIco n="dout" s={12} /></em><span><i>From us</i><b>{c.daysOut == null ? "Not yet" : c.daysOut === 0 ? "Today" : `${c.daysOut} d ago`}</b>{c.daysOut != null && (c.outUs || c.outThem) && <small title={`${c.outUs || "We"} reached ${c.outThem || "them"}`}>{c.outUs ? c.outUs.split(" ")[0] : "Us"}{c.outThem ? ` → ${c.outThem}` : ""}</small>}</span></span>
-            </div>
-            <div className="cs3-log">
-              <span className="cs4-dir-pick" role="radiogroup" aria-label="Who reached whom">
-                <button type="button" role="radio" aria-checked={logDir === "out"} className={logDir === "out" ? "is-on" : ""} onClick={() => setLogDir("out")}><CsIco n="dout" s={11} />We reached out</button>
-                <button type="button" role="radio" aria-checked={logDir === "in"} className={logDir === "in" ? "is-on is-in" : ""} onClick={() => setLogDir("in")}><CsIco n="din" s={11} />They reached us</button>
-              </span>
-              <span className="csx-chips">{["call", "email", "meeting", "visit"].map((ch) => <button key={ch} type="button" className={logCh === ch ? "is-on" : ""} onClick={() => setLogCh(ch)}><CsIco n={CH_ICON[ch]} s={11} />{ch}</button>)}</span>
-              <div className="cs3-log-r">
-                <input placeholder="What about?" value={logWhy} onChange={(e) => setLogWhy(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") doLog(c.id); }} />
-                <button type="button" className="csx-primary is-sm" onClick={() => doLog(c.id)}><CsIco n="check" s={12} />Log</button>
-                <button type="button" className="csx-ghost is-sm" onClick={() => doTask(c)} title={`Add a follow-up to ${c.primary ? pName(c.primary) : "your"} desk`}><CsIco n="task" s={12} />Follow-up</button>
-              </div>
-            </div>
-            {logs.length ? (
-              <ol className="cs3-tl">
-                {logs.slice(0, 6).map((l, i) => (
-                  <li key={`${l.contacted_at}-${i}`} className={`is-${l.direction === "in" ? "in" : "out"}`}>
-                    <span className="cs3-tl-ico"><CsIco n={CH_ICON[l.channel ?? ""] ?? "phone"} s={11} /><em><CsIco n={l.direction === "in" ? "din" : "dout"} s={8} /></em></span>
-                    <span className="cs3-tl-m"><b>{l.reason || (l.channel ? `${l.channel[0].toUpperCase()}${l.channel.slice(1)}` : "Contact")}</b>
-                      <i>{(() => {
-                        const u = l.logged_by ? pName(l.logged_by) : "", t = l.contact_name || "their team";
-                        const what = l.channel === "email" ? (l.source === "auto" ? "Automatic e-mail" : "E-mail") : l.channel ? `${l.channel[0].toUpperCase()}${l.channel.slice(1)}` : "Contact";
-                        return l.direction === "in" ? `${what} from ${t}${u ? ` to ${u}` : ""}` : `${what}${u ? ` from ${u}` : ""} to ${t}`;
-                      })()}{l.source === "email" ? " · Outlook" : ""}</i></span>
-                    <time>{csDate(l.contacted_at)}</time>
-                  </li>
-                ))}
-                {logs.length > 6 && <li className="cs3-tl-more">+{logs.length - 6} earlier — see them in the client</li>}
-              </ol>
-            ) : <p className="cs3-empty">No contact logged yet. Log the first one above.</p>}
-          </CsBlock>
+              {sec.key === "overview" && <>
+                <div className="csa-minis">
+                  {mini("contact", "phone", "Contact", c.days == null ? "Never" : c.days === 0 ? "Today" : `${c.days} days ago`, c.lastUs || c.lastThem ? csWho(c.lastUs, c.lastThem, c.lastDir) : `every ${c.cadence} days`, late ? "is-hot" : "")}
+                  {mini("products", "repeat", "Products", lines.length ? `${lines.length} active` : "None", c.arr ? `${csShort(c.arr)} a year` : "nothing recurring")}
+                  {mini("upsells", "trend", "Upsells", openMyUps.length ? `${openMyUps.length} open` : "None open", openMyUps.length ? `${csShort(openMyUps.reduce((t, u) => t + u.est_value, 0))} a year` : "What could they buy next?")}
+                  {mini("qbrs", "cal", "Next QBR", nextQbr ? new Date(nextQbr.meeting_date).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "Not planned", nextQbr ? `${SPICED.filter((s) => nextQbr.spiced[s.key]).length}/6 SPICED ready` : "Schedule one")}
+                  {mini("emails", "mail", "E-mails", runRows.length ? `${runRows.length} sequence${runRows.length === 1 ? "" : "s"}` : "None", runRows.some((r) => r.run?.status === "active") ? "running now" : "nothing running")}
+                </div>
+                <div className="csa-quick">
+                  <button type="button" onClick={() => quickLog(c)}><span><CsIco n="phone" s={16} /></span><b>Log a call</b><small>We called them today</small></button>
+                  <button type="button" onClick={() => doTask(c)}><span><CsIco n="task" s={16} /></span><b>Follow-up</b><small>{c.primary ? `On ${pName(c.primary).split(" ")[0]}'s desk` : "On your desk"}</small></button>
+                  <button type="button" onClick={() => setAccTab("contact")}><span><CsIco n="edit" s={16} /></span><b>Log a contact</b><small>An e-mail, a meeting, a visit</small></button>
+                  <button type="button" disabled={!ready} onClick={() => setEdit({ client_id: c.id, kind: "product", status: "idea", owner_id: c.primary })}><span><CsIco n="trend" s={16} /></span><b>Upsell idea</b><small>Note what they could buy</small></button>
+                </div>
+                <div className="csa-grid2">
+                  {card("heart", "Health", notReady ? <CsLocked what="Health tracking" /> : <>
+                    <div className="csa-seg" role="radiogroup" aria-label="Health">
+                      {(["green", "amber", "red"] as CsHealthStatus[]).map((st) => (
+                        <button key={st} type="button" role="radio" aria-checked={h?.status === st} className={`is-${st} ${h?.status === st ? "is-on" : ""}`} onClick={() => setHealth(c.id, { status: st })}>
+                          <i />{HEALTH_TONE[st]}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="csa-two">
+                      <Select size="sm" value={h?.reason ?? ""} onChange={(v) => setHealth(c.id, { reason: v || null })} placeholder="Why?"
+                        options={[{ value: "", label: "No reason" }, ...CS_REASONS.map((r) => ({ value: r.key, label: r.label }))]} />
+                      <input key={`${c.id}-${h?.note ?? ""}`} className="csa-in" defaultValue={h?.note ?? ""} placeholder="What's going on?"
+                        onBlur={(e) => { if ((e.target.value || null) !== (h?.note ?? null)) setHealth(c.id, { note: e.target.value || null }); }}
+                        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+                    </div>
+                  </>, <span className="csa-mute">{h ? `Updated ${csDate(h.updated_at)}` : "Not tracked yet"}</span>, h?.status === "red" ? "coral" : h?.status === "amber" ? "gold" : "jade")}
 
-          {/* owners */}
-          <CsBlock icon="users" title="Owners" right={<span className="cs3-muted">★ gets the follow-ups</span>}>
-            {notReady ? <CsLocked what="Client owners" /> : (
-              <div className="csx-own-list">
-                {c.owners.map((o) => (
-                  <span key={o} className={`csx-own-chip ${c.primary === o ? "is-primary" : ""}`}>
-                    <button type="button" className="csx-own-star" title={c.primary === o ? "Primary owner" : "Make primary"} onClick={() => makePrimary(c, o)}><CsIco n="star" s={11} /></button>
-                    {pName(o)}
-                    <button type="button" className="csx-own-x" title="Remove" onClick={() => toggleOwner(c, o)}><CsIco n="x" s={10} /></button>
-                  </span>
-                ))}
-                {ownPick ? (
-                  <span className="csx-own-pick">
-                    <Select size="sm" value="" onChange={(v) => { if (v) { toggleOwner(c, v); setOwnPick(false); } }} placeholder="Pick someone…" searchable
-                      options={cat.pickable.filter((p) => !c.owners.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))} />
-                  </span>
-                ) : <button type="button" className="csx-own-add" onClick={() => setOwnPick(true)}><CsIco n="plus" s={11} />{c.owners.length ? "Owner" : "Assign an owner"}</button>}
-              </div>
-            )}
-          </CsBlock>
+                  {card("star", "Priority", (
+                    <div className="csa-pri" role="radiogroup" aria-label="Priority">
+                      {CS_PRIORITIES.map((pp) => (
+                        <button key={pp.key} type="button" role="radio" aria-checked={c.priority === pp.key} className={`is-${pp.key} ${c.priority === pp.key ? "is-on" : ""}`} disabled={!ready}
+                          onClick={() => setPri([c.id], c.priority === pp.key ? null : pp.key)}>
+                          <b>{pp.label}</b><small>every {cs?.settings.priority_cadence[pp.key] ?? pp.days} days</small>
+                        </button>
+                      ))}
+                    </div>
+                  ), <span className="csa-mute">How often they hear from us</span>, c.priority ? PRI_TONE[c.priority] : "jade")}
+                </div>
 
-          {/* automatic e-mails */}
-          <CsBlock icon="mail" title="Automatic e-mails" tone="blue"
-            right={<button type="button" className="csx-link" onClick={() => setTab("followups")}>Set up</button>}>
-            {!auto ? <p className="cs3-empty">Reading…</p> : !auto.ready ? <CsLocked what="Automatic e-mails" /> : (() => {
-              const rows = auto.sequences.map((q) => ({ q, run: auto.runs.find((r) => r.sequence_id === q.id && r.client_id === c.id) ?? null, fits: csFits(q, c, cs, true), left: csQuietLeft(q, c) }))
-                .filter((x) => x.run || (x.q.active && x.fits));
-              const others = auto.sequences.filter((q) => !rows.some((x) => x.q.id === q.id));
-              return <>
-                {rows.length ? <ul className="cs4-runs">{rows.map(({ q, run, fits, left }) => {
+                {card("users", "Owners", notReady ? <CsLocked what="Client owners" /> : (
+                  <div className="csa-owners">
+                    {c.owners.map((o) => (
+                      <span key={o} className={`csa-owner ${c.primary === o ? "is-primary" : ""}`}>
+                        <CsAvatar id={o} name={pName(o)} tone={csTone(o)} size={36} />
+                        <span className="csa-owner-t"><b>{pName(o)}</b><small>{c.primary === o ? "Primary · gets the follow-ups" : "Owner"}</small></span>
+                        {c.primary !== o && <button type="button" className="csa-ibtn" title="Make primary" aria-label={`Make ${pName(o)} primary`} onClick={() => makePrimary(c, o)}><CsIco n="star" s={13} /></button>}
+                        <button type="button" className="csa-ibtn is-x" title="Remove" aria-label={`Remove ${pName(o)}`} onClick={() => toggleOwner(c, o)}><CsIco n="x" s={13} /></button>
+                      </span>
+                    ))}
+                    {ownPick ? (
+                      <span className="csa-owner-pick">
+                        <Select size="sm" value="" onChange={(v) => { if (v) { toggleOwner(c, v); setOwnPick(false); } }} placeholder="Pick someone…" searchable
+                          options={cat.pickable.filter((p) => !c.owners.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))} />
+                      </span>
+                    ) : <button type="button" className="csa-add" onClick={() => setOwnPick(true)}><CsIco n="plus" s={13} />{c.owners.length ? "Add an owner" : "Assign an owner"}</button>}
+                  </div>
+                ), <span className="csa-mute">{c.owners.length ? `${c.owners.length} looking after it` : "Nobody yet"}</span>)}
+              </>}
+
+              {sec.key === "contact" && <div className="csa-grid2 is-contact">
+                <div className="csa-col">
+                  {card("repeat", "Rhythm", <>
+                    <CsCadence c={c} wide />
+                    <div className="csa-dirs">
+                      <span className={`is-in ${c.daysIn == null ? "is-none" : ""}`}><em><CsIco n="din" s={13} /></em><span><i>From them</i><b>{c.daysIn == null ? "Not yet" : c.daysIn === 0 ? "Today" : `${c.daysIn} d ago`}</b>{c.daysIn != null && (c.inThem || c.inUs) && <small>{c.inThem || "Their team"}{c.inUs ? ` → ${c.inUs.split(" ")[0]}` : ""}</small>}</span></span>
+                      <span className={`is-out ${c.daysOut == null ? "is-none" : ""}`}><em><CsIco n="dout" s={13} /></em><span><i>From us</i><b>{c.daysOut == null ? "Not yet" : c.daysOut === 0 ? "Today" : `${c.daysOut} d ago`}</b>{c.daysOut != null && (c.outUs || c.outThem) && <small>{c.outUs ? c.outUs.split(" ")[0] : "Us"}{c.outThem ? ` → ${c.outThem}` : ""}</small>}</span></span>
+                    </div>
+                  </>, <span className="csa-cad-in" title="Get in touch every … days (this client)">every
+                    <NumInput type="number" min={1} key={`cad-${c.id}-${cs?.cadence[c.id] ?? ""}`} placeholder={String(cs?.settings.default_cadence_days ?? 30)} defaultValue={cs?.cadence[c.id] ?? ""} disabled={!ready}
+                      onBlur={async (e) => { const v = Number(e.target.value) || null; if (v === (cs?.cadence[c.id] ?? null)) return; const er = await setClientCadence(c.id, v); if (er) say(er); else { say(v ? `${c.name}: every ${v} days` : `${c.name} follows the default cadence`); reload(); } }} />days</span>, late ? "coral" : "jade")}
+
+                  {card("edit", "Log a contact", (
+                    <div className="csa-log">
+                      <span className="csa-mini-seg" role="radiogroup" aria-label="Who reached whom">
+                        <button type="button" role="radio" aria-checked={logDir === "out"} className={logDir === "out" ? "is-on" : ""} onClick={() => setLogDir("out")}><CsIco n="dout" s={12} />We reached out</button>
+                        <button type="button" role="radio" aria-checked={logDir === "in"} className={logDir === "in" ? "is-on" : ""} onClick={() => setLogDir("in")}><CsIco n="din" s={12} />They reached us</button>
+                      </span>
+                      <div className="csa-chans">{["call", "email", "meeting", "visit"].map((ch) => <button key={ch} type="button" className={logCh === ch ? "is-on" : ""} onClick={() => setLogCh(ch)}><CsIco n={CH_ICON[ch]} s={13} />{ch[0].toUpperCase() + ch.slice(1)}</button>)}</div>
+                      <div className="csa-log-in">
+                        <input className="csa-in" placeholder="What was it about?" value={logWhy} onChange={(e) => setLogWhy(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") doLog(c.id); }} />
+                        <button type="button" className="csa-primary" onClick={() => doLog(c.id)}><CsIco n="check" s={13} />Log it</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {card("clock", "History", logs.length ? (
+                  <ol className="csa-tl">
+                    {logs.slice(0, 12).map((l, i) => (
+                      <li key={`${l.contacted_at}-${i}`} className={`is-${l.direction === "in" ? "in" : "out"}`}>
+                        <span className="csa-tl-ico"><CsIco n={CH_ICON[l.channel ?? ""] ?? "phone"} s={13} /></span>
+                        <span className="csa-tl-m"><b>{l.reason || (l.channel ? `${l.channel[0].toUpperCase()}${l.channel.slice(1)}` : "Contact")}</b>
+                          <small>{(() => {
+                            const u = l.logged_by ? pName(l.logged_by) : "", t = l.contact_name || "their team";
+                            const what = l.channel === "email" ? (l.source === "auto" ? "Automatic e-mail" : "E-mail") : l.channel ? `${l.channel[0].toUpperCase()}${l.channel.slice(1)}` : "Contact";
+                            return l.direction === "in" ? `${what} from ${t}${u ? ` to ${u}` : ""}` : `${what}${u ? ` from ${u}` : ""} to ${t}`;
+                          })()}{l.source === "email" ? " · Outlook" : ""}</small></span>
+                        <time>{csDate(l.contacted_at)}</time>
+                      </li>
+                    ))}
+                    {logs.length > 12 && <li className="csa-tl-more">+{logs.length - 12} earlier — see them in the client</li>}
+                  </ol>
+                ) : <p className="csa-empty">No contact logged yet. Log the first one.</p>, <span className="csa-mute">{logs.length} logged</span>)}
+              </div>}
+
+              {sec.key === "emails" && card("mail", "Sequences", !auto ? <p className="csa-empty">Reading…</p> : !auto.ready ? <CsLocked what="Automatic e-mails" /> : <>
+                {runRows.length ? <ul className="csa-runs">{runRows.map(({ q, run, fits, left }) => {
                   const st = run?.status ?? (fits ? "waiting" : "out");
                   const step = q.steps[Math.min(run?.step ?? 0, Math.max(0, q.steps.length - 1))];
                   const tpl = auto.templates.find((t) => t.id === step?.template_id);
                   return (
                     <li key={q.id} className={`is-${st}`}>
-                      <span className="cs4-runs-m">
-                        <b>{q.name}{!q.active && <em className="cs3-tag is-slate">off</em>}</b>
-                        <i>{st === "active" ? `Next: ${tpl?.name ?? "—"} · ${run?.next_at ? csDate(run.next_at) : "soon"}` : st === "paused" ? "Paused for this client" : st === "excluded" ? "Left out for this client" : st === "done" ? `Done${run?.last_sent_at ? ` · last ${csDate(run.last_sent_at)}` : ""}${q.repeat && left != null ? ` · again after ${q.audience?.quiet_days} days without contact` : ""}` : left ? `Starts after ${q.audience?.quiet_days} days without contact — in ${left} day${left === 1 ? "" : "s"}` : "Starts with the next run"}
-                          {run?.to_emails?.length ? ` · to ${run.to_emails.join(", ")}` : ""}</i>
+                      <span className="csa-run-dot" aria-hidden="true" />
+                      <span className="csa-run-m">
+                        <b>{q.name}{!q.active && <em className="csa-tag">off</em>}</b>
+                        <small>{st === "active" ? `Next: ${tpl?.name ?? "—"} · ${run?.next_at ? csDate(run.next_at) : "soon"}` : st === "paused" ? "Paused for this client" : st === "excluded" ? "Left out for this client" : st === "done" ? `Done${run?.last_sent_at ? ` · last ${csDate(run.last_sent_at)}` : ""}${q.repeat && left != null ? ` · again after ${q.audience?.quiet_days} days without contact` : ""}` : left ? `Starts after ${q.audience?.quiet_days} days without contact — in ${left} day${left === 1 ? "" : "s"}` : "Starts with the next run"}
+                          {run?.to_emails?.length ? ` · to ${run.to_emails.join(", ")}` : ""}</small>
                       </span>
-                      {st === "active" && <button type="button" className="csx-ghost is-sm" onClick={() => putRun(q.id, c.id, { status: "paused" }, `${q.name} paused for ${c.name}`)}>Pause</button>}
-                      {(st === "paused" || st === "excluded" || st === "done") && <button type="button" className="csx-ghost is-sm" onClick={() => putRun(q.id, c.id, { status: "active", manual: true, ...(st === "done" ? { step: 0, next_at: new Date().toISOString(), started_at: new Date().toISOString() } : {}) }, `${q.name} running for ${c.name}`)}>{st === "done" ? "Start again" : "Resume"}</button>}
-                      {(st === "active" || st === "waiting") && <button type="button" className="csx-ghost is-sm is-ico" title="Leave this client out" onClick={() => putRun(q.id, c.id, { status: "excluded" }, `${c.name} left out of ${q.name}`)}><CsIco n="x" s={12} /></button>}
-                      <button type="button" className={`csx-ghost is-sm is-ico ${recEdit?.seq === q.id ? "is-on" : ""}`} title="Who it goes to (this client)"
-                        onClick={() => setRecEdit(recEdit?.seq === q.id ? null : { seq: q.id, value: run?.to_emails?.join(", ") ?? "" })}><CsIco n="users" s={12} /></button>
+                      <span className="csa-run-a">
+                        {st === "active" && <button type="button" className="csa-ghost" onClick={() => putRun(q.id, c.id, { status: "paused" }, `${q.name} paused for ${c.name}`)}>Pause</button>}
+                        {(st === "paused" || st === "excluded" || st === "done") && <button type="button" className="csa-ghost" onClick={() => putRun(q.id, c.id, { status: "active", manual: true, ...(st === "done" ? { step: 0, next_at: new Date().toISOString(), started_at: new Date().toISOString() } : {}) }, `${q.name} running for ${c.name}`)}>{st === "done" ? "Start again" : "Resume"}</button>}
+                        <button type="button" className={`csa-ibtn ${recEdit?.seq === q.id ? "is-on" : ""}`} title="Who it goes to (this client)" aria-label="Who it goes to"
+                          onClick={() => setRecEdit(recEdit?.seq === q.id ? null : { seq: q.id, value: run?.to_emails?.join(", ") ?? "" })}><CsIco n="users" s={13} /></button>
+                        {(st === "active" || st === "waiting") && <button type="button" className="csa-ibtn is-x" title="Leave this client out" aria-label="Leave this client out" onClick={() => putRun(q.id, c.id, { status: "excluded" }, `${c.name} left out of ${q.name}`)}><CsIco n="x" s={13} /></button>}
+                      </span>
                       {recEdit?.seq === q.id && (
-                        <div className="cs4-rec">
-                          <input autoFocus value={recEdit.value} onChange={(e) => setRecEdit({ seq: q.id, value: e.target.value })}
+                        <div className="csa-rec">
+                          <input className="csa-in" autoFocus value={recEdit.value} onChange={(e) => setRecEdit({ seq: q.id, value: e.target.value })}
                             placeholder={`Default: ${q.recipients === "all" ? "all contacts" : q.recipients === "billing" ? "the billing contact" : "the main contact"}`}
                             onKeyDown={(e) => { if (e.key === "Escape") setRecEdit(null); if (e.key === "Enter") (e.currentTarget.nextElementSibling as HTMLButtonElement)?.click(); }} />
-                          <button type="button" className="csx-primary is-sm" onClick={() => {
+                          <button type="button" className="csa-primary" onClick={() => {
                             const list = recEdit.value.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => /@/.test(x));
                             putRun(q.id, c.id, { to_emails: list.length ? list : null, ...(run ? {} : { status: "active", manual: !fits }) }, list.length ? `${c.name}: ${q.name} goes to ${list.join(", ")}` : `${c.name}: ${q.name} goes to the usual contacts`);
                             setRecEdit(null);
                           }}>Save</button>
-                          <em>E-mails, separated by commas — empty: {q.recipients === "all" ? "all its contacts" : q.recipients === "billing" ? "its billing contact" : "its main contact"}</em>
+                          <small>E-mails, separated by commas — empty: {q.recipients === "all" ? "all its contacts" : q.recipients === "billing" ? "its billing contact" : "its main contact"}</small>
                         </div>
                       )}
                     </li>
                   );
-                })}</ul> : <p className="cs3-empty">No automatic e-mails for {c.name} yet.</p>}
+                })}</ul> : <p className="csa-empty">No automatic e-mails for {c.name} yet.</p>}
                 {others.length > 0 && (
-                  <div className="cs3-inline-add">
+                  <div className="csa-inline-add">
                     <Select size="sm" value="" onChange={(v) => v && putRun(v, c.id, { status: "active", manual: true, step: 0, next_at: new Date().toISOString() }, `${c.name} added to ${others.find((q) => q.id === v)?.name}`)}
                       placeholder="Add to a sequence…" options={others.map((q) => ({ value: q.id, label: q.name, hint: q.active ? undefined : "off" }))} />
                   </div>
                 )}
-              </>;
-            })()}
-          </CsBlock>
+              </>, <button type="button" className="csa-link" onClick={() => { setOpenId(null); setTab("followups"); }}>Set up sequences</button>, "blue")}
 
-          {/* products & renewals */}
-          <CsBlock icon="repeat" title="Products & renewals" right={<span className="cs3-muted">{lines.length} active</span>}>
-            {lines.length ? (
-              <ul className="cs3-prods">
-                {lines.map((l) => { const t = csRenewalOf(l, (l.contract_tracking_id || l.tracking_id) ? base?.terms[l.contract_tracking_id || l.tracking_id] : null); return (
-                  <li key={l.id} className={t && t.left < 90 ? "is-soon" : ""}>
-                    <span className="cs3-prods-m"><b>{l.name}</b><i>{l.recurring ? "recurring" : "one-off"}{t ? ` · ${t.kind === "anniversary" ? "anniversary" : l.auto_renew || t.kind === "deal" ? "renews" : "ends"} ${t.end.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}{t?.kind === "deal" ? " · from the deal's contract" : ""}</i></span>
-                    {t && <em>{t.left} d</em>}
-                    <b className="cs3-prods-v">{csMoney(l.recurring ? lineAnnual(l) : lineOneTime(l))}{l.recurring ? <small>/yr</small> : null}</b>
-                  </li>
-                ); })}
-              </ul>
-            ) : <p className="cs3-empty">No signed products.</p>}
-          </CsBlock>
+              {sec.key === "products" && card("repeat", "Signed products", lines.length ? (
+                <ul className="csa-prods">
+                  {lines.map((l) => { const t = csRenewalOf(l, (l.contract_tracking_id || l.tracking_id) ? base?.terms[l.contract_tracking_id || l.tracking_id] : null); return (
+                    <li key={l.id} className={t && t.left < 90 ? "is-soon" : ""}>
+                      <span className="csa-prods-ico"><CsIco n={l.recurring ? "repeat" : "check"} s={14} /></span>
+                      <span className="csa-prods-m"><b>{l.name}</b><small>{l.recurring ? "Recurring" : "One-off"}{t ? ` · ${t.kind === "anniversary" ? "anniversary" : l.auto_renew || t.kind === "deal" ? "renews" : "ends"} ${dShort(t.end)}` : ""}{t?.kind === "deal" ? " · from the deal's contract" : ""}</small></span>
+                      {t && <em>in {t.left} d</em>}
+                      <b className="csa-prods-v">{csMoney(l.recurring ? lineAnnual(l) : lineOneTime(l))}{l.recurring ? <small>/yr</small> : null}</b>
+                    </li>
+                  ); })}
+                </ul>
+              ) : <p className="csa-empty">No signed products.</p>, <span className="csa-mute">{lines.length} active · {c.arr ? `${csShort(c.arr)} a year` : "nothing recurring"}</span>)}
 
-          {/* upsells */}
-          <CsBlock icon="trend" title="Upsells" tone="violet"
-            right={<button type="button" className="csx-link" disabled={!ready} onClick={() => setEdit({ client_id: c.id, kind: "product", status: "idea", owner_id: c.primary })}><CsIco n="plus" s={12} />New</button>}>
-            {notReady ? <CsLocked what="Upsell planning" /> : myUps.length ? (
-              <div className="cs3-ups">{myUps.map((u, i) => <UpsellCard key={u.id} u={u} i={i} clientName={UPSELL_STATUSES.find((x) => x.key === u.status)?.label} ownerName={pName(u.owner_id) || undefined} onOpen={() => setEdit(u)} />)}</div>
-            ) : <p className="cs3-empty">Nothing noted. What could {c.name} buy next?</p>}
-          </CsBlock>
+              {sec.key === "upsells" && card("trend", "Opportunities", notReady ? <CsLocked what="Upsell planning" /> : myUps.length ? (
+                <div className="csa-ups">{myUps.map((u, i) => <UpsellCard key={u.id} u={u} i={i} clientName={UPSELL_STATUSES.find((x) => x.key === u.status)?.label} ownerName={pName(u.owner_id) || undefined} onOpen={() => setEdit(u)} />)}</div>
+              ) : <p className="csa-empty">Nothing noted. What could {c.name} buy next?</p>,
+              <button type="button" className="csa-link" disabled={!ready} onClick={() => setEdit({ client_id: c.id, kind: "product", status: "idea", owner_id: c.primary })}><CsIco n="plus" s={12} />New upsell</button>, "violet")}
 
-          {/* QBRs */}
-          <CsBlock icon="cal" title="QBRs" tone="teal">
-            {notReady ? <CsLocked what="QBR planning" /> : <>
-              {myQbrs.length ? <ul className="cs3-qbrs">{myQbrs.map((x) => {
-                const n = SPICED.filter((s) => x.spiced[s.key]).length;
-                return (
-                  <li key={x.id} className={x.status === "done" ? "is-done" : x.meeting_date < todayIso() ? "is-past" : ""}>
-                    <span className="csx-qbr-date"><b>{new Date(x.meeting_date).getDate()}</b><i>{new Date(x.meeting_date).toLocaleDateString("en-GB", { month: "short" })}</i></span>
-                    <span className="csx-spiced">{SPICED.map((s) => (
-                      <button key={s.key} type="button" title={s.label} className={x.spiced[s.key] ? "is-on" : ""} onClick={() => putQbr({ ...x, spiced: { ...x.spiced, [s.key]: !x.spiced[s.key] } })}>{s.key.toUpperCase()}</button>
-                    ))}<em>{n}/6</em></span>
-                    <button type="button" className={`csx-ghost is-sm is-ico ${x.status === "done" ? "is-on" : ""}`} title={x.status === "done" ? "Done — mark as planned" : "Mark done"} onClick={() => putQbr({ ...x, status: x.status === "done" ? "planned" : "done" })}><CsIco n="check" s={12} /></button>
-                    <button type="button" className="csx-ghost is-sm is-ico" title="Remove" onClick={() => dropQbr(x.id)}><CsIco n="trash" s={12} /></button>
-                  </li>
-                ); })}</ul> : null}
-              <div className="cs3-inline-add">
-                <input type="date" className="csx-date" value={qbrDate} onChange={(e) => setQbrDate(e.target.value)} aria-label="QBR date" />
-                <button type="button" className="csx-ghost is-sm" disabled={!qbrDate || !ready} onClick={async () => { await putQbr({ client_id: c.id, meeting_date: qbrDate, owner_id: c.primary ?? cat.me, spiced: {} }); setQbrDate(""); }}><CsIco n="plus" s={12} />Schedule QBR</button>
-              </div>
-            </>}
-          </CsBlock>
+              {sec.key === "qbrs" && card("cal", "Business reviews", notReady ? <CsLocked what="QBR planning" /> : <>
+                {myQbrs.length ? <ul className="csa-qbrs">{myQbrs.map((x) => {
+                  const n = SPICED.filter((s) => x.spiced[s.key]).length;
+                  return (
+                    <li key={x.id} className={x.status === "done" ? "is-done" : x.meeting_date < todayIso() ? "is-past" : ""}>
+                      <span className="csa-qbr-date"><b>{new Date(x.meeting_date).getDate()}</b><i>{new Date(x.meeting_date).toLocaleDateString("en-GB", { month: "short" })}</i></span>
+                      <span className="csx-spiced">{SPICED.map((s) => (
+                        <button key={s.key} type="button" title={s.label} className={x.spiced[s.key] ? "is-on" : ""} onClick={() => putQbr({ ...x, spiced: { ...x.spiced, [s.key]: !x.spiced[s.key] } })}>{s.key.toUpperCase()}</button>
+                      ))}<em>{n}/6</em></span>
+                      <button type="button" className={`csa-ibtn ${x.status === "done" ? "is-on" : ""}`} title={x.status === "done" ? "Done — mark as planned" : "Mark done"} aria-label="Done" onClick={() => putQbr({ ...x, status: x.status === "done" ? "planned" : "done" })}><CsIco n="check" s={13} /></button>
+                      <button type="button" className="csa-ibtn is-x" title="Remove" aria-label="Remove" onClick={() => dropQbr(x.id)}><CsIco n="trash" s={13} /></button>
+                    </li>
+                  ); })}</ul> : <p className="csa-empty">No QBR yet.</p>}
+                <div className="csa-inline-add">
+                  <input type="date" className="csa-in csa-date" value={qbrDate} onChange={(e) => setQbrDate(e.target.value)} aria-label="QBR date" />
+                  <button type="button" className="csa-primary" disabled={!qbrDate || !ready} onClick={async () => { await putQbr({ client_id: c.id, meeting_date: qbrDate, owner_id: c.primary ?? cat.me, spiced: {} }); setQbrDate(""); }}><CsIco n="plus" s={12} />Schedule QBR</button>
+                </div>
+              </>, undefined, "teal")}
 
-          {myEvs.length > 0 && (
-            <CsBlock icon="euro" title="Revenue movements" tone="blue">
-              <ul className="cs3-evs">{myEvs.map((e) => (
-                <li key={e.id} className={`is-${e.kind}`}><span className="csx-ev-k">{e.kind}</span><i>{e.reason ?? "—"} · {csDate(e.event_date)}</i><b>{e.kind === "expansion" ? "+" : "−"}{csMoney(e.amount)}</b></li>
-              ))}</ul>
-            </CsBlock>
-          )}
+              {sec.key === "revenue" && card("euro", "Revenue movements", (
+                <ul className="csa-evs">{myEvs.map((e) => (
+                  <li key={e.id} className={`is-${e.kind}`}><span className="csa-ev-k">{e.kind}</span><small>{e.reason ?? "—"} · {csDate(e.event_date)}</small><b>{e.kind === "expansion" ? "+" : "−"}{csMoney(Math.abs(e.amount))}</b></li>
+                ))}</ul>
+              ), undefined, "blue")}
+            </div>
+          </div>
         </div>
       </div>
     );
   };
 
-  /* ---------- tabs ---------- */
+  const COLS: Record<CsColKey, { label: string; w: string; fields: string[]; sortKey: string | null; cell: (c: CsClient) => ReactNode }> = {
+    priority: { label: "Priority", w: "minmax(104px, 1fr)", fields: ["priority"], sortKey: "priority", cell: (c) => (
+      <span className="csa-cell" onClick={(e) => e.stopPropagation()}><CsPriPick value={c.priority} disabled={!ready} days={cs?.settings.priority_cadence} onPick={(p) => setPri([c.id], p)} /></span>
+    ) },
+    health: { label: "Health", w: "minmax(100px, 1fr)", fields: ["health"], sortKey: "health", cell: (c) => (
+      c.health ? <span className={`csa-health is-${c.health}`} title={CS_REASONS.find((r) => r.key === healthOf(c.id)?.reason)?.label ?? healthOf(c.id)?.note ?? undefined}><i />{HEALTH_TONE[c.health]}</span> : <span className="csa-dash">Not set</span>
+    ) },
+    contact: { label: "Last contact", w: "minmax(140px, 1.3fr)", fields: ["contact", "needs"], sortKey: "contact", cell: (c) => <span className="csa-cell is-cad"><CsCadence c={c} /></span> },
+    owners: { label: "Owners", w: "minmax(86px, 1fr)", fields: ["owners"], sortKey: null, cell: (c) => (
+      c.owners.length ? <span className="csa-avs" title={c.owners.map(pName).join(", ")}>{c.owners.slice(0, 3).map((o) => <CsAvatar key={o} id={o} name={pName(o)} tone={csTone(o)} size={28} />)}{c.owners.length > 3 && <i>+{c.owners.length - 3}</i>}</span>
+        : ready ? <span className="csa-tag is-gold">No owner</span> : <span className="csa-dash">—</span>
+    ) },
+    renewal: { label: "Renewal", w: "minmax(92px, 1fr)", fields: ["renewal", "renewIn"], sortKey: "renewal", cell: (c) => (
+      c.ren ? <span className={`csa-two-l ${c.ren.left <= 90 ? "is-hot" : ""}`}><b>{c.ren.end.toLocaleDateString("en-GB", { month: "short", year: "2-digit" })}</b><small>in {c.ren.left} d</small></span> : <span className="csa-dash">—</span>
+    ) },
+    arr: { label: "ARR", w: "minmax(80px, 1fr)", fields: ["arr"], sortKey: "arr", cell: (c) => (c.arr ? <b className="csa-num">{csShort(c.arr)}</b> : <span className="csa-dash">—</span>) },
+    upsell: { label: "Open upsell", w: "minmax(96px, 1fr)", fields: ["upsValue", "upsells"], sortKey: "upsValue", cell: (c) => (
+      c.ups ? <span className="csa-two-l is-up"><b>{csShort(c.upsValue)}</b><small>{c.ups} open</small></span> : <span className="csa-dash">—</span>
+    ) },
+    products: { label: "Products", w: "minmax(150px, 1.2fr)", fields: ["products"], sortKey: null, cell: (c) => {
+      const xs = prodNames(c);
+      return xs.length ? <span className="csa-tags">{xs.map((n) => <i key={n}>{n}</i>)}</span> : <span className="csa-dash">—</span>;
+    } },
+    cadence: { label: "Cadence", w: "minmax(88px, 1fr)", fields: ["cadence"], sortKey: "cadence", cell: (c) => <span className="csa-two-l"><b>{c.cadence} d</b><small>{cs?.cadence[c.id] ? "its own" : c.priority ? "by priority" : "default"}</small></span> },
+  };
+  const colDefs = cols.filter((k) => COLS[k]).map((k) => ({ key: k, ...COLS[k] }));
+  const gridCols = `minmax(230px, 1.7fr) ${colDefs.map((c) => c.w).join(" ")} 112px`;
+  const dropCol = (on: CsColKey, after: boolean) => {
+    if (!dragCol || dragCol === on) return;
+    const next = cols.filter((x) => x !== dragCol);
+    next.splice(next.indexOf(on) + (after ? 1 : 0), 0, dragCol);
+    saveCols(next);
+  };
+  const headDrag = (k: CsColKey) => ({
+    draggable: true,
+    onDragStart: (e: RDragEvent) => { setDragCol(k); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", k); } catch { /* */ } },
+    onDragEnd: () => { setDragCol(null); setDragOver(null); },
+    onDragOver: (e: RDragEvent) => {
+      if (!dragCol) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = "move";
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const after = e.clientX > r.left + r.width / 2;
+      if (dragOver?.key !== k || dragOver.after !== after) setDragOver({ key: k, after });
+    },
+    onDrop: (e: RDragEvent) => { e.preventDefault(); if (dragOver) dropCol(k, dragOver.after); setDragCol(null); setDragOver(null); },
+  });
+  const subOf = (c: CsClient) => {
+    const xs = prodNames(c);
+    return xs.length ? xs.join(" · ") : c.typeId ? projTypes.find((t) => t.id === c.typeId)?.name ?? "No products" : "No products";
+  };
+
+  /** What the bar at the bottom does to the picked accounts. */
+  const pickedRows = () => list.filter((c) => bulk.has(c.id));
+  const bulkActions: BulkAction[] = [
+    { key: "owner", label: "Add owner", avatars: true, disabledReason: !ready ? NEEDS_CS : undefined,
+      icon: <CsIco n="users" s={14} />, options: cat.pickable.map((p) => ({ value: p.id, label: p.name })),
+      run: async (v) => {
+        if (!v) return null;
+        const rows = pickedRows();
+        for (const c of rows) { const e = await setClientOwners(c.id, [...new Set([...c.owners, v])], c.primary ?? v); if (e) return e; }
+        reload(); bulk.clear();
+        return { done: `${pName(v)} now looks after ${rows.length} account${rows.length === 1 ? "" : "s"}` };
+      } },
+    { key: "priority", label: "Priority", disabledReason: !ready ? NEEDS_CS : undefined, icon: <CsIco n="star" s={14} />,
+      options: [...CS_PRIORITIES.map((p) => ({ value: p.key, label: p.label, hint: `every ${cs?.settings.priority_cadence[p.key] ?? p.days} days` })), { value: "__none", label: "No priority", hint: "the default cadence" }],
+      run: async (v) => { const ids = bulk.ids; await setPri(ids, v === "__none" ? null : (v as CsPriority)); bulk.clear(); return { done: `${ids.length} account${ids.length === 1 ? "" : "s"} updated` }; } },
+    { key: "health", label: "Health", disabledReason: notReady ? NEEDS_CS : undefined, icon: <CsIco n="heart" s={14} />,
+      options: (["green", "amber", "red"] as CsHealthStatus[]).map((h) => ({ value: h, label: HEALTH_TONE[h] })),
+      run: async (v) => { const ids = bulk.ids; for (const id of ids) await setHealth(id, { status: v as CsHealthStatus }); bulk.clear(); return { done: `${ids.length} account${ids.length === 1 ? "" : "s"} set to ${HEALTH_TONE[v as CsHealthStatus]}` }; } },
+    { key: "tasks", label: "Follow-ups", icon: <CsIco n="task" s={14} />,
+      run: async () => {
+        const rows = pickedRows();
+        for (const c of rows) { const e = await createClientFollowUp(c.id, `Get in touch with ${c.name}${c.days == null ? " (no contact logged yet)" : ` (${c.days} days since last contact)`}`, c.primary ?? cat.me, `cs-contact:${c.id}`); if (e) return e; }
+        bulk.clear();
+        return { done: `${rows.length} follow-up${rows.length === 1 ? "" : "s"} added to the owners' desks` };
+      } },
+    { key: "export", label: "Export", icon: <CsIco n="page" s={14} />, run: () => { exportAccounts(pickedRows()); return { done: "Exported to Excel" }; } },
+  ];
+
   const accountsTab = () => (
-    <div className="cs3-ws" ref={wsRef}>
-      <section className="cs3-list" aria-label="Accounts">
-        <div className="cs3-tools">
-          <span className="csx-search cs3-search">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-            <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an account…" aria-label="Find an account" />
-            {!q && <kbd>/</kbd>}
-          </span>
-          <div className="cs3-sort">
-            <Select size="sm" value={sort} onChange={(v) => setSort(v as CsSort)}
-              options={[{ value: "priority", label: "Sort: what needs you" }, { value: "contact", label: "Sort: longest without contact" }, { value: "renewal", label: "Sort: next renewal" }, { value: "arr", label: "Sort: ARR" }, { value: "name", label: "Sort: name" }]} />
-          </div>
-        </div>
-        <div className="cs3-chips" role="tablist" aria-label="Show">
-          {FILTERS.map((f) => {
-            const n = clients.filter(f.test).length;
-            if (f.key !== "all" && !n && filter !== f.key) return null;
-            return (
-              <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} className={`is-${f.tone} ${filter === f.key ? "is-on" : ""}`} onClick={() => pickView(f.key)}>
-                {f.label}<em>{n}</em>
-              </button>
-            );
-          })}
-        </div>
+    <div className="csa-acc">
+      <FilterChips fields={fields} view={view} onView={setView} onEdit={() => setFiltersTick((x) => x + 1)} shown={list.length} total={clients.length} noun={["account", "accounts"]} />
 
-        {sel.size > 0 && (
-          <div className="cs3-bulk">
-            <b>{sel.size} selected</b>
-            <span className="cs3-bulk-sel"><Select size="sm" value={bulkOwner} onChange={setBulkOwner} placeholder="Add owner…" searchable options={cat.pickable.map((p) => ({ value: p.id, label: p.name }))} /></span>
-            <button type="button" className="csx-primary is-sm" disabled={!bulkOwner || !ready} onClick={assignBulk}>Assign owner</button>
-            <span className="cs3-bulk-sep" />
-            <span className="cs3-bulk-l">Priority</span>
-            {CS_PRIORITIES.map((pp) => <button key={pp.key} type="button" className={`csx-ghost is-sm cs4-pri-chip is-${PRI_TONE[pp.key]}`} disabled={!ready} onClick={() => setPri([...sel], pp.key)}><i />{pp.label}</button>)}
-            <button type="button" className="csx-x is-sm" onClick={() => setSel(new Set())} aria-label="Clear the selection"><CsIco n="x" s={13} /></button>
-          </div>
-        )}
-
-        <div className="cs3-table" ref={listRef} role="grid" aria-rowcount={list.length}>
-          <div className="cs3-tr is-head" role="row">
-            <span role="columnheader" />
-            <span role="columnheader">Account</span>
-            <span role="columnheader">Priority</span>
-            <span role="columnheader">Health</span>
-            <span role="columnheader">Last contact</span>
-            <span role="columnheader" className="is-num">Renewal</span>
-            <span role="columnheader" className="is-num">ARR</span>
+      <div className="cx-table-wrap csa-wrap">
+        <div className={`cx-table csa-table ${dragCol ? "is-dragging" : ""}`} ref={listRef} role="grid" aria-rowcount={list.length} style={{ ["--cols" as any]: gridCols }}>
+          <div className="cx-tr is-head csa-tr" role="row">
+            <span className="csa-h-acc" role="columnheader"><BulkCheck on={bulk.allOn} partial={bulk.someOn} onToggle={bulk.toggleAll} label="Select every account shown" /><ColumnHead label="Account" view={view} onView={setView} rows={searched} fields={[fOf("name")]} sortKey="name" /></span>
+            {colDefs.map((c) => (
+              <span key={c.key} role="columnheader" {...headDrag(c.key)} title="Click to sort or filter · drag to move"
+                className={`ch-cell csa-h ${dragCol === c.key ? "is-dragging" : ""} ${dragOver?.key === c.key && dragCol !== c.key ? (dragOver.after ? "is-over-r" : "is-over-l") : ""}`}>
+                <i className="csa-grip" aria-hidden="true"><svg viewBox="0 0 8 14"><circle cx="2" cy="2" r="1.2" /><circle cx="6" cy="2" r="1.2" /><circle cx="2" cy="7" r="1.2" /><circle cx="6" cy="7" r="1.2" /><circle cx="2" cy="12" r="1.2" /><circle cx="6" cy="12" r="1.2" /></svg></i>
+                <ColumnHead label={c.label} view={view} onView={setView} rows={searched} fields={c.fields.map(fOf)} sortKey={c.sortKey} />
+              </span>
+            ))}
             <span role="columnheader" />
           </div>
           {list.map((c, i) => (
             <div key={c.id} data-row role="row" tabIndex={0} aria-selected={openId === c.id}
-              className={`cs3-tr ${openId === c.id ? "is-open" : ""} ${sel.has(c.id) ? "is-sel" : ""} ${needsContact(c) ? "is-late" : ""}`}
+              className={`cx-tr csa-tr ${openId === c.id ? "is-open" : ""} ${bulk.has(c.id) ? "is-sel" : ""} ${bulk.active ? "is-selecting" : ""}`}
               style={{ ["--i" as any]: Math.min(i, 14) }}
-              onClick={() => openAccount(c.id)} onKeyDown={(e) => rowKey(e, c.id)}>
-              <span className="cs3-td-chk" onClick={(e) => e.stopPropagation()}>
-                <label className="csx-check" title="Select"><input type="checkbox" checked={sel.has(c.id)} onChange={() => toggleSel(c.id)} aria-label={`Select ${c.name}`} /><span><CsIco n="check" s={11} /></span></label>
-              </span>
-              <span className="cs3-td-acc">
-                <CompanyLogo name={c.name} website={c.website} className="cx-av csx-logo" />
-                <span className="cs3-td-n">
-                  <b>{c.name}</b>
-                  <span className="cs3-td-sub">
-                    {c.owners.length ? <span className="csx-owners">{c.owners.slice(0, 3).map((o) => <CsAvatar key={o} name={pName(o)} tone={pTone(o)} size={18} />)}</span> : ready ? <em className="cs3-tag is-gold">No owner</em> : null}
-                    {filter === "risk" && c.health && <em className={`cs3-tag is-${c.health === "red" ? "coral" : "gold"}`}>{CS_REASONS.find((r) => r.key === healthOf(c.id)?.reason)?.label ?? healthOf(c.id)?.note ?? "No reason given"}</em>}
-                    {c.ups > 0 && <em className="cs3-tag is-violet" title={`${c.ups} open upsell${c.ups === 1 ? "" : "s"}`}><CsIco n="trend" s={10} />{csShort(c.upsValue)}</em>}
-                  </span>
+              onClick={(e) => { if (bulk.active || e.shiftKey || e.metaKey || e.ctrlKey) bulk.toggle(c.id, e.shiftKey); else openAccount(c.id); }} onKeyDown={(e) => rowKey(e, c.id)}>
+              <span className="cx-td-name csa-td-acc">
+                <span className="csa-av-wrap">
+                  <CompanyLogo name={c.name} website={c.website} className="cx-av is-sm" />
+                  <BulkCheck on={bulk.has(c.id)} onToggle={(e) => bulk.toggle(c.id, e.shiftKey)} label={`Select ${c.name}`} />
                 </span>
+                <span className="cx-id"><b title={c.name}>{c.name}</b><small title={subOf(c)}>{subOf(c)}</small></span>
+                {c.ups > 0 && !cols.includes("upsell") && <em className="csa-tag is-violet" title={`${c.ups} open upsell${c.ups === 1 ? "" : "s"}`}><CsIco n="trend" s={10} />{csShort(c.upsValue)}</em>}
               </span>
-              <span className="cs3-td-p" onClick={(e) => e.stopPropagation()}>
-                <CsPriPick value={c.priority} disabled={!ready} days={cs?.settings.priority_cadence} onPick={(p) => setPri([c.id], p)} />
-              </span>
-              <span className="cs3-td-h">
-                {c.health ? <span className={`cs3-hpill is-${c.health}`}><i />{HEALTH_TONE[c.health]}</span> : <span className="cs3-hpill is-none">—</span>}
-              </span>
-              <span className="cs3-td-c"><CsCadence c={c} /></span>
-              <span className="cs3-td-r is-num">{c.ren ? <><b className={c.ren.left <= 90 ? "is-hot" : ""}>{c.ren.end.toLocaleDateString("en-GB", { month: "short", year: "2-digit" })}</b><i>in {c.ren.left} d</i></> : <i>—</i>}</span>
-              <span className="cs3-td-v is-num">{c.arr ? <b>{csShort(c.arr)}</b> : <i>—</i>}</span>
-              <span className="cs3-td-a" onClick={(e) => e.stopPropagation()}>
-                <button type="button" className="csx-ghost is-sm is-ico" title="Log a call" onClick={() => quickLog(c)}><CsIco n="phone" s={12} /></button>
-                <button type="button" className="csx-ghost is-sm is-ico" title="Add a follow-up task" onClick={() => doTask(c)}><CsIco n="task" s={12} /></button>
+              {colDefs.map((cd) => <span key={cd.key} className={`csa-td is-${cd.key}`}>{cd.cell(c)}</span>)}
+              <span className="csa-td-act" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="csa-rbtn" title="Log a call" aria-label={`Log a call with ${c.name}`} onClick={() => quickLog(c)}><CsIco n="phone" s={13} /></button>
+                <button type="button" className="csa-rbtn" title="Add a follow-up task" aria-label={`Add a follow-up for ${c.name}`} onClick={() => doTask(c)}><CsIco n="task" s={13} /></button>
+                <svg className="cx-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" onClick={() => openAccount(c.id)}><path d="M9 6l6 6-6 6" /></svg>
               </span>
             </div>
           ))}
           {!list.length && (
-            <div className="cs3-none">
-              <span className="csx-empty-ico"><CsIco n={clients.length ? "check" : "users"} s={20} /></span>
-              <b>{!clients.length ? (scope === "mine" ? "You don't look after any account yet" : "No clients yet") : q ? `Nothing matches “${q}”` : "Nothing here — nice"}</b>
-              <i>{!clients.length ? (scope === "mine" ? "Pick Everyone's accounts in the owner menu, select some and assign yourself." : "Clients show here once you have some.") : "Try another filter."}</i>
-              {(filter !== "all" || q) && <button type="button" className="csx-ghost is-sm" onClick={() => { setFilter("all"); setQ(""); }}>Show all accounts</button>}
+            <div className="cx-none csa-none">
+              <b>{!clients.length ? (scope === "mine" ? "You don't look after any account yet" : "No clients yet") : q ? `Nothing matches “${q}”` : "No account matches these filters"}</b>
+              <span>{!clients.length ? (scope === "mine" ? "Pick Everyone's accounts in the owner menu, select some and assign yourself." : "Clients show here once you have some.") : "Try another search or change the filters."}</span>
+              {(view.conds.length > 0 || q) && <button type="button" className="csa-ghost" onClick={() => { setView({ ...view, conds: [] }); setQ(""); }}>Show all accounts</button>}
             </div>
           )}
         </div>
-      </section>
-      <aside className="cs3-side is-acc" ref={sideRef} aria-label={shown ? `Account: ${shown.name}` : "Account"} aria-hidden={!open}>
-        {shown && <div className="cs4-acc-w">{accountPanel(shown)}</div>}
-      </aside>
-      {open && <div className="cs3-scrim" onClick={() => setOpenId(null)} aria-hidden="true" />}
+      </div>
+      <BulkBar look="mod" count={bulk.ids.length} noun={["account", "accounts"]} actions={bulkActions} onClear={bulk.clear}
+        onSelectAll={bulk.toggleAll} allOn={bulk.allOn} total={list.length} />
     </div>
   );
 
@@ -4697,57 +4945,141 @@ export function CustomerSuccessPage() {
     );
   };
 
+  const exportAccounts = (from: CsClient[] = list) => {
+    const rows = from.map((c) => [c.name, c.priority ? CS_PRIORITIES.find((p) => p.key === c.priority)?.label ?? "" : "", c.health ? HEALTH_TONE[c.health] : "", c.days, c.last ? { date: String(c.last).slice(0, 10) } : null, c.cadence,
+      c.owners.map(pName).join(", "), c.ren ? { date: isoDay(c.ren.end) } : null, c.ren?.left ?? null, Math.round(c.arr), c.ups, Math.round(c.upsValue), prodNames(c).join(", ")]);
+    const blob = tableToXlsx({ columns: [{ label: "Account" }, { label: "Priority" }, { label: "Health" }, { label: "Days since contact", format: "number" }, { label: "Last contact", format: "date" }, { label: "Contact every (days)", format: "number" },
+      { label: "Owners" }, { label: "Next renewal", format: "date" }, { label: "Renews in (days)", format: "number" }, { label: "ARR", format: "money" }, { label: "Open upsells", format: "number" }, { label: "Open upsell value", format: "money" }, { label: "Products" }], rows }, "Accounts");
+    downloadBlob(blob, `customer-success-accounts-${todayIso()}.xlsx`);
+    say(`${from.length} account${from.length === 1 ? "" : "s"} exported`);
+  };
   const ren90Value = ren90.reduce((t, x) => t + lineAnnual(x.l), 0);
+  /** Every figure the top row can show; each person picks up to six (Choose the figures, ⇄ on a card). */
+  const needN = clients.filter(needsContact).length;
+  const riskRows = clients.filter((c) => c.health === "red" || c.health === "amber");
+  const planned = qbrs.filter((x) => x.status === "planned" && x.meeting_date >= todayIso());
+  const touched30 = clients.filter((c) => c.days != null && c.days <= 30).length;
+  const openUpsV = openUps.reduce((t, u) => t + u.est_value, 0);
+  const KPIS: { key: string; label: string; icon: keyof typeof CSI; v: string; sub: string | null; bar?: number | null; freeze?: boolean }[] = [
+    { key: "arr", label: "ARR signed", icon: "euro", v: loading ? "…" : csShort(arrNow), sub: growth != null ? `${growth >= 0 ? "+" : ""}${csPct(growth)} vs. the start of ${year}` : `${clients.filter((c) => c.arr > 0).length} recurring accounts`, bar: initial > 0 ? Math.min(100, (arrNow / Math.max(initial, arrNow)) * 100) : null },
+    { key: "nrr", label: "NRR", icon: "repeat", v: nrr == null ? "—" : csPct(nrr), sub: snap ? `Base ${csShort(initial)} · fixed ${csDate(snap.taken_at)}` : null, bar: nrr == null ? null : Math.min(100, nrr), freeze: !snap },
+    { key: "expansion", label: "Expansion", icon: "trend", v: csShort(expansion), sub: initial > 0 && expansion > 0 ? `+${csPct((expansion / initial) * 100)} of the base` : `${openUps.length} open upsell${openUps.length === 1 ? "" : "s"} · ${csShort(openUpsV)}` },
+    { key: "churn", label: "Churn rate", icon: "down", v: churnRate == null ? "—" : csPct(churnRate), sub: churn > 0 ? `${csShort(churn)} lost${contraction ? ` · ${csShort(contraction)} smaller` : ""}` : "Nothing lost this year" },
+    { key: "renewals", label: "Renewals · 90 days", icon: "cal", v: csShort(ren90Value), sub: ren90.length ? `${ren90.length} product${ren90.length === 1 ? "" : "s"} · next ${ren90[0].t!.end.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "Nothing renews soon" },
+    { key: "accounts", label: "Accounts", icon: "users", v: loading ? "…" : String(clients.length), sub: `${clients.filter((c) => c.owners.length).length} with an owner` },
+    { key: "needs", label: "Needs contact", icon: "phone", v: loading ? "…" : String(needN), sub: clients.length ? `${Math.round((needN / clients.length) * 100)}% past their cadence` : null, bar: clients.length ? (needN / clients.length) * 100 : null },
+    { key: "touched", label: "Contacted · 30 days", icon: "check", v: clients.length ? `${Math.round((touched30 / clients.length) * 100)}%` : "—", sub: `${touched30} of ${clients.length} accounts`, bar: clients.length ? (touched30 / clients.length) * 100 : null },
+    { key: "risk", label: "At risk", icon: "alert", v: loading ? "…" : String(riskRows.length), sub: riskRows.length ? `${csShort(riskRows.reduce((t, c) => t + c.arr, 0))} ARR on watch or at risk` : "Everyone looks healthy" },
+    { key: "upsells", label: "Open upsells", icon: "trend", v: csShort(openUpsV), sub: `${openUps.length} opportunit${openUps.length === 1 ? "y" : "ies"}` },
+    { key: "qbrs", label: "QBRs planned", icon: "cal", v: String(planned.length), sub: planned.length ? `next ${new Date(planned[0].meeting_date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · ${nameOf(planned[0].client_id)}` : "None coming up" },
+    { key: "orphans", label: "No owner", icon: "users", v: ready ? String(clients.filter((c) => !c.owners.length).length) : "—", sub: "Accounts nobody looks after" },
+  ];
+  const kpiOf = (k: string) => KPIS.find((x) => x.key === k);
+  const slots = kpiSlots.filter((k) => kpiOf(k));
   return (
     <div className="csx cs3 cs4 cl cl-ov fh cl-mod cs-mod" ref={fhRef} onPointerMove={fhMove} onPointerLeave={fhLeave}>
-      <header className="cl-bar cs4-bar">
+      <header className={`cl-bar cs4-bar csa-bar ${tab === "followups" ? "is-fu" : ""}`}>
         <div className="cl-bar-left">
           <h1 className="cl-title">Customer success</h1>
-          <nav className="cs4-itabs" role="tablist" aria-label="Customer success">
-            {TABS.map((t) => (
-              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} aria-label={t.label}
-                className={`cs4-itab ${tab === t.key ? "is-on" : ""}`} onClick={() => setTab(t.key)}>
-                <CsIco n={t.icon} s={17} /><span className="cs4-itab-l" aria-hidden="true"><span>{t.label}</span></span>
-              </button>
-            ))}
-          </nav>
         </div>
-        <div className="cs4-tools">
-          <div className="cs4-sel">
-            <Select size="sm" value={scope === "mine" ? "__me" : owner} searchable
-              onChange={(v) => { if (v === "__me") { setScope("mine"); setOwner(""); } else { setScope("all"); setOwner(v); } }}
-              options={[{ value: "", label: "Everyone's accounts" }, ...(cat.me ? [{ value: "__me", label: "My portfolio" }] : []), ...cat.pickable.filter((p) => p.id !== cat.me).map((p) => ({ value: p.id, label: p.name }))]} />
+        {tab === "accounts" ? (
+          <div className="cl-bar-tools csa-tools">
+            <div className="cx-tools">
+              <label className="cx-search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+                <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search accounts…" aria-label="Search the accounts, owners or products" />
+                {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear">×</button> : <kbd className="csa-kbd">/</kbd>}
+              </label>
+              <FilterBar fields={fields} view={view} onView={setView} total={clients.length} shown={list.length} noun={["account", "accounts"]}
+                saved={csSaved} onSaved={saveCsSaved} openSignal={filtersTick} />
+            </div>
           </div>
-        </div>
+        ) : tab === "followups" ? <div className="csa-fu-slot" ref={setFuSlot} /> : <span className="csa-bar-sp" />}
+        {tab !== "followups" && <CsOwnerPick value={scope === "mine" ? "__me" : owner} me={cat.me} people={cat.pickable}
+          count={(id) => (!id ? all.length : all.filter((c) => c.owners.includes(id)).length)}
+          onPick={(v) => { if (v === "__me") { setScope("mine"); setOwner(""); } else { setScope("all"); setOwner(v); } }} />}
+        <nav className="csa-tabs is-named" role="tablist" aria-label="Customer success" ref={tabsRef} style={{ ["--vi" as any]: Math.max(0, TABS.findIndex((t) => t.key === tab)), ["--px" as any]: `${tabPill.x}px`, ["--pw" as any]: `${tabPill.w}px` }}>
+          <span className="csa-tabs-pill" aria-hidden="true" />
+          {TABS.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} aria-label={t.label} data-tip={t.label}
+              className={tab === t.key ? "is-on" : ""} onClick={() => setTab(t.key)}>
+              <CsIco n={t.icon} s={16} /><span>{t.short}</span>
+            </button>
+          ))}
+        </nav>
         <div className="cl-actions">
           <ActionsMenu items={[
-            { key: "seq", group: "Automatic e-mails", label: "New follow-up sequence", hint: "Blueprints sent every few days to the clients you pick", icon: AM_ICON.plus, primary: true, tone: "green", onSelect: () => { setTab("followups"); setFuCmd({ k: "seq", n: Date.now() }); } },
-            { key: "tpl", group: "Automatic e-mails", label: "New e-mail blueprint", hint: "A styled e-mail with the client's name filled in", icon: AM_ICON.plus, tone: "blue", onSelect: () => { setTab("followups"); setFuCmd({ k: "tpl", n: Date.now() }); } },
-            { key: "send", group: "Automatic e-mails", label: "Send what's due now", hint: "Otherwise they go out on their own every hour", icon: AM_ICON.import, tone: "violet", onSelect: sendDue },
-            { key: "mail", group: "Contacts", label: mailBusy ? "Reading Outlook…" : "Read e-mails from Outlook now", hint: mailHint, icon: AM_ICON.import, tone: "blue", onSelect: readMail },
-            { key: "tasks", group: "Follow-up tasks", label: "Create follow-up tasks now", hint: "For accounts past their contact cadence", icon: AM_ICON.fields, tone: "amber", onSelect: runNow },
-            ...(snap ? [] : [{ key: "freeze", group: "Revenue", label: `Freeze today's ARR as the ${year} base`, hint: "NRR and churn are measured against it", icon: AM_ICON.export, tone: "blue" as const, onSelect: freeze }]),
+            { key: "fields", group: "Setup", label: "Columns", hint: "Choose and order the columns of the accounts list", icon: AM_ICON.fields, tone: "amber", shortcut: "F", onSelect: () => { setTab("accounts"); setColEdit(true); } },
+            ...(snap ? [] : [{ key: "freeze", group: "Setup", label: `Freeze today's ARR as the ${year} base`, hint: "NRR and churn are measured against it", icon: AM_ICON.export, tone: "blue" as const, onSelect: freeze }]),
           ]} />
         </div>
       </header>
 
-      <div className="cx-kpis cs4-kpis" style={{ ["--n" as any]: 5 }}>
-        {[
-          { k: "ARR signed", icon: "euro" as const, tone: "jade", v: loading ? "…" : csShort(arrNow), sub: growth != null ? `${growth >= 0 ? "+" : ""}${csPct(growth)} vs. the start of ${year}` : `${clients.filter((c) => c.arr > 0).length} recurring accounts`, bar: initial > 0 ? Math.min(100, (arrNow / Math.max(initial, arrNow)) * 100) : null },
-          { k: "NRR", icon: "repeat" as const, tone: nrr == null ? "mint" : nrr >= 100 ? "jade" : "gold", v: nrr == null ? "—" : csPct(nrr), sub: snap ? `Base ${csShort(initial)} · fixed ${csDate(snap.taken_at)}` : null, bar: nrr == null ? null : Math.min(100, nrr), freeze: !snap },
-          { k: "Expansion", icon: "trend" as const, tone: "teal", v: csShort(expansion), sub: initial > 0 && expansion > 0 ? `+${csPct((expansion / initial) * 100)} of the base` : `${openUps.length} open upsell${openUps.length === 1 ? "" : "s"} · ${csShort(openUps.reduce((t, u) => t + u.est_value, 0))}`, bar: null },
-          { k: "Churn rate", icon: "down" as const, tone: churnRate != null && churnRate > 5 ? "coral" : churnRate != null && churnRate > 2 ? "gold" : "mint", v: churnRate == null ? "—" : csPct(churnRate), sub: churn > 0 ? `${csShort(churn)} lost${contraction ? ` · ${csShort(contraction)} smaller` : ""}` : "Nothing lost this year", bar: null },
-          { k: "Renewals · 90 days", icon: "cal" as const, tone: ren90.length ? "gold" : "mint", v: csShort(ren90Value), sub: ren90.length ? `${ren90.length} product${ren90.length === 1 ? "" : "s"} · next ${ren90[0].t!.end.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "Nothing renews soon", bar: null },
-        ].map((x, i) => (
-          <div className={`cx-kpi tone-${x.tone}`} key={x.k} style={{ ["--i" as any]: i }}>
-            <span className="cx-kpi-top"><span className="cx-kpi-ico"><CsIco n={x.icon} s={15} /></span><span className="cx-kpi-k">{x.k}</span></span>
-            <b className="cx-kpi-v">{x.v}</b>
-            {x.sub && <span className="cx-kpi-sub">{x.sub}</span>}
-            {"freeze" in x && x.freeze && <button type="button" className="cs4-kpi-btn" disabled={!ready || loading} onClick={freeze}><CsIco n="lock" s={11} />Freeze today's ARR</button>}
-            {x.bar != null && <span className="cx-kpi-bar"><i style={{ width: `${Math.max(0, Math.min(100, x.bar))}%` }} /></span>}
+      {/* the portfolio figures — not on E-mails, which has its own */}
+      {tab !== "followups" && <div className="cx-kpis cs4-kpis csa-kpis" style={{ ["--n" as any]: Math.max(1, slots.length) }}>
+        {slots.map((k, i) => {
+          const x = kpiOf(k)!;
+          return (
+            <div className={`cx-kpi tone-mint csa-kpi is-${x.key}`} key={`${i}-${x.key}`} style={{ ["--i" as any]: i }}>
+              <span className="cx-kpi-top">
+                <span className="cx-kpi-ico"><CsIco n={x.icon} s={15} /></span><span className="cx-kpi-k">{x.label}</span>
+                <button type="button" className="cx-kpi-swap" aria-label="Change this figure" title="Change this figure"
+                  onClick={(e) => { const b = (e.currentTarget.closest(".cx-kpi") as HTMLElement).getBoundingClientRect(); setSlotEdit({ i, top: b.bottom + 8, left: Math.max(8, Math.min(b.left, window.innerWidth - 328)) }); }}>
+                  <CsIco n="repeat" s={13} />
+                </button>
+              </span>
+              <b className="cx-kpi-v">{x.v}</b>
+              {x.sub && <span className="cx-kpi-sub">{x.sub}</span>}
+              {x.freeze && <button type="button" className="cs4-kpi-btn" disabled={!ready || loading} onClick={freeze}><CsIco n="lock" s={11} />Freeze today's ARR</button>}
+              {x.bar != null && !x.freeze && <span className="cx-kpi-bar"><i style={{ width: `${Math.max(0, Math.min(100, x.bar))}%` }} /></span>}
+            </div>
+          );
+        })}
+        <div className="cx-kpi-edit">
+          <button type="button" className={kpiEdit ? "is-on" : ""} onClick={() => setKpiEdit((v) => !v)} title="Choose the figures" aria-label="Choose the figures">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
+          </button>
+          {kpiEdit && (
+            <>
+              <div className="cx-kpi-scrim" onMouseDown={() => setKpiEdit(false)} />
+              <div className="cx-kpi-pop csa-kpi-pop" role="dialog" aria-label="Choose the figures">
+                <b>Figures on top</b>
+                <small>Up to 6 cards — remembered for you. Use ⇄ on a card to swap it for another.</small>
+                <div className="cx-kpi-opts">
+                  {KPIS.map((k) => {
+                    const on = slots.includes(k.key);
+                    return (
+                      <button type="button" key={k.key} className={on ? "is-on" : ""} disabled={!on && slots.length >= 6}
+                        onClick={() => saveKpis(on ? slots.filter((x) => x !== k.key) : [...slots, k.key])}>
+                        <i>{on && <CsIco n="check" s={11} />}</i>
+                        <span className="cx-kpi-o-ico"><CsIco n={k.icon} s={14} /></span>{k.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button type="button" className="csa-kpi-reset" onClick={() => saveKpis(CS_KPI_DEFAULT)}>Back to the usual five</button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>}
+      {slotEdit && slots[slotEdit.i] && (
+        <>
+          <div className="cx-kpi-scrim" onMouseDown={() => setSlotEdit(null)} />
+          <div className="cx-slot-pop csa-slot-pop" style={{ top: slotEdit.top, left: slotEdit.left }} role="dialog" aria-label="Change this figure">
+            <b>Card {slotEdit.i + 1}</b>
+            <small>Pick what it shows.</small>
+            <label><span>Shows</span>
+              <Select value={slots[slotEdit.i]} onChange={(v) => { if (!v) return; saveKpis(slots.map((x, j) => (j === slotEdit.i ? v : x)).filter((x, j, arr) => arr.indexOf(x) === j)); }}
+                options={KPIS.map((k) => ({ value: k.key, label: k.label, hint: slots.includes(k.key) && k.key !== slots[slotEdit.i] ? "already on top" : undefined }))} />
+            </label>
+            <div className="cx-slot-act">
+              {slots.length > 1 && <button type="button" className="is-del" onClick={() => { saveKpis(slots.filter((_, j) => j !== slotEdit.i)); setSlotEdit(null); }}>Remove card</button>}
+              <button type="button" className="is-ok" onClick={() => setSlotEdit(null)}>Done</button>
+            </div>
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
       <section className="cs4-sheet">
         {notReady && (
@@ -4764,11 +5096,52 @@ export function CustomerSuccessPage() {
           <div className={`cs3-body cs4-body is-${tab}`} key={tab}>
             {tab === "accounts" ? accountsTab() : tab === "followups" ? (
               <CsFollowUps auto={auto} setAuto={setAuto} accounts={all} cs={cs} setCs={setCs} types={projTypes} people={cat.people} me={cat.me}
-                say={say} cmd={fuCmd} onOpenClient={(id) => { setTab("accounts"); openAccount(id); }} onSendDue={sendDue} onRunTasks={runNow} />
+                say={say} cmd={fuCmd} onOpenClient={(id, fromReport) => openFromFollowUps(id, !!fromReport)} onSendDue={sendDue} onRunTasks={runNow} slot={fuSlot} />
             ) : tab === "upsells" ? upsellsTab() : tab === "qbr" ? qbrTab() : revenueTab()}
           </div>
         )}
       </section>
+      {open && createPortal(accountModal(open), document.body)}
+      {colEdit && (
+        <div className="dw-backdrop" onMouseDown={() => setColEdit(false)}>
+          <div className="dw dw-narrow cx-coled" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Columns">
+            <div className="dw-head">
+              <div>
+                <span className="dw-eyebrow">Configure</span>
+                <h2 className="dw-title">Account list columns</h2>
+              </div>
+              <button className="dw-x" onClick={() => setColEdit(false)}>×</button>
+            </div>
+            <div className="dw-body">
+              <div className="dw-sec">
+                <p className="dw-sec-title">Columns in the list</p>
+                <p className="dw-empty-hint" style={{ marginTop: 0 }}>Account is always first. Drag to reorder (here or on the list's headers), × to hide. Saved for you.</p>
+                <div className="cf-cols">
+                  <div className="cf-col cf-col-fixed"><span className="cf-col-grip">⋮⋮</span>Account<span className="cf-col-tag">fixed</span></div>
+                  {colDefs.map((f) => (
+                    <div key={f.key} className={`cf-col ${dragCol === f.key ? "is-dragging" : ""} ${dragOver?.key === f.key ? "is-over" : ""}`} draggable
+                      onDragStart={(e) => { setDragCol(f.key); e.dataTransfer.effectAllowed = "move"; }}
+                      onDragEnd={() => { setDragCol(null); setDragOver(null); }}
+                      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; const r = e.currentTarget.getBoundingClientRect(); const after = e.clientY > r.top + r.height / 2; if (dragOver?.key !== f.key || dragOver.after !== after) setDragOver({ key: f.key, after }); }}
+                      onDrop={(e) => { e.preventDefault(); if (dragOver) dropCol(f.key, dragOver.after); setDragCol(null); setDragOver(null); }}>
+                      <span className="cf-col-grip">⋮⋮</span>
+                      {f.label}
+                      <button className="cf-col-x" onClick={() => saveCols(cols.filter((x) => x !== f.key))} aria-label={`Hide ${f.label}`}>×</button>
+                    </div>
+                  ))}
+                </div>
+                <div className="cf-col-add">
+                  <Select value="" onChange={(v) => v && saveCols([...cols, v as CsColKey])} placeholder="+ Add column"
+                    options={CS_COL_KEYS.filter((k) => !cols.includes(k)).map((k) => ({ value: k, label: COLS[k].label }))} />
+                </div>
+              </div>
+              <div className="dw-sec">
+                <button className="cx-col-reset" onClick={() => saveCols(CS_COL_DEFAULT)}>Reset to default columns</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {edit && <UpsellEditor initial={edit} clientName={nameOf(edit.client_id)} cat={cat} onClose={() => setEdit(null)} onSaved={upsert}
         onDeleted={(id) => setCs((d) => d ? { ...d, upsells: d.upsells.filter((x) => x.id !== id) } : d)} />}
     </div>

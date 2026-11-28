@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **161**  ← update this line when you claim one (and say which file in the log).
+Next free number: **163**  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -190,6 +190,9 @@ Next free number: **161**  ← update this line when you claim one (and say whic
 | 158 | sql/158_profile_photos.sql | Enterprise | `profiles.avatar_url` + public bucket `avatars` (own folder `<user id>/…` only) — profile photos instead of initials; Base can read the column too — applied 2026-11-20 |
 | 159 | sql/159_profile_linkedin.sql | Enterprise | `profiles.linkedin_url` — your LinkedIn link on Settings › Your account ("Use my LinkedIn photo" goes through the profile-photo edge function) — applied 2026-11-20 |
 | 160 | src/base/sql/160_base_sites.sql | Base | `base_sites` + `base_site_versions` (Growth › Website: the AI website builder — pages/sections as JSON, the published copy, SEO, history) + `public_site(slug)` (anon reads a live site) + `base_site_slug_free()` + public bucket `site-assets` — applied 2026-11-20 05:10 |
+| 161 | sql/161_line_bill_to.sql | Enterprise | `bill_to jsonb` on client_products and tracking_potential_services (handoff: who each line is invoiced to) — applied |
+| 162 | sql/162_license_bills.sql | Enterprise | `license_bills`: one row per billed licence period (Billing › Licenses) — to apply |
+| 163 | sql/163_cs_mail_signals.sql | Enterprise | What comes back that isn't the client: `client_contacts_log.auto_kind/preview`, `cs_email_log.auto_reply_at/auto_kind/bounced_at`, tables `mail_signals`, `mail_signal_sync`, `contact_mail_issues`, `mail_previews`; `cs_auto_subject()`, `cs_mark_replies()` leaves automatic replies out, `cs_apply_mail_signals()`, `mail_signals_due()` + pg_cron mail-signals-hourly (:03) — applied 2026-11-28 23:50 (existing data fixed: 38 automatic replies marked, 55 replies that were only automatic taken back) |
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
@@ -221,6 +224,14 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - tags: none
 - deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
 
+### 2026-11-28 23:55 · Enterprise · Customer success: blueprints redrawn and opened with one click; a campaign's e-mail opens from its step; no tips, no sideways scroll
+- files: src/components/pages/clients/ClientsPage.tsx, CsModern.css, CsCampaigns.tsx, CsCampaigns.css, CsFlow.tsx, CsFlow.css
+- Blueprints: the whole card (or row) opens the blueprint — no more Edit button; the card shows the e-mail as a sheet of paper on a soft background of its colour, an "Open" badge and the copy / delete / move buttons on hover. The list keeps the same row with the colour swatch.
+- Campaigns / sequences: a draft's card opens its editor (a sent one its report, as before). In the editor, each e-mail step's subject is a button: "Open the e-mail" opens its blueprint over the editor (`CsFlowEditor` takes `onEditTemplate`; the blueprint editor now renders after the sequence editor).
+- The tabs and the cards/list switch lose their hover tips; hovering rows no longer slides them sideways, and the E-mails panels clip sideways overflow (no horizontal scrollbar on hover).
+- tags: PORT? (src/components/pages/clients/* exists in Base)
+- deploy: written to the Mac; user to commit
+
 ### 2026-11-29 00:05 · Base · Calendar: faster loading, and Enterprise's 23 Nov look (livelier entries, header figures as rings, cutoff ring, bell popover)
 - files: src/base/pages/calendar/{CalendarPage.tsx, CalendarModern.css, InvitesTray.css}
 - Faster: the calendar read ~14 things one after another, all again on every month change or colleague added, and every `entry_actuals` row of the company each time. Now the company's lists (clients, projects + services, roles, work types, billing periods, invoices, billing settings, holidays, my series) are read once, all at the same time (again only after a save, reloadKey); for the weeks on screen the entries, targets and vacations are read at the same time, then only the actual hours of those entries (`.in("entry_id", …)` in groups of 200, at once). Answers that arrive after you've moved on are dropped. The working-hours lookup reads its two tables together.
@@ -228,6 +239,13 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Header figures in Enterprise's form (StatRing): ring + label + value — "On clients · Xh in all" with the ring filled by the share of hours on clients (Base has no day targets); the billing cutoff is a ring that empties as it comes closer (amber ≤ 7 days, red ≤ 3 with a ping), the days slide out on hover / focus.
 - tags: none (no DB)
 - deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
+### 2026-11-28 23:40 · Enterprise · Customer success: narrower search, the open tab shows its name, E-mails as cards or a list
+- files: src/components/pages/clients/ClientsPage.tsx, CsModern.css, CsCampaigns.tsx, CsCampaigns.css
+- Header: the search is narrower (Accounts ~300px, E-mails ~280px, shorter placeholders); the open tab shows its icon and name (≥1440px wide) with the white pill measured under it and sliding to the next one; below that, icons with their tip as before.
+- E-mails: one switch in the header (cards ↔ list, the knob slides, remembered on this browser as `cs-fu-layout`) for campaigns / sequences and for blueprints. The list: one row per campaign / sequence with its figures in columns (sent, opened, clicked, replied with thin bars, from · next) and its buttons; blueprints as rows with a small swatch of the e-mail, name, subject, tags and buttons. `CsCampaignBoard` takes `layout`.
+- tags: PORT? (src/components/pages/clients/* exists in Base)
+- deploy: written to the Mac; user to commit
 
 ### 2026-11-28 23:35 · Base · Tasks: a clear loading state until the tasks are in (no empty list first)
 - files: src/base/pages/homepage/shared/{HomeTodo.tsx, TicketsModern.css}
@@ -249,6 +267,12 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - tags: none (no DB). Uses Enterprise's edge function profile-photo (already deployed).
 - deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
 
+### 2026-11-28 23:20 · Enterprise · CS report: a simple Overview
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- Overview is now three things: one card with where the campaign is today (phase, "Day N of M", what's next — it opens the Journey) and the four figures (sent · opened · clicked · replied, big, with a bar each); the activity chart; "At a glance": up to five plain lines (who wrote back, who opened, who hasn't yet, the best version, contacts to update, e-mails that couldn't go out, automatic replies left out), each one opens its tab.
+- Gone from Overview: the five tiles, the time line (it's on the Journey), the versions card and "Most engaged clients" (they're in Versions / Clients). The header's figures hide on Overview (the card has them).
+- deploy: written to the Mac; user to commit
+
 ### 2026-11-28 23:20 · Base · Home: the rest of Enterprise's home (report cards, two by two, photos in "whose figures")
 - files: src/base/pages/homepage/{HomePage.tsx, HomePage.css, shared/WhoPick.tsx, reports/HomeReports.tsx + .css (new, Enterprise's, pointed at Base's own pages/reports: ReportsHome.compute, ReportsPage fromSaved/TEMPLATES, ReportCharts, reportsEngine)}
 - Compared with Enterprise's home as of today: the look, the loading/arrival animation, the cards and the customisation were already the same (ported 22 Nov). What Base still lacked, now ported:
@@ -259,12 +283,302 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - tags: none (no DB; reads sales_reports like Base's Reports page)
 - deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
 
+### 2026-11-28 23:05 · Enterprise · CS report: a quiet figures strip in the header, a slimmer Journey top, a road and a line that react to the mouse
+- files: src/components/pages/clients/CsCampaigns.tsx, CsCampaigns.css, src/components/framework/JourneyRoad.tsx, JourneyRoad.css
+- Header figures (sent · opened · replied): one light strip with dividers and a thin bar under the shares, instead of the dark and grey pills.
+- Journey top: just where it is today (phase, "Day N of M", days to go) on the left and the time line beside it; the reply / tasks pills are gone; "Find a client" moved over the client list on the right.
+- The time line: the step under the mouse lifts, the others step back, and a card tells what happens that day (each step, its path, sent / replied, who's waiting).
+- JourneyRoad (CS Journey and Marketing › Workflows): the stop under the mouse lifts with a glow and a card ("34 got here · 69% of all · 12 stopped here · click to see them"), the road up to it lights up and the rest steps back; the client cards lift too.
+- tags: PORT? (JourneyRoad is Enterprise-only today)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-28 22:50 · Enterprise · Customer success report: a lower header, lower Overview cards, a clean "where we are" line
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- The report's header is lower (smaller mark, title, tags and buttons) and so are the Overview's cards.
+- Where the campaign is today, rebuilt (`clockOf` + `ClockLine`): every step on the line with room for its label (labels take turns above / below the track and never run into each other), the path as a small tag (Replied / Opened / No open), sent and replied counts on steps that went out, the next step marked on the line (date, when, how many clients), "Today" on the track. Overview: one card; Journey: one slim card with the search, "Day N of M", the reply and task pills, and the line (the per-round chips are gone: their numbers are on the line).
+- deploy: written to the Mac; user to commit
+
 ### 2026-11-28 22:50 · Base · Sign-in always lands on Home
 - files: src/base/BaseApp.tsx
 - After signing in, the kernel sign-in sends you back to the page you were on when the session ended (`takeReturnTo` in LoginPage.tsx `launch()`), so you could land on Billing, Tasks… instead of Home. Base now checks the sign-in's "just signed in" mark (`next:just-signed-in`, cleared by Home when it opens): if it's fresh and you're not on /home, it goes to /home first. Opening a link or a bookmark while already signed in still opens that page; /w/<slug> sites are left alone.
 - Enterprise has the same behaviour: request in §8 (kernel fix in LoginPage).
 - tags: none (no DB). IDEA→ENT / KERNEL request §8.
 - deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
+### 2026-11-28 22:30 · Enterprise · Customer success report: where the campaign is today, read the replies, Back returns to the report
+- files: src/components/pages/clients/CsCampaigns.tsx, CsCampaigns.css, ClientsPage.tsx, supabase/functions/mail-signals/index.ts, sql/163_cs_mail_signals.sql (+ `mail_previews`)
+- A campaign's report shows where it is today (Overview on top, Journey in one row): the phase (going out / waiting to see who replies / finished), "Day 5 of 7 · 2 days to go · ends around …", what's next (step, date, how many clients) and every step on a time line with its planned date and the date it really went out, with a "Today" marker. Worked out from the flow (`flowDays`) and the runs still in it.
+- People › Replied is a button: a pane shows what the client wrote after that e-mail (`client_contacts_log` in rows, first lines from `mail_previews`), the whole e-mail from the mailbox (mail-signals action `message`: the synced ticket mailbox first, else Outlook by internetMessageId; shown in a sandboxed frame). Automatic replies are marked.
+- A client opened from the report (Clients, People, Journey, To update…) opens the client pop-up; the browser's Back — or closing the pop-up — opens the report again on the same view (history entry + sessionStorage `cs-rep-back`).
+- tags: DB (163: + `mail_previews`, applied 2026-11-28 23:50)
+- deploy: mail-signals v2 deployed; written to the Mac; user to commit
+- note: this entry also puts back the Enterprise entries of 2026-11-26 16:50 → 2026-11-27 13:10, which were missing from this file (it was rewritten on 2026-11-27 15:30 from an older copy).
+
+### 2026-11-27 13:10 · Enterprise · Customer success: automatic replies don't count, and contacts that left / bounced
+- files: sql/163_cs_mail_signals.sql (new), supabase/functions/mail-signals/index.ts (new), src/components/pages/clients/CsCampaigns.tsx, CsCampaigns.css
+- An automatic reply (out of office, autoresponder, "Rechazado (ausente)", in the usual languages; by headers, Outlook's message class and subject) is no longer a reply nor an open: `cs_mark_replies` leaves it out, so a sequence doesn't take its "replied" branch on it; replies that were only automatic are taken back (`cs_email_log.auto_reply_at` keeps when it came).
+- New edge function `mail-signals` (hourly at :03 via `mail_signals_due()`, before the CS run at :07; action `check` from the report): reads the same mailboxes as cs-engine + the synced ticket mailboxes, writes `mail_signals`; `cs_apply_mail_signals()` marks `client_contacts_log.auto_kind`, `cs_email_log.bounced_at` (and `marketing_sends.bounced_at`), and opens one `contact_mail_issues` row per address: left the company (with the new person when the answer names one) / address doesn't exist / couldn't be delivered.
+- A campaign's report has a new side tab under Versions, "To update": the list, what their mailbox said, and Update the contact (contacts + the client's own list), Remove the contact (with a confirm) or Leave it. People shows "Auto-reply" and "Bounced".
+- Marketing replies (wfScanReplies in marketing-hub) still count automatic replies: not changed here.
+- tags: DB (163: new columns on client_contacts_log / cs_email_log, tables mail_signals, mail_signal_sync, contact_mail_issues, pg_cron mail-signals-hourly)
+- deploy: mail-signals deployed (v1); SQL 163 applied 2026-11-28 23:50; written to the Mac; user to commit
+
+### 2026-11-27 12:30 · Enterprise · JourneyRoad: one animated road map for CS reports and Marketing workflows
+- files: src/components/framework/JourneyRoad.tsx + .css (new), src/components/pages/contacts/workflows/WfJourney.tsx (new), src/components/pages/contacts/workflows/MkWorkflows.tsx/.css, src/components/pages/clients/CsCampaigns.tsx/.css
+- framework/JourneyRoad: a journey as a road — stops on a winding road that narrows with the people who go on, a share chip between stops, the people who stopped at each stop (avatars, "+N", a ring for a task), a fork into lanes (a workflow's wait & check) that can join again after. Animation: the road draws segment after segment at an even pace, each stop pops in as the road reaches it, the dashes then flow towards the goal, a light runs the road once, the goal pulses and its flag waves (reduced motion: none). A focus lights the road up to where someone got.
+- CS › an e-mail's report › Journey now uses it (same data as 11:50).
+- Marketing › Workflows › a workflow: "Steps | Journey" switch over the canvas. Journey (the settings column steps aside): Started → each step → wait & check → the three lanes (replied / opened, no reply / didn't open) with their steps and who finished there → the steps after the check → Finished; who is at each step now, e-mails' open / reply figures, "Find someone"; a click lists the people under the map. Runs are read with id, name, e-mail, updated_at now.
+- tags: PORT? (src/base has neither)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-27 11:50 · Enterprise · Customer success report: Journey is a road map
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- Journey (replaces the target of 11:25): a winding road left to right with stops — Sent to → Got it → Opened → Clicked → Replied (a flag) — drawn to the real size. The road narrows with the clients that go on, a chip between stops gives the share that went on, each stop shows how many reached it, and on the outer side of the curve stand the clients who stopped there (avatars, "+N", a coloured ring when they have a task). "Find a client" lights the road up to where it got and dims the rest. The list on the right (tabs per stop) and one client's road (e-mails in order, tasks with who has them) stay; the facts stay in the top bar.
+- tags: PORT? (src/base, if it has the CS e-mail reports)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-27 11:25 · Enterprise · Customer success report: the Journey target made readable
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- The target's discs are as big as their share of clients (area ∝ clients up to that ring; Replied in the middle with its count and %), empty rings are left out, and each client is a small dot packed in as few lanes as hold them (measured against the real size, nothing overlaps); hover a dot for its name, how many e-mails it took and its task. A task shows as a coloured ring round the dot.
+- The clients are read on the right: tabs per ring (Replied / Clicked / Opened / Didn't open) with a readable list (name, "replied after N e-mails", who has its task and whether they picked it up, its road as dots); a click opens the client's road. The facts (e-mails to a reply, each round, tasks) sit in the top bar.
+- tags: PORT? (src/base, if it has the CS e-mail reports)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-27 11:00 · Enterprise · Customer success report: Journey is a target, each client a bubble
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- Journey (replaces the stage strip + rows of 10:40): concentric rings — Replied in the middle, then Clicked, Opened, Didn't open (and Couldn't go out when any). Each client is a bubble on the ring where it ended, with a badge (how many e-mails it took to reply, or how many it got) and a dot for its task (done / accepted / not picked up / late). Rings and bubbles are clickable: the side panel lists a ring's clients, or shows one client's road (each e-mail in order with its result and date, its tasks with who has them and whether they picked them up, "replied after N e-mails"). By default the panel shows how it went: e-mails before a reply on average, each round (1st, 2nd e-mail…) with how many got it and replied, and the tasks. "Find a client" lights its bubble and dims the rest.
+- tags: PORT? (src/base, if it has the CS e-mail reports)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-27 10:40 · Enterprise · Customer success report: full height everywhere; Journey shows each client's path, rounds and tasks
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- Every view fills the pop-up's height (no gap under the last card): lists end at the edge, the Overview's Activity chart grows.
+- Journey: the stages as one clickable strip (a click lists the clients that ended there), facts per round (1st e-mail, 2nd e-mail… how many clients got it and replied to it), how many e-mails it takes on average before a client writes back, the tasks the steps made (accepted / done / not picked up), and one row per client: where it ended, its path (each e-mail in order with its result), "until the reply" (first e-mail / N e-mails / no reply yet) and its tasks with who has them and whether they picked them up. Columns sort and filter (ColumnHead).
+- Tasks are read from tracking_tasks where external_ref starts with "cs-seq:<sequence id>:" (what cs-engine writes); "accepted" = status no longer todo or progress > 0.
+- tags: PORT? (src/base, if it has the CS e-mail reports)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-27 10:15 · Enterprise · Customer success report: actions in the header, real lists, a Journey map
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- Header holds Export / Settings / Send again (the page title row is gone; the KPI chips step aside under 1500 px).
+- People, Clients and Versions are lists like every other page: the card fills the pop-up, only the rows scroll, a sticky head whose columns sort and filter with the shared ColumnHead (framework/ColumnHead + applyView from CompaniesPage), plus a search. Clients is a list now (ended at, sent, opened, clicked, replied, last activity).
+- New Journey view: the stages left to right (Got it → Opened → Clicked → Replied, plus "Couldn't go out"), how many clients reached each, the share that went on, and the clients that ended in each; for a sequence also its steps (flowOf: e-mails, waits with their three lanes, tasks, end) with how many got each and who is there now. "Find a client" lights it up where it ended and which steps it passed.
+- tags: PORT? (src/base, if it has the CS e-mail reports)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-27 09:55 · Enterprise · Customer success: the campaign report is built like the client pop-up; tabs as on Projects
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css, src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Report (CsCampaignReport) now uses the client pop-up's own shell and classes (cw-backdrop / cw-head with tags and KPI chips / cw-side menu with the sliding ink / cw-tabhead / cw-snap tiles / cw-box cards with cw-sh heads): wide, a side menu Overview · People · Clients · Versions (or E-mails), the mail-filter switch and "Updated" in the side foot, Export / Settings / Send again in the page head. Overview: 5 tiles (Sent, Opened, Clicked, Replied, Clients reached), Activity beside Versions, Most engaged clients. Same data and export.
+- CS tabs: as on Projects — icons on a grey track, a white circle springs to the open one, the icon tilts under the pointer and its name shows in a small tip below; no label expansion any more.
+- tags: PORT? (src/base, if it has the CS e-mail reports)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 16:50 · Enterprise · Customer success: a calmer campaign / sequence report; tabs open as one panel
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css, src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Report (CsCampaignReport): a slim white header (name, kind chip, sent date · audience · from on one line; update, export, settings as round icons, Send again in lime) and three views — Overview / People / Clients. Overview: one hero strip (Sent in pine, then Opened / Clicked / Replied as % with a bar and the count), Activity (opens + replies by time) beside one comparison (by version, else by e-mail, the best one ringed in lime), and the most engaged clients. People: filter pills + search + the table. Clients: every client as a tile. The mail-filter note is now a small switch by the view tabs. Nothing is shown twice any more (the four cards + the funnel are gone). Same data and export; CmpRow removed.
+- CS tabs: the selector keeps its folded room in the header and opens over it as one lifted white panel with every name (nothing else in the header moves or shrinks any more).
+- tags: PORT? (src/base, if it has the CS e-mail reports)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 16:30 · Enterprise · Customer success: the sequence / campaign editor rebuilt; tabs open together
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Sequence / campaign editor (CsSequenceEditor): a light header (lime icon, big name, saved chip, One-time / Recurring, On, ⋯, ×), the steps across the top as pills (the open one ink with a lime number, done ones a lime check), each step on the canvas with its own title + lead + "Explain this step", white round cards with lime-ringed choices, Back / Next (or Save / Send) in a footer, who gets it on the right (pine summary card, pill tabs and search). The old left rail with its long texts is gone. Same data, same autosave and tour (new class cs6; CsFlow cards restyled inside it).
+- CS tabs: hovering the selector opens every tab's name at once (not only the hovered one).
+- tags: PORT? (src/base, if it has the CS e-mail editor)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 16:10 · Enterprise · Customer success: tabs fold to icons, one calm look for every menu, slimmer Quick actions
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Tabs (Accounts / E-mails / Upsells / Renewals / Revenue): icons only at every width; the hovered (or keyboard-focused) tab opens its name; the open one is a lime pill (no sliding pill, no labels at ≥1700 px).
+- Menus on the CS page: open buttons are a lifted white (no green rings, no black state), menus are white round-22 cards with the same entrance, neutral hover, a soft lime row + lime check for the chosen item. Covers the CS drop-downs, Whose accounts, and the shared Filters / Views panels (scoped with a `csa-body` class on <body> while the page is open, so Companies / Contacts keep theirs).
+- Quick actions menu: dropped Create (sequence, blueprint), Data (export) and Run now (send, check mail, tasks); only Setup is left (Columns, Freeze). Their code (mail scan state) went with them.
+- tags: PORT? (src/base clients page, if it has the CS tabs)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 15:50 · Enterprise · Tickets / Tasks: a real loading state (no empty lists while loading)
+- files: src/components/pages/homepage/shared/HomeTodo.tsx, src/components/pages/homepage/shared/TicketsModern.css
+- While the desk loads (Tickets page, its Tickets / Tasks / Inbox, the client pop-up's Tickets, the Home widget): a "Loading tickets… / tasks… / your inbox…" pill with a spinner over shimmering rows shaped like the real ones (or board columns with cards in Board layout — before, the board showed empty columns). The section counts and the Mine/All count show three bouncing dots instead of 0 until the data is in. New DeskLoading component.
+- tags: PORT? (src/base has its own tickets desk if it was ported)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 13:45 · Enterprise · Customer success › E-mails: one header line like Accounts, same KPI cards, search
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css, src/components/pages/clients/CsCampaigns.tsx
+- E-mails now has the same single header line as Accounts: search (campaigns / blueprints / activity) · a "what to show" menu (All e-mails, Only campaigns, Only sequences, Blueprints, Activity, Cadence — with counts) · Send what's due (icon below 1560px) · New ▾ (campaign, sequence, blueprint) · the page tabs. The second header row, the Everything/Campaigns/Sequences pills and the old tab strip are gone. New CsDrop menu button (menu rendered on <body>).
+- The e-mail figures use the Accounts KPI cards (cx-kpi csa-kpi, same grid: pine, lime, then white): Sent, Opened, Clicked, Replied, Running. CsCampaignBoard takes `search` and `hideKinds`.
+- tags: PORT? (if Base has the customer success e-mails)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 11:40 · Enterprise · Superadmin: glass redesign — sidebar + Overview
+- files: src/components/pages/superadmin/SuperAdminHome.tsx, src/components/pages/superadmin/SuperAdminGlass.css (new)
+- The console gets a frosted canvas with slow colour blooms, and a dark-glass sidebar where every page has its own colour tile (it lights up with a glow when open, tilts on hover). Shell root class `sa-glass` (styles scoped to `.sa.sa-mod.sa-glass`).
+- Overview: glass header bar; six glowing widgets (monthly cost, cost per user / margin, companies, users, database, files) with rings / mini-bars; glass cards; activity bars with gloss; "Where the money goes" as a tilted 3D ring; new "Platform pulse" line (all companies, gradient + glow) and a "Companies" list with each one's sparkline and share (click → the company); vivid colours for the bar lists.
+- The other superadmin pages keep their layout for now (they sit on the new canvas + sidebar); next passes will restyle them.
+- tags: — (superadmin is Enterprise-only)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 10:50 · Enterprise · Customer success › E-mails: tabs and buttons in the header, one figures bar
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- On the E-mails tab the panel's own views (Campaigns · Blueprints · Activity · Cadence) and its buttons (Send what's due, New campaign, New sequence / New blueprint) now sit in the page header, on a second row of the white bar (portal into a header slot). The "Your Outlook: …" line is gone (a warning shows only when Outlook isn't connected or lacks mail permission). The portfolio KPI bar (ARR, NRR…) and the owner picker are hidden on this tab, so the e-mail figures are the only ones.
+- tags: PORT? (if Base has the customer success e-mails)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 10:30 · Enterprise · Deals › contract calculator: one step at a time, plain summary
+- files: src/components/pages/sales/extras/ContractModal.tsx, src/components/pages/sales/extras/ContractModern.css, src/components/pages/sales/extras/ContractTermsForm.tsx
+- The contract pop-up of a deal (Deal price widget › a contract) is now a wizard: a stepper on top (Products · Length · Dates · Payment · Discounts · Terms, each showing what it's set to, click to jump), the step's question in plain words ("How long do they commit?"…), only that step's fields, Back / Next: <step> at the bottom (the last one saves). Right: total, a Summary where each line is a step (click to go there) plus list → increments → discounts → total, the contract years; Timeline, Payment plan and "Compare every option" fold away.
+- ContractTermsForm: exports StepsProvider + StepsCtx so a page can drive the steps itself (ContractSteps / Sec unchanged for Settings › contract templates).
+- tags: PORT? (if Base has a contract pop-up)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-26 09:50 · Enterprise · Profile photos from Outlook (when there's no LinkedIn)
+- files: supabase/functions/profile-photo/index.ts, src/components/framework/avatars.tsx, src/components/pages/settings/AccountSettings.tsx, src/components/pages/settings/AccountSettings.css
+- profile-photo edge function (deployed, v2): new actions "outlook" (your Microsoft 365 photo via Graph /me/photo — User.Read is enough; token from outlook_tokens or a Microsoft connected account, refreshed when expired) and "auto" (everyone of your company with NO photo yet gets one from what they connected: LinkedIn first, else Outlook; never replaces an existing photo; up to 15 people per call). "linkedin" works as before.
+- avatars.tsx: outlookAvatar(uid); after the photos load, autoFill() asks "auto" at most once a day per browser. Settings › Your account: "Use my Outlook photo" next to "Use my LinkedIn photo".
+- tags: PORT? (Base's account page could add the Outlook button; the automatic fill already covers Base users of the same company when an Enterprise user opens the app)
+- deploy: edge function deployed in Supabase; front end written to the Mac; user to commit
+
+### 2026-11-25 00:20 · Enterprise · Deals › contract calculator: rebuilt like the deal calculator
+- files: src/components/pages/sales/extras/ContractModal.tsx, src/components/pages/sales/extras/ContractModern.css (new)
+- The contract pop-up on a deal is now two floating panels, like the product/service calculator: left, the contract step by step (white cards, one colour per step, numbered tiles that turn into a check, black "Continue" pill with a lime arrow, softer product cards); right, a pine "Live result": the total (with Year 1, the discount and the invoices as chips), how a year is built (one bar segment per product + fee, then list → increments → discounts → total), every contract year as columns (list behind, net in front), the timeline, every option and the payment plan on dark, and Cancel / Save contract (lime) at the bottom. "Remove from the deal" moved to the header.
+- Only ContractModal changed its markup; ContractSummary (used elsewhere) is untouched. All new styles are scoped to `.ctm.ctm2`.
+- tags: PORT? (if Base has a contract pop-up)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 23:50 · Enterprise · Login: logo centred on top of the sign-in card, better hovers
+- files: src/components/login/LoginPage.css
+- The Next Management logo now sits centred above the sign-in form (cube on top, name and "by Next Finance" under it); the kicker, heading and lede are centred under it (also on forgot / reset / notices).
+- Hovers: fields lift a hair and their icon turns green; "Sign in" floods with lime out of its disc (label turns ink, the disc turns ink with a lime arrow); "Create an account" fills with mint from the middle; the eye button springs. Launch animation unchanged.
+- tags: KERNEL (LoginPage is shared by both apps; CSS only, nothing in its API changed)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 06:30 · Enterprise · Settings: three columns — You, Your company, Pages
+- files: src/components/pages/settings/SettingsPage.tsx, src/components/pages/settings/SettingsModern.css
+- The Settings landing is now one white header bar (title, one line, search) and three columns side by side: You (Interface, Integrations, Your account) · Your company (Organization, Products & Services, Pipelines, Proposal, Tasks, APIs) · Pages. Each column has its own icon, sub-line and a count (n/total while searching); the page doesn't scroll, each column's list of cards does, with a soft fade at the bottom. Every card is the same size in every column (icon, name, one or two lines, figures). Under 1100px wide the columns stack and the page scrolls.
+- Search keeps the three columns ("Nothing here matches …" in an empty one).
+- tags: PORT? (src/base/pages/settings has its own landing)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 06:20 · Enterprise · Reports: modern look, new palette, 3D charts
+- files: src/components/pages/sales/extras/ReportCharts.tsx, src/components/pages/sales/extras/ReportsModern.css
+- ReportCharts: new PALETTE (emerald, lime, aqua, indigo, amber, rose, pine…; also used by HomeReports/ReportsHome), bars/columns carry their colour as `--c`, the donut draws its ring's thickness underneath (hidden unless a parent sets `--rc-3d: inline`, so the homepage widgets look as before).
+- ReportsModern (.rp.rp-mod only): header as one white bar with the views in a grey track and a lime pill; 3D columns (top + side faces, floor shadow; stacked/grouped too), a tilted donut with a rim, glossy bars, glowing lines, funnel with a sheen, pine tooltip; figures: first pine, second lime, rest grey/white.
+- tags: PORT? (src/base/pages/reports has its own ReportsModern.css / chart copy)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 06:10 · Enterprise · Billing › Licenses: licence billing, period by period
+- files: src/components/pages/management/ManagementPage.tsx, NEW LicenseBilling.tsx, NEW LicenseBilling.css; NEW sql/162_license_bills.sql
+- Billing: a Services / Licenses switch in the header. Services = the billing as it was. Licenses (LicenseBilling.tsx) works out every billing period of each recurring client_products line (its contract year's price incl. increases and partner cut ÷ periods a year, from its start; stops at the term end unless it auto-renews): To bill (next 30 days and up to a month late, Billed → number + date, Paid, Skip, Undo), Next 12 months (bars per month + the periods), Renewals (12 months, auto or needs signing, next invoice), Billed (history). Figures: recurring a year, to bill in 30 days, billed this year (and waiting to be paid), renewals in 90 days. Search in the header.
+- DB: sql/162_license_bills.sql — `license_bills` (one row per billed licence period: client_product_id, period_start, amount, status to_bill/sent/paid/skipped, number, issued_on, sent_at, paid_at; tenant RLS). NOT applied yet (the Supabase tool asked for a confirmation nobody answered at night): until it is, the page works everything out and shows a banner instead of saving. Base doesn't use it.
+- §7: 161 and 162 added to the table; next free 163 (written with the previous package).
+- tags: DB, PORT? (Billing licences)
+- deploy: written to the Mac; SQL 162 to apply in Supabase; user to commit
+
+### 2026-11-24 05:40 · Enterprise · Management: Team, Backlog, Bonus, Incoming and Department in the modern look
+- files: src/components/pages/management/ManagementPage.tsx (root gets .mg-mod; imports MgmtModern.css), NEW src/components/pages/management/MgmtModern.css
+- As Billing / Clients: grey canvas instead of the dark band; the header one white bar (title in ink, the tabs a grey track with the lime pill, Week/Month/… a grey track with a white pill, grey wells, the gear a pine circle; the back arrow is gone like on Billing; under 1500px the period wraps below the tabs). The figures are cards: the first pine, the second lime, the rest white (the band's --on/--glass tokens turned to ink per card). Lists and toolbars white cards with the lime hover ring; the Department folder room sits under the header.
+- tags: PORT? (src/base/pages/management if it has the same tabs)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 05:10 · Enterprise · Marketing: Social with real logos and posts; Website (AI) and Wallet tabs
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css; src/components/pages/settings/integrations/brandIcons.ts (+ threads); NEW src/components/pages/contacts/website/{WebsiteTab.tsx, SiteRender.tsx, SiteRender.css, siteTypes.ts, sectionFields.ts, siteApi.ts, Website.css}, NEW src/components/pages/contacts/ads/{AdsTab.tsx, AdsTab.css}
+- Social: every network shows its real mark (Simple Icons paths in brandIcons; Instagram gradient, TikTok/X/Threads black, YouTube red) wherever NetBadge is used. A row of cards per network (views, published, coming, engagement; click to filter) and a Posts / Calendar switch: Posts shows each post as it will look (account, networks, text, picture or link card) with its results (views, likes, comments, shares, clicks) or Publish; Calendar is the two-week board as before. The network Select is gone (the cards filter).
+- Website and Wallet tabs: copies of Base's growth/website (AI builder; tables base_sites / base_site_versions, edge function site-ai — already in the shared DB) and growth/campaigns/AdsTab. The Wallet is a MOCK in localStorage "next-ads-ent-v1" that starts with 25.000 € funded and 22.500 € split across 7 Google / LinkedIn / Meta / TikTok campaigns. Actions › Website, Ads wallet, Customize the wallet.
+- tags: PORT? (Social logos + posts view → src/base/pages/growth/campaigns/MarketingHub.tsx)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 04:55 · Enterprise · Customer success (b): account pop-up like Projects, tick-on-hover, own figures, photos
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css (the "csa-" block rewritten); ClientsPage.tsx now also imports ../projects/ProjectsPage.css + ProjectsModern.css (for the .pjd pop-up frame)
+- The account opens in the project pop-up's frame (.pjd: white header with chips and figures — last contact as the ring card, next renewal, ARR — a menu on the left, white cards): Overview (five summary cards, quick actions, health, priority, owners) · Contact · Automatic e-mails · Products · Upsells · QBRs · Revenue. Portalled to <body>; the upsell editor goes over it.
+- List: no tick column — the logo turns into a tick on hover (as in Companies / Contacts), the header tick selects all, and the shared BulkBar (look "mod") acts on the picked accounts: add owner, priority, health, follow-ups, export. Column names sit right over the middle of their column (sort arrow at the side); the columns share the width evenly.
+- Figures on top are each person's (pref csKpiSlots, up to 6 of 12: ARR, NRR, expansion, churn, renewals 90 d, accounts, needs contact, contacted 30 d, at risk, open upsells, QBRs planned, no owner): sliders button at the end, ⇄ on a card to swap or remove it.
+- Profile photos: CsAvatar shows the person's photo (framework/avatars PicOr) everywhere on the page — owner picker, owners column, the account's owners.
+- tags: PORT? (src/base/pages/clients/ClientsPage.tsx)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 02:10 · Enterprise · Customer success: standard header, Clients-style list, account drawer
+- files: src/components/pages/clients/ClientsPage.tsx (CustomerSuccessPage, new CsOwnerPick), src/components/pages/clients/CsModern.css (new "csa-" block at the end)
+- Header like the other lists: search + Filters + Views (the shared FilterBar) in the header on Accounts; the owner pick is a round face (the team / me / a person) with a menu of people and their account counts; the five tabs are a grey track with the lime pill (labels from 1700px); the Actions menu follows the usual groups (Create · Data · Setup · Run now) with shortcuts, and gains Export (accounts to Excel) and Columns.
+- Accounts list: the Clients rows (cx-table / cx-tr white pills), solid sticky column names (nothing shows through), sort + filter from each header (ColumnHead), columns dragged to reorder or chosen in Columns (pref csColumns). The Sort select and the chip row are gone: the old quick filters are now starting saved views (pref csSavedViews: Needs contact, At risk, Renewing in 90 days, Open upsell, High priority, No owner); filters are remembered per browser (cs-accounts-view). With no sort, "what needs you" still comes first.
+- The account opens in a drawer over the page (no more squeezed list): green header with logo, health / priority chips and three figures, then Overview (quick actions, health, priority, owners) · Contact (rhythm, log, history) · E-mails · Business (products & renewals, upsells, QBRs, revenue). Same data and actions as before.
+- tags: PORT? (src/base/pages/clients/ClientsPage.tsx has the same Customer success page)
+- deploy: written to the Mac; user to commit
+
+### 2026-11-24 01:45 · Enterprise · Deals › Funnel: pipeline in the header, fits the page, clearer drawing
+- files: src/components/pages/sales/sales/SalesFunnel.tsx, SalesFunnel.css, SalesPage.tsx, SalesModern.css
+- The pipeline picker (a Select, with each pipeline's number of deals) and Deals / Value moved into the Deals header next to Views (SalesPage owns them; funnelPipelineOf picks the first pipeline with deals in view). The figures row above the funnel (entered / open / won / win rate / lost) is gone.
+- The funnel fills the space under the figures without page scroll (.sl-scroll.is-funnel; stages share the height, 48px minimum): each stage is a rounded bar (width by the square root of the deals that got that far, never wider than the stage before, so small stages stay readable next to a big first one), joined to the next by a soft band that carries the share that went on and how many didn't (−N). Left: stage and its share of the deals that entered; right: there now. A click on a stage opens its deals in a side panel (scrolls on its own). Animations kept (bars open from the centre, numbers count up, a light sweeps down now and then).
+- Header: under 1560px the view switch shows icons only in Funnel too; the switch's pill now follows the active tab by index (--vi) instead of assuming the last one.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-24 01:30 · Enterprise · Deals › Funnel: redrawn and animated
+- files: src/components/pages/sales/sales/SalesFunnel.tsx, src/components/pages/sales/sales/SalesFunnel.css
+- Each stage is now an SVG band that narrows into the next (rounded corners, pine → lime with a soft vertical gradient; Won a lime pill with a glow), with a light that sweeps down the funnel every few seconds. On opening (and on a new pipeline or Deals / Value): the bands unfold from the centre one after another, the stage names slide in with a thin bar of their share of the deals that entered, numbers count up, the "% went on" pills (coloured arrow by how good the rate is) and "there now" fade in after them; the figures on top pop in, the win rate has a small ring that fills. Hover lifts a band with a shadow; the picked stage glows lime and its deals pop in below, cards lifting on hover. Respects reduced motion.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-24 01:15 · Enterprise · Deals: a new Funnel view (List · Board · Funnel · Forecast)
+- files: src/components/pages/sales/sales/SalesFunnel.tsx (+ .css, new), src/components/pages/sales/sales/SalesPage.tsx
+- One pipeline as a funnel (pipeline tabs when there are several; Deals / Value switch). Each stage's bar is as wide as the deals that got that far — the furthest stage each deal entered, from tracking_phase_events plus its current phase; a won deal went through all of them — tapering into the next, pine → lime, with the share that went on between stages and how many didn't get past the stage before; the last step is Won. Right: how many are in that stage now and their value. Top: entered · open · won · win rate · lost. A click on a stage lists the deals in it now (open one with a click). Uses the page's filters (shown), visiblePipelines and phaseEvents — no new reads.
+- The Funnel tab follows the list's permission (perms.views.list); /sales/funnel opens it. Funnel sits before Forecast so Forecast stays the last tab.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-24 01:00 · Enterprise · Deal page: the "Calculator" card is now "Price Calculator"
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx
+- The card's title and its name in the page layout list. Text only.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-24 00:55 · Enterprise · Handoff (Client → Contract → Handoff) in the modern look
+- files: src/components/pages/sales/trackings/HandoffModern.css (new), HandoffClientForm.tsx, HandoffConfirmServices.tsx (each imports it after its own CSS)
+- CSS only, scoped to the handoff's three panels (.hc / .dct / .hx). The dark green header becomes a white header card (title in ink, eyebrow with a lime dot, no glow); the steps are a grey track with the current step as a white pill and done steps with a lime tick; totals as grey pills; the main button in pine, ghost buttons grey, round close. Sections are white cards with the shared lift and round mint icons; every input / picker / date box is grey and turns white with a lime ring (white inside grey tiles and cards); switches and ticks are lime; segmented choices are grey tracks with a white pill; contract lines, contacts, service cards, products, notes and tasks are soft grey cards without borders or coloured edges; add buttons are grey pills (no dashed boxes); the summary column's figures are white cards, the total stays pine. Checked at 1280 and 1440.
+- tags: PORT? (only if Base shows the handoff)
+- deploy: written to the Mac / user to commit
+
+### 2026-11-24 00:40 · Enterprise · Handoff: each deal line can be invoiced to its own company and contact (DB 161)
+- files: src/components/pages/sales/trackings/BillToPicker.tsx (+ .css, new), HandoffClientForm.tsx, HandoffConfirmServices.tsx, TrackingDetail.tsx, src/components/pages/sales/sales/salesApi.ts, src/components/pages/clients/ClientWorkspace.tsx, SignedContractView.tsx, src/components/pages/management/IncomingConvertModal.tsx, sql/161_line_bill_to.sql (new)
+- DB: sql/161_line_bill_to.sql — `bill_to jsonb` on client_products and tracking_potential_services ({company_id, name, legal_name, vat, address, contact_name, contact_email}; null = the client). Additive. Applied in Supabase.
+- Handoff "Bill to" on every line (products in the contract step, services in the confirm step) is now BillToPicker: Company (the client by default, or any company — searched from companies_light, its legal name / VAT / address read from the company) + Contact (the client's contacts, or the picked company's people). The note under it shows who the invoice goes to and warns when that company has no VAT.
+- Saved: products → client_products.bill_to (+ billing_contact_name/email from the picked contact); services → tracking_potential_services.bill_to (SERVICE_COLS gains bill_to) and the handoff package's service carries billTo (label) + billToEntity. Management's "convert to project" puts that company's legal name / VAT / address / billing contact on the project when all the package's services go to the same company, so Billing invoices it. Client page: "Bill to" shows the company · contact (and its VAT); the signed contract's Billing person shows the company.
+- tags: DB · PORT? (Base has its own handoff only if it ports it; nothing it reads changed)
+- §7: used 161 → next free 162.
+- deploy: written to the Mac / 161 applied in Supabase / user to commit
+
+### 2026-11-24 00:20 · Enterprise · Deal page header: one slim line (98px → 66px), client logo, status as an icon
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, src/components/pages/sales/trackings/DealModern.css
+- TrackingDetail: the letter avatar is now CompanyLogo (CompaniesPage export, logo from the company's website, else the initial); with a company it is a button that opens it in Companies and shows the company's name on hover. The second line (status badge, company chip with its links menu, contact names) is gone: the status is a round icon after the title (Active lime, Won amber, Lost red, On hold grey) whose name shows on hover and whose click opens a small menu of the four states (same rules as the Actions menu: Won / Lost need a win / loss phase; it calls applyStatus); "Edit anyway" (won deals) and the product name sit on the same line. The company's links stay in the Contacts card.
+- DealModern.css (block Z6): smaller title (21px), the figures as 46px pills on the header's line down to 1100px (they dropped to a second line under 1360px), 38px back button, 42px actions button; the rename pencil shows only while pointing at the title. Checked at 1100 / 1280 / 1440 / 1913.
+- tags: PORT? (src/base has its own TrackingDetail header)
+- deploy: written to the Mac / user to commit
+
+### 2026-11-24 00:05 · Enterprise · Deal page: the task / meeting / note composer redone as one compact writing surface
+- files: src/components/pages/sales/trackings/DealModern.css
+- Block (Z5) rewritten (the grey-card version of 23:50 looked heavy and, in a short Activity slot, scrolled inside the card). Now: one white surface with a hairline edge (lime while you write in it); the title and the details are plain text on it, no boxes; a thin rule, then a compact toolbar — priority as four small pills (the picked one in its colour), Quick / Process and Teams / Call / In person as small grey tracks with a white pill, date and time (and the meeting's start → end · duration) as grey pills sized to their text, and Add task / Schedule at the right end of the toolbar; a small × at the top right closes it. The task form went from ~330px to ~180px tall. The note composer uses the same surface with Add inside it. Checked at 1100 and 1440.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-23 23:50 · Enterprise · Deal page: the task and meeting composer as one modern card
+- files: src/components/pages/sales/trackings/DealModern.css
+- A closing block (Z5), CSS only. The task and meeting forms in Activity sit in one grey card with white boxes; the title is a bigger first line; priorities are a white track (the picked one in its colour: Urgent red, High orange, Normal ink, Low grey); Quick / Process and Teams / Call / In person are white tracks with the picked one in lime; due date and time, and the meeting's date · start → end · duration, are pills on one line (they wrap on narrow panels); Cancel and Add task / Schedule sit together at the bottom right instead of a full-width button with Cancel under the card. The note composer is unchanged. Checked at 1100 and 1440.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-23 23:35 · Enterprise · Deal page: every input box in one style (Activity forms, pickers, calculator lines)
+- files: src/components/pages/sales/trackings/DealModern.css
+- A closing block (Z4), CSS only. Text boxes, note / task / meeting editors, date and time pickers and selects: grey at rest, a touch darker on hover, white with one lime ring while you type or pick (the meeting name had a teal border, a teal halo and a lime outline at once; the ring was cut at the top by the panel). Inside grey cards the boxes stay white. Quick / Process and Teams / Call / In person are a grey track with a white pill; unpicked priorities grey, Normal / Low picked in ink; Add task / Schedule in pine (grey while disabled); an opened calculator line: plain receipt, soft drop zone, grey "Add". The keyboard ring from Z3 no longer stacks on these boxes.
+- Activity head: Note / Task / Meeting slimmer (84px each) and the line under "Activity" may take two lines, so it isn't cut ("Nothing lo…").
+- deploy: written to the Mac / user to commit
+
+### 2026-11-23 23:20 · Enterprise · Deal page cards: hover, press and keyboard focus in one lime language
+- files: src/components/pages/sales/trackings/DealModern.css
+- A closing block (Z3), CSS only. Tasks, notes, contacts, calculator lines and contract templates lift 1px, turn white with a lime edge on hover and settle when pressed; keyboard focus is a lime ring that follows each shape (it was a squared teal outline on the calculator lines). The task check previews in lime; the small edit / remove buttons are round grey (lime to edit, red to remove); no orange glow on "High"; no dark edge on the left of calculator lines, their tools as grey pills; the proposal "+" in a lime circle; the drop zone tints lime on hover.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-23 23:05 · Enterprise · Deals list: column heads exactly centred over their values
+- files: src/components/pages/sales/sales/SalesModern.css
+- The heads of the value columns (Potential value / Expected close, Close chance) were pinned to the right of a narrower box; every head but Deal now spans its whole column and is centred, the sort arrow sits outside the label so the words are on the column's centre, and the head row takes the list's 2px inset so heads and cells line up to the pixel (checked at 1280 and 1913). CSS only.
+- deploy: written to the Mac / user to commit
+
+### 2026-11-23 22:50 · Enterprise · Deals › Forecast: switches in the header, months folded, modern look
+- files: src/components/pages/sales/sales/SalesForecast.tsx, SalesPage.tsx, SalesModern.css
+- The forecast's switches (Month / Day, Full value / Weighted) and "Today" (jump to today) moved from the toolbar above the timeline into the Deals header, next to Views; the toolbar and the colour legend are gone, so the timeline is the only thing that scrolls and has the room. The forecast always opens by month at full value (SalesPage owns the state and resets it on entering Forecast; SalesForecast takes group / valueMode / jumpSignal props, its onGroupChange / onValueModeChange props are gone — SalesPage was the only user).
+- Month view: a month with several deals starts folded to its total (count, sum, bar); clicking the month opens its deals, again folds them. A month with one deal shows it.
+- Look (SalesModern.css block Z3): white month cards with the shared lift, round month nodes (pine; current month lime; past grey), lime bars, soft rows, white day cards without the red edge (overdue shows on the date and the ring), lime "Today" pill, grey pills for "show more" and the undated chips. Under 1560px the view switch keeps its icons only while in Forecast, under 1360px "Today" is an icon, so the header stays on one line (checked at 1280 / 1440 / 1913).
+- deploy: written to the Mac / user to commit
 
 ### 2026-11-23 22:35 · Enterprise · New deals start with no product and no value; filter panel height in every browser; 135 auto-valued deals cleared
 - files: src/components/pages/sales/sales/NewTracking.tsx, src/components/pages/clients/ClientsPage.tsx, src/components/pages/companies/CompaniesPage.css

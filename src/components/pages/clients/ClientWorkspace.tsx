@@ -3355,7 +3355,9 @@ export default function ClientWorkspace({
                                         ["Non-terminable", l.non_terminable_years ? `${l.non_terminable_years} years` : ""],
                                         ["Payment", l.payment_terms_days ? `${l.payment_terms_days} days` : ""],
                                         ["Contract no.", str(l.contract_ref)],
-                                        ["Bill to", str(l.billing_contact_name)],
+                                        // invoiced to another company (161_line_bill_to.sql): its legal name, then the contact
+                                        ["Bill to", [l.bill_to?.legal_name || l.bill_to?.name, str(l.billing_contact_name)].filter(Boolean).join(" · ")],
+                                        ["Bill-to VAT", str(l.bill_to?.vat)],
                                         ["Partner", ptxt],
                                         ["From", l.tracking_id ? dealName(l.tracking_id) : "Added by hand"],
                                       ] as [string, string][]).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}

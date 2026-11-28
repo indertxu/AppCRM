@@ -263,3 +263,143 @@ html body .sl.sl-ov.fh.sl-mod .dz-name { font-size: 14.5px; font-weight: 650; }
   html body .sl.sl-ov.fh.sl-mod .so-views button { padding: 0 10px; }
   html body .sl.sl-ov.fh.sl-mod .so-hsearch { flex-basis: 300px; }
 }
+
+/* =====================================================================
+   (Z3) Forecast in the modern look: its switches (Month / Day, Full value /
+   Weighted, Today) sit in the header next to Views; month cards are white,
+   folded to their total when a month holds several deals; soft rows, lime
+   for likely, pine for won.
+   ===================================================================== */
+/* header switches */
+html body .sl.sl-ov.fh.sl-mod > .sl-head.is-fc .so-hsearch { min-width: 140px; }
+html body .sl.sl-ov.fh.sl-mod .so-fcctl { flex: none; display: flex; align-items: center; gap: 8px; }
+html body .sl.sl-ov.fh.sl-mod .so-fcseg { display: inline-flex; gap: 2px; height: 46px; padding: 4px; box-sizing: border-box; border-radius: 999px; background: #f3f4f3; }
+html body .sl.sl-ov.fh.sl-mod .so-fcseg button { height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; font: 600 13px "Inter", sans-serif; color: #56635d; cursor: pointer; white-space: nowrap; transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+html body .sl.sl-ov.fh.sl-mod .so-fcseg button:hover:not(.is-on) { color: #111815; }
+html body .sl.sl-ov.fh.sl-mod .so-fcseg button.is-on { background: #fff; color: #111815; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 6px 14px -10px rgba(17, 24, 21, 0.35); }
+html body .sl.sl-ov.fh.sl-mod .so-fctoday { display: inline-flex; align-items: center; gap: 7px; height: 46px; padding: 0 16px; border: 0; border-radius: 999px; background: #f3f4f3; font: 600 13px "Inter", sans-serif; color: #111815; cursor: pointer; white-space: nowrap; transition: background 0.2s; }
+html body .sl.sl-ov.fh.sl-mod .so-fctoday svg { width: 16px; height: 16px; }
+html body .sl.sl-ov.fh.sl-mod .so-fctoday:hover { background: #eceeed; }
+html body .sl.sl-ov.fh.sl-mod .so-fctoday:active { transform: scale(0.97); }
+
+/* the timeline */
+html body .sl.sl-ov.fh.sl-mod .fc {
+  --c-hi: #8fd13a; --c-mid: #f0a92e; --c-lo: #c3cbc7; --c-won: #0f5039; --c-late: #e0574b; --paper: #f1f3f2;
+  --fc-line: #eef0ef; --fc-mute: #7b8580; padding-top: 8px; color: #111815;
+}
+html body .sl.sl-ov.fh.sl-mod .fc-spine { width: 2px; background: #e3e8e5; animation: none; }
+html body .sl.sl-ov.fh.sl-mod .fc-end { background: #d5dbd8; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-side { color: #a3aca8; font-weight: 650; letter-spacing: 0.02em; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-node {
+  border-radius: 50%; font: 700 11.5px "Inter", sans-serif; letter-spacing: 0.04em;
+  background: radial-gradient(60% 90% at 9% 3%, rgba(99, 236, 186, 0.3), transparent 70%), linear-gradient(150deg, #124a37 0%, #0d3a2b 55%, #0a2e22 100%);
+  color: #c3ef5c; box-shadow: 0 0 0 5px #f1f3f2, 0 10px 20px -12px rgba(7, 36, 25, 0.7);
+}
+html body .sl.sl-ov.fh.sl-mod .fc-month.is-now .fc-month-node { background: linear-gradient(150deg, #cdf37a, #beeb65 55%, #aee052); color: #16220a; }
+html body .sl.sl-ov.fh.sl-mod .fc-month.is-past .fc-month-node { background: #e4e8e6; color: #56635d; box-shadow: 0 0 0 5px #f1f3f2; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-body { margin-left: 6px; padding: 0; border: 0; border-radius: 24px; background: #fff; box-shadow: var(--z-lift); overflow: hidden; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-body > .fc-month-top,
+html body .sl.sl-ov.fh.sl-mod .fc-month-body > .fc-month-bar,
+html body .sl.sl-ov.fh.sl-mod .fc-month-body > .fc-month-meta { margin-left: 22px; margin-right: 22px; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-body > .fc-month-top { margin-top: 16px; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-body > .fc-month-meta { margin-bottom: 16px; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-head { display: block; width: 100%; padding: 16px 22px; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background 0.18s; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-head:hover { background: #fafbfa; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-head:focus-visible { outline: 2px solid #9bd13a; outline-offset: -2px; border-radius: 24px; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-top { align-items: center; gap: 10px; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-top h3 { font: 650 17px "Inter", sans-serif; letter-spacing: -0.01em; color: #111815; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-n { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: #f3f4f3; font-size: 12px; font-weight: 600; color: #56635d; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-sum { font: 700 20px "Inter", sans-serif; letter-spacing: -0.02em; color: #111815; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-chev { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #f3f4f3; color: #3a4741; transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-chev svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-head:hover .fc-month-chev { background: #c3ef5c; color: #16220a; }
+html body .sl.sl-ov.fh.sl-mod .fc-month.is-unfolded .fc-month-chev { transform: rotate(180deg); }
+html body .sl.sl-ov.fh.sl-mod .fc-month-bar { height: 8px; margin: 12px 0 10px; gap: 3px; background: #f3f4f3; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-bar i.is-open { background: linear-gradient(90deg, #cdf37a, #aee052); }
+html body .sl.sl-ov.fh.sl-mod .fc-month-bar i.is-won { background: linear-gradient(90deg, #1a6b4e, #0f5039); }
+html body .sl.sl-ov.fh.sl-mod .fc-month-meta { font-size: 12.5px; color: #7b8580; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-meta i { border-radius: 50%; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-meta i.is-open { background: #aee052; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-meta i.is-won { background: #0f5039; }
+/* the month's deals: soft rows under the head */
+html body .sl.sl-ov.fh.sl-mod .fc-glist { margin: 0; padding: 6px 12px 12px; border-top: 1px solid #eef0ef; gap: 4px; }
+html body .sl.sl-ov.fh.sl-mod .fc-month-body > .fc-month-meta + .fc-glist { margin-top: 0; }
+html body .sl.sl-ov.fh.sl-mod .fc-grow { padding: 10px 12px; border-radius: 16px; }
+html body .sl.sl-ov.fh.sl-mod .fc-grow:hover { background: #f6f7f6; transform: none; }
+html body .sl.sl-ov.fh.sl-mod .fc-grow-date { font-weight: 650; color: #3a4741; }
+html body .sl.sl-ov.fh.sl-mod .fc-grow-main > b { font: 650 14px "Inter", sans-serif; }
+html body .sl.sl-ov.fh.sl-mod .fc-grow-owner { font-weight: 550; color: #56635d; }
+html body .sl.sl-ov.fh.sl-mod .fc-grow-dot { box-shadow: none; }
+html body .sl.sl-ov.fh.sl-mod .fc-grow.is-late .fc-grow-dot { background: #fff; box-shadow: 0 0 0 2.5px var(--c-late); }
+/* day view: white rows */
+html body .sl.sl-ov.fh.sl-mod .fc-date b { font-weight: 650; color: #3a4741; }
+html body .sl.sl-ov.fh.sl-mod .fc-date em { color: #a3aca8; }
+html body .sl.sl-ov.fh.sl-mod .fc-dot { box-shadow: 0 0 0 4px #f1f3f2; }
+html body .sl.sl-ov.fh.sl-mod .fc-deal:hover .fc-dot { box-shadow: 0 0 0 4px #f1f3f2, 0 0 0 8px color-mix(in srgb, var(--c) 25%, transparent); }
+html body .sl.sl-ov.fh.sl-mod .fc-deal.is-late .fc-dot { box-shadow: 0 0 0 3px var(--c-late), 0 0 0 7px #f1f3f2; }
+html body .sl.sl-ov.fh.sl-mod .fc-card { margin-left: 6px; padding: 14px 18px; border: 0; border-radius: 20px; background: #fff; box-shadow: var(--z-sh); }
+html body .sl.sl-ov.fh.sl-mod .fc-card:hover { transform: none; box-shadow: 0 0 0 1.5px rgba(160, 205, 60, 0.6), 0 14px 30px -18px rgba(16, 26, 21, 0.28); }
+html body .sl.sl-ov.fh.sl-mod .fc-deal.is-late .fc-card { border: 0; box-shadow: var(--z-sh); }
+html body .sl.sl-ov.fh.sl-mod .fc-deal.is-late .fc-card:hover { box-shadow: 0 0 0 1.5px rgba(224, 87, 75, 0.45), 0 14px 30px -18px rgba(16, 26, 21, 0.28); }
+html body .sl.sl-ov.fh.sl-mod :is(.fc-date em, .fc-grow-date em) { color: #a3aca8; }
+html body .sl.sl-ov.fh.sl-mod :is(.fc-deal.is-late .fc-date em, .fc-grow-date em) { color: #c4402e; font-weight: 650; }
+html body .sl.sl-ov.fh.sl-mod .fc-deal.is-won .fc-card { background: #fff; }
+html body .sl.sl-ov.fh.sl-mod .fc-title { font: 650 14.5px "Inter", sans-serif; }
+html body .sl.sl-ov.fh.sl-mod .fc-av { border-radius: 50%; background: #e4f5ec; color: #0a6a4a; font: 700 11.5px "Inter", sans-serif; }
+html body .sl.sl-ov.fh.sl-mod .fc-owner-n { font-weight: 550; color: #56635d; }
+html body .sl.sl-ov.fh.sl-mod .fc-phase { padding: 3px 9px; background: #e4f5ec; color: #0a6a4a; font-weight: 650; }
+html body .sl.sl-ov.fh.sl-mod :is(.fc-deal, .fc-grow).is-won .fc-phase { background: #c3ef5c; color: #16220a; }
+html body .sl.sl-ov.fh.sl-mod .fc-money b { font: 700 16px "Inter", sans-serif; letter-spacing: -0.02em; }
+html body .sl.sl-ov.fh.sl-mod .fc-money em { color: #a3aca8; }
+html body .sl.sl-ov.fh.sl-mod .fc-ring-bg { stroke: #f0f2f1; }
+html body .sl.sl-ov.fh.sl-mod .fc-ring b { font-weight: 700; }
+html body .sl.sl-ov.fh.sl-mod .fc-ring-est { color: #a3aca8; background: transparent; }
+/* today */
+html body .sl.sl-ov.fh.sl-mod .fc-today-date { color: #0f5039; font-weight: 700; }
+html body .sl.sl-ov.fh.sl-mod .fc-today-dot { background: #9bd13a; box-shadow: 0 0 0 4px #f1f3f2, 0 0 0 7px rgba(155, 209, 58, 0.35); }
+html body .sl.sl-ov.fh.sl-mod .fc-today-dot::after { border-color: rgba(155, 209, 58, 0.6); }
+html body .sl.sl-ov.fh.sl-mod .fc-today-pill { margin-left: 6px; padding: 5px 12px; background: #c3ef5c; color: #16220a; font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: none; box-shadow: none; }
+html body .sl.sl-ov.fh.sl-mod .fc-today-rule { border-top: 1.5px dashed #cfd6d2; }
+/* "show more", empty and undated */
+html body .sl.sl-ov.fh.sl-mod .fc-more { border: 0; background: #f3f4f3; color: #111815; font-weight: 600; }
+html body .sl.sl-ov.fh.sl-mod .fc-more:hover { background: #c3ef5c; color: #16220a; transform: none; }
+html body .sl.sl-ov.fh.sl-mod .fc-more small { color: #7b8580; }
+html body .sl.sl-ov.fh.sl-mod .fc-empty { border: 0; border-radius: 24px; background: #fff; box-shadow: var(--z-sh); }
+html body .sl.sl-ov.fh.sl-mod .fc-undated { margin-top: 28px; padding: 18px 22px 20px; border: 0; border-radius: 24px; background: #fff; box-shadow: var(--z-lift); }
+html body .sl.sl-ov.fh.sl-mod .fc-undated header b { font: 650 16px "Inter", sans-serif; }
+html body .sl.sl-ov.fh.sl-mod .fc-undated header span { color: #7b8580; }
+html body .sl.sl-ov.fh.sl-mod .fc-chips button { height: 34px; padding: 0 14px; border: 0; background: #f3f4f3; font-weight: 600; }
+html body .sl.sl-ov.fh.sl-mod .fc-chips button:hover { background: #f1f8e3; box-shadow: inset 0 0 0 1.5px rgba(160, 205, 60, 0.6); transform: none; }
+html body .sl.sl-ov.fh.sl-mod .fc-chips em { color: #7b8580; }
+html body .sl.sl-ov.fh.sl-mod .fc-chips .fc-chip-more { border: 0; color: #111815; background: #e7eae8; }
+/* narrower screens: in the forecast the view switch keeps its icons only (Forecast, the last one, stays lit),
+   then "Today" becomes an icon too, so the header fits in one line */
+@media (max-width: 1560px) {
+  html body .sl.sl-ov.fh.sl-mod > .sl-head.is-fc .so-views button { width: 44px; min-width: 0; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  html body .sl.sl-ov.fh.sl-mod > .sl-head.is-fc .so-views button svg { width: 17px; height: 17px; margin: 0; }
+  html body .sl.sl-ov.fh.sl-mod > .sl-head.is-fc .so-views-pill { width: 44px; left: 5px; right: auto; transform: translateX(calc(var(--vi, 0) * 44px)) !important; }
+}
+@media (max-width: 1360px) {
+  html body .sl.sl-ov.fh.sl-mod > .sl-head.is-fc .so-fctoday { width: 46px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  html body .sl.sl-ov.fh.sl-mod > .sl-head.is-fc .so-fcseg button { padding: 0 12px; }
+  html body .sl.sl-ov.fh.sl-mod > .sl-head.is-fc .so-hsearch { min-width: 120px; }
+}
+
+/* list heads centred over their column (the cells already are): each head spans its whole column, and the
+   sort arrow sits outside the label so the words themselves are on the column's centre */
+html body .sl.sl-ov.fh.sl-mod .so-thead > span.so-th-cell { justify-self: stretch; justify-content: center; text-align: center; }
+html body .sl.sl-ov.fh.sl-mod .so-thead > span.so-th-cell.so-th-stack { align-items: center; }
+html body .sl.sl-ov.fh.sl-mod .so-thead > span.so-th-cell .fx-sort { position: relative; flex-direction: row !important; justify-content: center; max-width: none; overflow: visible; margin: -3px -20px !important; padding: 3px 20px !important; }
+html body .sl.sl-ov.fh.sl-mod .so-thead > span.so-th-cell .fx-sort > span { overflow: visible; text-overflow: clip; white-space: nowrap; }
+html body .sl.sl-ov.fh.sl-mod .so-thead > span.so-th-cell .fx-sort > i { position: absolute; right: 6px; top: 50%; width: 8px; height: 12px; margin: 0; transform: translateY(-50%); }
+/* the rows sit 2px inside the list on each side: the heads take the same inset so every column lines up exactly */
+html body .sl.sl-ov.fh.sl-mod .dz-table .so-thead { padding-left: calc(var(--dz-pad-l) + 2px); padding-right: calc(var(--dz-pad-r) + 2px); }
+
+/* Funnel: the pipeline picker in the header (a grey pill like the other switches) */
+html body .sl.sl-ov.fh.sl-mod .so-fcctl .so-fnpipe { min-width: 0; max-width: 300px; }
+html body .sl.sl-ov.fh.sl-mod .so-fcctl .so-fnpipe .sel-trigger,
+html body .sl.sl-ov.fh.sl-mod .so-fcctl .so-fnpipe.sel-trigger { height: 46px; min-width: 180px; max-width: 300px; padding: 0 16px 0 18px; border: 0 !important; border-radius: 999px !important; background: #f3f4f3 !important; box-shadow: none !important; font: 600 13px "Inter", sans-serif; color: #111815; }
+html body .sl.sl-ov.fh.sl-mod .so-fcctl :is(.so-fnpipe .sel-trigger, .so-fnpipe.sel-trigger):hover { background: #eceeed !important; }
+@media (max-width: 1360px) { html body .sl.sl-ov.fh.sl-mod .so-fcctl :is(.so-fnpipe .sel-trigger, .so-fnpipe.sel-trigger) { min-width: 150px; max-width: 200px; } }
+html body .sl.sl-ov.fh.sl-mod .so-fcctl .so-fnpipe * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .sl.sl-ov.fh.sl-mod .so-fcctl .so-fnpipe svg { flex: none; overflow: visible; }

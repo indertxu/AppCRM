@@ -5,8 +5,9 @@ export type ChartType = "bar" | "hbar" | "stacked" | "donut" | "line" | "area" |
 export const CHART_LABEL: Record<ChartType, string> = {
   bar: "Columns", hbar: "Bars", stacked: "Stacked columns", donut: "Donut", line: "Line", area: "Area", funnel: "Funnel",
 };
-/** Chart colours: the brand's green first, then a full set of hues (one per bar / slice / series), readable side by side. */
-export const PALETTE = ["#12b57f", "#3b82f6", "#f59e0b", "#8b5cf6", "#f43f5e", "#06b6d4", "#f97316", "#6366f1", "#84cc16", "#ec4899", "#14b8a6", "#64748b"];
+/** Chart colours (2026-11-24): Next's emerald and lime first, then hues that sit well with them — aqua, indigo, amber, rose… —
+ *  one per bar / slice / series, still readable side by side. */
+export const PALETTE = ["#12a374", "#9bd13a", "#22b5c9", "#6c7bf0", "#f0a43a", "#e8667e", "#0d5c44", "#a07cf0", "#4cc79f", "#ff8a5c", "#3f8fd6", "#7b8580"];
 
 /** A count is whole; an average of a number keeps a decimal (2.4 filiales, not 2). */
 const plain = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : 1 });
@@ -71,7 +72,7 @@ function Bars({ agg, horizontal, stacked }: { agg: Agg; horizontal?: boolean; st
             <span className="rc-hlabel" title={l}>{l}</span>
             <span className="rc-htrack">
               {agg.series.map((s, si) => (
-                <i key={si} style={{ width: `${((s.values[i] || 0) / top) * 100}%`, background: color(si, i) }} />
+                <i key={si} style={{ width: `${((s.values[i] || 0) / top) * 100}%`, background: color(si, i), ["--c" as string]: color(si, i) } as CSSProperties} />
               ))}
             </span>
             <b className="rc-hval">{fmtShort(agg.measure, totals[i])}</b>
@@ -91,7 +92,7 @@ function Bars({ agg, horizontal, stacked }: { agg: Agg; horizontal?: boolean; st
           <div className="rc-col" key={agg.keys[i]} onMouseMove={(e) => show(e, i)} style={vars({ "--i": i })}>
             <div className={`rc-stack ${stacked ? "is-stacked" : multi ? "is-grouped" : ""}`}>
               {agg.series.map((s, si) => (
-                <i key={si} style={{ height: `${((s.values[i] || 0) / top) * 100}%`, background: color(si, i) }} />
+                <i key={si} style={{ height: `${((s.values[i] || 0) / top) * 100}%`, background: color(si, i), ["--c" as string]: color(si, i) } as CSSProperties} />
               ))}
             </div>
             <span className="rc-xlabel" title={l}>{l}</span>
@@ -115,6 +116,12 @@ function Donut({ agg }: { agg: Agg }) {
     <div className="rc rc-donut">
       <div className="rc-donut-fig">
         <svg viewBox="0 0 120 120">
+          {/* the ring's thickness, drawn under it (shown where the chart is tilted, on Reports) */}
+          {[11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((dy) => (
+            <g key={dy} className="rc-depth" transform={`translate(${-dy} 0)`} aria-hidden="true" style={{ display: "var(--rc-3d, none)" }}>
+              {segs.map((s) => <circle key={s.i} cx="60" cy="60" r="44" pathLength={100} className="rc-seg is-depth" style={vars({ stroke: `color-mix(in srgb, ${PALETTE[s.i % PALETTE.length]} 62%, #000)`, "--len": Math.max(0, s.len - (segs.length > 1 ? 1.6 : 0)), "--start": s.start, "--i": s.i })} />)}
+            </g>
+          ))}
           <circle cx="60" cy="60" r="44" className="rc-donut-bg" pathLength={100} />
           {segs.map((s) => (
             <circle key={s.i} cx="60" cy="60" r="44" pathLength={100} className={`rc-seg ${h === s.i ? "is-hover" : ""} ${h != null && h !== s.i ? "is-dim" : ""}`}

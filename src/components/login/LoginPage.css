@@ -376,3 +376,80 @@
   .np-check-draw, .np3-cube .nx-line { stroke-dashoffset: 0; }
   .np-launch-bg { clip-path: none; }
 }
+
+/* =====================================================================
+   2026-11-24 — the logo sits centred on top of the sign-in card (cube above,
+   name below), the heading lines up under it, and the hovers are richer:
+   fields lift, the button floods with lime from its disc, the second button
+   fills with mint from the middle.
+   ===================================================================== */
+.np-card { padding: 56px 48px 76px; }
+.np-brand {
+  position: relative; top: auto; left: auto; flex-direction: column; justify-content: center; gap: 10px;
+  margin: 0 auto 30px; width: max-content; max-width: 100%; text-align: center;
+}
+.np-brand-cube { width: 78px; height: 78px; margin: 0; }
+.np-wordmark { align-items: center; gap: 6px; }
+.np-title { font-size: 22px; }
+.np-eyebrow { font-size: 9.5px; letter-spacing: 0.24em; }
+.np-kicker { justify-content: center; }
+.np-h, .np-lede { text-align: center; }
+.np-notice { align-items: center; text-align: center; }
+.np-notice-txt { margin-inline: auto; }
+
+/* fields: lift a hair, the icon wakes up */
+.np-input { transition: border-color 0.25s, background 0.25s, box-shadow 0.35s var(--ease), transform 0.35s var(--ease); }
+.np-field:hover .np-input:not(:focus) { background: #fff; border-color: #c9d6cf; box-shadow: 0 10px 24px -18px rgba(4, 60, 40, 0.45); transform: translateY(-1px); }
+.np-field:hover .np-field-ico { color: var(--forest); transform: scale(1.08); }
+.np-field:hover .np-label { color: var(--ink-2); }
+.np-field .np-field-ico, .np-field .np-label { z-index: 2; }
+.np-input:focus { transform: none; }
+.np-reveal { transition: background 0.2s, color 0.2s, transform 0.35s var(--spring); }
+.np-reveal:hover { transform: scale(1.08); }
+.np-reveal:active { transform: scale(0.92); }
+
+/* the main button: lime floods out of the disc, the label turns ink, the disc turns ink with a lime arrow */
+.np-submit { isolation: isolate; }
+.np-submit::before {
+  content: ""; position: absolute; z-index: 0; right: 7px; top: 50%; width: 46px; height: 46px; margin-top: -23px; border-radius: 50%;
+  background: var(--lime); transform: scale(0.2); opacity: 0; pointer-events: none;
+  transition: transform 0.6s var(--ease), opacity 0.25s;
+}
+.np-submit:hover:not(:disabled)::before { transform: scale(20); opacity: 1; }
+.np-submit:hover:not(:disabled) { background: var(--lime); transition: transform 0.35s var(--spring), box-shadow 0.4s var(--ease), background 0.2s 0.4s; color: var(--ink); transform: translateY(-2px); box-shadow: 0 0 0 4px rgba(195, 239, 92, 0.25), 0 24px 40px -20px rgba(80, 130, 20, 0.75); }
+.np-submit-label { transition: transform 0.45s var(--ease), color 0.3s; }
+.np-submit:hover:not(:disabled) .np-submit-label { transform: translateX(4px); }
+.np-submit-ico { transition: transform 0.45s var(--spring), background 0.3s, color 0.3s, box-shadow 0.3s; }
+.np-submit:hover:not(:disabled) .np-submit-ico { background: var(--ink); color: var(--lime); transform: scale(1.04) rotate(-8deg); box-shadow: 0 8px 18px -8px rgba(4, 20, 14, 0.6); }
+.np-submit:hover:not(:disabled) .np-submit-sheen { opacity: 0; }
+.np-submit:active:not(:disabled) { transform: translateY(0) scale(0.985); transition-duration: 0.12s; }
+.np-submit.is-done::before { opacity: 0; }
+.np-submit.is-done { color: #fff; }
+
+/* the second button: mint fills it from the middle */
+.np-ghost { position: relative; overflow: hidden; isolation: isolate; transition: background 0.25s, border-color 0.3s, color 0.3s, transform 0.4s var(--spring), box-shadow 0.35s var(--ease); }
+.np-ghost::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, #e4f5ec, #eef9d9); transform: scaleX(0); transition: transform 0.5s var(--ease);
+}
+.np-ghost:hover:not(:disabled)::before { transform: scaleX(1); }
+.np-ghost:hover:not(:disabled), .np-ghost.is-link:hover { background: #fff; border-color: rgba(18, 181, 127, 0.45); box-shadow: 0 14px 28px -20px rgba(4, 60, 40, 0.55); color: #0a6a4a; transform: translateY(-2px); }
+.np-ghost:active:not(:disabled) { transform: translateY(0) scale(0.985); transition-duration: 0.12s; }
+
+/* the toggle and the link: a touch more spring */
+.np-check:hover > span:last-child { color: var(--ink); }
+.np-link { transition: background-size 0.35s var(--ease), color 0.25s; }
+
+@media (max-width: 1180px) {
+  .np-card { padding: 52px 32px 76px; }
+}
+@media (max-width: 940px) {
+  .np-card { padding: 48px 24px 96px; }
+  .np-brand { left: auto; top: auto; }
+}
+@media (max-height: 760px) and (min-width: 941px) {
+  .np-card { padding-top: 26px; padding-bottom: 52px; }
+  .np-brand { top: auto; margin-bottom: 16px; gap: 6px; }
+  .np-brand-cube { width: 58px; height: 58px; }
+  .np-title { font-size: 19px; }
+}

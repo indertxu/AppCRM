@@ -3,12 +3,14 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { createPortal } from "react-dom";
 import DatePicker from "../../../framework/DatePicker";
 import Select from "../../../framework/Select";
+import BillToPicker, { billToLabel, billToRow, type BillTo } from "./BillToPicker";
 import LineCalcModal from "../../../framework/LineCalcModal";
 import { lineBreakdown, type RevenueLineFields, type TermPatch } from "../sales/salesApi";
 import type { Calculator } from "../../settings/catalogApi";
 import { FileIcon, kindOf, prettySize, openTrackingFile } from "./TrackingFiles";
 import { MentionText } from "../../../framework/MentionInput";
 import "./HandoffConfirmServices.css";
+import "./HandoffModern.css";
 import { NumInput } from "../../../framework/NumInput";
 
 export interface ConfirmContact { id: string; sourceId?: string | null; name: string; position: string; email: string; phone: string; billing: boolean; selected?: boolean; }
@@ -28,6 +30,8 @@ export interface ConfirmService {
   signingDate: string;          // per-service signing date
   contactIds?: string[];             // contacts on THIS service (several, independent)
   billingContactId?: string | null;  // exclusive billing contact for THIS service
+  /** Invoiced to another company (and its contact) instead of the client — 161_line_bill_to.sql. */
+  billTo?: BillTo | null;
   /** Version group of the line, its label ("v2"), and every version to pick from. */
   group?: string;
   versionLabel?: string;
@@ -77,7 +81,10 @@ export interface HandoffExtras {
 }
 export interface HandoffPkgService {
   name: string; total: number; gross?: number; discount?: number; qty?: string; signingDate?: string;
-  contacts?: string[]; billTo?: string | null; rows?: { label: string; detail?: string; amount: number; discount?: number }[];
+  contacts?: string[]; billTo?: string | null;
+  /** Another company this service is invoiced to (its legal details and contact); absent = the client. */
+  billToEntity?: { company_id: string; name: string; legal_name: string; vat: string; address: string; contact_name: string | null; contact_email: string | null } | null;
+  rows?: { label: string; detail?: string; amount: number; discount?: number }[];
 }
 export interface HandoffPackage {
   v: 1; sent_at: string; company?: string | null;
@@ -579,7 +586,7 @@ export default function HandoffConfirmServices({ clientName, skipPrompt = false,
   /* ---- versions: pick which proposal is the one sold ---- */
   const swapService = (curKey: string, alt: ConfirmService) =>
     setServices((ss) => ss.map((x) => (x.key === curKey
-      ? { ...alt, signingDate: x.signingDate, contactIds: x.contactIds, billingContactId: x.billingContactId, alts: x.alts }
+      ? { ...alt, signingDate: x.signingDate, contactIds: x.contactIds, billingContactId: x.billingContactId, billTo: x.billTo, alts: x.alts }
       : x)));
   const swapProduct = (group: string, alt: Omit<ConfirmProduct, "alts">) =>
     setProducts((ps) => ps.map((x) => (x.group === group ? { ...alt, alts: x.alts } : x)));
@@ -612,7 +619,8 @@ export default function HandoffConfirmServices({ clientName, skipPrompt = false,
           qty: `${bd.qty}${s.unit === "hour" ? "h" : "d"}${bd.multiplierLabel ? ` · ${bd.multiplierLabel}` : ""}`,
           signingDate: s.signingDate,
           contacts: (s.contactIds ?? []).map(nameOf).filter((x): x is string => !!x),
-          billTo: nameOf(s.billingContactId),
+          billTo: s.billTo?.companyId ? billToLabel(s.billTo) : nameOf(s.billingContactId),
+          billToEntity: billToRow(s.billTo),
           rows: bd.rows.map((r) => ({ label: r.label, detail: r.detail, amount: r.amount, discount: r.discount })),
         };
       }),
@@ -810,11 +818,13 @@ export default function HandoffConfirmServices({ clientName, skipPrompt = false,
                 </div>
                 <div className="hx-card-bill">
                   <span>Bill to</span>
-                  <Select value={s.billingContactId ?? ""} onChange={(v) => setService(s.key, { billingContactId: v || null })} placeholder="Choose contact"
-                    options={(s.contactIds ?? [])
-                      .map((k) => contactByKey(k))
-                      .filter((c): c is ConfirmContact => !!c && !!(c.name || "").trim())
-                      .map((c) => ({ value: ckey(c), label: c.position ? `${c.name} · ${c.position}` : c.name }))} />
+                  {/* the client (one of this service's contacts), or another company and its contact */}
+                  <BillToPicker
+                    value={s.billTo ?? (s.billingContactId ? { companyId: null, name: "", legalName: "", vat: "", address: "", contactId: s.billingContactId, contactName: contactByKey(s.billingContactId)?.name ?? "", contactEmail: contactByKey(s.billingContactId)?.email ?? "" } : null)}
+                    clientName={client.legalName || clientName || "This client"}
+                    clientContacts={(s.contactIds ?? []).map((k) => contactByKey(k)).filter((c): c is ConfirmContact => !!c && !!(c.name || "").trim()).map((c) => ({ id: ckey(c), name: c.name, email: c.email, position: c.position }))}
+                    onChange={(v) => setService(s.key, { billTo: v && v.companyId ? v : null, billingContactId: v && !v.companyId ? v.contactId : null })}
+                  />
                 </div>
               </div>
             );

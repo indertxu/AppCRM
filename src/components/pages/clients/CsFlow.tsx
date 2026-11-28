@@ -233,6 +233,7 @@ export function flowHere(runs: CsRun[], seqId: string | undefined): Record<strin
 }
 
 const I: Record<string, string> = {
+  edit: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
   mail: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6",
   split: "M6 3v6a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v6M6 21V3M18 3v3",
   task: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
@@ -274,13 +275,15 @@ const KINDS: { k: CsFlowNode["type"]; label: string; hint: string; ico: keyof ty
   { k: "stop", label: "End", hint: "The client leaves here", ico: "stop" },
 ];
 
-export default function CsFlowEditor({ nodes, onChange, templates, folders, people, campaign, sent, startText, stats, here, onNewTemplate, startAt = null }: {
+export default function CsFlowEditor({ nodes, onChange, templates, folders, people, campaign, sent, startText, stats, here, onNewTemplate, onEditTemplate, startAt = null }: {
   nodes: CsFlowNode[]; onChange: (n: CsFlowNode[]) => void;
   templates: CsTemplate[]; folders: CsFolder[]; people: Employee[];
   campaign: boolean; sent: boolean; startText: string;
   /** a campaign's day 0 (sent, or today if it went now): the days also show as dates */
   startAt?: Date | null;
   stats: Record<string, CsNodeStats>; here: Record<string, number>; onNewTemplate: () => void;
+  /** open the step's e-mail (its blueprint) to read or change it */
+  onEditTemplate?: (id: string) => void;
 }) {
   const folderName = (t: CsTemplate) => (t.folder_id ? folders.find((f) => f.id === t.folder_id)?.name ?? "" : "");
   const tplOpts = [...[...templates].sort((x, y) => (folderName(x) || "￿").localeCompare(folderName(y) || "￿") || x.name.localeCompare(y.name))
@@ -418,9 +421,13 @@ export default function CsFlowEditor({ nodes, onChange, templates, folders, peop
                       <div className="csf-tpl">
                         <Select size="sm" value={n.template_id ?? ""} disabled={firstSent} onChange={(v) => (v === "__new" ? onNewTemplate() : setNode(listPath, i, { template_id: v }))} placeholder="Pick an e-mail blueprint…" searchable options={tplOpts} />
                       </div>
-                      {t ? (
+                      {t ? (onEditTemplate ? (
+                        <button type="button" className="csf-subj is-open" onClick={() => onEditTemplate(t.id)} title="Open this e-mail">
+                          <span>Subject</span><b translate="no" dangerouslySetInnerHTML={{ __html: chipsOf(t.subject || "(no subject)") }} /><em className="csf-open"><Ico n="edit" s={11} />Open the e-mail</em>
+                        </button>
+                      ) : (
                         <div className="csf-subj"><span>Subject</span><b translate="no" dangerouslySetInnerHTML={{ __html: chipsOf(t.subject || "(no subject)") }} /></div>
-                      ) : <p className="csf-warn">Pick the e-mail it sends.</p>}
+                      )) : <p className="csf-warn">Pick the e-mail it sends.</p>}
                       {st && st.sent > 0 && (
                         <div className="csf-stats" aria-label="What this e-mail did">
                           <span><Ico n="send" s={11} /><b>{st.sent}</b>sent</span>

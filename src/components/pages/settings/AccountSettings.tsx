@@ -3,7 +3,7 @@ import { supabase } from "../../api/supabase";
 import { passwordProblem, PASSWORD_HINT } from "../../login/LoginPage";
 import { levelName } from "../../framework/pageAccess";
 import { loadBilling, markBillingSeen, unseenOf, watchBilling, eventText, billingAgo, type BillingEvent } from "../../api/billingApi";
-import { PicOr, avatarUrl, useAvatars, uploadMyAvatar, removeMyAvatar, linkedInAvatar } from "../../framework/avatars";
+import { PicOr, avatarUrl, useAvatars, uploadMyAvatar, removeMyAvatar, linkedInAvatar, outlookAvatar } from "../../framework/avatars";
 import "./AccountSettings.css";
 
 /* =====================================================================
@@ -95,6 +95,13 @@ export default function AccountSettings({ onBack }: { onBack: () => void }) {
     setPhotoBusy(false);
     if (r.error) setPhotoErr(r.error);
   };
+  const fromOutlook = async () => {
+    if (!me || photoBusy) return;
+    setPhotoBusy(true); setPhotoErr(null);
+    const r = await outlookAvatar(me.id);
+    setPhotoBusy(false);
+    if (r.error) setPhotoErr(r.error);
+  };
 
   useEffect(() => {
     (async () => {
@@ -161,6 +168,10 @@ export default function AccountSettings({ onBack }: { onBack: () => void }) {
                   <button type="button" className="is-li" onClick={() => void fromLinkedIn()} disabled={!me || photoBusy} title="Signs in with LinkedIn (the first time) and takes your LinkedIn photo">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1V21h-4v-5c0-1.2-.02-2.73-1.66-2.73-1.67 0-1.92 1.3-1.92 2.64V21h-4z" /></svg>
                     Use my LinkedIn photo
+                  </button>
+                  <button type="button" className="is-ol" onClick={() => void fromOutlook()} disabled={!me || photoBusy} title="Takes the photo of the Outlook / Microsoft 365 account you connected">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 5.5h7.2c.44 0 .8.36.8.8v11.4c0 .44-.36.8-.8.8H13v-2.2h6V10.2l-3 2.1-3-2.1V8.3l3 2.1 3-2.1V7.5h-6zM2.5 4.6 12 3v18l-9.5-1.6zM7.2 8.3c-1.9 0-3.1 1.6-3.1 3.7s1.2 3.7 3.1 3.7 3.1-1.6 3.1-3.7-1.2-3.7-3.1-3.7zm0 1.6c.9 0 1.4.9 1.4 2.1s-.5 2.1-1.4 2.1-1.4-.9-1.4-2.1.5-2.1 1.4-2.1z" /></svg>
+                    Use my Outlook photo
                   </button>
                   {hasPhoto && !photoBusy && <button type="button" className="is-del" onClick={() => void dropPhoto()}>Remove</button>}
                 </span>

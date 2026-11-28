@@ -15,7 +15,9 @@ import { countryLabel } from "../../contacts/contactProfile";
 import { readSignedContract } from "./proposalApi";
 import type { OrderFormData } from "./proposalGen";
 import "./HandoffClientForm.css";
+import "./HandoffModern.css";
 import { NumInput } from "../../../framework/NumInput";
+import BillToPicker, { type BillTo } from "./BillToPicker";
 
 /** A day N months on (the 31st becomes the month's last day). */
 const addMonthsIso = (iso: string, n: number) => {
@@ -65,6 +67,8 @@ export interface HandoffProduct {
   contractRef?: string;
   externalRef?: string;
   billingContactId?: string | null;  // exclusive billing contact for THIS product contract
+  /** Who this product is invoiced to when it isn't the client (another company and its contact) — 161_line_bill_to.sql. */
+  billTo?: BillTo | null;
   /** Payment terms of a multi-year contract (from the yearly increases). */
   schedule?: PaymentSchedule | null;
   /** How the final price was built, for the client page. */
@@ -320,11 +324,12 @@ export default function HandoffClientForm({ prefill, catalog, mode = "create", s
           <div className="hc-crow hc-crow-billto">
             <label>Bill to</label>
             <div className="hc-billto-sel">
-              <Select
-                value={p.billingContactId ?? ""}
-                onChange={(v) => setProduct(p.key, { billingContactId: v || null })}
-                placeholder="Choose contact"
-                options={contacts.filter((c) => (c.name || "").trim()).map((c) => ({ value: c.id, label: c.position ? `${c.name} · ${c.position}` : c.name }))}
+              {/* each line can be invoiced to its own company and contact (the client, or another one) */}
+              <BillToPicker
+                value={p.billTo ?? (p.billingContactId ? { companyId: null, name: "", legalName: "", vat: "", address: "", contactId: p.billingContactId, contactName: contacts.find((c) => c.id === p.billingContactId)?.name ?? "", contactEmail: contacts.find((c) => c.id === p.billingContactId)?.email ?? "" } : null)}
+                clientName={legalName || name || "This client"}
+                clientContacts={contacts.map((c) => ({ id: c.id, name: c.name, email: c.email, position: c.position }))}
+                onChange={(v) => setProduct(p.key, { billTo: v && v.companyId ? v : null, billingContactId: v && !v.companyId ? v.contactId : null })}
               />
             </div>
           </div>

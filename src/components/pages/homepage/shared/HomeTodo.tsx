@@ -2107,6 +2107,34 @@ type QuickKey = "" | "reply" | "unassigned" | "today" | "overdue" | "breach" | "
 const KIND_PREF = "desk.kind";
 const readKind = (): ItemCat => { try { return localStorage.getItem(KIND_PREF) === "ticket" ? "ticket" : "task"; } catch { return "task"; } };
 
+/** While the desk loads: rows (or board cards) shaped like the real ones, shimmering, and what's loading. */
+function DeskLoading({ what, board = false }: { what: string; board?: boolean }) {
+  return (
+    <div className={`tkld ${board ? "is-board" : "is-list"}`} role="status" aria-live="polite">
+      <span className="tkld-pill"><i className="tkld-spin" aria-hidden="true" />Loading {what}…</span>
+      {board ? (
+        <div className="tkld-cols" aria-hidden="true">
+          {[4, 3, 2, 3, 1].map((n, c) => (
+            <div key={c} className="tkld-col" style={{ ["--c" as string]: c } as React.CSSProperties}>
+              <span className="tkld-colh"><i /><b /></span>
+              {Array.from({ length: n }, (_, i) => <span key={i} className="tkld-card" style={{ ["--i" as string]: i + c } as React.CSSProperties}><b /><i /><em /></span>)}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="tkld-rows" aria-hidden="true">
+          <span className="tkld-th"><i /><b /><b /><b /><b /></span>
+          {Array.from({ length: 9 }, (_, i) => (
+            <span key={i} className="tkld-row" style={{ ["--i" as string]: i } as React.CSSProperties}>
+              <i className="tkld-cb" /><i className="tkld-dot" /><span className="tkld-t"><b style={{ width: `${46 + ((i * 37) % 38)}%` }} /><em style={{ width: `${24 + ((i * 23) % 26)}%` }} /></span><i className="tkld-chip" /><i className="tkld-chip is-s" /><i className="tkld-av" />
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function TicketDesk({ full: fullProp = false, page = false, openFirst = null, startKind = null, startInbox = false, onClose, onExpand, expandTitle, onShrink, scope = null }: {
   full?: boolean;
   /**
@@ -2712,7 +2740,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
     </div>
   );
 
-  const list = !data ? <div className="hs-skel tk-skel" /> : !sorted.length ? (
+  const list = !data ? <DeskLoading what={kind === "task" ? "tasks" : "tickets"} /> : !sorted.length ? (
     <div className="tk-empty">
       <span className="tk-empty-ico"><TkIco d={view === "done" ? "check" : "inbox"} /></span>
       <b>{q || fPrio || fType ? `No ${noun} matches` : view === "done" ? (isT ? "Nothing resolved lately" : "Nothing done lately") : tab === "mine" ? (isT ? "No conversations waiting on you" : "Nothing on your plate") : `No open ${noun}s here`}</b>
@@ -2801,7 +2829,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   const inboxPane = (
     <div className="tm-pane">
       {mailBanner}
-      {inbox === undefined ? <div className="hs-skel tk-skel" /> : inbox === null ? null : !inboxShown.length ? (
+      {inbox === undefined ? <DeskLoading what="your inbox" /> : inbox === null ? null : !inboxShown.length ? (
         <div className="tk-empty">
           <span className="tk-empty-ico"><TkIco d="inbox" /></span>
           <b>{q ? "No e-mail matches" : seg ? `Nothing in “${seg.name}” right now` : "Inbox zero"}</b>
@@ -3201,7 +3229,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
       link: <ColumnHead label="Linked to" view={hv} onView={setHv} fields={[hf("link")]} rows={headRows} />,
       own: <ColumnHead label="Owner" view={hv} onView={setHv} fields={[hf("owner")]} rows={headRows} />,
     };
-    const listView = !data ? <div className="hs-skel tk-skel" /> : !sorted.length ? (
+    const listView = !data ? <DeskLoading what={isT ? "tickets" : "tasks"} /> : !sorted.length ? (
       <div className="tk-empty">
         <span className="tk-empty-ico"><TkIco d={view === "done" ? "check" : "inbox"} /></span>
         <b>{filtered ? `No ${noun} matches` : view === "done" ? (isT ? "Nothing resolved lately" : "Nothing done lately") : tab === "mine" ? (isT ? "No conversations waiting on you" : "Nothing on your plate") : `No open ${noun}s here`}</b>
@@ -3313,7 +3341,9 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
               <button key={x.k} type="button" aria-current={section === x.k ? "page" : undefined} className={`is-${x.k} ${section === x.k ? "is-on" : ""}`} onClick={() => goSection(x.k)} title={x.hint}>
                 <span className="tkp2-sec-ico"><TkIco d={x.icon} /></span>
                 <span className="tkp2-sec-l">{x.label}</span>
-                <i className={x.k === "inbox" && x.n > 0 ? "is-new" : ""}>{x.n}</i>
+                {(x.k === "inbox" ? inbox === undefined : !data)
+                  ? <i className="tkp2-sec-wait" aria-label="Loading"><b /><b /><b /></i>
+                  : <i className={x.k === "inbox" && x.n > 0 ? "is-new" : ""}>{x.n}</i>}
               </button>
             ))}
           </nav>}
@@ -3358,7 +3388,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
               <div className="tkp2-picks" data-flip="picks">
                 {!scope && <button type="button" className={`tkp2-pick ${hmenu?.k === "scope" ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={hmenu?.k === "scope"} title={cur.hint}
                   onClick={(e) => setHmenu(hmenu?.k === "scope" ? null : { k: "scope", at: e.currentTarget.getBoundingClientRect() })}>
-                  <TkIco d={cur.icon} /><span>{cur.label}</span><i>{counts[tab]}</i><TkIco d="chev" className="tkp2-pick-chev" />
+                  <TkIco d={cur.icon} /><span>{cur.label}</span>{data ? <i>{counts[tab]}</i> : <i className="tkp2-sec-wait" aria-label="Loading"><b /><b /><b /></i>}<TkIco d="chev" className="tkp2-pick-chev" />
                 </button>}
                 <button type="button" className={`tkp2-pick is-quick ${qx ? `is-set is-${qx.tone}` : ""} ${hmenu?.k === "quick" ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={hmenu?.k === "quick"} title="Quick filters"
                   onClick={(e) => setHmenu(hmenu?.k === "quick" ? null : { k: "quick", at: e.currentTarget.getBoundingClientRect() })}>
@@ -3464,7 +3494,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
         <div className="tkp2-body">
           <div className="tkp2-main">
             <SectionSwap k={`${section}:${pane === "inbox" ? "" : board ? "board" : "list"}`} rank={section === "inbox" ? 0 : section === "ticket" ? 1 : 2}>
-              {pane === "inbox" ? inboxPane : board ? boardView : listView}
+              {pane === "inbox" ? inboxPane : board ? (data ? boardView : <DeskLoading board what={kind === "task" ? "tasks" : "tickets"} />) : listView}
             </SectionSwap>
           </div>
           <SlidePane wide={sideMail ? mailWide : wide}>

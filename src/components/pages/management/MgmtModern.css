@@ -1,0 +1,112 @@
+/* =====================================================================
+   MANAGEMENT — the modern look (2026-11-24), as Billing, Clients and the home:
+   a grey canvas; the header one white 26px bar (title, a grey track with the
+   lime pill for Team · Backlog · Bonus · Incoming · Department, grey wells for
+   the period); the figures as cards — the first deep pine, the second lime,
+   the rest white; the lists white cards. Scoped to .mg.mg-mod (every tab but
+   Billing's own page, which has .bl2).
+   ===================================================================== */
+.mg.mg-dark.mg-mod {
+  --m-lime: #c3ef5c; --m-lime-ink: #16220a; --m-ink: #111815; --m-mute: #7b8580; --m-soft: #f3f4f3; --m-canvas: #f1f3f2;
+  --m-lift: 0 0 0 1px rgba(17, 40, 30, 0.035), 0 1px 2px rgba(17, 40, 30, 0.06), 0 10px 24px -12px rgba(17, 40, 30, 0.15), 0 30px 58px -30px rgba(17, 40, 30, 0.22);
+  --m-pine: radial-gradient(60% 90% at 9% 3%, rgba(99, 236, 186, 0.3), transparent 70%), linear-gradient(150deg, #124a37 0%, #0d3a2b 55%, #0a2e22 100%);
+  --paper: var(--m-canvas);
+  background: var(--m-canvas); color: var(--m-ink);
+}
+.mg.mg-dark.mg-mod::before, .mg.mg-dark.mg-mod::after { display: none; }
+
+/* ---------- header: one white bar ---------- */
+.mg.mg-dark.mg-mod > .mg-bar {
+  flex: none; display: flex; align-items: center; gap: 10px; margin: 24px 36px 0; padding: 14px 14px 14px 18px; min-height: 76px; box-sizing: border-box;
+  border-radius: 26px; background: #fff; box-shadow: var(--m-lift); animation: mgm-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes mgm-rise { from { opacity: 0; transform: translateY(14px); } }
+.mg.mg-dark.mg-mod .mg-bar-left { gap: 12px; }
+.mg.mg-dark.mg-mod .mg-title { margin: 0 6px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -0.035em; color: var(--m-ink); }
+.mg.mg-dark.mg-mod .mg-home, .mg.mg-dark.mg-mod .mg-btn {
+  width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--m-soft); color: var(--m-ink); font-size: 18px; box-shadow: none;
+}
+.mg.mg-dark.mg-mod .mg-home:hover, .mg.mg-dark.mg-mod .mg-btn:hover { background: #e7eae8; transform: none; }
+.mg.mg-dark.mg-mod .mg-gear { background: linear-gradient(140deg, #0f5039 0%, #0a3527 55%, #072419 100%); color: #c3ef5c; box-shadow: 0 10px 20px -12px rgba(7, 36, 25, 0.8); }
+.mg.mg-dark.mg-mod .mg-gear:hover { background: linear-gradient(140deg, #0f5039 0%, #0a3527 55%, #072419 100%); transform: rotate(60deg); }
+/* the tabs: a grey track, the lime pill */
+.mg.mg-dark.mg-mod .mg-tabseg { height: 46px; padding: 5px; box-sizing: border-box; border: 0; border-radius: 999px; background: var(--m-soft); box-shadow: none; }
+.mg.mg-dark.mg-mod .mg-tabseg button { height: 36px; border-radius: 999px; color: var(--m-mute); font-size: 13.5px; font-weight: 600; }
+.mg.mg-dark.mg-mod .mg-tabseg button:not(.is-on):hover { color: var(--m-ink); background: none; }
+.mg.mg-dark.mg-mod .mg-tabseg button.is-on { color: var(--m-lime-ink); }
+.mg.mg-dark.mg-mod .mg-tabseg-slider { top: 5px; height: 36px; border-radius: 999px; background: linear-gradient(135deg, #d8f87e 0%, #c3ef5c 100%); box-shadow: 0 8px 18px -10px rgba(96, 140, 10, 0.75); }
+/* week / month / year…: the grey track with a white pill */
+.mg.mg-dark.mg-mod .mg-seg { height: 46px; padding: 5px; box-sizing: border-box; border-radius: 999px; background: var(--m-soft); box-shadow: none; }
+.mg.mg-dark.mg-mod .mg-seg button { height: 36px; color: var(--m-mute); font-weight: 600; }
+.mg.mg-dark.mg-mod .mg-seg button.is-on { color: var(--m-ink); }
+.mg.mg-dark.mg-mod .mg-seg-slider { top: 5px; height: 36px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 6px 14px -10px rgba(17, 24, 21, 0.35); }
+.mg.mg-dark.mg-mod .mg-period { min-width: 140px; text-align: center; font-size: 14.5px; font-weight: 700; color: var(--m-ink); }
+.mg.mg-dark.mg-mod .mg-asof-label { color: var(--m-mute); font-weight: 600; }
+.mg.mg-dark.mg-mod :is(.mg-asof, .mg-range-field) .dp-trigger { height: 46px; border: 0; border-radius: 999px; background: var(--m-soft); color: var(--m-ink); box-shadow: none; }
+.mg.mg-dark.mg-mod .mg-range-count { background: #f1f8e3; color: #3d6b10; }
+.mg.mg-dark.mg-mod .mg-own-chip { background: #fdf3dc; color: #9a6a06; border: 0; }
+.mg.mg-dark.mg-mod .mg-hero-skel { margin-top: 18px; }
+.mg.mg-dark.mg-mod .mg-hero-skel > span { background: #fff; border: 0; box-shadow: var(--m-lift); }
+
+/* ---------- the figures: cards — pine, lime, then white ---------- */
+.mg.mg-dark.mg-mod :is(.tm-hero, .bl-hero, .bp-hero, .ic-hero) { padding: 18px 36px 22px; }
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) { gap: 14px; }
+.mg.mg-dark.mg-mod :is(.tm-kpi, .bl-kpi, .bp-kpi, .ic-kpi) {
+  /* white card: the dark band's tokens turned to ink */
+  --on: #111815; --on2: #7b8580; --on3: #a3aca8; --glass: #f3f4f3; --glass-line: rgba(17, 24, 21, 0.06); --tm-mint: #0a6a4a; --gold: #b06c00;
+  border: 0 !important; border-radius: 26px; background: #fff; color: var(--m-ink); box-shadow: var(--m-lift); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.mg.mg-dark.mg-mod :is(.tm-kpi, .bl-kpi, .bp-kpi, .ic-kpi)::before, .mg.mg-dark.mg-mod :is(.tm-kpi, .bl-kpi, .bp-kpi, .ic-kpi)::after { display: none; }
+.mg.mg-dark.mg-mod :is(.tm-kpi, .bl-kpi, .bp-kpi, .ic-kpi):hover { box-shadow: 0 0 0 1px rgba(99, 236, 186, 0.5), 0 2px 4px rgba(17, 40, 30, 0.06), 0 16px 32px -14px rgba(17, 40, 30, 0.2); }
+/* the first: Next's deep green, with its light tokens back */
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) > :first-child {
+  --on: #eef8f2; --on2: rgba(238, 248, 242, 0.64); --on3: rgba(238, 248, 242, 0.4); --glass: rgba(255, 255, 255, 0.08); --glass-line: rgba(255, 255, 255, 0.11); --tm-mint: #c9f2dd; --gold: #fbe2b0;
+  background: var(--m-pine); color: #fff;
+}
+/* the second: lime */
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) > :nth-child(2) {
+  --on: #16220a; --on2: rgba(22, 34, 10, 0.62); --on3: rgba(22, 34, 10, 0.4); --glass: rgba(255, 255, 255, 0.5); --glass-line: rgba(22, 34, 10, 0.08); --tm-mint: #16220a; --gold: #6b4a00;
+  background: linear-gradient(150deg, #cdf37a 0%, #beeb65 55%, #aee052 100%); color: #16220a;
+}
+/* text that the band drew white or as a light gradient */
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) > :not(:first-child) :is(.tm-kpi-val, .tm-dial-pct, .bl-val, .bp-val, .ic-val, b) {
+  background: none; -webkit-text-fill-color: currentColor; color: var(--on);
+}
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) > :not(:first-child) .tm-arc-bg { stroke: rgba(17, 24, 21, 0.08); }
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) > :not(:first-child) .tm-arc-proj { stroke: rgba(10, 106, 74, 0.22); }
+
+/* ---------- the sheets below ---------- */
+.mg.mg-dark.mg-mod :is(.tm-sheet, .bl-sheet, .bp-sheet, .ic-sheet) { background: transparent; }
+
+/* ---------- fixes: the title in ink (the band's shimmer off), one header line, the folder room below the header ---------- */
+.mg.mg-dark.mg-mod.fh .mg-title { background: none !important; -webkit-background-clip: border-box; background-clip: border-box; -webkit-text-fill-color: currentColor; color: var(--m-ink) !important; animation: none; }
+.mg.mg-dark.mg-mod > .mg-bar { flex-wrap: nowrap; justify-content: flex-start; }
+.mg.mg-dark.mg-mod > .mg-bar .mg-bar-left { flex: 0 1 auto; min-width: 0; }
+.mg.mg-dark.mg-mod > .mg-bar .mg-nav { flex: none; margin-left: auto; gap: 10px; }
+.mg.mg-dark.mg-mod .mg-tabseg button { font-size: 13px; }
+.mg.mg-dark.mg-mod > .dd { margin-top: 18px; padding: 0 36px 40px; }
+.mg.mg-dark.mg-mod .dd-rail, .mg.mg-dark.mg-mod .dd-main { border-radius: 26px; box-shadow: var(--m-lift); }
+/* icons in the white figure cards */
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) > :not(:first-child):not(:nth-child(2)) :is(.tm-kpi-ico, .bl-kpi-ico, .bp-kpi-ico, .ic-kpi-ico, [class$="-head"] > i, [class$="-head"] > span:first-child) { background: #e4f5ec; color: #0a6a4a; }
+/* the lists */
+.mg.mg-dark.mg-mod :is(.tm-card, .bl-row) { border-radius: 20px; }
+@media (max-width: 1360px) {
+  .mg.mg-dark.mg-mod > .mg-bar { margin: 18px 24px 0; }
+  .mg.mg-dark.mg-mod :is(.tm-hero, .bl-hero, .bp-hero, .ic-hero) { padding: 16px 24px 18px; }
+  .mg.mg-dark.mg-mod .mg-title { font-size: 24px; }
+  .mg.mg-dark.mg-mod .mg-seg button { padding: 0 8px; }
+}
+/* the back arrow goes (as on Billing); narrow screens: the period moves under the tabs instead of over them */
+.mg.mg-dark.mg-mod > .mg-bar .mg-home { display: none; }
+.mg.mg-dark.mg-mod > .mg-bar .mg-bar-left { padding-left: 10px; }
+@media (max-width: 1500px) {
+  .mg.mg-dark.mg-mod > .mg-bar:has(.mg-seg) { flex-wrap: wrap; row-gap: 10px; }
+  .mg.mg-dark.mg-mod > .mg-bar:has(.mg-seg) .mg-nav { margin-left: auto; }
+}
+.mg.mg-dark.mg-mod :is(.tm-kpis, .bl-kpis, .bp-kpis, .ic-kpis) > :nth-child(2) :is([class$="-ico"], [class$="-head"] > i, [class$="-head"] > span:first-child) { background: rgba(255, 255, 255, 0.55); color: #16220a; }
+.mg.mg-dark.mg-mod .bl-row { border: 0; border-radius: 20px; background-color: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18); }
+.mg.mg-dark.mg-mod .bl-row:hover { box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 22px 40px -22px rgba(16, 26, 21, 0.32), 0 0 0 2px #c3ef5c; }
+.mg.mg-dark.mg-mod .bl-row.is-unowned { background: linear-gradient(90deg, rgba(224, 164, 60, 0.07), #fff 45%); }
+.mg.mg-dark.mg-mod .tm-card { border-radius: 20px; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18); }
+.mg.mg-dark.mg-mod .tm-card:hover { box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 22px 40px -22px rgba(16, 26, 21, 0.32), 0 0 0 2px #c3ef5c; }
+.mg.mg-dark.mg-mod :is(.bl-toolbar, .bk-empty, .bk-card, .ic-card) { border: 0; border-radius: 24px; box-shadow: var(--m-lift); }

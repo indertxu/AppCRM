@@ -35,6 +35,7 @@ export function loadAvatars(force = false): Promise<void> {
         });
         loadedAt = Date.now();
         tell();
+        void autoFill();
       }
     } catch { /* no column yet: initials stay */ }
     loading = null;
@@ -147,4 +148,37 @@ export async function linkedInAvatar(uid: string): Promise<{ url: string | null;
   if (!r.url) return { url: null, error: r.error ?? "LinkedIn didn't give a photo." };
   setAvatar(uid, r.url);
   return { url: r.url, error: null };
+}
+
+/** Your Outlook (Microsoft 365) photo as your profile photo — needs Outlook connected (Settings › Integrations). */
+export async function outlookAvatar(uid: string): Promise<{ url: string | null; error: string | null }> {
+  const { data, error } = await supabase.functions.invoke("profile-photo", { body: { action: "outlook" } });
+  let r = (data ?? {}) as { url?: string; error?: string };
+  if (error) {
+    r = { error: error.message };
+    try { const b = await (error as any).context?.json?.(); if (b?.error) r = b; } catch { /* plain error */ }
+  }
+  if (!r.url) return { url: null, error: r.error ?? "Outlook didn't give a photo." };
+  setAvatar(uid, r.url);
+  return { url: r.url, error: null };
+}
+
+/** People with no photo yet get one from what they connected — LinkedIn first, else Outlook (never replaces a photo).
+ *  Asked at most once a day per browser; the server only touches people of your company who have no photo. */
+let autoAsked = false;
+async function autoFill() {
+  if (autoAsked) return;
+  autoAsked = true;
+  try {
+    const KEY = "np-avatar-auto";
+    const last = Number(localStorage.getItem(KEY) || 0);
+    if (Date.now() - last < 86_400_000) return;
+    localStorage.setItem(KEY, String(Date.now()));
+  } catch { /* no storage: still once per load */ }
+  try {
+    const { data: s } = await supabase.auth.getSession();
+    if (!s?.session) return;
+    const { data } = await supabase.functions.invoke("profile-photo", { body: { action: "auto" } });
+    if ((data as any)?.filled?.length) void loadAvatars(true);
+  } catch { /* the photos stay as they are */ }
 }

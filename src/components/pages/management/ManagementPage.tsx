@@ -19,6 +19,7 @@ import SavedDaysModal from "./SavedDaysModal";
 import BonusPanel from "./BonusPanel";
 import ConsultantModal from "./ConsultantModal";
 import BillingPanel, { BILL_VIEWS, type BillView } from "./BillingPanel";
+import LicenseBilling, { LIC_VIEWS, type LicView } from "./LicenseBilling";
 import IncomingPanel from "./IncomingPanel";
 import { PageSecurity } from "../settings/PageAccessModal";
 import HandoffAlertsSettings from "./HandoffAlertsSettings";
@@ -26,6 +27,7 @@ import { useMgmtAccess, type Level } from "./mgmtAccess";
 import { useInactiveIds } from "../../framework/peopleStatus";
 import { ClientLogo } from "../clients/ClientWorkspace";
 import "./ManagementPage.css";
+import "./MgmtModern.css";
 import { useNavSection, useDepartments, usePageAccess } from "../../framework/pageAccess";
 import { useHomeLink } from "../../framework/homeLink";
 import { NumInput } from "../../framework/NumInput";
@@ -727,6 +729,11 @@ export default function ManagementPage({ only }: { only?: "billing" } = {}) {
   const [tab, setTab] = useState<"team" | "backlog" | "billing" | "bonus" | "incoming" | "department">(isBilling ? "billing" : "team");
   /** Billing page: invoices, or the workflows that send them (workflows · blueprints · issuing companies). */
   const [billView, setBillView] = useState<BillView>("invoices");
+  /** Billing: the services (time billed per project) or the licences (recurring products, period by period) */
+  const [billKind, setBillKindRaw] = useState<"services" | "licenses">(() => { try { return sessionStorage.getItem("bl-kind") === "licenses" ? "licenses" : "services"; } catch { return "services"; } });
+  const setBillKind = (k: "services" | "licenses") => { setBillKindRaw(k); try { sessionStorage.setItem("bl-kind", k); } catch { /* private mode */ } };
+  const [licView, setLicView] = useState<LicView>("due");
+  const [licSlot, setLicSlot] = useState<HTMLSpanElement | null>(null);
   /** Where the workflows put their "New …" button (in this header). */
   const [billSlot, setBillSlot] = useState<HTMLElement | null>(null);
   // Global search → Management › a tab (deep link "management/<tab>"); "billing/<phase>" opens the Billing page.
@@ -1753,12 +1760,29 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
 
   return (
     <div ref={fhSet} onPointerMove={fhMove} onPointerLeave={fhLeave}
-      className={`mg mg-tab-${tab} ${isBilling ? `bl2 bl2-v-${billView}` : tab === "team" || tab === "backlog" || tab === "billing" || tab === "bonus" || tab === "incoming" || tab === "department" ? "mg-dark fh" : ""}`}>
+      className={`mg mg-tab-${tab} ${isBilling ? `bl2 bl2-v-${billView}` : tab === "team" || tab === "backlog" || tab === "billing" || tab === "bonus" || tab === "incoming" || tab === "department" ? "mg-dark mg-mod fh" : ""}`}>
       <LoadingOverlay show={loading && tab !== "department"} />
       {isBilling ? (
       <header className="mg-bar bl-bar">
         <h1 className="mg-title">Billing</h1>
         {lv(tab) === "own" && <span className="mg-own-chip" title="Your access to Billing is limited">{access.scope === "department" && access.team.length > 1 ? "Your department" : "Only your data"}</span>}
+        <div className="bl-kind" role="tablist" aria-label="What to bill">
+          {([["services", "Services", "M4 7h16M4 12h16M4 17h10"], ["licenses", "Licenses", "M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"]] as const).map(([k, l, d]) => (
+            <button key={k} type="button" role="tab" aria-selected={billKind === k} className={billKind === k ? "is-on" : ""} onClick={() => setBillKind(k)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg><span>{l}</span>
+            </button>
+          ))}
+        </div>
+        {billKind === "licenses" ? (
+          <div className="bl-views is-lic" role="tablist" aria-label="Licenses">
+            {LIC_VIEWS.map((v) => (
+              <button key={v.key} type="button" role="tab" aria-selected={licView === v.key} className={licView === v.key ? "is-on" : ""} onClick={() => setLicView(v.key)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={v.icon} /></svg>
+                <span>{v.label}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
         <div className="bl-views" role="tablist" aria-label="Billing" data-v={billView}>
           {BILL_VIEWS.map((v) => (
             <button key={v.key} type="button" role="tab" aria-selected={billView === v.key} className={billView === v.key ? "is-on" : ""} title={v.title}
@@ -1768,8 +1792,10 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
             </button>
           ))}
         </div>
+        )}
         <span className="bl-sp" />
-        {billView === "invoices" && (
+        {billKind === "licenses" && <span className="bl-slot" ref={setLicSlot} />}
+        {billKind === "services" && billView === "invoices" && (
           <div className="bl-month">
             <button type="button" onClick={() => step(-1)} aria-label="Previous month">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
@@ -1780,7 +1806,7 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
             </button>
           </div>
         )}
-        {billView === "invoices" && lv("saved_days") !== "none" && (
+        {billKind === "services" && billView === "invoices" && lv("saved_days") !== "none" && (
           <button type="button" className="bl-well" onClick={() => setShowBank(true)} title="Saved days bank">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v5" /></svg>
             Saved days
@@ -2331,6 +2357,8 @@ minPerMonth: targets.minPerMonth,
           />
           {loadingAll && <LoadingOverlay subtle />}
         </div>
+      ) : tab === "billing" && isBilling && billKind === "licenses" ? (
+        <LicenseBilling view={licView} slot={licSlot} />
       ) : tab === "billing" ? (
         <BillingPanel
           entries={billingScope.entries}

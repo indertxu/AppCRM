@@ -2049,3 +2049,53 @@ html body .td.tdw .tdw-nt-tiles > .tdw-nt-none { max-width: 300px; padding: 4px 
   position: fixed; left: -400px; top: -400px; padding: 9px 15px; border-radius: 999px; background: #111815; color: #d4f25f;
   font: 650 13px/1 "Inter", system-ui, sans-serif; box-shadow: 0 0 0 4px rgba(212, 242, 95, 0.35), 4px 4px 0 -1px #2a352f, 8px 8px 0 -2px #3c4943;
 }
+
+/* =====================================================================
+   2026-11-26 — loading: the desk shows rows (or board cards) shaped like
+   the real ones, shimmering, with "Loading tickets…" — never empty lists
+   or zero counts while the data is on its way.
+   ===================================================================== */
+.tkld { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 6px 4px 12px; animation: tkld-in 0.3s ease both; }
+@keyframes tkld-in { from { opacity: 0; } }
+.tkld-pill { align-self: center; display: inline-flex; align-items: center; gap: 9px; height: 32px; padding: 0 14px 0 10px; margin: 4px 0 2px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.06), 0 8px 18px -12px rgba(17, 40, 30, 0.45); font: 650 12.5px "Inter", system-ui, sans-serif; color: #3a4741; }
+.tkld-spin { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #e4f5ec; border-top-color: #12a374; animation: tkld-spin 0.8s linear infinite; }
+@keyframes tkld-spin { to { transform: rotate(360deg); } }
+/* the shimmer shared by every placeholder bit */
+.tkld :is(.tkld-th i, .tkld-th b, .tkld-cb, .tkld-dot, .tkld-t b, .tkld-t em, .tkld-chip, .tkld-av, .tkld-colh i, .tkld-colh b, .tkld-card b, .tkld-card i, .tkld-card em) {
+  display: block; border-radius: 999px;
+  background: linear-gradient(90deg, #eef1ef 0%, #e2e7e4 40%, #eef1ef 80%); background-size: 260% 100%;
+  animation: tkld-sh 1.3s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 70ms);
+}
+@keyframes tkld-sh { 0% { background-position: 100% 0; } 100% { background-position: -60% 0; } }
+/* list rows */
+.tkld-rows { display: flex; flex-direction: column; gap: 6px; }
+.tkld-th { display: grid; grid-template-columns: 22px 1fr 120px 120px 90px; gap: 16px; align-items: center; padding: 8px 16px; }
+.tkld-th i { width: 16px; height: 16px; border-radius: 5px; }
+.tkld-th b { height: 9px; width: 60%; opacity: 0.7; }
+.tkld-row { display: grid; grid-template-columns: 22px 12px minmax(0, 1fr) 96px 72px 30px; gap: 14px; align-items: center; height: 58px; padding: 0 16px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.04); opacity: 0; animation: tkld-row 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i) * 45ms); }
+@keyframes tkld-row { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.tkld-cb { width: 18px; height: 18px; border-radius: 6px !important; }
+.tkld-dot { width: 10px; height: 10px; }
+.tkld-t { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.tkld-t b { height: 11px; }
+.tkld-t em { height: 8px; opacity: 0.7; }
+.tkld-chip { height: 24px; }
+.tkld-chip.is-s { width: 70%; }
+.tkld-av { width: 28px; height: 28px; border-radius: 50% !important; }
+/* board columns */
+.tkld-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.tkld-col { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 20px; background: rgba(17, 40, 30, 0.03); min-height: 320px; }
+.tkld-colh { display: flex; align-items: center; gap: 8px; padding: 4px 4px 6px; }
+.tkld-colh i { width: 10px; height: 10px; }
+.tkld-colh b { height: 10px; width: 50%; }
+.tkld-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.04); opacity: 0; animation: tkld-row 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i) * 60ms); }
+.tkld-card b { height: 11px; width: 85%; }
+.tkld-card i { height: 8px; width: 55%; opacity: 0.7; }
+.tkld-card em { height: 20px; width: 40%; margin-top: 4px; }
+/* the section counts while loading: three little dots */
+.tkp2-sec-wait { display: inline-flex !important; align-items: center; gap: 2px; min-width: 22px; justify-content: center; }
+.tkp2-sec-wait b { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.35; animation: tkld-dot 1s ease-in-out infinite; }
+.tkp2-sec-wait b:nth-child(2) { animation-delay: 0.15s; }
+.tkp2-sec-wait b:nth-child(3) { animation-delay: 0.3s; }
+@keyframes tkld-dot { 0%, 100% { opacity: 0.25; transform: none; } 40% { opacity: 0.9; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .tkld *, .tkp2-sec-wait b { animation: none !important; opacity: 1; } }

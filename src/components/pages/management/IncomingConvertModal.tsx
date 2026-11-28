@@ -304,6 +304,18 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
 
   const canSave = !!clientId && !!signingDate && !!kickoffDate && maxDays > 0 && !saving;
 
+  /** Sales chose another company to invoice these services to (161_line_bill_to.sql): the project bills it, when they all agree. */
+  const projectBillTo = (): Record<string, any> => {
+    const svcs = pkg?.services ?? [];
+    const ents = svcs.map((x) => x.billToEntity ?? null);
+    const first = ents[0];
+    if (!first || ents.some((e) => !e || e.company_id !== first.company_id)) return {};
+    return {
+      legal_name: first.legal_name || first.name || null, vat_number: first.vat || null, address: first.address || null,
+      ...(first.contact_name || first.contact_email ? { contacts: [{ name: first.contact_name ?? "", email: first.contact_email ?? "", billing: true }] } : {}),
+    };
+  };
+
   const save = async () => {
     if (!canSave || !clientId) return;
     setSaving(true);
@@ -322,6 +334,7 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
         payment_days: paymentDays,
         phases, team,
         status: "open",
+        ...projectBillTo(),
       });
       if (error) { alert(`Could not create project: ${error.message}`); return; }
 

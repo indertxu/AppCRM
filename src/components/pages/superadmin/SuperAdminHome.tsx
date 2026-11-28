@@ -20,6 +20,7 @@ import SuperAdminCreate, { NewLoginModal } from "./SuperAdminCreate";
 import { unseenClientChanges } from "../../api/billingApi";
 import "./SuperAdmin.css";
 import "./SuperAdminModern.css";
+import "./SuperAdminGlass.css";
 import { NumInput } from "../../framework/NumInput";
 
 /* =====================================================================
@@ -33,14 +34,15 @@ export const TENANT_COLORS = ["#12b57f", "#3b82f6", "#f59e0b", "#8b5cf6", "#ec48
 export const colorOf = (i: number) => TENANT_COLORS[i % TENANT_COLORS.length];
 
 export type Tab = "overview" | "companies" | "users" | "costs" | "usage" | "data" | "settings";
-const NAV: { key: Tab; label: string; icon: typeof LayoutDashboard }[] = [
-  { key: "overview", label: "Overview", icon: LayoutDashboard },
-  { key: "companies", label: "Companies", icon: Building2 },
-  { key: "users", label: "Users", icon: Users },
-  { key: "costs", label: "Costs", icon: Wallet },
-  { key: "usage", label: "Usage", icon: Activity },
-  { key: "data", label: "Data & storage", icon: Database },
-  { key: "settings", label: "Cost sources", icon: Plug },
+/** Each page of the console has its own colour (its icon tile glows in it when open). */
+const NAV: { key: Tab; label: string; icon: typeof LayoutDashboard; c1: string; c2: string }[] = [
+  { key: "overview", label: "Overview", icon: LayoutDashboard, c1: "#c084fc", c2: "#ec4899" },
+  { key: "companies", label: "Companies", icon: Building2, c1: "#34d399", c2: "#0ea371" },
+  { key: "users", label: "Users", icon: Users, c1: "#60a5fa", c2: "#2563eb" },
+  { key: "costs", label: "Costs", icon: Wallet, c1: "#fbbf24", c2: "#f97316" },
+  { key: "usage", label: "Usage", icon: Activity, c1: "#fb7185", c2: "#e11d48" },
+  { key: "data", label: "Data & storage", icon: Database, c1: "#22d3ee", c2: "#0891b2" },
+  { key: "settings", label: "Cost sources", icon: Plug, c1: "#d9f99d", c2: "#84cc16" },
 ];
 
 /** the period every number covers (remembered per browser) */
@@ -194,7 +196,8 @@ export function Shell({ tab, onTab, children, scrollKey, ready = true }: { tab: 
     return () => { window.removeEventListener("sa:billing-seen", load); window.removeEventListener("focus", load); };
   }, []);
   return (
-    <div className={`sa sa-mod ${arrive.phase !== "none" ? `is-arriving is-arrive-${arrive.phase}` : ""}`}>
+    <div className={`sa sa-mod sa-glass ${arrive.phase !== "none" ? `is-arriving is-arrive-${arrive.phase}` : ""}`}>
+      <i className="sa-glass-amb" aria-hidden="true"><b /><b /><b /></i>
       <Arrival phase={arrive.phase} ticked={arrive.ticked} />
       <aside className="sa-side">
         <div className="sa-brand">
@@ -206,15 +209,16 @@ export function Shell({ tab, onTab, children, scrollKey, ready = true }: { tab: 
             const I = n.icon;
             return (
               // a click shouldn't keep the sidebar open (it opens on hover, or on keyboard focus)
-              <button key={n.key} className={`sa-nav-item ${tab === n.key ? "is-on" : ""}`} onClick={(e) => { e.currentTarget.blur(); onTab(n.key); }} aria-label={n.label}>
-                <I size={17} strokeWidth={1.9} /> <span>{n.label}</span>
+              <button key={n.key} className={`sa-nav-item ${tab === n.key ? "is-on" : ""}`} onClick={(e) => { e.currentTarget.blur(); onTab(n.key); }} aria-label={n.label}
+                style={{ ["--c1" as string]: n.c1, ["--c2" as string]: n.c2 }}>
+                <em className="sa-nav-ico" aria-hidden="true"><I size={17} strokeWidth={2} /></em> <span>{n.label}</span>
                 {n.key === "companies" && billNew > 0 && <b className="sa-nav-dot" title={`${billNew} ${billNew === 1 ? "company" : "companies"} changed their billing`}>{billNew}</b>}
               </button>
             );
           })}
         </nav>
         <button className="sa-nav-item sa-nav-out" onClick={() => supabase.auth.signOut({ scope: "local" })} aria-label="Sign out">
-          <LogOut size={17} strokeWidth={1.9} /> <span>Sign out</span>
+          <em className="sa-nav-ico" aria-hidden="true"><LogOut size={17} strokeWidth={2} /></em> <span>Sign out</span>
         </button>
       </aside>
       <main className="sa-main" ref={main}>{children}</main>
@@ -625,7 +629,7 @@ export default function SuperAdminHome() {
 
 /* ---------- overview ---------- */
 const COST_COLORS: Record<string, string> = {
-  supabase: "#12b57f", compute: "#10b981", db: "#3b82f6", files: "#6366f1", egress: "#8b5cf6", mau: "#ec4899",
+  supabase: "#a855f7", compute: "#8b5cf6", db: "#3b82f6", files: "#ec4899", egress: "#22d3ee", mau: "#14b8a6",
   hosting: "#f59e0b", email: "#f97316", ai: "#f43f5e",
 };
 const costColor = (k: string) => COST_COLORS[k] ?? "#84cc16";
@@ -633,6 +637,55 @@ const costColor = (k: string) => COST_COLORS[k] ?? "#84cc16";
 function measuredSince(d: Dashboard) {
   const first = d.daily.length ? d.daily[0].day : null;
   return first;
+}
+
+/* ---------- the overview, 2026-11-26: glowing glass widgets, charts with depth ---------- */
+/** A small ring (0–1), for the widgets. */
+function Ring({ v, size = 64, stroke = 8, track = "rgba(255,255,255,0.18)", color = "#fff" }: { v: number; size?: number; stroke?: number; track?: string; color?: string }) {
+  const r = (size - stroke) / 2, C = 2 * Math.PI * r;
+  const k = Math.max(0, Math.min(1, v));
+  return (
+    <svg className="sax-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+        strokeDasharray={`${Math.max(0.001, k * C)} ${C}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ ["--len" as string]: k * C, ["--c" as string]: C }} />
+    </svg>
+  );
+}
+/** One of the six glowing widgets on top. */
+function Widget({ tone, label, value, sub, children, onClick }: { tone: string; label: string; value: ReactNode; sub?: ReactNode; children?: ReactNode; onClick?: () => void }) {
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag className={`sax-w is-${tone}`} onClick={onClick} type={onClick ? "button" : undefined}>
+      <i className="sax-w-glow" aria-hidden="true" />
+      <span className="sax-w-k">{label}</span>
+      <b className="sax-w-v">{value}</b>
+      {sub && <span className="sax-w-s">{sub}</span>}
+      {children && <span className="sax-w-g" aria-hidden="true">{children}</span>}
+    </Tag>
+  );
+}
+/** The cost split as a ring with thickness, tilted (the money card). */
+function Donut3D({ parts, center, sub }: { parts: { key: string; label: string; value: number; color: string }[]; center: ReactNode; sub?: ReactNode }) {
+  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
+  const R = 50, C = 2 * Math.PI * R;
+  let acc = 0;
+  const segs = parts.map((p) => { const len = (p.value / total) * C; const s = { ...p, len, off: acc }; acc += len; return s; });
+  const ring = (dx: number, depth: boolean) => segs.map((s) => (
+    <circle key={`${s.key}-${dx}`} cx="70" cy="70" r={R} fill="none" strokeWidth="20" pathLength={C}
+      stroke={depth ? `color-mix(in srgb, ${s.color} 58%, #000)` : s.color}
+      strokeDasharray={`${Math.max(0, s.len - (segs.length > 1 ? 1.4 : 0))} ${C}`} strokeDashoffset={-s.off}
+      transform={`translate(0 ${dx}) rotate(-90 70 70)`} />
+  ));
+  return (
+    <div className="sax-donut">
+      <svg viewBox="0 0 140 140" aria-hidden="true">
+        {[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((dx) => <g key={dx}>{ring(dx, true)}</g>)}
+        {ring(0, false)}
+      </svg>
+      <div className="sax-donut-c"><b>{center}</b>{sub && <span>{sub}</span>}</div>
+    </div>
+  );
 }
 
 function Overview({ d, m, c, tools, onTenant, onSources }: { d: Dashboard; m: CostModel; c: CostSettings; tools: ReactNode; onTenant: (id: string) => void; onSources: () => void }) {
@@ -649,74 +702,131 @@ function Overview({ d, m, c, tools, onTenant, onSources }: { d: Dashboard; m: Co
   const pages = Object.entries(d.pages.reduce<Record<string, number>>((a, p) => { a[p.page] = (a[p.page] ?? 0) + p.seconds; return a; }, {}))
     .sort((a, b) => b[1] - a[1]).slice(0, 8);
   const since = measuredSince(d);
+  const dbMax = SUPABASE_UNITS.db_included_gb * 1024 ** 3, fileMax = SUPABASE_UNITS.file_included_gb * 1024 ** 3;
+  // the activity of the whole platform, day by day (the pulse line) and per company (its sparkline)
+  const totalDay = days.map((_, i) => series.reduce((a, s) => a + (s.values[i] ?? 0), 0));
+  const pulse = [...series].map((s) => ({ ...s, total: s.values.reduce((a, b) => a + b, 0), t: d.tenants.find((x) => x.id === s.key) })).sort((a, b) => b.total - a.total);
+  const pulseMax = Math.max(1, ...pulse.map((p) => p.total));
+  const busiest = pulse[0];
+  const coBars = [...d.tenants].sort((a, b) => b.seconds + b.changes - (a.seconds + a.changes)).slice(0, 7);
+  const coMax = Math.max(1, ...coBars.map((t) => t.seconds || t.changes));
+  const W = 600, H = 120;
+  const pmax = Math.max(1, ...totalDay);
+  const px = (i: number) => (days.length === 1 ? W / 2 : (i / (days.length - 1)) * W);
+  const py = (v: number) => H - 6 - (Math.sqrt(v / pmax) * (H - 18));
+  const line = totalDay.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(" ");
   return (
-    <>
-      <Head kicker="Platform console" title="Overview" sub={`Last ${d.days} days · storage as of ${d.snapshot_day ? new Date(d.snapshot_day).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—"}`} right={tools}>
-        <div className="sa-kpis">
-          <Kpi label="Monthly cost" value={fmtMoney(m.total, c.currency)} sub={`${fmtMoney(m.fixed, c.currency)} fixed · ${fmtMoney(m.usage, c.currency)} usage · ${fmtMoney(m.ai, c.currency)} AI`} />
-          {revenue > 0
-            ? <Kpi label="Monthly margin" value={fmtMoney(revenue - m.total, c.currency)} sub={`${Math.round(((revenue - m.total) / revenue) * 100)}% of ${fmtMoney(revenue, c.currency)} revenue`} tone={revenue - m.total < 0 ? "bad" : undefined} />
-            : <Kpi label="Cost per user" value={fmtMoney(people ? m.total / people : 0, c.currency)} sub={`${people} active users`} />}
-          <Kpi label="Companies" value={`${active}`} sub={`${d.tenants.length - active} disabled · ${d.tenants.length} in total`} />
-          <Kpi label="Users" value={fmtNum(people)} sub={`${d.mau} signed in last 30 days${hasTime ? ` · ${usedApp} used the app` : ""}`} />
-          <Kpi label="Database" value={fmtBytes(d.db_bytes)} meter={d.db_bytes / (SUPABASE_UNITS.db_included_gb * 1024 ** 3)} sub={`of ${SUPABASE_UNITS.db_included_gb} GB included`} tone={d.db_bytes > SUPABASE_UNITS.db_included_gb * 1024 ** 3 * 0.85 ? "warn" : undefined} />
-          <Kpi label="Files" value={fmtBytes(d.file_bytes)} meter={d.file_bytes / (SUPABASE_UNITS.file_included_gb * 1024 ** 3)} sub={`${fmtNum(d.file_count)} files · ${SUPABASE_UNITS.file_included_gb} GB included`} />
-        </div>
-      </Head>
+    <div className="sax-ov">
+      <Head kicker="Platform console" title="Overview" sub={`Last ${d.days} days · storage as of ${d.snapshot_day ? new Date(d.snapshot_day).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—"}`} right={tools} />
+
+      {/* six widgets that glow */}
+      <div className="sax-ws">
+        <Widget tone="violet" label="Monthly cost" value={fmtMoney(m.total, c.currency)} sub={`${fmtMoney(m.fixed, c.currency)} fixed · ${fmtMoney(m.usage, c.currency)} usage · ${fmtMoney(m.ai, c.currency)} AI`}>
+          <Ring v={m.total ? m.fixed / m.total : 0} color="#fff" />
+        </Widget>
+        {revenue > 0
+          ? <Widget tone="lime" label="Monthly margin" value={fmtMoney(revenue - m.total, c.currency)} sub={<><em className="sax-up">{revenue - m.total >= 0 ? "↑" : "↓"} {Math.round(((revenue - m.total) / revenue) * 100)}%</em> of {fmtMoney(revenue, c.currency)}</>} />
+          : <Widget tone="lime" label="Cost per user" value={fmtMoney(people ? m.total / people : 0, c.currency)} sub={<><em className="sax-up">{people}</em> active users</>} />}
+        <Widget tone="sky" label="Companies" value={active} sub={`${d.tenants.length - active} disabled · ${d.tenants.length} in total`}>
+          <span className="sax-mb">{coBars.map((t, i) => <i key={t.id} style={{ height: `${Math.max(10, ((t.seconds || t.changes) / coMax) * 100)}%`, ["--i" as string]: i }} title={t.name} />)}</span>
+        </Widget>
+        <Widget tone="ember" label="Users" value={fmtNum(people)} sub={`${d.mau} signed in · 30 days${hasTime ? ` · ${usedApp} used the app` : ""}`}>
+          <Ring v={people ? d.mau / people : 0} color="#fff" />
+        </Widget>
+        <Widget tone="teal" label="Database" value={fmtBytes(d.db_bytes)} sub={`${Math.round((d.db_bytes / dbMax) * 100)}% of ${SUPABASE_UNITS.db_included_gb} GB included`}>
+          <Ring v={d.db_bytes / dbMax} color="#fff" />
+        </Widget>
+        <Widget tone="indigo" label="Files" value={fmtBytes(d.file_bytes)} sub={`${fmtNum(d.file_count)} files · ${SUPABASE_UNITS.file_included_gb} GB included`}>
+          <Ring v={d.file_bytes / fileMax} color="#fff" />
+        </Widget>
+      </div>
+
       {m.missing.length > 0 && (
-        <div className="sa-connect">
+        <div className="sa-connect sax-glass sax-connect">
           <AlertTriangle size={16} strokeWidth={2} />
           <span><b>{m.missing.map((p) => PROVIDERS[p].name).join(", ")}</b> {m.missing.length === 1 ? "isn't" : "aren't"} connected yet, so {m.missing.length === 1 ? "its cost is" : "their costs are"} {m.missing.includes("supabase") || m.missing.includes("anthropic") ? "estimated from list prices" : "missing"}.</span>
           <button className="sa-btn" onClick={onSources}><Plug size={14} /> <span>Connect</span></button>
         </div>
       )}
       {!hasTime && <Note>Time in the app, requests and data transfer are measured from this release on{since ? ` (first data ${since})` : ""}. Until there is some, activity shows the data changes people made, and costs are split by those.</Note>}
+
+      {/* activity by company + where the money goes */}
       <div className="sa-row sa-row-wide">
-        <Card title="Activity by company" sub={metric === "time" ? "Time actively using the app, per day" : metric === "requests" ? "Requests to the server, per day" : "Records created, edited or imported, per day"}
+        <Card className="sax-card sax-act" title="Activity by company" sub={metric === "time" ? "Time actively using the app, per day" : metric === "requests" ? "Requests to the server, per day" : "Records created, edited or imported, per day"}
           right={<div className="sa-seg is-sm">{(["time", "requests", "changes"] as const).map((k) => <button key={k} className={metric === k ? "is-on" : ""} onClick={() => setMetric(k)}>{k === "time" ? "Time" : k === "requests" ? "Requests" : "Changes"}</button>)}</div>}>
-          <TimeChart days={days} series={series} fmt={fmtM} />
+          <TimeChart days={days} series={series} fmt={fmtM} height={220} />
           <Legend items={series.map((s) => ({ key: s.key, label: s.label, color: s.color, value: fmtM(s.values.reduce((a, b) => a + b, 0)) }))} />
         </Card>
-        <Card title="Where the money goes" sub="Monthly run-rate">
-          <div className="sa-donut-wrap">
-            <Donut parts={parts} center={fmtMoney(m.total, c.currency)} sub="per month" />
-            <Legend items={parts.map((p) => ({ key: p.key, label: p.label, color: p.color, value: fmtMoney(p.value, c.currency) }))} />
+        <Card className="sax-card sax-money" title="Where the money goes" sub="Monthly run-rate">
+          <Donut3D parts={parts} center={fmtMoney(m.total, c.currency)} sub="per month" />
+          <Legend items={parts.map((p) => ({ key: p.key, label: p.label, color: p.color, value: fmtMoney(p.value, c.currency) }))} />
+        </Card>
+      </div>
+
+      {/* the platform's pulse + every company's own line */}
+      <div className="sa-row sa-row-wide">
+        <Card className="sax-card sax-pulse" title="Platform pulse" sub={`All companies together · ${metric === "time" ? "time in the app" : metric === "requests" ? "requests" : "changes"}`}
+          right={<span className="sax-chip">{fmtM(totalDay.reduce((a, b) => a + b, 0))}</span>}>
+          <svg className="sax-pulse-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="sax-pf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a855f7" stopOpacity="0.42" /><stop offset="1" stopColor="#22d3ee" stopOpacity="0" /></linearGradient>
+              <linearGradient id="sax-ps" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#22d3ee" /><stop offset="0.5" stopColor="#a855f7" /><stop offset="1" stopColor="#ec4899" /></linearGradient>
+            </defs>
+            {[0.25, 0.5, 0.75].map((g) => <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} className="sax-pulse-grid" />)}
+            <polygon points={`0,${H} ${line} ${W},${H}`} fill="url(#sax-pf)" />
+            <polyline points={line} fill="none" stroke="url(#sax-ps)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="sax-pulse-line" />
+          </svg>
+          <div className="sax-pulse-x">
+            {days.filter((_, i) => i % Math.max(1, Math.round(days.length / 6)) === 0).map((dd) => <span key={dd}>{new Date(dd).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>)}
+          </div>
+          {busiest && busiest.total > 0 && <p className="sax-pulse-note"><i style={{ background: busiest.color }} /><b>{busiest.label}</b> is the busiest — {Math.round((busiest.total / Math.max(1, totalDay.reduce((a, b) => a + b, 0))) * 100)}% of all activity.</p>}
+        </Card>
+        <Card className="sax-card sax-cos" title="Companies" sub="Their activity line and share">
+          <div className="sax-cos-list">
+            {pulse.map((p) => (
+              <button key={p.key} type="button" className="sax-co" onClick={() => onTenant(p.key)} style={{ ["--c" as string]: p.color }}>
+                <span className="sax-co-av">{initials(p.label)}</span>
+                <span className="sax-co-t"><b>{p.label}</b><small>{p.t ? `${p.t.users - p.t.deactivated} users${p.t.plan === "base" ? " · Base" : ""}` : ""}</small></span>
+                <Spark values={p.values} color={p.color} />
+                <span className="sax-co-v"><b>{fmtM(p.total)}</b><i style={{ width: `${(p.total / pulseMax) * 100}%` }} /></span>
+              </button>
+            ))}
           </div>
         </Card>
       </div>
 
       <div className="sa-row">
-        <Card title="Cost by company" sub={`Fixed costs split by ${allocLabel(c.allocation).toLowerCase()}`}>
+        <Card className="sax-card" title="Cost by company" sub={`Fixed costs split by ${allocLabel(c.allocation).toLowerCase()}`}>
           <HBars fmt={(v) => fmtMoney(v, c.currency)} rows={[...m.tenants].sort((a, b) => b.total - a.total).map((t) => ({
             key: t.id, value: t.total,
             label: <button className="sa-link" onClick={() => onTenant(t.id)}>{t.name}</button>,
             sub: t.margin != null ? `${fmtMoney(t.margin, c.currency)} margin` : `${fmtMoney(t.perUser, c.currency)} / user`,
-            parts: [{ value: t.fixed, color: "#12b57f" }, { value: t.db + t.files + t.egress + t.mau, color: "#3b82f6" }, { value: t.ai, color: "#f43f5e" }],
+            parts: [{ value: t.fixed, color: "#a855f7" }, { value: t.db + t.files + t.egress + t.mau, color: "#22d3ee" }, { value: t.ai, color: "#f43f5e" }],
           }))} />
-          <Legend items={[{ key: "f", label: "Fixed share", color: "#12b57f" }, { key: "u", label: "Usage", color: "#3b82f6" }, { key: "a", label: "AI", color: "#f43f5e" }]} />
+          <Legend items={[{ key: "f", label: "Fixed share", color: "#a855f7" }, { key: "u", label: "Usage", color: "#22d3ee" }, { key: "a", label: "AI", color: "#f43f5e" }]} />
         </Card>
-        <Card title="Data stored by company" sub="Database rows + files">
+        <Card className="sax-card" title="Data stored by company" sub="Database rows + files">
           <HBars fmt={fmtBytes} rows={[...d.tenants].sort((a, b) => (b.db_bytes + b.file_bytes) - (a.db_bytes + a.file_bytes)).map((t) => ({
             key: t.id, value: t.db_bytes + t.file_bytes,
             label: <button className="sa-link" onClick={() => onTenant(t.id)}>{t.name}</button>,
             sub: `${fmtNum(t.db_rows)} rows · ${fmtNum(t.file_count)} files`,
-            parts: [{ value: t.db_bytes, color: "#3b82f6" }, { value: t.file_bytes, color: "#8b5cf6" }],
+            parts: [{ value: t.db_bytes, color: "#3b82f6" }, { value: t.file_bytes, color: "#ec4899" }],
           }))} />
-          <Legend items={[{ key: "d", label: "Database", color: "#3b82f6" }, { key: "f", label: "Files", color: "#8b5cf6" }]} />
+          <Legend items={[{ key: "d", label: "Database", color: "#3b82f6" }, { key: "f", label: "Files", color: "#ec4899" }]} />
         </Card>
       </div>
 
       <div className="sa-row">
-        <Card title="Most used pages" sub="Active time, all companies">
+        <Card className="sax-card" title="Most used pages" sub="Active time, all companies">
           {pages.length
-            ? <HBars fmt={fmtDur} rows={pages.map(([p, v]) => ({ key: p, label: pageLabel(p), value: v, color: "#12b57f" }))} />
+            ? <HBars fmt={fmtDur} rows={pages.map(([p, v], i) => ({ key: p, label: pageLabel(p), value: v, color: ["#a855f7", "#8b5cf6", "#6366f1", "#3b82f6", "#0ea5e9", "#06b6d4", "#14b8a6", "#10b981"][i % 8] }))} />
             : <Empty>Page time appears here as soon as people use the app with this version.</Empty>}
         </Card>
-        <Card title="Biggest tables" sub="Whole platform, on disk (data + indexes)">
-          <HBars fmt={fmtBytes} rows={d.tables_top.slice(0, 8).map((t) => ({ key: t.name, label: <code>{t.name}</code>, sub: `${fmtNum(t.rows)} rows`, value: t.bytes, color: "#3b82f6" }))} />
+        <Card className="sax-card" title="Biggest tables" sub="Whole platform, on disk (data + indexes)">
+          <HBars fmt={fmtBytes} rows={d.tables_top.slice(0, 8).map((t, i) => ({ key: t.name, label: <code>{t.name}</code>, sub: `${fmtNum(t.rows)} rows`, value: t.bytes, color: ["#f97316", "#fb923c", "#f59e0b", "#eab308", "#facc15", "#a3e635", "#84cc16", "#22c55e"][i % 8] }))} />
         </Card>
       </div>
-    </>
+    </div>
   );
 }
 
