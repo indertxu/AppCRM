@@ -205,6 +205,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-28 23:35 · Base · Tasks: a clear loading state until the tasks are in (no empty list first)
+- files: src/base/pages/homepage/shared/{HomeTodo.tsx, TicketsModern.css}
+- The desk showed "Nothing on your plate" for a moment: the tasks came back before the people (who "me" is), so "Mine" was empty until both were in. The desk now waits for both (`dirDone`: the people loaded or failed) before showing the list or the board — until then the loading rows / columns, and "Mine ···" instead of a 0.
+- The loading state was white on the white list (looked empty): rows and cards now on a soft grey, darker shimmer, the "Loading tasks…" pill in mint with a bigger spinner (a BASE block at the end of TicketsModern.css; IDEA→ENT: Enterprise has the same race and the same pale skeleton).
+- tags: none
+- deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
 ### 2026-11-28 23:50 · Base · Tasks: Enterprise's task desk as of today (loading, board picking, Archived, calendar to-do panel, photos)
 - files: src/base/pages/homepage/shared/{HomeTodo.tsx, TicketsModern.css (Enterprise's, unchanged otherwise)}, src/base/framework/avatars.tsx, src/base/api/appUrl.ts (new: Base's copy of Enterprise's publicOrigin), src/base/pages/calendar/{CalendarPage.tsx, CalendarTodo.css (new, Enterprise's)}
 - Everything Enterprise changed in HomeTodo.tsx / TicketsModern.css / avatars.tsx since c21ca04 (the version Base's desk was ported from on 23 Nov), applied to Base's copy (patch; the hunks on Enterprise-only parts adapted). In short:

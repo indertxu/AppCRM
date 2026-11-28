@@ -2099,3 +2099,15 @@ html body .td.tdw .tdw-nt-tiles > .tdw-nt-none { max-width: 300px; padding: 4px 
 .tkp2-sec-wait b:nth-child(3) { animation-delay: 0.3s; }
 @keyframes tkld-dot { 0%, 100% { opacity: 0.25; transform: none; } 40% { opacity: 0.9; transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .tkld *, .tkp2-sec-wait b { animation: none !important; opacity: 1; } }
+
+/* ===== BASE (2026-11-28): the loading state has to read as "loading", not as an empty page.
+   Rows and cards on a soft grey (they were white on the white list), darker shimmering bars,
+   and the "Loading tasks…" pill in the desk's mint with a bigger spinner. ===== */
+.tkld-row, .tkld-card { background: #f3f6f4; box-shadow: none; }
+.tkld-col { background: #eef2f0; }
+.tkld :is(.tkld-th i, .tkld-th b, .tkld-cb, .tkld-dot, .tkld-t b, .tkld-t em, .tkld-chip, .tkld-av, .tkld-colh i, .tkld-colh b, .tkld-card b, .tkld-card i, .tkld-card em) {
+  background: linear-gradient(90deg, #dfe6e2 0%, #cbd5d0 40%, #dfe6e2 80%); background-size: 260% 100%;
+}
+.tkld-pill { height: 36px; padding: 0 16px 0 12px; background: #e4f5ec; color: #0a6a4a; box-shadow: 0 8px 18px -12px rgba(12, 135, 95, 0.55); font-size: 13px; }
+.tkld-spin { width: 18px; height: 18px; border-color: rgba(18, 163, 116, 0.22); border-top-color: #12a374; }
+.tkld { animation-duration: 0.18s; }

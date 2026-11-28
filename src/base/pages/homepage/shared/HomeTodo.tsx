@@ -2198,6 +2198,9 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   const isT = kind === "ticket";
   const noun = isT ? "ticket" : "task";
   const [dir, setDir] = useState<Directory | null>(null);
+  /** The people (who "me" is) have come back — or failed. Until then "Mine" can't be worked out, so the desk shows it's loading
+      instead of an empty "Nothing on your plate" that fills a moment later. */
+  const [dirDone, setDirDone] = useState(false);
   useDirNames(setDir);
   const [types, setTypes] = useState<string[]>(DEFAULT_TYPES);
   const [tab, setTab] = useState<DeskTab>(scope ? "all" : "mine");
@@ -2275,7 +2278,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   useEffect(() => {
     reload();
     reloadMail();
-    loadDirectory().then(setDir).catch(() => {});
+    loadDirectory().then(setDir).catch(() => {}).finally(() => setDirDone(true));
     loadTicketTypes().then(setTypes).catch(() => {});
     loadSla().then((r) => setSla(r.sla)).catch(() => setSla(DEFAULT_SLA));
     if (!TASKS_ONLY) getMailStatus().then(setMailSt).catch(() => {});
@@ -2724,7 +2727,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
     </div>
   );
 
-  const list = !data ? <DeskLoading what={kind === "task" ? "tasks" : "tickets"} /> : !sorted.length ? (
+  const list = !data || !dirDone ? <DeskLoading what={kind === "task" ? "tasks" : "tickets"} /> : !sorted.length ? (
     <div className="tk-empty">
       <span className="tk-empty-ico"><TkIco d={view === "done" ? "check" : "inbox"} /></span>
       <b>{q || fPrio || fType ? `No ${noun} matches` : view === "done" ? (isT ? "Nothing resolved lately" : "Nothing done lately") : tab === "mine" ? (isT ? "No conversations waiting on you" : "Nothing on your plate") : `No open ${noun}s here`}</b>
@@ -3213,7 +3216,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
       link: <ColumnHead label="Linked to" view={hv} onView={setHv} fields={[hf("link")]} rows={headRows} />,
       own: <ColumnHead label="Owner" view={hv} onView={setHv} fields={[hf("owner")]} rows={headRows} />,
     };
-    const listView = !data ? <DeskLoading what={isT ? "tickets" : "tasks"} /> : !sorted.length ? (
+    const listView = !data || !dirDone ? <DeskLoading what={isT ? "tickets" : "tasks"} /> : !sorted.length ? (
       <div className="tk-empty">
         <span className="tk-empty-ico"><TkIco d={view === "done" ? "check" : "inbox"} /></span>
         <b>{filtered ? `No ${noun} matches` : view === "done" ? (isT ? "Nothing resolved lately" : "Nothing done lately") : tab === "mine" ? (isT ? "No conversations waiting on you" : "Nothing on your plate") : `No open ${noun}s here`}</b>
@@ -3369,7 +3372,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
               <div className="tkp2-picks" data-flip="picks">
                 {!scope && <button type="button" className={`tkp2-pick ${hmenu?.k === "scope" ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={hmenu?.k === "scope"} title={cur.hint}
                   onClick={(e) => setHmenu(hmenu?.k === "scope" ? null : { k: "scope", at: e.currentTarget.getBoundingClientRect() })}>
-                  <TkIco d={cur.icon} /><span>{cur.label}</span>{data ? <i>{counts[tab]}</i> : <i className="tkp2-sec-wait" aria-label="Loading"><b /><b /><b /></i>}<TkIco d="chev" className="tkp2-pick-chev" />
+                  <TkIco d={cur.icon} /><span>{cur.label}</span>{data && dirDone ? <i>{counts[tab]}</i> : <i className="tkp2-sec-wait" aria-label="Loading"><b /><b /><b /></i>}<TkIco d="chev" className="tkp2-pick-chev" />
                 </button>}
                 <button type="button" className={`tkp2-pick is-quick ${qx ? `is-set is-${qx.tone}` : ""} ${hmenu?.k === "quick" ? "is-open" : ""}`} aria-haspopup="menu" aria-expanded={hmenu?.k === "quick"} title="Quick filters"
                   onClick={(e) => setHmenu(hmenu?.k === "quick" ? null : { k: "quick", at: e.currentTarget.getBoundingClientRect() })}>
@@ -3475,7 +3478,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
         <div className="tkp2-body">
           <div className="tkp2-main">
             <SectionSwap k={`${section}:${pane === "inbox" ? "" : board ? "board" : "list"}`} rank={section === "inbox" ? 0 : section === "ticket" ? 1 : 2}>
-              {pane === "inbox" ? inboxPane : board ? (data ? boardView : <DeskLoading board what={kind === "task" ? "tasks" : "tickets"} />) : listView}
+              {pane === "inbox" ? inboxPane : board ? (data && dirDone ? boardView : <DeskLoading board what={kind === "task" ? "tasks" : "tickets"} />) : listView}
             </SectionSwap>
           </div>
           <SlidePane wide={sideMail ? mailWide : wide}>
