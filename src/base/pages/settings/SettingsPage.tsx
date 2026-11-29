@@ -26,7 +26,8 @@ import AccountSettings from "./AccountSettings";
 import { readDockMode, modeFromDetail, dockModeFrom, DOCK_MODE_EVENT, type DockLabelMode } from "../../framework/dockPrefs";
 import { LANGS, getLang } from "../../../components/framework/i18n/i18n";
 import { loadPrefs, isSalesLead } from "../companies/companiesApi";
-import { CompanySettings, SettingsShell } from "../companies/CompaniesPage";
+import { CompanySettings, SettingsShell, SettingsHubCtx } from "../companies/CompaniesPage";
+import { AutoInvoiceSettings } from "../billing/AutoInvoiceModal";
 import { ContactSettings } from "../contacts/ContactsPage";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./SettingsPage.css";
@@ -35,7 +36,7 @@ import "./SettingsModern.css";
 const levelLabel = (id: string | null) => (id ? levelName(id) : "—");
 
 type View = "home" | "users" | "organization" | "account" | "company" | "interface" | "integrations" | "catalog" | "tasks" | "mgmtpage" | "clientpage" | "companiespage" | "contactspage"
-  | "ticketspage" | "calendarpage" | "projectspage" | "successpage" | "marketingpage";
+  | "ticketspage" | "calendarpage" | "projectspage" | "successpage" | "marketingpage" | "billingpage";
 /** Which Page-access panel opens each view (Settings → Organization → Page access → Settings). */
 const VIEW_PANEL: Partial<Record<View, string>> = {
   organization: "settings.organization",
@@ -47,6 +48,7 @@ const VIEW_PANEL: Partial<Record<View, string>> = {
 const VIEW_PAGES: Partial<Record<View, PageKey[]>> = {
   catalog: ["clients", "projects"],
   mgmtpage: ["management"],
+  billingpage: ["management"],
   companiespage: ["companies"],
   contactspage: ["contacts"],
   clientpage: ["clients"],
@@ -96,16 +98,17 @@ export default function SettingsPage() {
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
-    const v = (location.state as any)?.settingsView as View | undefined;
-    if (!v) return;
+    const v0 = (location.state as any)?.settingsView as View | undefined;
+    if (!v0) return;
+    const v: View = v0 === "mgmtpage" ? "billingpage" : v0;   // Management's settings are part of Billing's now
     setView(v);
     navigate(location.pathname, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
   // Global search → Settings › a section (deep link "settings/<view>[/<tab>]").
   useNavSection("/settings", 0, (part) => {
-    const views: View[] = ["home", "organization", "account", "company", "interface", "catalog", "tasks", "mgmtpage", "clientpage", "companiespage", "contactspage", "ticketspage", "calendarpage", "projectspage", "successpage", "marketingpage"];
-    if ((views as string[]).includes(part)) setView(part as View);
+    const views: View[] = ["home", "organization", "account", "company", "interface", "catalog", "tasks", "mgmtpage", "clientpage", "companiespage", "contactspage", "ticketspage", "calendarpage", "projectspage", "successpage", "marketingpage", "billingpage"];
+    if ((views as string[]).includes(part)) setView((part === "mgmtpage" ? "billingpage" : part) as View);
   });
   // A panel switched off in Page access can't be opened (also not while it's open).
   /** May this person open a settings section: its panel isn't switched off and they can open its page. */
@@ -118,6 +121,24 @@ export default function SettingsPage() {
     return true;
   };
   const view: View = viewOpen(viewRaw) ? viewRaw : "home";
+  /* BASE 2026-11-29: the pages' settings grouped as the menu: Orbit and Growth each open on their first page, with a switch */
+  const HUBS: { k: string; title: string; members: { v: View; label: string }[] }[] = [
+    { k: "orbit", title: "Orbit", members: [{ v: "companiespage", label: "Companies" }, { v: "contactspage", label: "Contacts" }, { v: "clientpage", label: "Clients" }, { v: "projectspage", label: "Projects" }] },
+    { k: "growth", title: "Growth", members: [{ v: "successpage", label: "Customer success" }, { v: "marketingpage", label: "Marketing" }] },
+  ];
+  const memberOpen = (v: View) => viewOpen(v) && (crmLead || (v !== "companiespage" && v !== "contactspage"));
+  const hubOf = (v: View) => HUBS.find((h) => h.members.some((m) => m.v === v)) ?? null;
+  const hubSwitch = (v: View) => {
+    const h = hubOf(v); if (!h) return null;
+    const ms = h.members.filter((m) => memberOpen(m.v));
+    if (ms.length < 2) return null;
+    return (
+      <div className="sx-hubseg" role="tablist" aria-label={h.title}>
+        <b>{h.title}</b>
+        {ms.map((m) => <button key={m.v} type="button" role="tab" aria-selected={m.v === v} className={m.v === v ? "is-on" : ""} onClick={() => setView(m.v)}>{m.label}</button>)}
+      </div>
+    );
+  };
   const seesCompanyCards = (["organization", "catalog"] as View[]).some((v) => viewOpen(v));
   const [homeQ, setHomeQ] = useState("");
   // BASE: the home's switch — every column, or only one of them (remembered per browser)
@@ -277,19 +298,24 @@ export default function SettingsPage() {
         icon: I("M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-2h12v2"), stats: [[fmt(stats?.employees), "people"], [fmt(stats?.departments), "departments"]] },
       { v: "catalog", title: "Products & Services", sub: "What you sell, its kind and its price", accent: "#3c9ae0", keys: "catalog price products services tiers kinds",
         icon: I("M3 7l9-4 9 4-9 4-9-4z", "M3 7v10l9 4 9-4V7", "M12 11v10"), stats: [[fmt(stats?.products), "products"], [fmt(stats?.services), "services"]] },
-      { v: "company", title: "Plan & billing", sub: "Your plan, who Next bills and the invoices", accent: "#0a6f4d", keys: "plan billing invoices tax cif vat entity subscription seats users company",
+      { v: "company", title: "Plan & subscription", sub: "Your Next plan, who Next bills and its invoices", accent: "#0a6f4d", keys: "plan billing invoices tax cif vat entity subscription seats users company",
         icon: I("M3 7h18v12H3z", "M3 11h18M7 15h4") },
       // BASE: no proposals, so no proposal template
       // BASE: no task settings (predefined tasks / processes)
     ];
+    // BASE 2026-11-29: one tile per page of the menu — Orbit and Growth hold several pages' settings, Billing holds Management's
+    const firstOf = (k: string) => HUBS.find((h) => h.k === k)!.members.find((m) => memberOpen(m.v))?.v ?? null;
+    const orbitV = firstOf("orbit"), growthV = firstOf("growth");
     const pageTiles: Tile[] = [
-      { v: "companiespage", title: "Companies", sub: "Fields, sectors, sources, import & clean-up", accent: "#d98324", keys: "companies fields sectors sources import", icon: I("M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4M9 9h.01M15 9h.01M9 13h.01M15 13h.01") },
-      { v: "contactspage", title: "Contacts", sub: "Fields, import, export & clean-up", accent: "#e0574b", keys: "contacts people fields import", icon: I("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8") },
-      { v: "clientpage", title: "Clients", sub: "Who edits products, folder templates, mail rules & API access", accent: "#12b57f", keys: "clients api documents folders mail email rules domain editing rights products permissions edit", icon: I("M7 8l-4 4 4 4M17 8l4 4-4 4M14 5l-4 14") },
       { v: "calendarpage", title: "Calendar", sub: "Time off & approvals, public holidays, working hours and cutoffs", accent: "#3c9ae0", keys: "calendar time off vacation holidays approvals allowance hours cutoffs billing security",
         icon: I("M3 9h18M8 3v4M16 3v4", "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z") },
-      ...SECURITY_ONLY.map((x) => ({ v: x.view, title: x.title.replace(/ page$/, ""), sub: x.sub, accent: x.accent, keys: `${x.page} security`, icon: I(...x.svg.split(/(?=M)/)) })),
-      { v: "mgmtpage", title: "Management", sub: "Incoming, billing & bonuses", accent: "#9b6fd0", keys: "management billing bonus backlog", icon: I("M3 4h18v16H3z", "M3 10h18M9 10v10") },
+      ...(orbitV ? [{ v: orbitV, title: "Orbit", sub: "Companies, contacts, clients and projects: fields, imports, editing rights, folders, API access", accent: "#12b57f",
+        keys: "orbit companies contacts clients projects fields sectors sources import export clean-up api documents folders mail rules editing rights security",
+        icon: I("M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18") }] : []),
+      ...(growthV ? [{ v: growthV, title: "Growth", sub: "Customer success and marketing: who follows up which clients, who sees lists and campaigns", accent: "#e0798c",
+        keys: "growth customer success marketing campaigns lists security", icon: I("M3 17l6-6 4 4 8-8", "M14 7h7v7") }] : []),
+      { v: "billingpage", title: "Billing", sub: "When invoices are made (automatic cutoff), and who sees the figures", accent: "#9b6fd0",
+        keys: "billing invoices automatic auto cutoff drafts send management bonus figures security", icon: I("M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2z", "M8 8h8M8 12h8M8 16h5") },
     ];
     const you: Tile[] = [
       { v: "account", title: "Your account", sub: "Your name, phone, password and session", accent: "#5a7d6d", keys: "account password profile name phone job title sign out session me",
@@ -360,15 +386,16 @@ export default function SettingsPage() {
     );
   }
 
-  // ---- Page settings (second row) ----
-  if (view === "companiespage" && crmLead) return <CompanySettings onBack={() => setView("home")} />;
-  if (view === "contactspage" && crmLead) return <ContactSettings onBack={() => setView("home")} />;
-  if (view === "clientpage") return <ClientPageSettings onBack={() => setView("home")} canManage={canManage || isSuperadmin === true} />;
+  // ---- Page settings (second row) — Orbit's and Growth's pages carry their group's switch ----
+  const hubbed = (el: ReactNode) => <SettingsHubCtx.Provider value={hubSwitch(view)}>{el}</SettingsHubCtx.Provider>;
+  if (view === "companiespage" && crmLead) return hubbed(<CompanySettings onBack={() => setView("home")} />);
+  if (view === "contactspage" && crmLead) return hubbed(<ContactSettings onBack={() => setView("home")} />);
+  if (view === "clientpage") return hubbed(<ClientPageSettings onBack={() => setView("home")} canManage={canManage || isSuperadmin === true} />);
   if (view === "calendarpage") return <CalendarPageSettings onBack={() => setView("home")} />;
-  if (view === "mgmtpage") return <PageOnlySettings page="management" icon="grid" title="Management page" sub="Settings for incoming, billing & bonuses — and who sees whose figures" onBack={() => setView("home")} />;
+  if (view === "billingpage" || view === "mgmtpage") return <BillingPageSettings onBack={() => setView("home")} />;
   {
     const so = SECURITY_ONLY.find((x) => x.view === view);
-    if (so) return <PageOnlySettings page={so.page} icon={so.icon} title={so.title} sub={so.sub} onBack={() => setView("home")} />;
+    if (so) return hubbed(<PageOnlySettings page={so.page} icon={so.icon} title={so.title} sub={so.sub} onBack={() => setView("home")} />);
   }
 
   // ---- Organization ----
@@ -520,6 +547,19 @@ function CalendarPageSettings({ onBack }: { onBack: () => void }) {
       body: <PanelAccess panelKey="settings.calendar" what="Settings › Calendar" /> }] : []),
   ];
   return <SettingsShell icon="calendar" title="Calendar" sub="Your calendars, time off, public holidays, working hours and cutoffs" onBack={onBack} sections={sections} />;
+}
+
+/** BASE 2026-11-29 · Settings › Billing: when invoices are made (was "Auto · 1 Dec" in Billing's header) and who sees the figures
+ *  (Billing in the menu is the Management page). */
+function BillingPageSettings({ onBack }: { onBack: () => void }) {
+  const sec = useSecuritySection("management");
+  const sections = [
+    { k: "auto", label: "Automatic invoices", icon: "clock", tone: "green" as const, title: "When invoices are made",
+      hint: "The month's cutoff: every client with work or shipments up to it gets its invoice the next morning — as drafts or sent. Or bill now, up to any day.",
+      body: <AutoInvoiceSettings /> },
+    ...(sec ? [sec] : []),
+  ];
+  return <SettingsShell icon="euro" title="Billing" sub="When invoices are made, and who sees whose figures" onBack={onBack} sections={sections} />;
 }
 
 function PageOnlySettings({ page, icon, title, sub, onBack }: { page: PageKey; icon: string; title: string; sub: string; onBack: () => void }) {

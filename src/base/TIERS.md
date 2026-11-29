@@ -208,6 +208,17 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 21:15 · Base · Settings grouped as the menu (Orbit, Growth, Billing); "Auto · 1 Dec" moved to Settings › Billing
+- **Billing header**: the "Auto · 1 Dec" button (When invoices are made) is gone. Actions › Automatic invoices now opens Settings › Billing (`navigate("/settings", { state: { settingsView: "billingpage" } })`). The modal and its state were removed from `BillingPage.tsx`.
+- **`AutoInvoiceModal.tsx`**: new `embed` prop renders the same panel inline, without a window, and Save doesn't close it. It is wrapped in `.bzi-backdrop.is-embed` so its scoped styles still apply. New `AutoInvoiceSettings()` loads settings, unbilled work, clients and catalog itself. It now imports `Billing.css` and `BillingModals.css`.
+- **Settings home › Pages**: one tile per menu page:
+  - **Calendar**.
+  - **Orbit**: opens its first page you can open — Companies · Contacts · Clients · Projects.
+  - **Growth**: Customer success · Marketing.
+  - **Billing** (new view `billingpage`): sections *Automatic invoices* (the embedded panel) and *Security* (the `management` page, since Billing in the menu is that page). `mgmtpage` (deep links / state) now opens `billingpage`.
+- **The group's switch**: `SettingsHubCtx` (exported from `CompaniesPage.tsx`) lets SettingsShell show a pill under "‹ Settings" (ORBIT: Companies | Contacts | Clients | Projects; GROWTH: Customer success | Marketing). It lists only the pages you can open, and appears only when there are 2 or more.
+- "Plan & billing" (Next's own subscription) is renamed **Plan & subscription** so it isn't confused with Billing.
+
 ### 2026-11-29 20:50 · Base · Billing › Logged: group + Hours/Products in the header, centred columns, modern "By client" chart
 - **Header** (`BillingPage.tsx`):
   - New `GroupPick`, a drop-down built on To invoice's `.bz-stp`: "One row per" By person / By client / By service (hours) or By product (products), with counts.

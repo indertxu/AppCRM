@@ -16,7 +16,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { usePageAccess } from "../../framework/pageAccess";
 import { useAuth } from "../../../components/api/AuthProvider";
 import InvoiceModal, { IC } from "./InvoiceModal";
-import AutoInvoiceModal from "./AutoInvoiceModal";
 import ExportModal from "./ExportModal";
 import BillingFlows from "./flows/BillingFlows";
 import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
@@ -28,7 +27,7 @@ import { loadPrefs, savePref } from "../companies/companiesApi";
 import ClientLogo from "./ClientLogo";
 import "../orbit/Orbit.css";
 import {
-  STATE_LABEL, AUTO_DEFAULT, mailDomain, autoTick, loadAutoSettings, nextCutoff, addDays, daysBetween, draftFor, fmtDate, fmtShort, hourlyRate, hrs, iso, linesFromWork, loadCatalog, loadClients,
+  STATE_LABEL, mailDomain, autoTick, loadAutoSettings, nextCutoff, addDays, daysBetween, draftFor, fmtDate, fmtShort, hourlyRate, hrs, iso, linesFromWork, loadCatalog, loadClients,
   loadInvoices, loadInvoiceOpens, loadProjects, projectName, loadLines, loadPeople, loadSeller, loadUnbilled, loadWork, money, money0, nextNumber, round2, stateOf, todayIso,
   SELLER_EMPTY, type AutoSettings, type BClient, type BProject, type CatItem, type Draft, type InvState, type Invoice, type Person, type Seller, type WorkEntry,
 } from "./billingApi";
@@ -82,7 +81,6 @@ export default function BillingPage() {
   const [err, setErr] = useState<string | null>(null);
   /** When invoices are made (sql 104); null = not set up in the database yet. */
   const [auto, setAuto] = useState<AutoSettings | null>(null);
-  const [autoOpen, setAutoOpen] = useState(false);
   /** The invoices going out as XML (null: the export window is closed). */
   const [exporting, setExporting] = useState<Invoice[] | null>(null);
   /** Each list: its filters / sort (remembered here), its saved views and its columns (kept with your profile). */
@@ -269,7 +267,6 @@ export default function BillingPage() {
   };
   const [flowsL, setFlowsL] = useState<HTMLDivElement | null>(null);
   const [flowsR, setFlowsR] = useState<HTMLDivElement | null>(null);
-  const cutoffLabel = auto?.auto_invoice ? `Auto · ${fmtDate(addDays(nextCutoff(auto.cutoff_day), 1)).replace(/ \d{4}$/, "")}` : "Automatic invoices";
 
   return (
     <div className="bz bm">
@@ -301,7 +298,7 @@ export default function BillingPage() {
             saved={[invSaved, toSaved, timeSaved][T]} onSaved={[setInvSaved, setToSaved, setTimeSaved][T]} openSignal={filtersTick} />
         )}
         <span className="bz-sp" />
-        <button className={`bz-gear ${auto?.auto_invoice ? "is-on" : ""}`} onClick={() => setAutoOpen(true)} title="When invoices are made"><i />{cutoffLabel}</button>
+        {/* BASE 2026-11-29: "Auto · 1 Dec" (when invoices are made) lives in Settings › Billing now */}
         {view === "workflows" && <div className="bz-slot" ref={setFlowsR} />}
         {view === "time" && <MonthPick value={tAnchor} onChange={setTAnchor} />}
         <ActionsMenu quick={false} items={[
@@ -309,7 +306,7 @@ export default function BillingPage() {
           ...(view === "invoices" ? [{ key: "xml", group: "Export", label: picked.length ? `Export ${picked.length} as XML` : "Export XML", hint: "Facturae 3.2.2, for your billing / accounting system", icon: AM_ICON.export, tone: "violet" as const, shortcut: "X",
             onSelect: () => { const xs = picked.length ? picked : invShown.map((r) => r.i); if (xs.length) setExporting(xs); } }] : []),
           ...(isList ? [{ key: "cols", group: "Setup", label: "Columns", hint: "What the list shows, and in which order", icon: AM_ICON.fields, tone: "amber" as const, shortcut: "F", onSelect: () => setColsOpen(true) }] : []),
-          { key: "auto", group: "Setup", label: "Automatic invoices", hint: "The monthly cutoff and what it makes", icon: AM_ICON.fields, tone: "amber", shortcut: "A", onSelect: () => setAutoOpen(true) },
+          { key: "auto", group: "Setup", label: "Automatic invoices", hint: "In Settings › Billing: the monthly cutoff and what it makes", icon: AM_ICON.fields, tone: "amber", shortcut: "A", onSelect: () => navigate("/settings", { state: { settingsView: "billingpage" } }) },
           ...(view !== "workflows" ? [{ key: "flows", group: "Setup", label: "Workflows", hint: "How invoices are e-mailed: company, mailbox, e-mail and PDF", icon: AM_ICON.fields, tone: "violet" as const, shortcut: "W", onSelect: () => go("workflows") }] : []),
         ]} />
       </header>
@@ -384,10 +381,6 @@ export default function BillingPage() {
         <ColumnsDrawer title={["Invoiced", "To invoice", "Logged"][T] + " · list columns"}
           available={fields.filter((f) => f.key !== "client" && f.key !== "name").map((f) => ({ key: f.key, label: f.label }))}
           columns={[invCols, toCols, timeCols][T]} onColumns={saveCols} onClose={() => setColsOpen(false)} />
-      )}
-      {autoOpen && (
-        <AutoInvoiceModal settings={auto ?? AUTO_DEFAULT} unbilled={unbilled ?? []} clients={clientOf} catalog={catalog}
-          onClose={() => setAutoOpen(false)} onSaved={setAuto} onBilled={() => void reload()} />
       )}
       {exporting && <ExportModal invoices={exporting} seller={seller} nameOf={nameOf} siteOf={siteOf} onSeller={setSeller} onClose={() => setExporting(null)} />}
       {open && (

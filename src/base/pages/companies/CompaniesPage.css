@@ -1762,3 +1762,11 @@ html .co .co-lhead .co-lcontacts.co-lright { text-align: center; }
 /* the count itself sits under the head; its arrow hangs to the right of it */
 html .co .co-lcontacts .co-expand { position: relative; }
 html .co .co-lcontacts .co-expand > svg { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 2px; }
+
+/* BASE 2026-11-29 · Settings: a group's switch (Orbit: Companies · Contacts · Clients · Projects; Growth: Customer success · Marketing) */
+.sx-hub { margin: 2px 0 12px; }
+.sx-hubseg { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 10px 26px -20px rgba(16, 26, 21, 0.4); }
+.sx-hubseg > b { padding: 0 12px 0 14px; font: 700 11px "Inter", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #8a9590; }
+.sx-hubseg > button { height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: none; font: 600 13px "Inter", system-ui, sans-serif; color: #5f6b66; cursor: pointer; white-space: nowrap; transition: background 0.18s, color 0.18s; }
+.sx-hubseg > button:hover { background: #f1f4f2; color: #101a15; }
+.sx-hubseg > button.is-on { background: linear-gradient(120deg, #0c875f, #12a374); color: #fff; box-shadow: 0 8px 16px -10px rgba(12, 135, 95, 0.9); }

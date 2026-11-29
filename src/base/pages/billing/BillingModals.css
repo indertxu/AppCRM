@@ -236,3 +236,11 @@
 }
 .bzi-backdrop .bza-runs em.is-auto { color: var(--pm-green); }
 .bzi-backdrop .bza-part-foot .bza-next span.bza-next-l { display: block; }
+
+/* BASE 2026-11-29: "When invoices are made" inside Settings › Billing — the same panel, no window */
+.bzi-backdrop.is-embed { position: static; inset: auto; z-index: auto; display: block; padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; animation: none; }
+.bzi-backdrop.is-embed .bza-body { overflow: visible; padding: 0; }
+.bza-embed-skel { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.bza-embed-skel span { display: block; height: 120px; border-radius: 22px; background: linear-gradient(90deg, #eef2f0 0%, #f7f9f8 50%, #eef2f0 100%); background-size: 200% 100%; animation: bza-sh 1.2s linear infinite; }
+.bza-embed-skel span + span { height: 90px; }
+@keyframes bza-sh { to { background-position: -200% 0; } }

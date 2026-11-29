@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { isPartnerField, usePartnerNames } from "./partnerField";
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useSecuritySection } from "../settings/PageAccessModal";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -4533,6 +4533,9 @@ export interface SxSection {
  * the left (follows the scroll, jumps on click) and the sections as cards that
  * fold open and closed. Same feel as the company / contact panel, laid out as a page.
  */
+/** BASE 2026-11-29: Settings groups pages as the menu does (Orbit = Companies · Contacts · Clients · Projects;
+ *  Growth = Customer success · Marketing). The group's switch is handed to the page's shell through this. */
+export const SettingsHubCtx = createContext<ReactNode>(null);
 export function SettingsShell({ icon, title, sub, tags, sections, onBack }: {
   icon: string; eyebrow?: string; title: string; sub: string; tags?: ReactNode; sections: SxSection[]; onBack: () => void;
 }) {
@@ -4543,6 +4546,7 @@ export function SettingsShell({ icon, title, sub, tags, sections, onBack }: {
   const [active, setActive] = useState(sections[0]?.k ?? "");
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const lock = useRef(0);
+  const hub = useContext(SettingsHubCtx);
   // which section is on screen
   useEffect(() => {
     const sc = mainRef.current;
@@ -4587,6 +4591,7 @@ export function SettingsShell({ icon, title, sub, tags, sections, onBack }: {
     <div className="st sx" ref={rootRef}>
       <header className="st-bar st-bar-back sx-bar">
         <button className="uv-back" onClick={onBack}>‹ Settings</button>
+        {hub && <div className="sx-hub">{hub}</div>}
         <div className="sx-bar-row">
           <span className="sx-badge"><DwIcon name={icon} /></span>
           <div className="sx-bar-txt">

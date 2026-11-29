@@ -6,12 +6,15 @@
    as a draft to review, or sent at once (base_billing_tick, sql 104).
    Bill now: the same, by hand, up to any day.
    ===================================================================== */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import DatePicker from "../../framework/DatePicker";
 import { IC } from "./InvoiceModal";
+import "./Billing.css";
+import "./BillingModals.css";
 import {
   addDays, billNow, cutoffOf, fmtDate, hourlyRate, lastCutoff, loadRuns, money, money0, nextCutoff, round2, saveAutoSettings, todayIso,
+  AUTO_DEFAULT, loadAutoSettings, loadCatalog, loadClients, loadUnbilled,
   type AutoSettings, type BClient, type BillingRun, type CatItem, type WorkEntry,
 } from "./billingApi";
 
@@ -24,6 +27,8 @@ interface Props {
   onSaved: (s: AutoSettings) => void;
   /** Invoices were made: the lists reload. */
   onBilled: () => void;
+  /** BASE 2026-11-29: shown inside Settings › Billing (no window around it; Save doesn't close). */
+  embed?: boolean;
 }
 
 const Ico = ({ d, s = 16 }: { d: string; s?: number }) => (
@@ -32,7 +37,7 @@ const Ico = ({ d, s = 16 }: { d: string; s?: number }) => (
 const monthOf = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { month: "short" });
 const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
-export default function AutoInvoiceModal({ settings, unbilled, clients, catalog, onClose, onSaved, onBilled }: Props) {
+export default function AutoInvoiceModal({ settings, unbilled, clients, catalog, onClose, onSaved, onBilled, embed }: Props) {
   const [s, setS] = useState<AutoSettings>(settings);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -44,6 +49,7 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
   useEffect(() => { loadRuns().then(setRuns).catch(() => {}); }, []);
   const close = () => { setClosing(true); setTimeout(onClose, 200); };
   useEffect(() => {
+    if (embed) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".sel-layer, .dp-layer")) close(); };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -75,7 +81,7 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
 
   const save = async () => {
     setBusy("save"); setErr(null);
-    try { const saved = await saveAutoSettings(s, settings); onSaved(saved); close(); } catch (e: any) { setErr(e?.message ?? String(e)); }
+    try { const saved = await saveAutoSettings(s, settings); onSaved(saved); if (!embed) close(); } catch (e: any) { setErr(e?.message ?? String(e)); }
     setBusy(null);
   };
   const runNow = async () => {
@@ -88,16 +94,7 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
     setBusy(null);
   };
 
-  return createPortal(
-    <div className={`bzi-backdrop ${closing ? "is-closing" : ""}`} onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="bzi-modal bza-modal" role="dialog" aria-modal="true" aria-label="Automatic invoices">
-        <header className="bzi-head">
-          <div className="bzi-head-t">
-            <span className="bzi-kicker">Billing</span>
-            <div className="bzi-head-row"><h2>When invoices are made</h2></div>
-          </div>
-          <button className="bzi-x" onClick={close} aria-label="Close"><Ico d={IC.x} s={18} /></button>
-        </header>
+  const inner = (
         <div className="bzi-body bza-body">
           {/* ---- 1 · automatic: the month's cutoff ---- */}
           <section className={`bza-part is-auto ${s.auto_invoice ? "is-on" : ""}`} aria-label="Automatic invoices">
@@ -209,8 +206,36 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
           )}
           {err && <p className="bzi-err">{/function|does not exist|relation|check constraint/i.test(err) ? "This needs src/base/sql/104_base_auto_invoices.sql and 143_base_cutoff_before_month_end.sql in Supabase." : err}</p>}
         </div>
+  );
+  // embedded: the pop-up's own styles (scoped under .bzi-backdrop) without the window around it
+  if (embed) return <div className="bzi-backdrop is-embed">{inner}</div>;
+  return createPortal(
+    <div className={`bzi-backdrop ${closing ? "is-closing" : ""}`} onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="bzi-modal bza-modal" role="dialog" aria-modal="true" aria-label="Automatic invoices">
+        <header className="bzi-head">
+          <div className="bzi-head-t">
+            <span className="bzi-kicker">Billing</span>
+            <div className="bzi-head-row"><h2>When invoices are made</h2></div>
+          </div>
+          <button className="bzi-x" onClick={close} aria-label="Close"><Ico d={IC.x} s={18} /></button>
+        </header>
+        {inner}
       </div>
     </div>,
     document.body,
   );
+}
+
+/** BASE · Settings › Billing › Automatic invoices: the same panel, with what it needs loaded here. */
+export function AutoInvoiceSettings(): ReactNode {
+  const [data, setData] = useState<{ s: AutoSettings; ub: WorkEntry[]; cl: Map<string, BClient>; cat: CatItem[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => Promise.all([loadAutoSettings(), loadUnbilled(), loadClients(), loadCatalog()])
+    .then(([a, ub, cl, cat]) => setData({ s: a ?? AUTO_DEFAULT, ub, cl: new Map(cl.map((c) => [c.id, c])), cat }))
+    .catch((e) => setErr(e?.message ?? String(e)));
+  useEffect(() => { void load(); }, []);
+  if (err) return <p className="bzi-err">{err}</p>;
+  if (!data) return <div className="bza-embed-skel" aria-hidden="true"><span /><span /></div>;
+  return <AutoInvoiceModal embed settings={data.s} unbilled={data.ub} clients={data.cl} catalog={data.cat}
+    onClose={() => {}} onSaved={(s) => setData((d) => (d ? { ...d, s } : d))} onBilled={() => void load()} />;
 }
