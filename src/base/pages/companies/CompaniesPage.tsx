@@ -4129,8 +4129,10 @@ export function BulkCheck({ on, partial, onToggle, label }: { on: boolean; parti
   );
 }
 
-export function BulkBar({ count, noun, actions, onClear, onSelectAll, allOn, total }: {
+export function BulkBar({ count, noun, actions, onClear, onSelectAll, allOn, total, note }: {
   count: number; noun: [string, string]; actions: BulkAction[]; onClear: () => void; onSelectAll?: () => void; allOn?: boolean; total?: number;
+  /** A figure about the selection, after the count (e.g. the amount of the picked invoices). */
+  note?: ReactNode;
 }) {
   const [open, setOpen] = useState<string | null>(null);   // an action's picker, or "__more"
   const [armed, setArmed] = useState<{ key: string; value?: string } | null>(null);
@@ -4233,6 +4235,7 @@ export function BulkBar({ count, noun, actions, onClear, onSelectAll, allOn, tot
       {count > 0 && (
         <>
           <span className="bk-count"><b>{count}</b> {count === 1 ? noun[0] : noun[1]} selected</span>
+          {note != null && <span className="bk-note">{note}</span>}
           {onSelectAll && !allOn && <button type="button" className="bk-link" onClick={onSelectAll}>Select all{total ? ` ${total}` : ""}</button>}
           <span className="bk-sep" />
           {main.map((a) => {

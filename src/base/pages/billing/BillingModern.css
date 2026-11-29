@@ -531,3 +531,12 @@
 .bz.bm .bz-dlv s.is-d { background: var(--bm-green-2); }
 .bz.bm .bz-dlv s.is-w { background: #6c7bea; }
 .bz.bm .bz-d.is-way { color: #4f5fd6; font-weight: 650; }
+
+/* BASE 2026-11-29: ticks centred (the svg is a block, the tick drawn in the middle); "expected" on Due; the selected rows */
+.bz.bm .bz-check { width: 20px; height: 20px; border-radius: 7px; padding: 0; line-height: 0; }
+.bz.bm .bz-check svg { display: block; width: 13px; height: 13px; flex: none; }
+.bz.bm .bz-check.is-on, .bz.bm .bz-check.is-some { background: var(--bm-green); border-color: var(--bm-green); transform: none; }
+.bz.bm .bz-lrow > .bz-cl > .bz-check { margin-right: -2px; }
+.bz.bm .bz-lrow { -webkit-user-select: none; user-select: none; }
+.bz.bm .bz-lrow .bz-d em.is-exp { color: #5b4a0a; background: #f6efc7; }
+.bz.bm .bz-lrow .bz-d em.is-exp.is-late { color: #b2382d; background: #fdecea; }

@@ -33,6 +33,8 @@ export interface Invoice {
   due_date: string | null;
   sent_date: string | null;
   paid_date: string | null;
+  /** When the client said they'll pay (later than due, usually); null = as due. */
+  expected_date: string | null;
   net: number;
   amount: number;
   tax_rate: number;
@@ -218,7 +220,7 @@ export function hourlyRate(client: BClient | undefined, catalog: CatItem[]): num
 const toInvoice = (r: any): Invoice => ({
   id: r.id, number: r.number ?? "", client_id: r.client_id ?? null, company_id: r.company_id ?? null,
   status: r.status, issue_date: r.issue_date ?? String(r.created_at).slice(0, 10), due_date: r.due_date ?? null,
-  sent_date: r.sent_date ?? null, paid_date: r.paid_date ?? null, net: Number(r.net) || 0, amount: Number(r.amount) || 0,
+  sent_date: r.sent_date ?? null, paid_date: r.paid_date ?? null, expected_date: r.expected_date ?? null, net: Number(r.net) || 0, amount: Number(r.amount) || 0,
   tax_rate: Number(r.tax_rate) || 0, notes: r.notes ?? "", bill_to: r.bill_to ?? {}, created_at: r.created_at,
   source: r.source === "auto" ? "auto" : "manual",
 });
@@ -227,7 +229,7 @@ export async function loadInvoices(): Promise<Invoice[]> {
   const out: any[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase.from("invoices")
-      .select("id, number, client_id, company_id, status, issue_date, due_date, sent_date, paid_date, net, amount, tax_rate, notes, bill_to, created_at, source")
+      .select("id, number, client_id, company_id, status, issue_date, due_date, sent_date, paid_date, expected_date, net, amount, tax_rate, notes, bill_to, created_at, source")
       .is("project_id", null).order("issue_date", { ascending: false }).order("number", { ascending: false }).range(from, from + 999);
     if (error) throw new Error(error.message);
     out.push(...(data ?? []));
@@ -298,6 +300,24 @@ export async function saveInvoice(d: Draft): Promise<string> {
 export async function setInvoiceStatus(id: string, status: InvStatus, extra: Record<string, unknown> = {}) {
   const { error } = await supabase.from("invoices").update({ status, ...extra }).eq("id", id);
   if (error) throw new Error(error.message);
+}
+
+/** BASE 2026-11-29: several invoices paid on one date (null: back to unpaid). Only sent / paid ones change. */
+export async function markPaid(ids: string[], date: string | null): Promise<number> {
+  if (!ids.length) return 0;
+  const q = supabase.from("invoices").update(date ? { status: "paid", paid_date: date } : { status: "sent", paid_date: null })
+    .in("id", ids).in("status", date ? ["sent"] : ["paid"]).select("id");
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return data?.length ?? 0;
+}
+
+/** BASE 2026-11-29: when the client said they'll pay (null: as due) — sql/166. */
+export async function setExpectedDate(ids: string[], date: string | null): Promise<number> {
+  if (!ids.length) return 0;
+  const { data, error } = await supabase.from("invoices").update({ expected_date: date }).in("id", ids).select("id");
+  if (error) throw new Error(error.message);
+  return data?.length ?? 0;
 }
 
 /** Only drafts are deleted; their entries go back to "to bill" (the FK lets go of them). */

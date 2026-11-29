@@ -962,6 +962,7 @@ button.co-cc-main { padding: 0; border: 0; background: none; font: inherit; text
 @keyframes bk-in { from { opacity: 0; transform: translate(-50%, 18px) scale(0.98); } }
 .bk-count { white-space: nowrap; color: rgba(238, 248, 242, 0.8); }
 .bk-count b { margin-right: 2px; font-size: 15px; font-weight: 800; color: #fff; }
+.bk-note { white-space: nowrap; padding: 3px 9px; border-radius: 999px; background: rgba(214, 244, 108, 0.14); color: #d6f46c; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .bk-link { border: 0; background: none; padding: 4px 6px; color: #8ee6c3; font: 600 12.5px "Inter", sans-serif; cursor: pointer; white-space: nowrap; }
 .bk-link:hover { color: #fff; }
 .bk-sep { width: 1px; height: 24px; margin: 0 6px; background: rgba(255, 255, 255, 0.12); }

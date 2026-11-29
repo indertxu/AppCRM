@@ -208,6 +208,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing › Invoiced: picking several, and a bottom bar to act on them
+- **DB (applied):** `sql/166_base_invoice_expected.sql` — `invoices.expected_date date` (nullable, additive): when the client said they'll pay.
+- `pages/billing/billingApi.ts`: `Invoice.expected_date` (loaded); `markPaid(ids, date|null)` (sent → paid on a date; null: paid → back to sent), `setExpectedDate(ids, date|null)`.
+- `pages/billing/BillingPage.tsx`: ticks pass the click — plain / ⌘ / ctrl toggles one, shift fills the range from the last one picked (taking that one's state); on a row ⌘ / ctrl / shift-click picks instead of opening. The lime "N selected · Export XML · Clear" strip is gone: the shared `BulkBar` (as in Contacts / Companies) with Export XML, Mark as paid (a date; "Clear it" = back to unpaid) and Expected payment (a date; "Clear it" = as due), only on the invoices it applies to (says how many were left). Due shows "expected 12 Jan" instead of "in Nd / Nd late" when set; new list field / column "Expected payment". No delete in the bar (on purpose).
+- `pages/billing/BillingModern.css`: ticks centred (svg as a block, tick drawn in the middle), no text selection on shift-click, the "expected" pill.
+- `pages/companies/CompaniesPage.tsx/.css` (shared): `BulkBar` takes an optional `note` (a figure after the count — Billing shows the amount) + `.bk-note`. Contacts / Companies unchanged.
+
 ### 2026-11-29 — Base Billing › Logged: the opened row's table runs day 1 first
 - `pages/billing/BillingPage.tsx` (TimeDetail): Entries now go oldest day first, the same way as the month chart beside it (a header's sort still overrides).
 

@@ -23,14 +23,14 @@ import BillingFlows from "./flows/BillingFlows";
 import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
 import { ColumnHead } from "../../framework/ColumnHead";
 import {
-  ColumnsEditor, FilterBar, FilterChips, applyView, emptyView, useSavedViews, useStoredView, type FField, type FView,
+  BulkBar, ColumnsEditor, FilterBar, FilterChips, applyView, emptyView, useSavedViews, useStoredView, type BulkAction, type FField, type FView,
 } from "../companies/CompaniesPage";
 import { loadPrefs, savePref } from "../companies/companiesApi";
 import ClientLogo from "./ClientLogo";
 import "../orbit/Orbit.css";
 import {
   STATE_LABEL, mailDomain, autoTick, loadAutoSettings, nextCutoff, addDays, daysBetween, draftFor, fmtDate, fmtShort, hourlyRate, hrs, iso, linesFromWork, loadCatalog, loadClients,
-  loadInvoices, loadInvoiceOpens, loadProjects, projectName, loadLines, loadPeople, loadSeller, loadUnbilled, loadWork, money, money0, nextNumber, round2, stateOf, todayIso,
+  loadInvoices, loadInvoiceOpens, loadProjects, projectName, loadLines, loadPeople, loadSeller, markPaid, setExpectedDate, loadUnbilled, loadWork, money, money0, nextNumber, round2, stateOf, todayIso,
   SELLER_EMPTY, type AutoSettings, type BClient, type BProject, type CatItem, type Draft, type InvState, type Invoice, type Person, type Seller, type WorkEntry,
 } from "./billingApi";
 import "./Billing.css";
@@ -281,6 +281,49 @@ export default function BillingPage() {
   const shown = [invShown.length, toShown.length, timeShown.length][T];
   const noun: [string, string] = ([["invoice", "invoices"], ["item", "items"], tGroup === "person" ? ["person", "people"] : tGroup === "client" ? ["client", "clients"] : tGroup === "service" ? ["service", "services"] : ["product", "products"]] as [string, string][])[T];
   const picked = invRows.filter((r) => sel.has(r.i.id)).map((r) => r.i);
+  /* BASE 2026-11-29: picking invoices like in a file list — click / ⌘ / ctrl toggles one, shift fills the range from the last one picked */
+  const anchor = useRef<string | null>(null);
+  const pickInv = (r: InvRow, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
+    const id = r.i.id; const from0 = anchor.current; const shift = e.shiftKey; // read now: the updater runs later
+    setSel((cur) => {
+      const next = new Set(cur);
+      const order = invShown.map((x) => x.i.id);
+      const a = from0 ? order.indexOf(from0) : -1;
+      if (shift && a >= 0) {
+        const b = order.indexOf(id); const [from, to] = a < b ? [a, b] : [b, a];
+        const on = cur.has(from0!); // the range takes the state of where it started
+        order.slice(from, to + 1).forEach((x) => (on ? next.add(x) : next.delete(x)));
+      } else if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    anchor.current = id;
+  };
+  const clearSel = useCallback(() => { anchor.current = null; setSel((s) => (s.size ? new Set() : s)); }, []);
+  // what can be done to the picked ones (bottom bar)
+  const applyLocal = (ids: string[], patch: (i: Invoice) => Invoice) => setInvoices((xs) => (xs ? xs.map((i) => (ids.includes(i.id) ? patch(i) : i)) : xs));
+  const plural = (n: number) => `${n} invoice${n === 1 ? "" : "s"}`;
+  const invActions: BulkAction[] = [
+    { key: "xml", label: "Export XML", icon: <Ico d={IC.download} s={15} />, run: () => { setExporting(picked); return { done: `${plural(picked.length)} ready to export` }; } },
+    { key: "paid", label: "Mark as paid", icon: <Ico d={IC.check} s={15} />, input: "date", run: async (v) => {
+      const date = v || null;
+      const ids = picked.filter((i) => (date ? i.status === "sent" : i.status === "paid")).map((i) => i.id);
+      if (!ids.length) return date ? "None of these is waiting to be paid." : "None of these is marked paid.";
+      const n = await markPaid(ids, date);
+      applyLocal(ids, (i) => (date ? { ...i, status: "paid", paid_date: date } : { ...i, status: "sent", paid_date: null }));
+      const skipped = picked.length - ids.length;
+      return { done: `${plural(n)} ${date ? `paid on ${fmtShort(date)}` : "back to unpaid"}${skipped ? ` · ${skipped} left as they were` : ""}` };
+    } },
+    { key: "expected", label: "Expected payment", icon: <Ico d={IC.clock} s={15} />, input: "date", run: async (v) => {
+      const date = v || null;
+      const ids = picked.filter((i) => i.status === "sent").map((i) => i.id);
+      if (!ids.length) return "Only invoices waiting to be paid get an expected date.";
+      const n = await setExpectedDate(ids, date);
+      applyLocal(ids, (i) => ({ ...i, expected_date: date }));
+      const skipped = picked.length - ids.length;
+      return { done: `${plural(n)} ${date ? `expected on ${fmtShort(date)}` : "expected as due again"}${skipped ? ` · ${skipped} already paid / void` : ""}` };
+    } },
+  ];
   const saveCols = (next: string[]) => {
     if (view === "invoices") { setInvCols(next); savePref("billingInvColumns", next).catch(() => {}); }
     else if (view === "toinvoice") { setToCols(next); savePref("billingToColumns", next).catch(() => {}); }
@@ -338,19 +381,14 @@ export default function BillingPage() {
           <>
             <BzKpis defs={INV_KPIS} rows={invShown} prefKey="billingInvKpis" fallback={INV_KPI_DEFAULT} ready={!!invoices} />
             <FilterChips fields={INV_FIELDS} view={invView} onView={setInvView} onEdit={() => setFiltersTick((x) => x + 1)} shown={invShown.length} total={invRows.length} noun={noun} />
-            {picked.length > 0 && (
-              <div className="bz-selbar">
-                <b>{picked.length} selected</b><span>{money(round2(picked.reduce((a, i) => a + i.amount, 0)))}</span>
-                <button onClick={() => setExporting(picked)}><Ico d={IC.download} s={14} />Export XML</button>
-                <button onClick={() => setSel(new Set())}>Clear</button>
-              </div>
-            )}
+            <BulkBar count={picked.length} noun={["invoice", "invoices"]} note={money(round2(picked.reduce((a, i) => a + i.amount, 0)))} actions={invActions}
+              onClear={clearSel} onSelectAll={() => setSel(new Set(invShown.map((r) => r.i.id)))} allOn={invShown.length > 0 && picked.length >= invShown.length} total={invShown.length} />
             <BzList<InvRow> ready={!!invoices} rows={invShown} all={invRows} fields={INV_FIELDS} cols={invCols} view={invView} onView={setInvView}
               nameLabel="Client" rowKey={(r) => r.i.id} rowClass={(r) => `is-${r.s}`} onOpen={(r) => void openInvoice(r.i)}
               name={(r) => <><ClientLogo name={r.client} website={siteOf(r.i.client_id, r.i.bill_to?.email)} /><span><b>{r.client}</b><small>{r.i.bill_to?.email || r.i.bill_to?.legal_name || ""}</small></span></>}
               cell={invCell(today)}
               check={{ on: (r) => sel.has(r.i.id), all: invShown.length > 0 && invShown.every((r) => sel.has(r.i.id)), some: invShown.some((r) => sel.has(r.i.id)),
-                toggle: (rs, on) => setSel((s) => { const n = new Set(s); rs.forEach((r) => (on ? n.add(r.i.id) : n.delete(r.i.id))); return n; }) }}
+                toggleAll: (on) => { anchor.current = null; setSel(on ? new Set(invShown.map((r) => r.i.id)) : new Set()); }, pick: pickInv }}
               empty={invRows.length === 0
                 ? <div className="bz-emptybig"><span className="bz-emptyico"><Ico d={V_ICON.invoices} s={28} /></span><h3>No invoices sent yet</h3><p>Drafts — yours and the ones made on the cutoff — wait in <b>To invoice</b> until they're sent.</p></div>
                 : <p className="bz-none is-box">No invoices match.</p>} />
@@ -448,6 +486,7 @@ const INV_FIELDS: FField<InvRow>[] = [
   { key: "tax", label: "Tax", group: "Amounts", type: "number", get: (r) => round2(r.i.amount - r.i.net) },
   { key: "sent_date", label: "Sent", group: "Dates", type: "date", get: (r) => r.i.sent_date },
   { key: "paid_date", label: "Paid on", group: "Dates", type: "date", get: (r) => r.i.paid_date },
+  { key: "expected_date", label: "Expected payment", group: "Dates", type: "date", get: (r) => (r.i.status === "sent" ? r.i.expected_date : null) },
   { key: "source", label: "Made", group: "Invoice", type: "select", get: (r) => r.i.source, options: () => [{ value: "auto", label: "Automatic" }, { value: "manual", label: "Manual" }] },
   { key: "email", label: "Billing e-mail", group: "Invoice", type: "text", get: (r) => r.i.bill_to?.email ?? "" },
   { key: "opens", label: "New contract", group: "Invoice", type: "select", get: (r) => opensKind(r.op), options: () => OPENS_OPTS },
@@ -474,7 +513,8 @@ const invCell = (today: string) => (k: string, r: InvRow): ReactNode => {
     case "issue_date": return <span className="bz-d">{fmtDate(i.issue_date)}</span>;
     case "due_date": {
       const late = i.due_date ? daysBetween(i.due_date, today) : 0;
-      return <span className="bz-d">{fmtDate(i.due_date)}{r.s === "overdue" && <em className="is-late">{late}d late</em>}{r.s === "unpaid" && <em>in {-late}d</em>}{r.s === "paid" && i.paid_date && <em className="is-ok">paid {fmtShort(i.paid_date)}</em>}</span>;
+      const exp = i.status === "sent" && i.expected_date ? i.expected_date : null;
+      return <span className="bz-d">{fmtDate(i.due_date)}{exp ? <em className={`is-exp ${exp < today ? "is-late" : ""}`} title={`The client said they'd pay on ${fmtDate(exp)}`}>expected {fmtShort(exp)}</em> : <>{r.s === "overdue" && <em className="is-late">{late}d late</em>}{r.s === "unpaid" && <em>in {-late}d</em>}</>}{r.s === "paid" && i.paid_date && <em className="is-ok">paid {fmtShort(i.paid_date)}</em>}</span>;
     }
     case "amount": return <span className="bz-amt">{money(i.amount)}</span>;
     case "net": return <span className="bz-amt is-soft">{money(i.net)}</span>;
@@ -660,7 +700,8 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
   ready: boolean; rows: T[]; all: T[]; fields: FField<T>[]; cols: string[]; view: FView; onView: (v: FView) => void;
   nameLabel: string; rowKey: (r: T) => string; rowClass: (r: T) => string; onOpen: (r: T) => void;
   name: (r: T) => ReactNode; cell: (k: string, r: T) => ReactNode; action?: (r: T) => ReactNode; empty: ReactNode;
-  check?: { on: (r: T) => boolean; all: boolean; some: boolean; toggle: (rs: T[], on: boolean) => void };
+  /** Ticks: `pick` gets the click — plain / ⌘ / ctrl toggles one, shift fills the range from the last one. */
+  check?: { on: (r: T) => boolean; all: boolean; some: boolean; toggleAll: (on: boolean) => void; pick: (r: T, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void };
 }) {
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const shownCols = cols.filter((k) => byKey.has(k) && k !== nameKey);
@@ -673,7 +714,7 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
     <div className={`bz-scroll ${center ? "is-centred" : ""}`}>
       <div className="bz-lhead" style={style}>
         <span className="bz-cl ch-cell">
-          {check && <Check on={check.all} some={check.some} onChange={(on) => check.toggle(rows, on)} label="Select all shown" />}
+          {check && <Check on={check.all} some={check.some} onChange={(on) => check.toggleAll(on)} label="Select all shown" />}
           <ColumnHead label={nameLabel} view={view} onView={onView} rows={all} fields={[byKey.get(nameKey)]} sortKey={nameKey} />
         </span>
         {shownCols.map((k) => (
@@ -685,8 +726,9 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
         <div className="bz-lbody">
           {rows.map((r, k) => (
             <div key={rowKey(r)} role="button" tabIndex={0} className={`bz-lrow ${rowClass(r)} ${check?.on(r) ? "is-sel" : ""}`} style={{ ...style, ["--i" as string]: Math.min(k, 14) }}
-              onClick={() => onOpen(r)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(r); }}>
-              <span className="bz-cl">{check && <Check on={check.on(r)} onChange={(on) => check.toggle([r], on)} label="Select" />}{name(r)}</span>
+              onMouseDown={(e) => { if (check && e.shiftKey) e.preventDefault(); }}
+              onClick={(e) => { if (check && (e.shiftKey || e.metaKey || e.ctrlKey)) check.pick(r, e); else onOpen(r); }} onKeyDown={(e) => { if (e.key === "Enter") onOpen(r); }}>
+              <span className="bz-cl">{check && <Check on={check.on(r)} onChange={(_, e) => check.pick(r, e)} label="Select" />}{name(r)}</span>
               {shownCols.map((c) => <span key={c} className={al(c)}>{cell(c, r)}</span>)}
               {action && <span className="bz-lact">{action(r)}</span>}
             </div>
@@ -990,13 +1032,15 @@ function MonthPick({ value, onChange }: { value: Date; onChange: (d: Date) => vo
 }
 
 /** A checkbox inside a clickable row (doesn't open the row). */
-function Check({ on, some, onChange, label }: { on: boolean; some?: boolean; onChange: (on: boolean) => void; label: string }) {
+/** A tick. The click is passed on, so shift (a range) and ⌘ / ctrl work. */
+function Check({ on, some, onChange, label }: { on: boolean; some?: boolean; onChange: (on: boolean, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void; label: string }) {
   return (
     <span role="checkbox" aria-checked={on ? true : some ? "mixed" : false} aria-label={label} tabIndex={0}
       className={`bz-check ${on ? "is-on" : some ? "is-some" : ""}`}
-      onClick={(e) => { e.stopPropagation(); onChange(!on); }}
-      onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onChange(!on); } }}>
-      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d={on ? "M20 6L9 17l-5-5" : "M6 12h12"} /></svg>
+      onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }}
+      onClick={(e) => { e.stopPropagation(); onChange(!on, e); }}
+      onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); onChange(!on, e); } }}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d={on ? "M5 12.5l4.5 4.5L19 7.5" : "M6.5 12h11"} /></svg>
     </span>
   );
 }
