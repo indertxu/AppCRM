@@ -13,7 +13,7 @@ import {
   uploadCsFile, removeCsFile, runCsSequences, testCsTemplate, launchCsCampaign, loadTeamMailboxes, CS_TAGS, fillCsTags, renderCsEmail, cleanCsBody, NEEDS_AUTO,
   scanCsMail, loadCsMailSync, type CsMailSync, csVariantFor, inspectCsFile, previewCsAttachment, saveCsFolder, deleteCsFolder, moveCsTemplate, setClientsCadence, type CsFolder, loadPdfjs, csFileBlob, csUnderEdit, csPatchOf, csLineBox, type CsEdit, type CsRgb, type CsPatch, type CsAttachment, type CsVariant, type CsVariantAudience,
   type CsData, type CsUpsell, type CsHealthStatus, type CsQbr, type RevenueEvent,
-  type CsPriority, type CsAuto, type CsTemplate, type CsSequence, type CsRun, type CsStep, type CsMailLog,
+  type CsPriority, type CsAuto, type CsTemplate, type CsSequence, type CsRun, type CsStep, type CsMailLog, type CsDesign,
 } from "./useClientsData";
 import SalesMultiFilter from "../../framework/MultiFilter";
 import { createPortal } from "react-dom";
@@ -33,6 +33,7 @@ import "./ClientsModern.css";
 import DatePicker from "../../framework/DatePicker";
 import { setAsOf, todayIso as asOfToday, useAsOf } from "../../framework/asOf";
 import LinkPopover, { captureLinkTarget, placeLink, type LinkTarget } from "../../framework/LinkPopover";
+import { CsCampaignBoard } from "./CsCampaigns";
 import CsFlowEditor, { CsFlowCalendar, flowOf, flowEmails, flowStats, flowHere, flowHasBranches, flowCount, flowDays, FIELD_CHIP, FIELD_GROUPS, type CsFlowNode } from "./CsFlow";
 import { useNavSection, useClientEdit } from "../../framework/pageAccess";
 import { useInactiveIds } from "../../framework/peopleStatus";
@@ -1403,14 +1404,45 @@ const audienceText = (q: CsSequence, types: { id: string; name: string }[], acco
   return bits.length ? `Clients with ${bits.join(" · ")}` : "Every client";
 };
 
-function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, say, cmd, onOpenClient, onSendDue, onRunTasks }: {
+/** Marketing's e-mail template (mk_templates), as Customer success inside Growth picks it */
+interface MkT { id: string; name: string; subject: string; body_html: string; updated_at: string }
+/** every template id a sequence uses (its steps and its flow) */
+const seqTplIds = (q: Partial<CsSequence>): string[] => {
+  const out = new Set<string>();
+  (q.steps ?? []).forEach((st) => { if (st.template_id) out.add(st.template_id); });
+  const walk = (xs: CsFlowNode[]) => xs.forEach((n) => { if (n.template_id) out.add(n.template_id); if (n.paths) Object.values(n.paths).forEach((p) => walk(p ?? [])); });
+  walk(((q as any).flow?.nodes ?? (Array.isArray((q as any).flow) ? (q as any).flow : [])) as CsFlowNode[]);
+  return [...out];
+};
+/** the same sequence with its template ids swapped (steps and flow) */
+const seqMapTpl = <T extends Partial<CsSequence>>(q: T, map: (id: string) => string): T => {
+  const walk = (xs: CsFlowNode[]): CsFlowNode[] => xs.map((n) => ({ ...n, ...(n.template_id ? { template_id: map(n.template_id) } : {}), ...(n.paths ? { paths: Object.fromEntries(Object.entries(n.paths).map(([k, v]) => [k, walk(v ?? [])])) } : {}) }));
+  const f = (q as any).flow;
+  const nodes = Array.isArray(f?.nodes) ? f.nodes : Array.isArray(f) ? f : null;
+  return { ...q, steps: (q.steps ?? []).map((st) => ({ ...st, template_id: st.template_id ? map(st.template_id) : st.template_id })), ...(nodes ? { flow: { nodes: walk(nodes) } } : {}) };
+};
+
+function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, say, cmd, onOpenClient, onSendDue, onRunTasks, simple = false, onTemplates }: {
   auto: CsAuto | null; setAuto: (f: (a: CsAuto | null) => CsAuto | null) => void;
   accounts: CsClient[]; cs: CsData | null; setCs: (f: (d: CsData | null) => CsData | null) => void;
   types: { id: string; name: string }[]; people: Employee[]; me: string | null;
-  say: (m: string) => void; cmd: { k: "seq" | "tpl"; n: number } | null;
+  say: (m: string) => void; cmd: { k: "seq" | "tpl" | "camp"; n: number } | null;
   onOpenClient: (id: string) => void; onSendDue: () => void; onRunTasks: () => void;
+  /**
+   * Growth (2026-11-29): only the campaigns & sequences (Enterprise's board and report), and their e-mails are
+   * Marketing's templates — no blueprints, activity or cadence here. Templates are made in Growth › E-mail (onTemplates).
+   */
+  simple?: boolean; onTemplates?: () => void;
 }) {
   const [view, setView] = useState<"sequences" | "blueprints" | "activity" | "cadence">("sequences");
+  /** Growth (simple): Marketing's e-mail templates */
+  const [mkT, setMkT] = useState<MkT[] | null>(simple ? null : []);
+  useEffect(() => {
+    if (!simple) return;
+    void Promise.resolve(supabase.from("mk_templates").select("id, name, subject, body_html, updated_at").order("updated_at", { ascending: false }))
+      .then((r: any) => setMkT(((r?.data ?? []) as MkT[])))
+      .catch(() => setMkT([]));
+  }, [simple]);
   const [tpl, setTpl] = useState<Partial<CsTemplate> | null>(null);
   const [seq, setSeq] = useState<Partial<CsSequence> | null>(null);
   const [logF, setLogF] = useState<"all" | "sent" | "failed" | "skipped" | "test">("all");
@@ -1446,7 +1478,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   const shownTpls = templates.filter(inFolder);
   const tplName = (id: string | null) => templates.find((t) => t.id === id)?.name ?? "—";
   const pName = (id: string | null | undefined) => (id ? people.find((p) => p.id === id)?.name ?? "Someone" : "—");
-  const newSeq = (): Partial<CsSequence> => ({ name: "", active: false, audience: {}, steps: [newStep(templates[0]?.id ?? "", 0)], start_mode: "now", start_days: 30, repeat: false, recipients: "all", sender: "owner", log_contact: true, kind: "sequence" });
+  const newSeq = (): Partial<CsSequence> => ({ name: "", active: false, audience: {}, steps: [newStep(simple ? (mkT?.[0] ? `mk:${mkT[0].id}` : "") : templates[0]?.id ?? "", 0)], start_mode: "now", start_days: 30, repeat: false, recipients: "all", sender: "owner", log_contact: true, kind: "sequence" });
   const newCampaign = (): Partial<CsSequence> => ({ ...newSeq(), kind: "campaign", sender: "me" });
   /** a one-time campaign goes out now: its clients are taken in and sent it (a big one finishes within the hour) */
   const [sending, setSending] = useState<string | null>(null);
@@ -1472,7 +1504,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   useEffect(() => {
     if (!cmd || cmd.n === lastCmd.current) return;
     lastCmd.current = cmd.n;
-    if (cmd.k === "seq") { setView("sequences"); setSeq(newSeq()); } else { setView("blueprints"); setTpl(newTpl()); }
+    if (cmd.k === "seq") { setView("sequences"); setSeq(newSeq()); } else if (cmd.k === "camp") { setView("sequences"); setSeq(newCampaign()); } else if (simple) onTemplates?.(); else { setView("blueprints"); setTpl(newTpl()); }
   }, [cmd]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upTpl = (t: CsTemplate) => setAuto((a) => a ? { ...a, templates: a.templates.some((x) => x.id === t.id) ? a.templates.map((x) => (x.id === t.id ? t : x)) : [...a.templates, t] } : a);
@@ -1567,6 +1599,108 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
     setCs((d) => (d ? { ...d, cadence: Object.fromEntries(Object.entries(d.cadence).filter(([k]) => !ids.includes(k))) } : d));
     say("Back to the priorities' cadence");
   };
+
+  /* ---- Growth (simple): the e-mails are Marketing's templates. Each one a campaign uses gets a copy in
+     cs_email_templates (design.mk_id / mk_at) — the engine sends from there — and the copy follows the template
+     when it changes in Marketing (checked when this opens, and on every save). ---- */
+  const mkIdOf = (t?: Partial<CsTemplate> | null) => ((t?.design as any)?.mk_id as string | undefined) ?? null;
+  const mirrorIds = useRef(new Map<string, string>());
+  const mirrorBusy = useRef(new Map<string, Promise<string | null>>());
+  useEffect(() => { templates.forEach((t) => { const k = mkIdOf(t); if (k && !mirrorIds.current.has(k)) mirrorIds.current.set(k, t.id); }); }, [templates]);
+  const ensureMirror = (mkId: string): Promise<string | null> => {
+    const busy = mirrorBusy.current.get(mkId);
+    if (busy) return busy;
+    const run = (async () => {
+      const m = mkT?.find((x) => x.id === mkId);
+      const curId = mirrorIds.current.get(mkId) ?? null;
+      const cur = curId ? templates.find((t) => t.id === curId) ?? null : null;
+      if (!m) return curId;
+      if (cur && (cur.design as any)?.mk_at === m.updated_at) return cur.id;
+      const design = { ...(cur?.design ?? {}), accent: cur?.design?.accent ?? "#0a6f4d", mk_id: m.id, mk_at: m.updated_at } as CsDesign;
+      const r = await saveCsTemplate({ id: curId ?? undefined, name: m.name, subject: m.subject, body_html: m.body_html, html: renderCsEmail({ body_html: m.body_html, design }), design, attachments: cur?.attachments ?? [], variants: cur?.variants ?? [] });
+      if (!r.row) { say(r.error ?? "The e-mail couldn't be prepared."); return curId; }
+      mirrorIds.current.set(mkId, r.row.id);
+      upTpl(r.row);
+      return r.row.id;
+    })();
+    mirrorBusy.current.set(mkId, run);
+    void run.finally(() => mirrorBusy.current.delete(mkId));
+    return run;
+  };
+  /** Marketing's templates in the editor's picker ("mk:<id>"), plus any older blueprint a sequence still uses */
+  const pickTpls: CsTemplate[] = simple ? [
+    ...(mkT ?? []).map((m) => ({ id: `mk:${m.id}`, name: m.name, subject: m.subject, body_html: m.body_html, html: renderCsEmail({ body_html: m.body_html, design: { accent: "#0a6f4d" } }), design: { accent: "#0a6f4d" }, attachments: [] } as CsTemplate)),
+    ...templates.filter((t) => !mkIdOf(t) && sequences.some((q) => seqTplIds(q).includes(t.id))),
+  ] : templates;
+  /** a saved sequence as the editor shows it (its copies → the Marketing template they come from) */
+  const toEditor = (q: Partial<CsSequence>): Partial<CsSequence> => (simple ? seqMapTpl(q, (id) => { const k = mkIdOf(templates.find((t) => t.id === id)); return k ? `mk:${k}` : id; }) : q);
+  /** before saving: each Marketing template picked → its copy (made or brought up to date) */
+  const prepare = async (q: Partial<CsSequence>): Promise<Partial<CsSequence>> => {
+    const mk = seqTplIds(q).filter((id) => id.startsWith("mk:"));
+    if (!mk.length) return q;
+    const got = new Map<string, string>();
+    for (const id of mk) { const c = await ensureMirror(id.slice(3)); if (c) got.set(id, c); }
+    return seqMapTpl(q, (id) => got.get(id) ?? (id.startsWith("mk:") ? "" : id));
+  };
+  // the copies follow their templates: brought up to date when this opens
+  const synced = useRef(false);
+  useEffect(() => {
+    if (!simple || !mkT || !auto?.ready || synced.current) return;
+    synced.current = true;
+    templates.forEach((t) => { const k = mkIdOf(t); const m = k ? mkT.find((x) => x.id === k) : null; if (m && (t.design as any)?.mk_at !== m.updated_at) void ensureMirror(k!); });
+  }, [simple, mkT, auto?.ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [kindF, setKindF] = useState<"all" | "campaign" | "sequence">("all");
+  const [fq, setFq] = useState("");
+
+  if (simple) {
+    return (
+      <div className="cs4-fu is-simple">
+        <div className="cs4-fu-top">
+          <label className="csx-search cs4-fu-q">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+            <input value={fq} onChange={(e) => setFq(e.target.value)} placeholder="Search campaigns…" aria-label="Search campaigns" />
+          </label>
+          {(() => { const txt = mail == null ? "Sent from your team's Outlook" : mail.mail ? `Your Outlook: ${mail.email ?? "connected"}` : mail.connected ? "Your Outlook has no mail permission — reconnect it with mail" : "Connect your Outlook (Settings › Integrations)"; return (
+          <span className={`cs4-mailst ${mail?.mail ? "is-ok" : mail ? "is-warn" : ""}`} title={`${txt} — e-mails go out from each client's owner's Outlook, yours, or a team mailbox, as each campaign says`}>
+            <i /><span className="cs4-mailst-t">{txt}</span>
+          </span>); })()}
+          <span className="csx-sp" />
+          <button type="button" className="csx-ghost is-sm" disabled={!ready} onClick={onSendDue} title="Send what's due now — otherwise it goes out by itself every hour"><CsIco n="play" s={12} />Send what's due</button>
+          <button type="button" className="csx-ghost is-sm" disabled={!ready || !mkT} onClick={() => setSeq(newSeq())} title="E-mails that go out by themselves, again and again"><CsIco n="repeat" s={12} />New sequence</button>
+          <button type="button" className="csx-primary is-sm" disabled={!ready || !mkT} onClick={() => setSeq(newCampaign())} title="One e-mail, sent once when you press Send"><CsIco n="plus" s={13} />New campaign</button>
+        </div>
+        {!auto || !mkT ? <PageLoader label="Reading the campaigns" /> : !ready ? <div className="cs4-fu-scroll"><CsLocked what="Customer success e-mails" /><p className="cs3-empty">Run <code>88_cs_followups.sql</code> in Supabase.</p></div> : (
+          <div className="cs4-fu-scroll">
+            <CsCampaignBoard sequences={sequences} runs={runs} log={log} templates={templates} clients={accounts} peopleName={pName}
+              audience={(q) => audienceText(q, types, accounts)}
+              reach={(q) => { const fits = accounts.filter((c) => csFits(q, c)); return { clients: fits.length, people: fits.reduce((n, c) => n + csTo(q, c, null).length, 0) }; }}
+              sending={sending} kind={kindF} setKind={setKindF} search={fq}
+              onEdit={(q) => setSeq(toEditor(q))} onSend={(q) => void sendCampaign(q)} onCopy={(q) => void dupSeq(q)} onDelete={(q) => void dropSeq(q)} onToggle={(q) => void toggleSeq(q)}
+              onOpenClient={(id) => onOpenClient(id)}
+              empty={(
+                <div className="cs4-fu-empty">
+                  <span className="csx-empty-ico"><CsIco n="mail" s={22} /></span>
+                  <b>No campaigns yet</b>
+                  <i>Send one of your e-mail templates to the clients you pick — once, or again and again (a check-in every 30 days, a run-up before each renewal) — from each client's owner's Outlook, with the client's name filled in. Then follow who got it, opened it and replied.</i>
+                  <div className="cs4-fu-starts">
+                    <button type="button" className="csx-primary" disabled={!mkT.length} onClick={() => setSeq(newCampaign())}><CsIco n="plus" s={13} />New campaign</button>
+                    {!mkT.length && <button type="button" className="csx-ghost" onClick={() => onTemplates?.()}><CsIco n="mail" s={13} />First, an e-mail template (Growth › E-mail)</button>}
+                  </div>
+                </div>
+              )} />
+          </div>
+        )}
+        {confirmQ && (() => {
+          const fits = accounts.filter((c) => csFits(confirmQ, c));
+          return <CsSendConfirm q={confirmQ} clients={fits.length} people={fits.reduce((n, c) => n + csTo(confirmQ, c, null).length, 0)} templates={templates} sender={confirmQ.from_address || (confirmQ.sender === "owner" ? "each client's owner" : pName(me))} onCancel={() => setConfirmQ(null)} onSend={() => void doSend(confirmQ)} />;
+        })()}
+        {seq && <CsSequenceEditor onAutoSaved={upSeq} onSend={(q) => { setSeq(null); void sendCampaign(q); }} initial={seq} templates={pickTpls} folders={[]} accounts={accounts} runs={runs} log={log} types={types} me={me} people={people}
+          prepare={prepare}
+          onClose={() => setSeq(null)} onSaved={(q) => { upSeq(q); say(q.kind === "campaign" ? (q.launched_at ? `${q.name} saved` : `${q.name} saved as a draft — send it when you're ready`) : q.active ? `${q.name} saved — it's on` : `${q.name} saved`); }}
+          onNewTemplate={() => { setSeq(null); onTemplates?.(); }} />}
+      </div>
+    );
+  }
 
   const sub = [
     { key: "sequences" as const, label: "Campaigns & sequences", n: sequences.length },
@@ -2978,10 +3112,12 @@ function CsSendConfirm({ q, clients, people, templates, sender, onCancel, onSend
   );
 }
 
-function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, types, me, people, onClose, onSaved, onAutoSaved, onNewTemplate, onSend }: {
+function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, types, me, people, onClose, onSaved, onAutoSaved, onNewTemplate, onSend, prepare }: {
   initial: Partial<CsSequence>; templates: CsTemplate[]; folders: CsFolder[]; accounts: CsClient[]; runs: CsRun[]; log: CsMailLog[]; types: { id: string; name: string }[];
   me: string | null; people: Employee[];
   onClose: () => void; onSaved: (q: CsSequence) => void; onNewTemplate: () => void;
+  /** turns what's picked into what's saved (Growth: a Marketing template "mk:…" → its copy in cs_email_templates) */
+  prepare?: (q: Partial<CsSequence>) => Promise<Partial<CsSequence>>;
   /** saved by itself while editing (the list keeps up, quietly) */
   onAutoSaved?: (q: CsSequence) => void;
   /** a one-time campaign, saved: send it now */
@@ -3074,7 +3210,8 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   const payload = (activate?: boolean) => ({ ...full, id: idRef.current, steps: steps.filter((s) => s.template_id), flow: { nodes }, from_address: fromBox || null,
     active: camp ? !!q.launched_at : activate ?? !!q.active, ...(camp ? { repeat: false, start_mode: "now" as const } : {}) });
   const persist = async (activate?: boolean): Promise<{ row: CsSequence | null; error: string | null }> => {
-    const r = await saveCsSequence(payload(activate));
+    const p0 = payload(activate);
+    const r = await saveCsSequence(prepare ? await prepare(p0) : p0);
     if (r.row) {
       const row = { ...r.row, audience: r.row.audience ?? {}, steps: r.row.steps ?? [] };
       if (!idRef.current) { idRef.current = row.id; setQ((x) => ({ ...x, id: row.id })); }
@@ -3555,7 +3692,7 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
  * Overview with the "Customer success" button next to Workflows. No own header: its tabs, the owner pick and its
  * Actions go into Growth's bar (`embed.bar`); the figures and the accounts list fill Growth's body.
  */
-export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | null } } = {}) {
+export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | null; onTemplates?: () => void } } = {}) {
   const cat = useCsCatalog();
   const nav = useNavigate();
   const [cs, setCs] = useState<CsData | null>(null);
@@ -3578,7 +3715,7 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
   const [logCh, setLogCh] = useState("call");
   const [recEdit, setRecEdit] = useState<{ seq: string; value: string } | null>(null);
   /** The page's Actions menu asks the follow-ups tab for a new sequence / blueprint. */
-  const [fuCmd, setFuCmd] = useState<{ k: "seq" | "tpl"; n: number } | null>(null);
+  const [fuCmd, setFuCmd] = useState<{ k: "seq" | "tpl" | "camp"; n: number } | null>(null);
   const [logWhy, setLogWhy] = useState("");
   const [logDir, setLogDir] = useState<"out" | "in">("out");
   const [mailSync, setMailSync] = useState<CsMailSync[]>([]);
@@ -3737,7 +3874,7 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
     { key: "contact", label: "Needs contact", test: needsContact, tone: "coral" },
     { key: "risk", label: "At risk", test: atRisk, tone: "gold" },
     { key: "renew", label: "Renewing in 90 d", test: renewing, tone: "teal" },
-    { key: "upsell", label: "Open upsell", test: (c) => c.ups > 0, tone: "violet" },
+    ...(embed ? [] : [{ key: "upsell" as CsFilter, label: "Open upsell", test: (c: CsClient) => c.ups > 0, tone: "violet" }]),
     { key: "high", label: "High priority", test: (c) => c.priority === "high", tone: "coral" },
     { key: "orphan", label: "No owner", test: (c) => ready && !c.owners.length, tone: "slate" },
   ];
@@ -3926,7 +4063,11 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
 
   const loading = !base || !cs;
   const notReady = !!cs && !cs.ready;
-  const TABS: { key: CsTab; label: string; icon: keyof typeof CSI; n?: number | string }[] = [
+  const TABS: { key: CsTab; label: string; icon: keyof typeof CSI; n?: number | string }[] = embed ? [
+    // Growth: only the accounts and the campaigns (2026-11-29)
+    { key: "accounts", label: "Accounts", icon: "users", n: clients.length },
+    { key: "followups", label: "Campaigns", icon: "mail", n: (auto?.sequences ?? []).length },
+  ] : [
     { key: "accounts", label: "Accounts", icon: "users", n: clients.length },
     { key: "followups", label: "Automatic e-mails", icon: "mail", n: (auto?.sequences ?? []).filter((q) => q.active).length },
     { key: "upsells", label: "Upsells", icon: "trend", n: openUps.length },
@@ -4122,6 +4263,8 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
             ) : <p className="cs3-empty">No signed products.</p>}
           </CsBlock>
 
+          {/* upsells, QBRs and revenue: not in Growth (the user's ask, 2026-11-29) */}
+          {!embed && <>
           {/* upsells */}
           <CsBlock icon="trend" title="Upsells" tone="violet"
             right={<button type="button" className="csx-link" disabled={!ready} onClick={() => setEdit({ client_id: c.id, kind: "product", status: "idea", owner_id: c.primary })}><CsIco n="plus" s={12} />New</button>}>
@@ -4159,6 +4302,7 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
               ))}</ul>
             </CsBlock>
           )}
+          </>}
         </div>
       </div>
     );
@@ -4459,7 +4603,16 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
       </div>
     </div>
   );
-  const csActions = (
+  const csActions = embed ? (
+    <ActionsMenu items={[
+      { key: "camp", group: "Campaigns", label: "New campaign", hint: "One of your e-mail templates, sent once to the clients you pick", icon: AM_ICON.plus, primary: true, tone: "green", shortcut: "N", onSelect: () => { setTab("followups"); setFuCmd({ k: "camp", n: Date.now() }); } },
+      { key: "seq", group: "Campaigns", label: "New sequence", hint: "E-mails that go out by themselves, again and again", icon: AM_ICON.plus, tone: "blue", shortcut: "S", onSelect: () => { setTab("followups"); setFuCmd({ k: "seq", n: Date.now() }); } },
+      { key: "send", group: "Campaigns", label: "Send what's due now", hint: "Otherwise they go out on their own every hour", icon: AM_ICON.import, tone: "violet", onSelect: sendDue },
+      { key: "tpl", group: "Campaigns", label: "E-mail templates", hint: "Made in Growth › E-mail › Templates", icon: AM_ICON.fields, tone: "slate", onSelect: () => embed.onTemplates?.() },
+      { key: "mail", group: "Contacts", label: mailBusy ? "Reading Outlook…" : "Read e-mails from Outlook now", hint: mailHint, icon: AM_ICON.import, tone: "blue", onSelect: readMail },
+      { key: "tasks", group: "Follow-up tasks", label: "Create follow-up tasks now", hint: "For accounts past their contact cadence", icon: AM_ICON.fields, tone: "amber", onSelect: runNow },
+    ]} />
+  ) : (
     <ActionsMenu items={[
       { key: "seq", group: "Automatic e-mails", label: "New follow-up sequence", hint: "Blueprints sent every few days to the clients you pick", icon: AM_ICON.plus, primary: true, tone: "green", onSelect: () => { setTab("followups"); setFuCmd({ k: "seq", n: Date.now() }); } },
       { key: "tpl", group: "Automatic e-mails", label: "New e-mail blueprint", hint: "A styled e-mail with the client's name filled in", icon: AM_ICON.plus, tone: "blue", onSelect: () => { setTab("followups"); setFuCmd({ k: "tpl", n: Date.now() }); } },
@@ -4485,6 +4638,26 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
       </header>
       )}
 
+      {embed && tab === "accounts" ? (
+        /* Growth: how the accounts are doing (2026-11-29) — a click shows those accounts */
+        <div className="cx-kpis cs4-kpis is-health" style={{ ["--n" as any]: 5 }}>
+          {[
+            { k: "Accounts", icon: "users" as const, tone: "jade", v: loading ? "…" : String(clients.length), sub: `${clients.filter((c) => c.owners.length).length} with an owner`, f: "all" as CsFilter },
+            { k: "Needs contact", icon: "phone" as const, tone: "coral", v: loading ? "…" : String(clients.filter(needsContact).length), sub: "Past the time between contacts", f: "contact" as CsFilter },
+            { k: "At risk", icon: "heart" as const, tone: "gold", v: loading ? "…" : String(clients.filter(atRisk).length), sub: `${clients.filter((c) => c.health === "red").length} at risk · ${clients.filter((c) => c.health === "amber").length} to watch`, f: "risk" as CsFilter },
+            { k: "Contacted · 30 days", icon: "check" as const, tone: "teal", v: loading ? "…" : String(clients.filter((c) => c.days != null && c.days <= 30).length), sub: clients.length ? `${Math.round((clients.filter((c) => c.days != null && c.days <= 30).length / clients.length) * 100)}% of the accounts` : "—", f: null },
+            { k: "No owner", icon: "users" as const, tone: "slate", v: loading ? "…" : ready ? String(clients.filter((c) => !c.owners.length).length) : "—", sub: "Nobody looks after them", f: "orphan" as CsFilter },
+          ].map((x, i) => (
+            <div className={`cx-kpi tone-${x.tone} ${x.f ? "is-click" : ""} ${x.f && filter === x.f && x.f !== "all" ? "is-on" : ""}`} key={x.k} style={{ ["--i" as any]: i }}
+              role={x.f ? "button" : undefined} tabIndex={x.f ? 0 : undefined} onClick={x.f ? () => pickView(x.f!) : undefined}
+              onKeyDown={x.f ? (e) => { if (e.key === "Enter") pickView(x.f!); } : undefined}>
+              <span className="cx-kpi-top"><span className="cx-kpi-ico"><CsIco n={x.icon} s={15} /></span><span className="cx-kpi-k">{x.k}</span></span>
+              <b className="cx-kpi-v">{x.v}</b>
+              <span className="cx-kpi-sub">{x.sub}</span>
+            </div>
+          ))}
+        </div>
+      ) : embed ? null : (
       <div className="cx-kpis cs4-kpis" style={{ ["--n" as any]: 5 }}>
         {[
           { k: "ARR signed", icon: "euro" as const, tone: "jade", v: loading ? "…" : csShort(arrNow), sub: growth != null ? `${growth >= 0 ? "+" : ""}${csPct(growth)} vs. the start of ${year}` : `${clients.filter((c) => c.arr > 0).length} recurring accounts`, bar: initial > 0 ? Math.min(100, (arrNow / Math.max(initial, arrNow)) * 100) : null },
@@ -4502,6 +4675,7 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
           </div>
         ))}
       </div>
+      )}
 
       <section className="cs4-sheet">
         {notReady && (
@@ -4518,7 +4692,8 @@ export function CustomerSuccessPage({ embed }: { embed?: { bar: HTMLElement | nu
           <div className={`cs3-body cs4-body is-${tab}`} key={tab}>
             {tab === "accounts" ? accountsTab() : tab === "followups" ? (
               <CsFollowUps auto={auto} setAuto={setAuto} accounts={all} cs={cs} setCs={setCs} types={projTypes} people={cat.people} me={cat.me}
-                say={say} cmd={fuCmd} onOpenClient={(id) => { setTab("accounts"); openAccount(id); }} onSendDue={sendDue} onRunTasks={runNow} />
+                say={say} cmd={fuCmd} onOpenClient={(id) => { setTab("accounts"); openAccount(id); }} onSendDue={sendDue} onRunTasks={runNow}
+                simple={!!embed} onTemplates={embed?.onTemplates} />
             ) : tab === "upsells" ? upsellsTab() : tab === "qbr" ? qbrTab() : revenueTab()}
           </div>
         )}

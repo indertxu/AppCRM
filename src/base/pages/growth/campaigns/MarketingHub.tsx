@@ -1419,7 +1419,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
             pendingTpl = { id: "", name: f.name, subject: f.settings.title || f.name, preheader: f.settings.intro ?? null, body_html: `<p>Hi {{first_name}},</p><p></p>${emailBlock(f)}<p>Best regards,</p>`, used_count: 0, created_by: null, created_at: "", updated_at: "" };
             ctx.openCampaign("new");
           }} />
-          : tab === "overview" && cs ? <CustomerSuccessPage embed={{ bar }} />
+          : tab === "overview" && cs ? <CustomerSuccessPage embed={{ bar, onTemplates: () => { setCs(false); try { sessionStorage.setItem("mk-email-view", "templates"); } catch { /* private mode */ } go("email"); } }} />
           : !mkReady ? <MkLoading /> : tab === "overview" ? (flows ? <MkWorkflows w={wfWorld} onBack={() => { setFlows(false); void reloadMk(); }} /> : <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />)
           : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab x={ctx} />)
           : tab === "social" ? <SocialTab x={ctx} />
