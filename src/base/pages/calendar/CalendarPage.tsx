@@ -138,7 +138,10 @@ const toEntry = (r: Record<string, unknown>): Entry => ({
   unitPrice: r.unit_price == null ? null : Number(r.unit_price),
 } as Entry);
 /** BASE: entries logged with the simple modal (client work, shipments). */
-const isWorkKind = (k?: string) => k === "client_work" || k === "client_nonbillable" || k === "shipment" || k === "internal";
+const isWorkKind = (k?: string) => k === "client_work" || k === "client_nonbillable" || k === "shipment" || k === "shipment_delivered" || k === "internal";
+/** BASE: a product sent, or one marked delivered (product tracking) — a moment, not hours. */
+const isShipKind = (k?: string) => k === "shipment" || k === "shipment_delivered";
+const shipColor = (k?: string) => (k === "shipment" ? "#5b6ee1" : k === "shipment_delivered" ? "#0f9a8a" : undefined);
 /** An Outlook event drawn on the week grid next to the entries. */
 interface OlCell { id: string; startMin: number; endMin: number; userId: string; dateKey: string; ol: OutlookEvent }
 const OL_KEY = "cal.outlook";
@@ -1726,7 +1729,7 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
           {seenIds.slice(0, 4).map((uid) => {
             const list = scopeEntries.filter((e) => e.userId === uid && e.status !== "cancelled");
             const onClients = list.filter((e) => e.kind === "client_work").reduce((t, e) => t + (Number(e.billable) || 0), 0);
-            const all = list.filter((e) => e.kind !== "shipment").reduce((t, e) => t + Math.max(0, e.endMin - e.startMin) / 60, 0);
+            const all = list.filter((e) => !isShipKind(e.kind)).reduce((t, e) => t + Math.max(0, e.endMin - e.startMin) / 60, 0);
             const ships = list.filter((e) => e.kind === "shipment").length;
             return (
               <div key={uid} className="cv-stat" title={`${nameOf(uid) || "You"}: ${num2(onClients)}h on clients · ${num2(all)}h logged in all${ships ? ` · ${ships} shipment${ships === 1 ? "" : "s"}` : ""}`}>
@@ -1983,7 +1986,7 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
                               <button
                                 key={e.id}
                                className={`cal-mchip is-${e.status} ${noCount(e) ? "is-connector" : ""}`}
-                                style={{ ["--ec" as string]: bgOf(e.userId, wt?.color ?? (e.kind === "shipment" ? "#5b6ee1" : undefined)), ...(noCount(e) ? noCountStyle(e) : {}) }}
+                                style={{ ["--ec" as string]: bgOf(e.userId, wt?.color ?? shipColor(e.kind)), ...(noCount(e) ? noCountStyle(e) : {}) }}
                                 onClick={(ev) => { ev.stopPropagation(); if (!opaque(e.userId) && e.merged === 1) openEdit(d, e); }}
                                 title={`${fmtTime(e.startMin)} – ${fmtTime(e.endMin)}`}
                               >
@@ -2229,13 +2232,13 @@ const wt = workTypes.find((t) => t.id === e.type);
                     return (
 <div
                       key={e.id}
-                 className={`cal-event is-${e.status} ${e.endMin - e.startMin <= 60 ? "is-short" : ""} ${dragging?.id === e.id ? "is-lifted" : ""} ${noCount(e) ? "is-connector" : ""} ${e.line === "closure" ? "is-closure" : ""} ${opaque(e.userId) || e.merged > 1 ? "is-opaque" : ""} ${e.kind === "shipment" ? "is-shipment" : ""} ${e.invoiceId ? "is-invoiced" : ""}`}
+                 className={`cal-event is-${e.status} ${e.endMin - e.startMin <= 60 ? "is-short" : ""} ${dragging?.id === e.id ? "is-lifted" : ""} ${noCount(e) ? "is-connector" : ""} ${e.line === "closure" ? "is-closure" : ""} ${opaque(e.userId) || e.merged > 1 ? "is-opaque" : ""} ${isShipKind(e.kind) ? "is-shipment" : ""} ${e.kind === "shipment_delivered" ? "is-delivered" : ""} ${e.invoiceId ? "is-invoiced" : ""}`}
                       style={{
                         top: `${top}%`, height: `${height}%`,
                         left: `calc(${e.left}% + 2px)`,
                         width: `calc(${e.width}% - 4px)`,
                         zIndex: 2 + e.lane,
-                        ["--ec" as string]: bgOf(e.userId, wt?.color ?? (e.kind === "shipment" ? "#5b6ee1" : undefined)),
+                        ["--ec" as string]: bgOf(e.userId, wt?.color ?? shipColor(e.kind)),
                         ["--i" as string]: ei,
                         ...(noCount(e) ? noCountStyle(e) : {}),
                       }}

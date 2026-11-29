@@ -442,3 +442,23 @@
 .wm-sw:focus-visible, .wm-sg button:focus-visible, .wm-cal2:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
 /* the guests step reuses the options card under its list */
 .wm-ppl > .wm-rows { margin-top: 2px; }
+
+/* ---------- BASE 2026-11-29 · product tracking: "Delivered" (teal) and a shipment's carrier / tracking ---------- */
+.wm.is-delivered { --acc: #0f9a8a; --acc-2: #2fb8a6; --acc-soft: #e3f6f3; --acc-ink: #0b6d61; }
+.wm-opt.is-delivered { --o: #0f9a8a; --o-soft: #e3f6f3; }
+.wm.is-delivered .wm-when { grid-template-columns: 1.6fr 1fr; }
+.wm-arr { display: flex; flex-direction: column; gap: 2px; max-height: min(300px, 40vh); overflow: auto; scrollbar-width: thin; margin: -6px -6px 0; padding: 0 0 2px; }
+.wm-arr-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 16px; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit;
+  opacity: 0; animation: wm-in-row 0.32s ease forwards; animation-delay: var(--d, 0ms); transition: background 0.18s; }
+@keyframes wm-in-row { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.wm-arr-row:hover { background: var(--soft); }
+.wm-arr-row.is-on { background: var(--acc-soft, #e3f6f3); }
+.wm-arr-row.is-on .wm-cl-tick { background: var(--acc, #0f9a8a); color: #fff; box-shadow: none; }
+.wm-arr-ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: #eceefd; color: #4f5fd6; }
+.wm-arr-row.is-on .wm-arr-ico { background: #fff; color: var(--acc, #0f9a8a); }
+.wm-arr-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.wm-arr-t b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-arr-t small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-arr-t em { font-style: normal; font-size: 11.5px; color: #b0302a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-arr-row.is-issue .wm-arr-ico { background: #fdecea; color: #b0302a; }
+.wm-trk { margin-top: 10px; }

@@ -240,7 +240,7 @@ export default function ClientBilling({ clientId, projectIds }: { clientId: stri
                         <div key={e.id}><span>{fmtDate(e.date)}</span><span>{people[e.user_id] ?? "Someone"}</span><b>{hrs(e.hours)}</b>
                           <em className={e.kind === "client_nonbillable" ? "is-n" : e.invoice_id ? "is-b" : "is-t"}>{e.kind === "client_nonbillable" ? "Not billable" : e.invoice_id ? "Invoiced" : "To invoice"}</em></div>
                       ))}
-                      {r.es.length > 12 && <small className="cbl-more">+{r.es.length - 12} more in Billing › Time</small>}
+                      {r.es.length > 12 && <small className="cbl-more">+{r.es.length - 12} more in Billing › Logged</small>}
                     </div>
                   </div></div>
                 </div>

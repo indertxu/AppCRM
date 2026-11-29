@@ -1,6 +1,6 @@
 /* =====================================================================
    BASE · Calendar — log what you did, step by step:
-     1 · What      Client work / Shipment / Something else
+     1 · What      Client work / Shipment / Delivered / Something else
      2 · Client    which client (logos, search; your teams first)
      3 · …         Client work: when + billable or not
                    Shipment:    product, quantity, price
@@ -17,6 +17,10 @@
    unless you see Management. Once an entry is on an invoice it's read-only.
    (103_base_billing.sql: calendar_entries.kind / product_id / quantity /
    unit_price / invoice_id)
+   Product tracking (SQL 164/165, api/shipmentsApi): a Shipment also makes its
+   shipment as Sent (carrier, tracking number); "Delivered" (kind
+   'shipment_delivered') picks the client's shipments on their way and marks
+   them Delivered. Editing / deleting either keeps the shipments in step.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -35,9 +39,12 @@ import { syncInvites } from "./invitesApi";
 import { unsyncEntryEverywhere, inviteChannels, type Person } from "../../api/calendarPush";
 import { loadInactiveIds } from "../../framework/peopleStatus";
 import { createTicket } from "../homepage/shared/HomeTodo";
+import { loadOnTheWay, loadDeliveredBy, syncSentFromEntry, dropSentForEntry, markDelivered, undoDelivered, whatOf, sentOn, type Shipment } from "../../api/shipmentsApi";
 import "./WorkModal.css";
 
-export type WorkKind = "client_work" | "shipment" | "internal";
+export type WorkKind = "client_work" | "shipment" | "delivered" | "internal";
+/** A "Delivered" entry: shipments that reached the client (api/shipmentsApi). */
+export const DELIVERED_KIND = "shipment_delivered";
 /** Client work that is logged for the client but never invoiced. */
 export const NONBILL_KIND = "client_nonbillable";
 export interface WorkRow {
@@ -71,6 +78,8 @@ const hrs = (h: number) => `${h.toLocaleString("en-GB", { maximumFractionDigits:
 const I = {
   work: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
   ship: "M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8",
+  arrive: "M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 4-2.2M21 8v4.5M12 13v8M15.5 18l2 2 4-4.5",
+  truck: "M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   other: "M8 2v3M16 2v3M3.5 9h17M5 4.5h14A1.5 1.5 0 0 1 20.5 6v13A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V6A1.5 1.5 0 0 1 5 4.5z",
   x: "M18 6L6 18M6 6l12 12",
   go: "M9 18l6-6-6-6",
@@ -91,14 +100,18 @@ const Ico = ({ d, s = 16 }: { d: string; s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 
+/** The shipments known so far, without duplicates (on their way + the ones an opened entry marked). */
+const mergeShips = (a: Shipment[], b: Shipment[] | null) => { const m = new Map<string, Shipment>(); [...(b ?? []), ...a].forEach((x) => m.set(x.id, x)); return Array.from(m.values()); };
+
 let clientCache: Promise<BClient[]> | null = null;
 let catCache: Promise<CatItem[]> | null = null;
 
-type StepKey = "what" | "client" | "when" | "product" | "check" | "details" | "team" | "guests";
+type StepKey = "what" | "client" | "when" | "product" | "check" | "details" | "team" | "guests" | "arrived";
 const STEPS: Record<WorkKind, { k: StepKey; label: string }[]> = {
   client_work: [{ k: "what", label: "What" }, { k: "client", label: "Client" }, { k: "when", label: "Time" }, { k: "team", label: "Team" }, { k: "guests", label: "Guests" }, { k: "check", label: "Billing" }],
   shipment: [{ k: "what", label: "What" }, { k: "client", label: "Client" }, { k: "product", label: "Product" }, { k: "team", label: "Team" }, { k: "guests", label: "Guests" }, { k: "check", label: "Send" }],
   internal: [{ k: "what", label: "What" }, { k: "details", label: "Details" }, { k: "team", label: "Team" }, { k: "guests", label: "Guests" }],
+  delivered: [{ k: "what", label: "What" }, { k: "client", label: "Client" }, { k: "arrived", label: "Arrived" }],
 };
 type Mate = { id: string; name: string; role: string };
 type Contact = { id: string; name: string; sub: string; email: string };
@@ -160,7 +173,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
   const anyClient = access.isSuper || access.canSee("management") || (access.level ?? "") === "boss";
   const editing = !!entry;
   const billed = !!entry?.invoice_id;
-  const startKind: WorkKind | null = entry ? (entry.kind === "shipment" || entry.kind === "internal" ? entry.kind : "client_work") : null;
+  const startKind: WorkKind | null = entry ? (entry.kind === "shipment" || entry.kind === "internal" ? entry.kind : entry.kind === DELIVERED_KIND ? "delivered" : "client_work") : null;
   const [kind, setKind] = useState<WorkKind | null>(startKind);
   const [billable, setBillable] = useState(entry ? entry.kind !== NONBILL_KIND : true);
   const [step, setStep] = useState(entry ? STEPS[startKind!].length - 1 : 0);
@@ -180,6 +193,12 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
   const [qty, setQty] = useState(String(entry?.quantity ?? 1));
   const [price, setPrice] = useState(entry?.unit_price != null ? String(entry.unit_price) : "");
   const [invoiceNow, setInvoiceNow] = useState(true);
+  /* product tracking: a shipment's carrier / tracking number; what a "Delivered" entry marks */
+  const [carrier, setCarrier] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [onWay, setOnWay] = useState<Shipment[] | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [signedBy, setSignedBy] = useState("");
   const [clients, setClients] = useState<BClient[] | null>(null);
   const [catalog, setCatalog] = useState<CatItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -266,6 +285,25 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
     if (entry?.invoice_id) supabase.from("invoices").select("number").eq("id", entry.invoice_id).maybeSingle().then(({ data }) => setInvNo((data as any)?.number ?? null));
     return () => window.clearTimeout(advT.current);
   }, [entry?.invoice_id]);
+  // product tracking: the shipment of a Shipment entry (carrier, tracking) / what a Delivered entry marked
+  useEffect(() => {
+    if (!entry?.id) return;
+    if (entry.kind === "shipment") {
+      supabase.from("shipments").select("carrier, tracking_number").eq("entry_id", entry.id).maybeSingle().then(({ data }) => {
+        if (data) { setCarrier(String((data as any).carrier ?? "")); setTracking(String((data as any).tracking_number ?? "")); }
+      });
+    } else if (entry.kind === DELIVERED_KIND) {
+      loadDeliveredBy(entry.id).then((l) => { setPicked(l.map((x) => x.id)); setSignedBy(l.find((x) => x.signed_by)?.signed_by ?? ""); setOnWay((w) => mergeShips(l, w)); }).catch(() => {});
+    }
+  }, [entry?.id, entry?.kind]);
+  // what's on its way (for "Delivered"): everyone's, to know which clients have something coming
+  useEffect(() => {
+    if (kind !== "delivered") return;
+    let alive = true;
+    loadOnTheWay().then((l) => { if (alive) setOnWay((w) => mergeShips(l, w)); }).catch((x) => { if (alive) { setOnWay((w) => w ?? []); setErr(String(x?.message ?? x)); } });
+    return () => { alive = false; };
+  }, [kind]);
+
   // the product of a shipment being opened
   useEffect(() => {
     if (!entry?.product_id || item || !catalog.length) return;
@@ -282,7 +320,22 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
     .sort((a, b) => Number(b.team.some((m) => m.userId === myId)) - Number(a.team.some((m) => m.userId === myId)) || a.name.localeCompare(b.name)),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [clients, anyClient, myId, entry?.client_id]);
-  const shown = useMemo(() => { const t = q.trim().toLowerCase(); return t ? pickable.filter((c) => c.name.toLowerCase().includes(t) || c.legal_name?.toLowerCase().includes(t)) : pickable; }, [pickable, q]);
+  /** Delivered: how many shipments each client has on their way. */
+  const wayCount = useMemo(() => { const m = new Map<string, number>(); (onWay ?? []).forEach((x) => { if (x.client_id && (x.phase === "sent" || picked.includes(x.id))) m.set(x.client_id, (m.get(x.client_id) ?? 0) + 1); }); return m; }, [onWay, picked]);
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const base = kind === "delivered" ? pickable.filter((c) => wayCount.has(c.id) || c.id === clientId).sort((a, b) => (wayCount.get(b.id) ?? 0) - (wayCount.get(a.id) ?? 0) || a.name.localeCompare(b.name)) : pickable;
+    return t ? base.filter((c) => c.name.toLowerCase().includes(t) || c.legal_name?.toLowerCase().includes(t)) : base;
+  }, [pickable, q, kind, wayCount, clientId]);
+  /** Delivered: this client's shipments on their way (and the ones this entry already marked). */
+  const clientWay = useMemo(() => (onWay ?? []).filter((x) => x.client_id === clientId && (x.phase === "sent" || picked.includes(x.id)))
+    .sort((a, b) => sentOn(a).localeCompare(sentOn(b))), [onWay, clientId, picked]);
+  const togglePick = (id: string) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  // a client picked for "Delivered": with one shipment on its way, it's ticked already
+  useEffect(() => {
+    if (kind !== "delivered" || editing || !clientId) return;
+    setPicked((l) => { const mine = l.filter((id) => clientWay.some((x) => x.id === id)); return mine.length ? mine : clientWay.length === 1 ? [clientWay[0].id] : []; });
+  }, [kind, editing, clientId, clientWay]);
   const hidden = (clients?.length ?? 0) - pickable.length;
   const client = clients?.find((c) => c.id === clientId) ?? null;
   // guests to suggest: the people at the client's company
@@ -331,6 +384,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
     if (k === "when") return e > s ? null : "The end has to be after the start.";
     if (k === "product") return prod && qn > 0 ? null : "Pick the product and how many.";
     if (k === "details") return !title.trim() ? "Give it a name." : e > s ? null : "The end has to be after the start.";
+    if (k === "arrived") return picked.length ? null : "Tick what arrived.";
     return null;
   };
   const go = (to: number) => {
@@ -367,6 +421,23 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
     setBusy(true);
     const id = entry?.id ?? crypto.randomUUID();
     const today = isoOf(new Date());
+    // "Delivered": a short entry on the calendar, and the ticked shipments marked Delivered
+    if (kind === "delivered") {
+      const ticked = (onWay ?? []).filter((x) => picked.includes(x.id));
+      const auto = `Delivered · ${ticked.length === 1 ? whatOf(ticked[0]) : `${ticked.length} shipments`}`;
+      const drow: Record<string, unknown> = {
+        id, user_id: myId, date_key: keyOf(date), entry_date: date, start_min: s, end_min: s + 15, billable: 0,
+        client_id: clientId, notes: notes.trim() || null, kind: DELIVERED_KIND, name: title.trim() || auto, title: title.trim() || auto,
+        attendees: null, invite_mail: { team: false, guests: false, emails: [], sync: { outlook: false, google: false }, video: null }, meeting_kind: null,
+        product_id: null, quantity: null, unit_price: null, status: date <= today ? "confirmed" : "planned", work_type_id: null, project_id: null, billing_line: "consultor",
+      };
+      const { error } = await supabase.from("calendar_entries").upsert(drow);
+      if (error) { setBusy(false); setErr(error.message); return; }
+      const me = await markDelivered(picked, { entryId: id, date, startMin: s, signedBy: signedBy.trim() || null, note: notes.trim() || null });
+      setBusy(false);
+      if (me) { setErr(`Saved on the calendar, but the shipments weren't marked: ${me}`); onSaved(drow); return; }
+      onSaved(drow); close(); return;
+    }
     const realKind = kind === "client_work" && !billable ? NONBILL_KIND : kind!;
     const autoName = kind === "shipment" ? `${round2(qn)} × ${prod!.label}` : kind === "client_work" ? client?.name ?? "Client work" : "";
     const ownName = title.trim();
@@ -415,6 +486,12 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
         row.invoice_id = invId;
       } catch (x: any) { setErr(`Saved, but the invoice couldn't be made: ${x?.message ?? x}`); setBusy(false); onSaved(row); return; }
     }
+    // product tracking: the shipment goes out as Sent (or is kept in step with the entry)
+    if (kind === "shipment") {
+      const se = await syncSentFromEntry({ entryId: id, clientId, productId: prod!.id, productName: prod!.label, quantity: qn, date, startMin: s,
+        notes: notes.trim() || null, carrier: carrier.trim() || null, tracking: tracking.trim() || null, invoiceId: (row.invoice_id as string) ?? entry?.invoice_id ?? null, userId: myId });
+      if (se) { setErr(`Saved, but its tracking couldn't be updated: ${se}`); setBusy(false); onSaved({ ...row, invoice_id: row.invoice_id ?? entry?.invoice_id ?? null }); return; }
+    }
     setBusy(false);
     onSaved({ ...row, invoice_id: row.invoice_id ?? entry?.invoice_id ?? null });
     close();
@@ -424,6 +501,9 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
     if (!window.confirm("Delete this entry?")) return;
     setBusy(true);
     await unsyncEntryEverywhere(entry.id).catch(() => {}); // its Outlook / Google events first, while the row still says which
+    // product tracking: a Shipment takes its shipment with it; a Delivered puts its shipments back to Sent
+    if (entry.kind === "shipment") await dropSentForEntry(entry.id).catch(() => {});
+    if (entry.kind === DELIVERED_KIND) await undoDelivered(entry.id).catch(() => {});
     const { error } = await supabase.from("calendar_entries").delete().eq("id", entry.id);
     setBusy(false);
     if (error) { setErr(error.message); return; }
@@ -434,15 +514,18 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
   const heading = !kind ? (source ? "Log this event" : "What did you do?")
     : kind === "client_work" ? (editing ? "Client work" : "Log client work")
     : kind === "shipment" ? (editing ? "Shipment" : "Log a shipment")
+    : kind === "delivered" ? (editing ? "Delivered" : "Mark as delivered")
     : (editing ? "Time" : "Something else");
-  const kindIco = kind === "shipment" ? I.ship : kind === "internal" ? I.other : I.work;
+  const kindIco = kind === "shipment" ? I.ship : kind === "delivered" ? I.arrive : kind === "internal" ? I.other : I.work;
+  /** Shipments and deliveries happen at a moment, not over a span. */
+  const atOnly = kind === "shipment" || kind === "delivered";
 
   /* ---------- the pieces ---------- */
   const whenFields = (
     <div className="wm-when">
       <label className="wm-f is-wide"><span>Day</span>{billed ? <b className="wm-ro">{longDay}</b> : <DatePicker value={date} onChange={setDate} />}</label>
-      <label className="wm-f"><span>{kind === "shipment" ? "At" : "From"}</span>{billed ? <b className="wm-ro">{from}</b> : <TimePicker value={from} onChange={(v) => { const d = fromHM(v) - s; setFrom(v); if (kind === "shipment") return; setTo(toHM(Math.min(23 * 60 + 55, e + d))); }} />}</label>
-      {kind !== "shipment" && <label className="wm-f"><span>To</span>{billed ? <b className="wm-ro">{to}</b> : <TimePicker value={to} onChange={setTo} />}</label>}
+      <label className="wm-f"><span>{atOnly ? "At" : "From"}</span>{billed ? <b className="wm-ro">{from}</b> : <TimePicker value={from} onChange={(v) => { const d = fromHM(v) - s; setFrom(v); if (atOnly) return; setTo(toHM(Math.min(23 * 60 + 55, e + d))); }} />}</label>
+      {!atOnly && <label className="wm-f"><span>To</span>{billed ? <b className="wm-ro">{to}</b> : <TimePicker value={to} onChange={setTo} />}</label>}
     </div>
   );
   const clientChip = client && (
@@ -550,8 +633,9 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
             {([
               ["client_work", I.work, "Client work", "Hours spent for a client — billable or not."],
               ["shipment", I.ship, "Shipment", "A product sent to a client — it can become an invoice."],
+              ["delivered", I.arrive, "Delivered", "What you sent has arrived — mark it as received."],
               ["internal", I.other, "Something else", "Internal work, a meeting, time off — never billed."],
-            ] as [WorkKind, string, string, string][]).filter(([k]) => !(source && k === "shipment")).map(([k, ico, t, sub], i) => (
+            ] as [WorkKind, string, string, string][]).filter(([k]) => !(source && (k === "shipment" || k === "delivered"))).map(([k, ico, t, sub], i) => (
               <button key={k} className={`wm-opt is-${k} ${kind === k ? "is-on" : ""}`} style={{ ["--d" as string]: `${i * 60}ms` }} disabled={editing && k !== kind} onClick={() => pickKind(k)}>
                 <span className="wm-opt-ico"><Ico d={ico} s={20} /></span>
                 <span className="wm-opt-t"><b>{t}</b><small>{sub}</small></span>
@@ -568,15 +652,15 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
                 onKeyDown={(x) => { if (x.key === "Enter" && shown.length === 1) { x.stopPropagation(); pickClient(shown[0].id); } }} />
             </label>
             <div className="wm-cl-list" role="listbox" aria-label="Client">
-              {!clients ? [0, 1, 2, 3].map((i) => <span key={i} className="wm-skel" />)
-                : shown.length === 0 ? <p className="wm-empty">{q ? `No client matches “${q}”.` : "No clients yet — add them in Clients."}</p>
+              {!clients || (kind === "delivered" && !onWay) ? [0, 1, 2, 3].map((i) => <span key={i} className="wm-skel" />)
+                : shown.length === 0 ? <p className="wm-empty">{q ? `No client matches “${q}”.` : kind === "delivered" ? "Nothing is on its way — every shipment has been delivered." : "No clients yet — add them in Clients."}</p>
                 : shown.map((c, i) => {
                   const onTeam = c.team.some((m) => m.userId === myId);
                   return (
                     <button key={c.id} role="option" aria-selected={c.id === clientId} className={`wm-cl-row ${c.id === clientId ? "is-on" : ""}`}
                       style={{ ["--d" as string]: `${Math.min(i, 10) * 25}ms` }} onClick={() => pickClient(c.id)} disabled={billed && c.id !== clientId}>
                       <ClientLogo name={c.name} website={c.website} size={34} />
-                      <span className="wm-cl-t"><b>{c.name}</b><small>{onTeam ? "You're on the team" : c.team.length ? `${c.team.length} on the team` : "No team yet"}</small></span>
+                      <span className="wm-cl-t"><b>{c.name}</b><small>{kind === "delivered" ? `${wayCount.get(c.id) ?? 0} on the way` : onTeam ? "You're on the team" : c.team.length ? `${c.team.length} on the team` : "No team yet"}</small></span>
                       <span className="wm-cl-tick"><Ico d={I.check} s={14} /></span>
                     </button>
                   );
@@ -619,6 +703,35 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
               <label className="wm-f"><span>Price each</span><span className="wm-eur"><input className="wm-in" inputMode="decimal" value={price} disabled={billed} onChange={(x) => setPrice(x.target.value)} onFocus={(x) => x.currentTarget.select()} /><i>€</i></span></label>
             </div>
             <div className="wm-total"><span>Total for {clientChip}</span><b>{money(round2(qn * p))}</b></div>
+          </div>
+        );
+      case "arrived":
+        return (
+          <div className="wm-stack">
+            <div className="wm-arr">
+              <span className="wm-ppl-k"><Ico d={I.truck} s={13} />On the way <em>tick what arrived</em></span>
+              {!onWay ? <span className="wm-skel" /> : clientWay.length === 0 ? <p className="wm-empty">Nothing on its way to {client?.name ?? "this client"}.</p>
+                : clientWay.map((x, i) => { const on = picked.includes(x.id); const d = new Date(sentOn(x)); return (
+                  <button key={x.id} type="button" className={`wm-arr-row ${on ? "is-on" : ""} ${x.status === "exception" ? "is-issue" : ""}`} style={{ ["--d" as string]: `${Math.min(i, 10) * 25}ms` }} onClick={() => togglePick(x.id)} aria-pressed={on}>
+                    <i className="wm-arr-ico"><Ico d={I.ship} s={16} /></i>
+                    <span className="wm-arr-t">
+                      <b>{whatOf(x)}</b>
+                      <small>Sent {d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}{x.carrier ? ` · ${x.carrier}` : ""}{x.tracking_number ? ` · ${x.tracking_number}` : ""}{x.number ? ` · ${x.number}` : ""}</small>
+                      {x.issue && <em>{x.issue}</em>}
+                    </span>
+                    <span className="wm-cl-tick"><Ico d={I.check} s={14} /></span>
+                  </button>
+                ); })}
+            </div>
+            {whenFields}
+            <div className="wm-row2">
+              <label className="wm-f"><span>Received by <small>optional</small></span>
+                <input className="wm-in" value={signedBy} placeholder="Who signed for it" onChange={(x) => setSignedBy(x.target.value)} />
+              </label>
+              <label className="wm-f"><span>Notes <small>optional</small></span>
+                <input className="wm-in" value={notes} placeholder="e.g. Left at reception" onChange={(x) => setNotes(x.target.value)} />
+              </label>
+            </div>
           </div>
         );
       case "details":
@@ -711,7 +824,12 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
       case "check":
         return (
           <div className="wm-fin">
-            {kind === "shipment" && <section className="wm-sec">{whenFields}</section>}
+            {kind === "shipment" && <section className="wm-sec">{whenFields}
+              <div className="wm-row2 wm-trk">
+                <label className="wm-f"><span>Carrier <small>optional</small></span><input className="wm-in" value={carrier} disabled={billed} placeholder="e.g. SEUR, MRW, DHL" onChange={(x) => setCarrier(x.target.value)} /></label>
+                <label className="wm-f"><span>Tracking number <small>optional</small></span><input className="wm-in" value={tracking} disabled={billed} placeholder="To follow it" onChange={(x) => setTracking(x.target.value)} /></label>
+              </div>
+            </section>}
             <section className="wm-sec wm-what">
               <label className="wm-fl"><span>Name <small>optional · on the calendar and on invitations</small></span>
                 <input value={title} disabled={billed} onChange={(x) => setTitle(x.target.value)}
@@ -720,7 +838,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
               <label className="wm-fl"><span>{kind === "shipment" ? "Notes" : "What you did"} <small>optional{kind === "client_work" && billable ? " · it can go on the invoice" : ""}</small></span>
                 <textarea rows={1} value={notes} disabled={billed}
                   ref={(el) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }}
-                  placeholder={kind === "shipment" ? "Tracking number, address, what went in the box…" : "What was done"}
+                  placeholder={kind === "shipment" ? "Address, what went in the box…" : "What was done"}
                   onChange={(x) => { setNotes(x.target.value); x.target.style.height = "auto"; x.target.style.height = `${x.target.scrollHeight}px`; }} />
               </label>
             </section>
@@ -738,6 +856,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
   const sum = !kind ? null
     : kind === "client_work" ? <><b>{hrs(hours)}</b>{billable ? " billable" : " not billed"}</>
     : kind === "internal" ? <><b>{hrs(hours)}</b> not billed</>
+    : kind === "delivered" ? <><b>{picked.length}</b> {picked.length === 1 ? "shipment" : "shipments"} ticked</>
     : <><b>{money(round2(qn * p))}</b> to bill</>;
 
   return createPortal(
@@ -747,7 +866,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
           <span className="wm-head-ico"><Ico d={kindIco} s={20} /></span>
           <div className="wm-head-t">
             <h2>{heading}</h2>
-            <p>{longDay}{kind && cur !== "what" ? <> · {kind === "shipment" ? from : `${from} – ${to}`}</> : null}{kind && kind !== "internal" && client && cur !== "client" ? <> · {client.name}</> : null}{peopleCount && last ? <> · {peopleCount} {peopleCount === 1 ? "person" : "people"}</> : null}</p>
+            <p>{longDay}{kind && cur !== "what" ? <> · {atOnly ? from : `${from} – ${to}`}</> : null}{kind && kind !== "internal" && client && cur !== "client" ? <> · {client.name}</> : null}{peopleCount && last ? <> · {peopleCount} {peopleCount === 1 ? "person" : "people"}</> : null}</p>
           </div>
           <button className="wm-x" onClick={close} aria-label="Close"><Ico d={I.x} s={17} /></button>
         </header>
@@ -788,7 +907,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
             {step > (editing ? 1 : 0) ? <button className="wm-btn" onClick={back}><Ico d={I.back} s={15} />Back</button>
               : <button className="wm-btn" onClick={close}>{billed ? "Close" : "Cancel"}</button>}
             {last ? (!billed && <button className="wm-btn is-primary" disabled={busy || !clients} onClick={save}>
-              {busy ? "Saving…" : editing ? "Save" : kind === "shipment" && invoiceNow ? "Log & invoice" : "Log it"}</button>)
+              {busy ? "Saving…" : editing ? "Save" : kind === "delivered" ? "Mark delivered" : kind === "shipment" && invoiceNow ? "Log & invoice" : "Log it"}</button>)
               : cur !== "client" || clientId ? <button className="wm-btn is-primary" onClick={next}>Next<Ico d={I.go} s={15} /></button> : null}
           </footer>
         )}

@@ -208,6 +208,25 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 20:10 · Base · Product tracking: Calendar "Delivered", client › Tracking, Billing "Time" → "Logged" (SQL 165, applied)
+- **SQL 165 `src/base/sql/165_base_shipment_entries.sql`** (additive, applied): `shipments.entry_id` (the calendar Shipment that sent it) and `shipments.delivered_entry_id` (the calendar entry that marked it delivered), plus indexes.
+- **New `src/base/api/shipmentsApi.ts`**:
+  - Phases for now: **Sent** (in_transit / out_for_delivery / exception / not sent yet), **Delivered**, and **Returned** (returned / cancelled).
+  - `loadClientShipments`, `loadOnTheWay`, `syncSentFromEntry`, `dropSentForEntry`, `markDelivered`, `undoDelivered`.
+- **Calendar › log** (`WorkModal.tsx/.css`):
+  - A **Shipment** now also creates its shipment as Sent: number SHP-YYYY-NNNN, client address, default warehouse, a line, a timeline step, and a −qty stock move. Its last step has optional **Carrier** and **Tracking number**. Editing keeps the shipment in step; deleting the entry removes the shipment and its stock move.
+  - New 4th option **Delivered** (teal; calendar kind `shipment_delivered`, 15 min; no Outlook/Google sync). Steps: What → Client (only clients with something on the way, with "n on the way") → Arrived. Arrived lets you tick the shipments, set the day/time, "Received by" and notes. Saving marks them Delivered (with a timeline step). Editing moves it; deleting puts them back to Sent.
+  - The kind is `shipment_delivered`, not `delivery`: Enterprise already uses `delivery` for consulting work.
+- **CalendarPage**: `isWorkKind` includes `shipment_delivered` (opens in WorkModal). Teal chip. It isn't counted in the hours stats.
+- **Client workspace › Tracking** (new tab between Upsells and Folders; `ClientShipments.tsx/.css`):
+  - Badge = shipments on the way. KPIs: on the way, delivered (+ last date), units sent.
+  - Filter All / Sent / Delivered (/ Returned). Rows show the Sent ●━━● Delivered track with dates, ETA, or "Due" in red when late, plus the problem text.
+  - Click a row for the timeline, address, serial numbers and who received it.
+- **Billing**: the "Time" tab is now **"Logged"** (hours of services or products shipped). The toggle is Hours | **Products** (was Units). KPI/kicker say "Products shipped". ClientBilling says "more in Billing › Logged". The workspace Billing hint is "Invoices, hours and products".
+- **Data (Brazo)**:
+  - The 6 existing calendar Shipments (ERP Connector) got their shipment rows (delivered 2 days after).
+  - The 2 demo shipments still in draft/ready went out today (in transit), so everything fits Sent / Delivered.
+
 ### 2026-11-29 16:25 · Base · Orbit › Clients: "As of" button exactly as Enterprise
 - Reverted the custom calendar-with-dial icon (the user didn't like it). Now it's Enterprise's markup and CSS 1:1: the plain calendar SVG, 18px ink, in a soft 46px pill. On another day it becomes the amber pill: the calendar in a white circle, "As of" over the day (`.cl-asof-t em/b`), and a round × that turns orange and rotates on hover.
 - Base `DatePicker` has no `look="mod"`, so the picker keeps the Base look.

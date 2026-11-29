@@ -48,7 +48,8 @@ const V_ICON: Record<View, string> = {
   time: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   workflows: "M5 3v6M5 15v6M5 9a3 3 0 0 0 3 3h8a3 3 0 0 1 3 3v6M19 3v6",
 };
-const V_LABEL: Record<View, string> = { invoices: "Invoiced", toinvoice: "To invoice", time: "Time", workflows: "Workflows" };
+const V_LABEL: Record<View, string> = { invoices: "Invoiced", toinvoice: "To invoice", time: "Logged", workflows: "Workflows" };
+/* BASE: "Logged" (was "Time") — what was logged for clients in the Calendar: hours of a service, or products shipped. */
 const viewOf = (v: string | null): View => (v === "tobill" || v === "toinvoice" ? "toinvoice" : v === "time" ? "time" : v === "workflows" ? "workflows" : "invoices");
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
@@ -358,7 +359,7 @@ export default function BillingPage() {
               <span className="bz-sp" />
               <div className="bz-seg" role="tablist" aria-label="Count">
                 <button className={!units ? "is-on" : ""} onClick={() => setTMode("hours")}><Ico d={IC.clock} s={14} />Hours</button>
-                <button className={units ? "is-on" : ""} onClick={() => setTMode("units")}><Ico d={IC.box} s={14} />Units</button>
+                <button className={units ? "is-on" : ""} onClick={() => setTMode("units")}><Ico d={IC.box} s={14} />Products</button>
               </div>
             </div>
             <FilterChips fields={timeFields} view={timeView} onView={setTimeView} onEdit={() => setFiltersTick((x) => x + 1)} shown={timeShown.length} total={timeRows.length} noun={noun} />
@@ -368,7 +369,7 @@ export default function BillingPage() {
                 <span><b>{r.name}</b><small>{tGroup === "service" ? `${r.sub} · ` : ""}{r.days} day{r.days === 1 ? "" : "s"} · {r.split.length} {tGroup === "person" ? (r.split.length === 1 ? "client" : "clients") : tGroup === "client" || tGroup === "service" ? (r.split.length === 1 ? "person" : "people") : (r.split.length === 1 ? "client" : "clients")}</small></span></>}
               cell={timeCell(tCtx, Math.max(1, ...timeRows.map((r) => r.total)))}
               empty={timeRows.length === 0
-                ? <div className="bz-emptybig"><span className="bz-emptyico"><Ico d={units ? IC.box : IC.clock} s={28} /></span><h3>{units ? "Nothing shipped" : "No client work logged"} in {tMonth}</h3><p>{units ? "Shipments logged for a client in the Calendar (units of a product) add up here." : "Time logged for a client in the Calendar adds up here — per person, per client."}</p></div>
+                ? <div className="bz-emptybig"><span className="bz-emptyico"><Ico d={units ? IC.box : IC.clock} s={28} /></span><h3>{units ? "Nothing shipped" : "No client work logged"} in {tMonth}</h3><p>{units ? "Products shipped to a client (a Shipment in the Calendar) add up here — per person, per client, per product." : "Hours logged for a client in the Calendar add up here — per person, per client, per service."}</p></div>
                 : <p className="bz-none is-box">Nothing matches.</p>} />
             {tOpen && (
               <TimeDetail kind={tGroup} id={tOpen.id} entries={tOpen.entries} title={tGroup === "service" ? `${tOpen.name} · ${tOpen.sub}` : tOpen.name} month={tMonth}
@@ -384,7 +385,7 @@ export default function BillingPage() {
       </div>
 
       {colsOpen && isList && (
-        <ColumnsDrawer title={["Invoiced", "To invoice", "Time"][T] + " · list columns"}
+        <ColumnsDrawer title={["Invoiced", "To invoice", "Logged"][T] + " · list columns"}
           available={fields.filter((f) => f.key !== "client" && f.key !== "name").map((f) => ({ key: f.key, label: f.label }))}
           columns={[invCols, toCols, timeCols][T]} onColumns={saveCols} onClose={() => setColsOpen(false)} />
       )}
@@ -570,7 +571,7 @@ const TIME_KPIS = (c: TimeCtx, month: string): KpiDef<TimeRow>[] => {
   const ents = (rs: TimeRow[]) => rs.flatMap((r) => r.entries);
   const sum = (es: WorkEntry[], f: (e: WorkEntry) => number) => round2(es.reduce((s, e) => s + f(e), 0));
   return [
-    { key: "total", label: c.units ? "Units shipped" : "Hours logged", icon: c.units ? IC.box : IC.clock, calc: (rs) => { const es = ents(rs); const d = new Set(es.map((e) => e.date)).size; return { v: c.fmtA(sum(es, c.amt)), sub: `${month} · ${d} day${d === 1 ? "" : "s"}` }; } },
+    { key: "total", label: c.units ? "Products shipped" : "Hours logged", icon: c.units ? IC.box : IC.clock, calc: (rs) => { const es = ents(rs); const d = new Set(es.map((e) => e.date)).size; return { v: c.fmtA(sum(es, c.amt)), sub: `${month} · ${d} day${d === 1 ? "" : "s"}` }; } },
     { key: "toBill", label: "Not invoiced yet", icon: IC.doc, calc: (rs) => { const es = ents(rs); const t = sum(es, c.amt); const n = sum(es.filter((e) => !e.invoice_id), c.amt); return { v: c.fmtA(n), sub: `${t ? Math.round((n / t) * 100) : 0}% of the month`, bar: t ? (n / t) * 100 : 0 }; } },
     { key: "value", label: "Value", icon: IC.doc, calc: (rs) => { const es = ents(rs); return { v: money0(sum(es, c.value)), sub: c.units ? "units × their price" : "hours × the client's rate" }; } },
     { key: "invoiced", label: "Already invoiced", icon: IC.check, calc: (rs) => { const es = ents(rs); const t = sum(es, c.amt); const b = sum(es.filter((e) => e.invoice_id), c.amt); return { v: `${t ? Math.round((b / t) * 100) : 0}%`, sub: c.fmtA(b), bar: t ? (b / t) * 100 : 0 }; } },
@@ -916,7 +917,7 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
         <header className="bzi-head">
           {kind === "client" || kind === "service" ? <ClientLogo name={title} website={site} size={44} /> : kind === "product" ? <span className="bz-prod is-lg"><Ico d={IC.box} s={20} /></span> : <Avatar name={title} size={44} />}
           <div className="bzi-head-t">
-            <span className="bzi-kicker">{units ? "Units shipped" : "Time logged"} · {month}</span>
+            <span className="bzi-kicker">{units ? "Products shipped" : "Hours logged"} · {month}</span>
             <div className="bzi-head-row"><h2>{title}</h2></div>
           </div>
           <button className="bzi-x" onClick={close} aria-label="Close"><Ico d={IC.x} s={18} /></button>

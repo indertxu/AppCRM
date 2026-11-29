@@ -9,6 +9,7 @@ import { supabase } from "../../../components/api/supabase";
 import ClientDirectory from "./ClientDirectory";
 import ClientTeam from "./ClientTeam";
 import ClientBilling from "./ClientBilling";
+import ClientShipments from "./ClientShipments";
 import { ClientUpsells } from "./ClientsPage";
 import MentionInput, { type MentionPerson, MentionText, mentionsToPlain, registerMentionNames } from "../../framework/MentionInput";
 import { saveClientProducts, type PaymentSchedule, type TaskPriority, type TrackTask } from "../../api/workApi";
@@ -48,7 +49,7 @@ interface Props {
   focus?: { contract?: string | null; products?: boolean } | null;
 }
 
-type Tab = "overview" | "projects" | "contract" | "billing" | "upsells" | "tickets" | "emails" | "folders";
+type Tab = "overview" | "projects" | "contract" | "billing" | "upsells" | "tracking" | "tickets" | "emails" | "folders";
 /** BASE: the Tickets and Emails tabs (the ticket desk) are off. */
 const NO_TICKETING = true;
 
@@ -582,6 +583,7 @@ const IC: Record<string, string> = {
   users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   pulse: "M22 12h-4l-3 9L9 3l-3 9H2",
   folder: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z",
+  truck: "M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8",
   contract: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
   check: "M20 6 9 17l-5-5",
@@ -1415,13 +1417,24 @@ export default function ClientWorkspace({
   const noteGroups = useMemo(() => (shownNotes.length ? [{ key: "client", label: "Client", sub: "Since it became a client", items: shownNotes }] : []), [shownNotes]);
 
 
+  /* BASE · product tracking: how many shipments are on their way to this client (the Tracking badge) */
+  const [onTheWay, setOnTheWay] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    supabase.from("shipments").select("id", { count: "exact", head: true }).eq("client_id", client.id).not("status", "in", "(delivered,returned,cancelled)")
+      .then(({ count, error }) => { if (alive) setOnTheWay(error ? 0 : count ?? 0); });
+    return () => { alive = false; };
+  }, [client.id, tab]);
+
   /* ---- side menu: the four sections, each with what is inside it ---- */
   const TABS: { v: Tab; label: string; icon: string; hint: string; n?: number; alert?: boolean }[] = [
     { v: "overview", label: "Overview", icon: "overview", hint: "People, tasks & notes", alert: lateTasks.length > 0 },
     { v: "contract", label: "Products", icon: "contract", hint: "The products they have", n: lines.length || undefined },
     { v: "projects", label: "Projects", icon: "briefcase", hint: "Services delivered", n: projects.length || undefined },
-    { v: "billing", label: "Billing", icon: "euro", hint: "Invoices and time" },
+    { v: "billing", label: "Billing", icon: "euro", hint: "Invoices, hours and products" },
     { v: "upsells", label: "Upsells", icon: "spark", hint: "What else they could buy" },
+    // BASE: product tracking — what was sent to them, and whether it arrived (Sent → Delivered)
+    { v: "tracking", label: "Tracking", icon: "truck", hint: "Products sent and delivered", n: onTheWay || undefined },
     // BASE: no ticketing — no Tickets tab, and no Emails tab (it is the ticket desk's mail)
     ...(NO_TICKETING ? [] : [
       { v: "tickets" as Tab, label: "Tickets", icon: "tasks", hint: "Their requests and incidents" },
@@ -1441,6 +1454,7 @@ export default function ClientWorkspace({
       { k: "products", label: "Products", n: lines.length || undefined },
     ],
     upsells: [],
+    tracking: [],
     tickets: [],
     emails: [],
     folders: [],
@@ -2599,6 +2613,9 @@ export default function ClientWorkspace({
                 <ClientUpsells clientId={client.id} clientName={client.name} />
               </div>
             )}
+
+            {/* ===== TRACKING (BASE) ===== */}
+            {tab === "tracking" && <ClientShipments clientId={client.id} clientName={client.name} />}
 
             {/* ===== EMAILS ===== */}
             {!NO_TICKETING && tab === "tickets" && <ClientTickets client={client} companyId={str(co.id) || null} />}
