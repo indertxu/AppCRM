@@ -208,6 +208,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing › Logged: the opened row redone (c)
+- `pages/billing/BillingPage.tsx` (TimeDetail): Next colours only. Left: a pine hero (total + invoiced / to-bill meter), two tiles, and the pickers (`Picker`): every option listed while they fit; once they wouldn't (measured with a ResizeObserver), a multi-select dropdown with search. Client/person and service/product filters are now multi-select (Sets).
+- Right: the month bars split invoiced (green) / to bill (lime) with a legend; one plain table (Day · Client/Person · Work/Product · Delivery · Invoice · Hours/Units), the day written once per group, vertical scroll only. Filter chips + "Invoice these N" in one bar.
+- `pages/billing/BillingModals.css`: old bzt2 body styles replaced by `.bzt3-*` (header styles kept).
+
 ### 2026-11-29 — Base Billing › Logged: the opened row is wider and full height
 - `pages/billing/BillingPage.tsx` (TimeDetail): body split into `.bzt2-side` (figures 2×2, main figure + "% on an invoice" full width; By client/person card with facet chips) and `.bzt2-main` (month bars card + Day-by-day list card).
 - `pages/billing/BillingModals.css`: modal `min(1440px, 100vw-40px)` × `100vh-40px`; side 300–340px + main 1fr; taller bars (`clamp(110px,16vh,170px)`); day list flows in 2 columns (380px min, `break-inside: avoid`) and scrolls inside its card; single column under 1100px.
