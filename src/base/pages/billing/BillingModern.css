@@ -421,3 +421,62 @@
   .bz.bm .bz-head:has(.bz-stp) .bz-stp-btn { padding: 0 10px 0 12px; gap: 6px; }
   .bz.bm .bz-head:has(.bz-stp) { gap: 8px; }
 }
+
+/* =====================================================================
+   BASE 2026-11-29 · Billing › Logged
+   ===================================================================== */
+/* the group drop-down is a .bz-stp (same look and responsive rules as To invoice's stage); its icon is green */
+.bz.bm .bz-gp .bz-stp-btn > svg:first-child { color: var(--bm-green); }
+/* Hours | Products: a two-way pill with a sliding ink */
+.bz.bm .bz-hp { position: relative; flex-shrink: 0; display: inline-grid; grid-template-columns: 1fr 1fr; height: 48px; padding: 4px; box-sizing: border-box; border-radius: 999px; background: var(--bm-well); }
+.bz.bm .bz-hp-ink { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: #fff;
+  box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 6px 14px -10px rgba(17, 24, 21, 0.4); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 0.35s var(--ease); }
+.bz.bm .bz-hp button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 16px; border: 0; border-radius: 999px; background: none;
+  color: var(--bm-mute); font: 600 13.5px "Inter", system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: color 0.2s; }
+.bz.bm .bz-hp button:hover { color: var(--bm-ink); }
+.bz.bm .bz-hp button.is-on { color: var(--bm-ink); }
+.bz.bm .bz-hp button.is-on svg { color: var(--bm-green); }
+.bz.bm .bz-head:has(.bz-hp) .bz-search input { width: 180px; }
+.bz.bm .bz-head:has(.bz-hp) .bz-search input:focus { width: 240px; }
+/* Logged's header holds two more controls: Filters / Views go to their icons below 1800px */
+@media (max-width: 1800px) {
+  .bz.bm .bz-head:has(.bz-hp) .fx-btn { width: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .bz.bm .bz-head:has(.bz-hp) .fx-btn > :not(svg):not(b):not(em) { display: none; }
+}
+@media (max-width: 1500px) {
+  .bz.bm .bz-hp button { padding: 0 13px; }
+  .bz.bm .bz-hp button span { display: none; }
+  .bz.bm .bz-head:has(.bz-hp) .fx-btn.is-views { width: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+}
+
+/* the row's icon (product / service): centred in its circle (.bz-cl > span is a column flex otherwise) */
+.bz.bm .bz-cl > .bz-prod { display: grid; place-items: center; flex-direction: initial; }
+.bz.bm .bz-cl > .bz-prod > svg { display: block; margin: 0; }
+
+/* centred list: every column but the first */
+.bz.bm .bz-scroll.is-centred .ch-cell.is-c { justify-content: center; text-align: center; }
+.bz.bm .bz-scroll.is-centred .ch-cell.is-c .fx-sort { margin: 0 auto; }
+.bz.bm .bz-scroll.is-centred .ch-cell.is-c :is(.fx-sort, .fx-sort > span) { overflow: visible; text-overflow: clip; white-space: nowrap; }
+.bz.bm .bz-scroll.is-centred .bz-lrow > .is-c { display: flex; justify-content: center; align-items: center; text-align: center; min-width: 0; }
+.bz.bm .bz-scroll.is-centred .bz-lrow > .is-c > .bz-tpct { width: auto; max-width: 160px; flex: 1; }
+.bz.bm .bz-scroll.is-centred .bz-lrow > .is-c > .bz-ts { flex: 1; }
+
+/* "By client / By person": a rounded stacked bar with gaps, its top two named under it */
+.bz.bm .bz-ts { display: flex; flex-direction: column; gap: 7px; min-width: 0; width: 100%; text-align: left; }
+.bz.bm .bz-ts-track { display: block; height: 10px; border-radius: 999px; background: #eef2f0; }
+.bz.bm .bz-ts-bar { display: flex; gap: 3px; height: 100%; transition: width 0.8s var(--ease); }
+.bz.bm .bz-ts-bar i { display: block; min-width: 4px; height: 100%; border-radius: 999px; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 82%, #fff), var(--c)); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.06); transition: filter 0.2s, transform 0.2s; }
+.bz.bm .bz-lrow:hover .bz-ts-bar i { filter: saturate(1.15); }
+.bz.bm .bz-ts-leg { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 11.5px; color: var(--bm-mute); }
+.bz.bm .bz-ts-leg > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.bz.bm .bz-ts-leg > span i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.bz.bm .bz-ts-leg > span em { font-style: normal; min-width: 0; max-width: 130px; overflow: hidden; text-overflow: ellipsis; color: var(--bm-ink); font-weight: 550; }
+.bz.bm .bz-ts-leg > span b { font-weight: 700; color: var(--bm-ink); font-variant-numeric: tabular-nums; }
+.bz.bm .bz-ts-leg > span.is-more { flex: none; padding: 1px 7px; border-radius: 999px; background: #eef2f0; font-weight: 700; color: var(--bm-mute); }
+@media (max-width: 1440px) {
+  .bz.bm .bz-head:has(.bz-hp) { gap: 8px; }
+  .bz.bm .bz-head:has(.bz-hp) .bz-search input { width: 120px; }
+  .bz.bm .bz-head:has(.bz-hp) .ob-title button { padding: 0 11px; }
+  .bz.bm .bz-head:has(.bz-hp) .bz-gp .bz-stp-btn { padding: 0 10px 0 13px; gap: 6px; }
+  .bz.bm .bz-head:has(.bz-hp) .bz-gp .bz-stp-btn > span { display: none; }
+}

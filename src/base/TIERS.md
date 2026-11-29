@@ -208,6 +208,22 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 20:50 · Base · Billing › Logged: group + Hours/Products in the header, centred columns, modern "By client" chart
+- **Header** (`BillingPage.tsx`):
+  - New `GroupPick`, a drop-down built on To invoice's `.bz-stp`: "One row per" By person / By client / By service (hours) or By product (products), with counts.
+  - A sliding **Hours | Products** pill (`.bz-hp`).
+  - The row of chips and the segment under the figures are gone, which frees vertical space.
+  - Responsive: Filters and Views become icons below 1800px. The pill shows icons only below 1500px. Below 1440px the group shows just its icon and count, and the search is narrower.
+- **List**:
+  - `BzList` gets `center` (every column but the first centred, head and cell) and `colW` (per-list widths).
+  - Logged uses both via `TIME_W`, so the heads no longer get cut ("Unida…", "V…").
+  - Row icons (product / service) are centred in their circle: `.bz-cl > span` was a column flex.
+- **"By client / By person" chart**:
+  - A rounded stacked bar with 3px gaps and soft gradients, its length scaled against the biggest row.
+  - Under it, the top two names with their figure, plus "+N".
+  - The `SEG` palette is now one calmer family.
+- Invoiced and To invoice lists are unchanged (they don't pass `center`).
+
 ### 2026-11-29 20:40 · Enterprise · Fix: "Last contact" read only the first 1000 contacts of the history (Customer success + Management home)
 - files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/homepage/management/ManagementHome.tsx
 - client_contacts_log has ~5.900 rows; a plain select returns only the API's first 1000, unordered, so many clients showed "Never" or an old date although their contacts (e.g. Bridge for Billions: campaign e-mails on 18 and 28 Nov) are in the table. New local allContactLogs(cols): reads newest first, page by page, until empty. Used for the CS accounts (last contact, history) and the Management home "last contact" list. No data changed.

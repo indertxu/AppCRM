@@ -282,6 +282,16 @@ export default function BillingPage() {
             {q && <button onClick={() => setQ("")} aria-label="Clear">×</button>}
           </label>
         )}
+        {/* Logged: what each row is (person / client / service or product) and hours vs products — in the header, not under the figures */}
+        {view === "time" && (<>
+          <GroupPick value={tGroup} onChange={setTGroup} options={(["person", "client", units ? "product" : "service"] as TGroup[])}
+            counts={tWork ? Object.fromEntries((["person", "client", "service", "product"] as TGroup[]).map((g) => [g, new Set(tWork.map((e) => (g === "person" ? e.user_id : g === "client" ? e.client_id : g === "service" ? `${e.client_id}|${e.project_id ?? ""}` : productOf(e)))).size])) as Record<TGroup, number> : null} />
+          <div className="bz-hp" role="tablist" aria-label="Hours or products" style={{ ["--i" as string]: units ? 1 : 0 } as CSSProperties}>
+            <i className="bz-hp-ink" aria-hidden="true" />
+            <button type="button" role="tab" aria-selected={!units} className={!units ? "is-on" : ""} onClick={() => setTMode("hours")} title="Hours logged on services"><Ico d={IC.clock} s={15} /><span>Hours</span></button>
+            <button type="button" role="tab" aria-selected={units} className={units ? "is-on" : ""} onClick={() => setTMode("units")} title="Products shipped"><Ico d={IC.box} s={15} /><span>Products</span></button>
+          </div>
+        </>)}
         {view === "toinvoice" && (
           <StagePick value={stage} onChange={setStage}
             counts={{ all: toRows.length, auto: toRows.filter((r) => r.stage === "auto").length, manual: toRows.filter((r) => r.stage === "manual").length, tobill: toRows.filter((r) => r.stage === "tobill").length }} />
@@ -348,22 +358,8 @@ export default function BillingPage() {
         {view === "time" && (
           <>
             <BzKpis defs={TIME_KPIS(tCtx, tMonth)} rows={timeShown} prefKey={units ? "billingUnitsKpis" : "billingTimeKpis"} fallback={TIME_KPI_DEFAULT} ready={!!tWork} key={tMode} />
-            <div className="bz-toolbar">
-              <div className="bz-chips">
-                {(["person", "client", ...(units ? ["product"] : ["service"])] as TGroup[]).map((g) => (
-                  <button key={g} className={`bz-chip ${tGroup === g ? "is-on" : ""}`} onClick={() => setTGroup(g)}>
-                    By {g}{tWork && <i>{new Set(tWork.map((e) => (g === "person" ? e.user_id : g === "client" ? e.client_id : g === "service" ? `${e.client_id}|${e.project_id ?? ""}` : productOf(e)))).size}</i>}
-                  </button>
-                ))}
-              </div>
-              <span className="bz-sp" />
-              <div className="bz-seg" role="tablist" aria-label="Count">
-                <button className={!units ? "is-on" : ""} onClick={() => setTMode("hours")}><Ico d={IC.clock} s={14} />Hours</button>
-                <button className={units ? "is-on" : ""} onClick={() => setTMode("units")}><Ico d={IC.box} s={14} />Products</button>
-              </div>
-            </div>
             <FilterChips fields={timeFields} view={timeView} onView={setTimeView} onEdit={() => setFiltersTick((x) => x + 1)} shown={timeShown.length} total={timeRows.length} noun={noun} />
-            <BzList<TimeRow> nameKey="name" ready={!!tWork} rows={timeShown} all={timeRows} fields={timeFields} cols={timeCols} view={timeView} onView={setTimeView}
+            <BzList<TimeRow> nameKey="name" center colW={TIME_W} ready={!!tWork} rows={timeShown} all={timeRows} fields={timeFields} cols={timeCols} view={timeView} onView={setTimeView}
               nameLabel={tGroup === "person" ? "Person" : tGroup === "client" ? "Client" : tGroup === "service" ? "Service" : "Product"} rowKey={(r) => r.key} rowClass={() => ""} onOpen={setTOpen}
               name={(r) => <>{tGroup === "person" ? <Avatar name={r.name} size={34} /> : tGroup === "client" ? <ClientLogo name={r.name} website={r.site} /> : tGroup === "service" ? <span className={`bz-prod is-svc ${r.name === "General" ? "is-gen" : ""}`}><Ico d={IC.clock} s={16} /></span> : <span className="bz-prod"><Ico d={IC.box} s={16} /></span>}
                 <span><b>{r.name}</b><small>{tGroup === "service" ? `${r.sub} · ` : ""}{r.days} day{r.days === 1 ? "" : "s"} · {r.split.length} {tGroup === "person" ? (r.split.length === 1 ? "client" : "clients") : tGroup === "client" || tGroup === "service" ? (r.split.length === 1 ? "person" : "people") : (r.split.length === 1 ? "client" : "clients")}</small></span></>}
@@ -504,7 +500,8 @@ interface TimeRow {
   /** How it splits: a person by client, a client by person, a product by client (busiest first, each with its colour). */
   split: { name: string; n: number; color: string }[];
 }
-const SEG = ["#12b57f", "#3c7fd0", "#e0a13c", "#9b6fd0", "#e0798c", "#1a9e9a", "#7d8b84", "#5b6ee1", "#c9772f", "#4a9a3f"];
+/* the split's colours: one calm family, the busiest the deepest (2026-11-29) */
+const SEG = ["#0c875f", "#5b6ee1", "#2fb8a6", "#e0a13c", "#a37ce0", "#e07a93", "#86c94f", "#4aa3df", "#c9772f", "#8a9590"];
 function buildTimeRows(work: WorkEntry[], group: TGroup, c: TimeCtx): TimeRow[] {
   const keyOf = (e: WorkEntry) => (group === "person" ? e.user_id : group === "client" ? e.client_id : group === "service" ? `${e.client_id}|${e.project_id ?? ""}` : c.productOf(e));
   const splitOf = (e: WorkEntry) => (group === "client" || group === "service" ? c.personOf(e.user_id) : c.cname(e.client_id));
@@ -548,13 +545,28 @@ const TIME_FIELDS = (group: TGroup, c: TimeCtx): FField<TimeRow>[] => {
   ];
 };
 const TIME_COLS_DEFAULT = ["split", "total", "toBill", "pct", "value"];
+/** Logged's own column widths: room for the chart, figures that never get cut. */
+const TIME_W: Record<string, string> = {
+  name: "minmax(230px, 1.6fr)", client: "minmax(170px, 1.1fr)", split: "minmax(240px, 1.8fr)", total: "minmax(110px, 0.7fr)", toBill: "minmax(130px, 0.8fr)",
+  billed: "minmax(120px, 0.8fr)", pct: "minmax(170px, 1fr)", value: "minmax(120px, 0.8fr)", days: "minmax(90px, 0.6fr)", perDay: "minmax(130px, 0.8fr)", count: "minmax(100px, 0.6fr)",
+};
 const timeCell = (c: TimeCtx, max: number) => (k: string, r: TimeRow): ReactNode => {
   switch (k) {
-    case "split": return (
-      <span className="bz-tsplit" title={r.split.map((x) => `${x.name} · ${c.fmtA(x.n)}`).join("\n")}>
-        <span style={{ width: `${Math.max(6, (r.total / max) * 100)}%` }}>{r.split.map((x) => <i key={x.name} style={{ flexGrow: x.n, background: x.color }} />)}</span>
-      </span>
-    );
+    case "split": {
+      // a rounded stacked bar (as long as this row is against the biggest one), and the top two names under it
+      const top = r.split.slice(0, 2); const more = r.split.length - top.length;
+      return (
+        <span className="bz-ts" title={r.split.map((x) => `${x.name} · ${c.fmtA(x.n)}`).join("\n")}>
+          <span className="bz-ts-track"><span className="bz-ts-bar" style={{ width: `${Math.max(8, (r.total / max) * 100)}%` }}>
+            {r.split.map((x) => <i key={x.name} style={{ flexGrow: x.n, ["--c" as string]: x.color } as CSSProperties} />)}
+          </span></span>
+          <span className="bz-ts-leg">
+            {top.map((x) => <span key={x.name}><i style={{ background: x.color }} /><em>{x.name}</em><b>{c.fmtA(x.n)}</b></span>)}
+            {more > 0 && <span className="is-more">+{more}</span>}
+          </span>
+        </span>
+      );
+    }
     case "total": return <span className="bz-amt">{c.fmtA(r.total)}</span>;
     case "toBill": return r.toBill ? <span className="bz-d"><b>{c.fmtA(r.toBill)}</b></span> : <span className="bz-mute">—</span>;
     case "billed": return r.billed ? <span className="bz-d">{c.fmtA(r.billed)}</span> : <span className="bz-mute">—</span>;
@@ -598,9 +610,13 @@ const COL_W: Record<string, string> = {
   perDay: "minmax(100px, 0.7fr)", count: "minmax(80px, 0.5fr)", opens: "minmax(170px, 1.1fr)", client: "minmax(180px, 1.2fr)",
 };
 const RIGHT = new Set(["amount", "net", "tax", "value", "total", "toBill", "billed", "days", "perDay", "count"]);
-function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, nameKey = "client", rowKey, rowClass, onOpen, name, cell, check, action, empty }: {
+function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, nameKey = "client", rowKey, rowClass, onOpen, name, cell, check, action, empty, center, colW }: {
   /** The field the first column filters / sorts on. */
   nameKey?: string;
+  /** Every column but the first centred (head and cells) — Logged. */
+  center?: boolean;
+  /** Column widths for this list (else COL_W). */
+  colW?: Record<string, string>;
   ready: boolean; rows: T[]; all: T[]; fields: FField<T>[]; cols: string[]; view: FView; onView: (v: FView) => void;
   nameLabel: string; rowKey: (r: T) => string; rowClass: (r: T) => string; onOpen: (r: T) => void;
   name: (r: T) => ReactNode; cell: (k: string, r: T) => ReactNode; action?: (r: T) => ReactNode; empty: ReactNode;
@@ -608,19 +624,20 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
 }) {
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const shownCols = cols.filter((k) => byKey.has(k) && k !== nameKey);
-  const grid = ["minmax(240px, 2.2fr)", ...shownCols.map((k) => COL_W[k] ?? "minmax(110px, 0.8fr)"), ...(action ? ["150px"] : [])].join(" ");
+  const grid = [colW?.name ?? "minmax(240px, 2.2fr)", ...shownCols.map((k) => colW?.[k] ?? COL_W[k] ?? "minmax(110px, 0.8fr)"), ...(action ? ["150px"] : [])].join(" ");
+  const al = (k: string) => (center ? "is-c" : RIGHT.has(k) ? "is-r" : "");
   const style = { gridTemplateColumns: grid } as CSSProperties;
   if (!ready) return <div className="bz-loading"><span /><span /><span /><span /></div>;
   if (!all.length) return <>{empty}</>;
   return (
-    <div className="bz-scroll">
+    <div className={`bz-scroll ${center ? "is-centred" : ""}`}>
       <div className="bz-lhead" style={style}>
         <span className="bz-cl ch-cell">
           {check && <Check on={check.all} some={check.some} onChange={(on) => check.toggle(rows, on)} label="Select all shown" />}
           <ColumnHead label={nameLabel} view={view} onView={onView} rows={all} fields={[byKey.get(nameKey)]} sortKey={nameKey} />
         </span>
         {shownCols.map((k) => (
-          <span key={k} className={`ch-cell ${RIGHT.has(k) ? "is-r" : ""}`}><ColumnHead label={byKey.get(k)!.label} view={view} onView={onView} rows={all} fields={[byKey.get(k)]} sortKey={k} /></span>
+          <span key={k} className={`ch-cell ${al(k)}`}><ColumnHead label={byKey.get(k)!.label} view={view} onView={onView} rows={all} fields={[byKey.get(k)]} sortKey={k} /></span>
         ))}
         {action && <span />}
       </div>
@@ -630,7 +647,7 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
             <div key={rowKey(r)} role="button" tabIndex={0} className={`bz-lrow ${rowClass(r)} ${check?.on(r) ? "is-sel" : ""}`} style={{ ...style, ["--i" as string]: Math.min(k, 14) }}
               onClick={() => onOpen(r)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(r); }}>
               <span className="bz-cl">{check && <Check on={check.on(r)} onChange={(on) => check.toggle([r], on)} label="Select" />}{name(r)}</span>
-              {shownCols.map((c) => <span key={c} className={RIGHT.has(c) ? "is-r" : ""}>{cell(c, r)}</span>)}
+              {shownCols.map((c) => <span key={c} className={al(c)}>{cell(c, r)}</span>)}
               {action && <span className="bz-lact">{action(r)}</span>}
             </div>
           ))}
@@ -821,6 +838,50 @@ function StagePick({ value, onChange, counts }: { value: Stage | "all"; onChange
                 <span className="bz-stp-t"><b>{label(k)}</b><small>{STAGE_HINT[k]}</small></span>
                 <i>{counts[k]}</i>
                 <span className="bz-stp-ck">{value === k && <Ico d={IC.check} s={14} />}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Logged: what each row is — By person / client / service (hours) or product — a drop-down in the header (as To invoice's stage). */
+const G_LABEL: Record<TGroup, string> = { person: "By person", client: "By client", service: "By service", product: "By product" };
+const G_HINT: Record<TGroup, string> = { person: "Who logged it", client: "Which client it was for", service: "Which of the client's services", product: "Which product was shipped" };
+const G_ICO: Record<TGroup, string> = {
+  person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0",
+  client: "M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4",
+  service: IC.clock,
+  product: IC.box,
+};
+function GroupPick({ value, onChange, options, counts }: { value: TGroup; onChange: (v: TGroup) => void; options: TGroup[]; counts: Record<TGroup, number> | null }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open]);
+  const v = options.includes(value) ? value : options[0];
+  return (
+    <div className={`bz-stp bz-gp ${open ? "is-open" : ""}`}>
+      <button type="button" className="bz-stp-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} title="What each row is">
+        <Ico d={G_ICO[v]} s={15} /><span>{G_LABEL[v]}</span>{counts && <i>{counts[v]}</i>}
+        <svg className="bz-stp-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <>
+          <div className="bz-kx-scrim" onMouseDown={() => setOpen(false)} />
+          <div className="bz-stp-pop" role="listbox" aria-label="Group by">
+            <b className="bz-stp-h">One row per</b>
+            {options.map((k) => (
+              <button key={k} type="button" role="option" aria-selected={v === k} className={`bz-stp-opt ${v === k ? "is-on" : ""}`} onClick={() => { onChange(k); setOpen(false); }}>
+                <span className="bz-stp-dot"><Ico d={G_ICO[k]} s={14} /></span>
+                <span className="bz-stp-t"><b>{G_LABEL[k]}</b><small>{G_HINT[k]}</small></span>
+                <i>{counts ? counts[k] : ""}</i>
+                <span className="bz-stp-ck">{v === k && <Ico d={IC.check} s={14} />}</span>
               </button>
             ))}
           </div>
