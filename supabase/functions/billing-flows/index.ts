@@ -274,6 +274,92 @@ const pdfQty = (n: number, lang: "en" | "es") => {
   const s = Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, "");
   return lang === "es" ? s.replace(".", ",") : s;
 };
+/* ---------- what an invoice is for (BASE 2026-11-30) ----------
+   Variables for the invoice texts and the e-mail, from what was logged in the calendar on that invoice
+   (calendar_entries.invoice_id): hours by service and the days worked; products shipped and delivered (shipments).
+   Invoices with nothing logged on them (Enterprise project invoices, manual ones) get them empty. */
+const dayList = (days: string[], lang: "en" | "es") => {
+  const ds = [...new Set(days.filter(Boolean).map((d) => d.slice(0, 10)))].sort();
+  if (!ds.length) return "";
+  const byMonth = new Map<string, number[]>();
+  ds.forEach((d) => { const k = d.slice(0, 7); byMonth.set(k, [...(byMonth.get(k) ?? []), Number(d.slice(8, 10))]); });
+  const and = lang === "es" ? " y " : " and ";
+  const join = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")}${and}${xs[xs.length - 1]}`);
+  return join([...byMonth].map(([ym, nums]) => { const m = Number(ym.slice(5, 7)) - 1; return `${join(nums.map(String))} ${lang === "es" ? MON_ES[m] : MON_EN[m]}`; }));
+};
+const SAMPLE_BREAKDOWN: Record<"en" | "es", Record<string, string>> = {
+  es: {
+    hours_total: "46,5 h", work_days: "3, 4, 10, 17 y 24 nov", services: "Implantación, Soporte",
+    work_breakdown: "• Implantación — 38 h · 3, 4, 10 y 17 nov\n• Soporte — 8,5 h · 24 nov",
+    units_total: "4 uds.", products: "Brazo Welcome Kit, Scan Supplies Pack", shipped_dates: "5 y 12 nov", delivered_dates: "7 y 14 nov",
+    products_breakdown: "• 3 × Brazo Welcome Kit — enviado 5 nov · entregado 7 nov\n• 1 × Scan Supplies Pack — enviado 12 nov · entregado 14 nov",
+  },
+  en: {
+    hours_total: "46.5 h", work_days: "3, 4, 10, 17 and 24 Nov", services: "Implementation, Support",
+    work_breakdown: "• Implementation — 38 h · 3, 4, 10 and 17 Nov\n• Support — 8.5 h · 24 Nov",
+    units_total: "4 units", products: "Brazo Welcome Kit, Scan Supplies Pack", shipped_dates: "5 and 12 Nov", delivered_dates: "7 and 14 Nov",
+    products_breakdown: "• 3 × Brazo Welcome Kit — sent 5 Nov · delivered 7 Nov\n• 1 × Scan Supplies Pack — sent 12 Nov · delivered 14 Nov",
+  },
+};
+const withAll = (v: Record<string, string>) => ({ ...v, breakdown: [v.work_breakdown, v.products_breakdown].filter(Boolean).join("\n") });
+async function breakdownOf(invoiceId: string | null | undefined, lang: "en" | "es"): Promise<Record<string, string>> {
+  if (!invoiceId) return withAll(SAMPLE_BREAKDOWN[lang]);
+  const empty = { hours_total: "", work_days: "", services: "", work_breakdown: "", units_total: "", products: "", shipped_dates: "", delivered_dates: "", products_breakdown: "" };
+  try {
+    const { data } = await admin.from("calendar_entries").select("id, kind, entry_date, start_min, end_min, billable, product_id, quantity, name, project_id, status")
+      .eq("invoice_id", invoiceId).in("kind", ["client_work", "shipment"]).order("entry_date");
+    const rows = ((data ?? []) as any[]).filter((r) => r.status !== "cancelled");
+    if (!rows.length) return withAll(empty);
+    const work = rows.filter((r) => r.kind === "client_work"), ships = rows.filter((r) => r.kind === "shipment");
+    const hoursOf = (r: any) => Number(r.billable) || Math.max(0, ((Number(r.end_min) || 0) - (Number(r.start_min) || 0)) / 60);
+    // services: the entry's project → its service's name
+    const pids = [...new Set(work.map((r) => r.project_id).filter(Boolean))];
+    const svcOf = new Map<string, string>();
+    if (pids.length) {
+      const { data: ps } = await admin.from("projects").select("id, service_id").in("id", pids);
+      const sids = [...new Set(((ps ?? []) as any[]).map((p) => p.service_id).filter(Boolean))];
+      const { data: ss } = sids.length ? await admin.from("services").select("id, name").in("id", sids) : { data: [] as any[] };
+      const sn = new Map(((ss ?? []) as any[]).map((x) => [String(x.id), String(x.name ?? "")]));
+      ((ps ?? []) as any[]).forEach((p) => svcOf.set(String(p.id), sn.get(String(p.service_id)) || ""));
+    }
+    const general = lang === "es" ? "Servicios" : "Services";
+    const groups = new Map<string, { h: number; days: string[] }>();
+    work.forEach((r) => { const k = (r.project_id && svcOf.get(String(r.project_id))) || general; const g = groups.get(k) ?? { h: 0, days: [] }; g.h += hoursOf(r); g.days.push(r.entry_date); groups.set(k, g); });
+    const hTotal = work.reduce((a, r) => a + hoursOf(r), 0);
+    // products: name, units, when it left and when it arrived
+    const { data: sh } = ships.length ? await admin.from("shipments").select("entry_id, status, shipped_at, delivered_at, delivered_entry_id").in("entry_id", ships.map((r) => r.id)) : { data: [] as any[] };
+    const shOf = new Map(((sh ?? []) as any[]).map((x) => [String(x.entry_id), x]));
+    const delIds = ((sh ?? []) as any[]).map((x) => x.delivered_entry_id).filter(Boolean);
+    const { data: de } = delIds.length ? await admin.from("calendar_entries").select("id, entry_date").in("id", delIds) : { data: [] as any[] };
+    const delDay = new Map(((de ?? []) as any[]).map((x) => [String(x.id), String(x.entry_date)]));
+    const prodIds = [...new Set(ships.map((r) => r.product_id).filter(Boolean))];
+    const { data: pr } = prodIds.length ? await admin.from("products").select("id, name").in("id", prodIds) : { data: [] as any[] };
+    const pn = new Map(((pr ?? []) as any[]).map((x) => [String(x.id), String(x.name ?? "")]));
+    const nameOf = (r: any) => String(r.name ?? "").replace(/^\d+\s*×\s*/, "").trim() || pn.get(String(r.product_id)) || (lang === "es" ? "Producto" : "Product");
+    const sent: string[] = [], got: string[] = [];
+    const pLines = ships.map((r) => {
+      const x = shOf.get(String(r.id));
+      const out = x?.shipped_at ? String(x.shipped_at).slice(0, 10) : r.entry_date;
+      const arr = x ? (x.delivered_entry_id && delDay.get(String(x.delivered_entry_id))) || (x.delivered_at ? String(x.delivered_at).slice(0, 10) : "") : "";
+      if (out) sent.push(out); if (arr) got.push(arr);
+      const q = Number(r.quantity) || 1;
+      const when = [out ? `${lang === "es" ? "enviado" : "sent"} ${dayList([out], lang)}` : "", arr ? `${lang === "es" ? "entregado" : "delivered"} ${dayList([arr], lang)}` : ""].filter(Boolean).join(" · ");
+      return `• ${pdfQty(q, lang)} × ${nameOf(r)}${when ? ` — ${when}` : ""}`;
+    });
+    const units = ships.reduce((a, r) => a + (Number(r.quantity) || 1), 0);
+    return withAll({
+      hours_total: work.length ? `${pdfQty(hTotal, lang)} h` : "",
+      work_days: dayList(work.map((r) => r.entry_date), lang),
+      services: [...groups.keys()].join(", "),
+      work_breakdown: [...groups].map(([k, g]) => `• ${k} — ${pdfQty(g.h, lang)} h · ${dayList(g.days, lang)}`).join("\n"),
+      units_total: ships.length ? `${pdfQty(units, lang)} ${lang === "es" ? (units === 1 ? "ud." : "uds.") : units === 1 ? "unit" : "units"}` : "",
+      products: [...new Set(ships.map(nameOf))].join(", "),
+      shipped_dates: dayList(sent, lang), delivered_dates: dayList(got, lang),
+      products_breakdown: pLines.join("\n"),
+    });
+  } catch { return withAll(empty); }
+}
+
 const hexRgb = (h: string, fb = "#0a6f4d") => {
   const m = /^#?([0-9a-f]{6})$/i.exec((h || "").trim()) ?? /^#?([0-9a-f]{6})$/i.exec(fb)!;
   const n = parseInt(m[1], 16);
@@ -284,7 +370,7 @@ const WIN_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™�
 const safe = (s: unknown) => String(s ?? "").replace(/\r/g, "").replace(/[^\n\x20-\x7e\xa0-\xff]/g, (c) => (WIN_EXTRA.includes(c) ? c : c === "→" ? "->" : c === "≈" ? "~" : "?"));
 const pdfVars = (s: string, v: Record<string, string>) => String(s ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => v[k.toLowerCase()] ?? "");
 
-async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, logo?: { bytes: Uint8Array; type: "png" | "jpg" } | null): Promise<Uint8Array> {
+async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, logo?: { bytes: Uint8Array; type: "png" | "jpg" } | null, extra: Record<string, string> = {}): Promise<Uint8Array> {
   const lang = d.lang === "es" ? "es" : "en";
   const T = PDF_TXT[lang];
   const layout = d.layout ?? "classic";
@@ -305,6 +391,11 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     number: inv.number, iban: ent.iban || "", company: ent.legal_name || ent.name || "", client: inv.bill_to.legal_name || inv.bill_to.name || "",
     total: pdfMoney(total, lang), due_date: pdfDate(inv.due_date, lang), issue_date: pdfDate(inv.issue_date, lang),
     email: ent.email || "", phone: ent.phone || "", website: ent.website || "",
+    // the same names as in the e-mail (BASE 2026-11-30)
+    issuer: ent.name || ent.legal_name || "", issuer_email: ent.email || "", issuer_phone: ent.phone || "", issuer_website: ent.website || "",
+    invoice_number: inv.number, invoice_total: pdfMoney(total, lang), first_name: String(inv.bill_to.contact ?? "").trim().split(/\s+/)[0] || "",
+    period: inv.issue_date.slice(0, 7),
+    ...extra,
   };
 
   let page = doc.addPage([W, H]);
@@ -540,9 +631,9 @@ const SAMPLE: PdfInvoice = {
     { description: "Annual licence", quantity: 1, unit: "year", unit_price: 1200 },
   ],
 };
-async function pdfFor(inv: PdfInvoice, ent: any, design: PdfDesign) {
+async function pdfFor(inv: PdfInvoice, ent: any, design: PdfDesign, extra: Record<string, string> = {}) {
   const logo = design.show_logo === false ? null : await logoOf(ent?.logo_url ?? "");
-  return await renderInvoicePdf(inv, ent ?? {}, design ?? {}, logo);
+  return await renderInvoicePdf(inv, ent ?? {}, design ?? {}, logo, extra);
 }
 const fileName = (inv: { number: string }, ent: any, lang: string) =>
   `${lang === "es" ? "Factura" : "Invoice"} ${inv.number}${ent?.name ? ` - ${ent.name}` : ""}.pdf`.replace(/[\\/:*?"<>|]+/g, "-");
@@ -550,6 +641,8 @@ const fileName = (inv: { number: string }, ent: any, lang: string) =>
 /* ---------- the e-mail ---------- */
 const escHtml = (v: string) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const fillHtml = (tpl: string, v: Record<string, string>) => String(tpl ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => escHtml(v[k.toLowerCase()] ?? ""));
+/** In a body a value's line breaks stay line breaks (the breakdowns are lists). */
+const fillHtmlBody = (tpl: string, v: Record<string, string>) => String(tpl ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => escHtml(v[k.toLowerCase()] ?? "").replace(/\n/g, "<br>"));
 const emailHtml = (inner: string) => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b;max-width:640px">${inner}</div>`;
 const textToHtml = (t: string) => String(t ?? "").split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${p.replace(/\n/g, "<br>")}</p>`).join("");
 const DEFAULT_MAIL = {
@@ -564,7 +657,7 @@ const REMIND = {
     beforeBody: "Hola {{first_name}},\n\nTe recordamos que la factura {{invoice_number}} por {{invoice_total}} vence el {{due_date}}. Te la adjuntamos de nuevo.\n\nGracias,\n{{issuer}}",
     overBody: "Hola {{first_name}},\n\nSegún nuestros registros, la factura {{invoice_number}} por {{invoice_total}}, con vencimiento el {{due_date}}, sigue pendiente. ¿Podrías revisarla? Te la adjuntamos de nuevo.\n\nGracias,\n{{issuer}}" },
 };
-function varsOf(inv: Inv | PdfInvoice, ent: any, lang: "en" | "es", c?: Ctx): Record<string, string> {
+function varsOf(inv: Inv | PdfInvoice, ent: any, lang: "en" | "es", c?: Ctx, extra: Record<string, string> = {}): Record<string, string> {
   const bt = inv.bill_to ?? {};
   const contact = String(bt.contact ?? "").trim();
   const [first, ...rest] = contact.split(/\s+/);
@@ -576,11 +669,13 @@ function varsOf(inv: Inv | PdfInvoice, ent: any, lang: "en" | "es", c?: Ctx): Re
     invoice_number: inv.number, number: inv.number, invoice_total: pdfMoney(total, lang), total: pdfMoney(total, lang),
     issue_date: pdfDate(inv.issue_date, lang), due_date: pdfDate(inv.due_date ?? null, lang),
     period: (inv as Inv).period ?? inv.issue_date.slice(0, 7), issuer: ent?.name || ent?.legal_name || "", iban: ent?.iban ?? "",
+    issuer_email: ent?.email ?? "", issuer_phone: ent?.phone ?? "", issuer_website: ent?.website ?? "",
+    ...extra,
   };
 }
-async function mailOf(c: Ctx, f: Flow, inv: Inv | PdfInvoice, ent: any, bp: any, step: string): Promise<{ subject: string; html: string }> {
+async function mailOf(c: Ctx, f: Flow, inv: Inv | PdfInvoice, ent: any, bp: any, step: string, extra: Record<string, string> = {}): Promise<{ subject: string; html: string }> {
   const lang: "en" | "es" = bp?.design?.lang === "es" ? "es" : "en";
-  const v = varsOf(inv, ent, lang, c);
+  const v = varsOf(inv, ent, lang, c, extra);
   if (!v.first_name) v.first_name = lang === "es" ? "equipo" : "there";
   if (f.template_id) {
     if (!c.templates.has(f.template_id)) {
@@ -590,14 +685,14 @@ async function mailOf(c: Ctx, f: Flow, inv: Inv | PdfInvoice, ent: any, bp: any,
     const t = c.templates.get(f.template_id);
     if (t) {
       const body = String(t.body_html ?? "").replace(/<!--mk-footer-->[\s\S]*?<!--\/mk-footer-->/g, "");
-      return { subject: fillHtml(t.subject || DEFAULT_MAIL[lang].subject, v).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"'), html: emailHtml(fillHtml(body, v)) };
+      return { subject: fillHtml(t.subject || DEFAULT_MAIL[lang].subject, v).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"'), html: emailHtml(fillHtmlBody(body, v)) };
     }
   }
   const remind = step.startsWith("before_due") ? "before" : step.startsWith("overdue") ? "over" : null;
   const subject = remind ? REMIND[lang][remind] : (bp?.email_subject || DEFAULT_MAIL[lang].subject);
   const body = remind ? REMIND[lang][remind === "before" ? "beforeBody" : "overBody"] : (bp?.email_body || DEFAULT_MAIL[lang].body);
   const plain = (s: string) => String(s ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => v[k.toLowerCase()] ?? "");
-  return { subject: plain(subject), html: emailHtml(/<[a-z][\s\S]*>/i.test(body) ? fillHtml(body, v) : textToHtml(escHtml(plain(body)))) };
+  return { subject: plain(subject).replace(/\n/g, " "), html: emailHtml(/<[a-z][\s\S]*>/i.test(body) ? fillHtmlBody(body, v) : textToHtml(escHtml(plain(body)))) };
 }
 
 /* ---------- Base vs Enterprise ---------- */
@@ -656,11 +751,12 @@ async function sendOne(c: Ctx, f: Flow, inv: Inv, step: string, toOverride?: str
   const design: PdfDesign = bp?.design ?? {};
   const lang = design.lang === "es" ? "es" : "en";
   const atts: Att[] = [];
+  const extra = await breakdownOf(inv.id, lang);
   if (f.attach_pdf) {
     const pdfInv: PdfInvoice = { number: inv.number, issue_date: inv.issue_date, due_date: inv.due_date, tax_rate: Number(inv.tax_rate) || 0, notes: inv.notes, bill_to: inv.bill_to ?? {}, lines: await linesOf(inv.id) };
-    atts.push({ name: fileName(inv, ent, lang), type: "application/pdf", bytes: await pdfFor(pdfInv, ent, design) });
+    atts.push({ name: fileName(inv, ent, lang), type: "application/pdf", bytes: await pdfFor(pdfInv, ent, design, extra) });
   }
-  const { subject, html } = await mailOf(c, f, inv, ent, bp, step);
+  const { subject, html } = await mailOf(c, f, inv, ent, bp, step, extra);
   const cc = toOverride ? [] : (f.cc ?? []).map(cleanAddr).filter(okAddr);
   const r = await sendVia(f.sender_account, { to, cc, subject, html, from: f.from_address, replyTo: null, attachments: atts });
   return { ok: r.ok, error: r.error, to: to.join(", ") };
@@ -760,7 +856,7 @@ Deno.serve(async (req) => {
       }
       const ent = p.entity && typeof p.entity === "object" ? p.entity : entityFor(c, p.entityId, invEnt, flow?.entity_id);
       const design: PdfDesign = p.design && typeof p.design === "object" ? p.design : (blueprintFor(c, p.blueprintId ?? flow?.blueprint_id)?.design ?? {});
-      const bytes = await pdfFor(inv, ent, design);
+      const bytes = await pdfFor(inv, ent, design, await breakdownOf(p.invoiceId ?? null, design.lang === "es" ? "es" : "en"));
       return json({ pdf: b64bytes(bytes), name: fileName(inv, ent, design.lang === "es" ? "es" : "en") });
     }
 

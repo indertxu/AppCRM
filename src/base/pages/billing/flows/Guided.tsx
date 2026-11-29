@@ -10,7 +10,6 @@
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import Select from "../../../framework/Select";
 import type { MailAcct } from "../../../../components/api/marketingHub";
 import ClientLogo from "../ClientLogo";
 import type { BClient } from "../billingApi";
@@ -19,6 +18,8 @@ import {
   type AudMode, type BillFlow, type Blueprint, type Entity, type FlowTrigger, type MkTpl,
 } from "./flowsApi";
 import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_HINT, TRIG_ICON, Vars, acctLabel } from "./flowsUi";
+import { AddressFields, type AddrValue } from "../../companies/CompaniesPage";
+import { splitStreetNumber } from "../../contacts/importCore";
 import "./Guided.css";
 
 /* ============================ the shell ============================ */
@@ -233,7 +234,8 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
   };
 
   const mailSubject = tpl ? tpl.subject : (bp?.email_subject || DEFAULT_MAIL[lang].subject);
-  const mailBody = tpl ? "" : (bp?.email_body || DEFAULT_MAIL[lang].body);
+  // a styled blueprint keeps the message as written in its design (its email_body is the HTML made from it)
+  const mailBody = tpl ? "" : (bp?.design?.mail_style === "styled" ? bp.design.mail_text || DEFAULT_MAIL[lang].body : bp?.email_body || DEFAULT_MAIL[lang].body);
   const sample = (aud.mode === "only" ? picked[0] : clients.find((c) => aud.mode !== "except" || !aud.client_ids.includes(c.id))) ?? null;
 
   /* the live preview: what the client gets */
@@ -538,6 +540,18 @@ export function EntityWizard({ init, usedBy, onClose, onSaved, onDeleted }: {
     try { await removeRow("base_billing_entities", e.id); await onDeleted(); } catch (x) { setErr(String((x as Error).message)); setBusy(false); }
   };
   const mark = { name: e.name ?? "", legal_name: e.legal_name ?? "", logo_url: logoBad ? "" : e.logo_url ?? "", website: e.website ?? "", color: e.color ?? "" };
+  /* BASE 2026-11-30: the address as in Companies — streets and towns suggested as you type, the postal code fills the
+     town and province. The company keeps one "street" line: street + number are joined back into it. */
+  const [addrV, setAddrV] = useState<AddrValue>(() => {
+    const sp = splitStreetNumber(init.street ?? "");
+    return { street: sp ? sp.street : init.street ?? "", addr_number: sp?.number ?? "", addr_details: sp?.details ?? "", postal_code: init.postal_code ?? "", city: init.city ?? "", province: init.province ?? "", country: init.country || "ES" };
+  });
+  const onAddr = (patch: Partial<AddrValue>) => setAddrV((cur) => {
+    const n = { ...cur, ...patch };
+    const line = [[n.street, n.addr_number].map((x) => String(x ?? "").trim()).filter(Boolean).join(" "), String(n.addr_details ?? "").trim()].filter(Boolean).join(", ");
+    set({ street: line, postal_code: n.postal_code ?? "", city: n.city ?? "", province: n.province ?? "", country: n.country || "ES" });
+    return n;
+  });
 
   /* the invoice header, drawn as you type */
   const side = (
@@ -575,13 +589,9 @@ export function EntityWizard({ init, usedBy, onClose, onSaved, onDeleted }: {
         <div className="bf-two">{F("name", "Trade name", "Next Consulting", { first: true, hint: "how clients know it" })}{F("legal_name", "Legal name", "Next Consulting S.L.", { hint: "as registered" })}</div>
         {F("tax_id", "Tax ID", "B12345678", { hint: "NIF / CIF / VAT", check: taxCheck, note: taxCheck === "bad" ? "That doesn't look like a NIF, CIF or VAT number — check it." : "Spanish NIF/CIF (B12345678) or an EU VAT number (ESB12345678)." })}
       </div>}
-      {at === 1 && <div className="gw-form">
-        {F("street", "Street and number", "Paseo de la Castellana 100, 4º", { first: true })}
-        <div className="bf-three">{F("postal_code", "Postal code", "28046")}{F("city", "Town", "Madrid")}{F("province", "Province", "Madrid")}</div>
-        <label className="bf-f"><span>Country</span>
-          <Select value={e.country || "ES"} onChange={(v) => set({ country: v })}
-            options={[["ES", "Spain"], ["PT", "Portugal"], ["FR", "France"], ["DE", "Germany"], ["IT", "Italy"], ["NL", "Netherlands"], ["BE", "Belgium"], ["IE", "Ireland"], ["GB", "United Kingdom"], ["US", "United States"], ["MX", "Mexico"]].map(([v, l]) => ({ value: v, label: l }))} />
-        </label>
+      {at === 1 && <div className="gw-form gw-addr">
+        <p className="gw-tip"><Ico d={I.pin} s={14} />Start typing the street — pick it from the list and the postal code, town and province fill themselves.</p>
+        <AddressFields value={addrV} onChange={onAddr} countryAs="code" withDetails />
       </div>}
       {at === 2 && <div className="gw-form">
         {F("iban", "IBAN", "ES12 3456 7890 1234 5678 9012", { first: true, hint: "printed on the invoice", check: ibanCheck, fmt: (v) => (v ? ibanFmt(v) : v), note: ibanCheck === "bad" ? "That IBAN doesn't add up — a digit may be wrong." : ibanCheck === "ok" ? "Valid IBAN." : "Leave it empty if clients don't pay by transfer." })}

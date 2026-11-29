@@ -19,6 +19,12 @@ export interface BillFlow {
 export interface PdfDesign {
   layout: "classic" | "band" | "minimal"; accent: string; lang: "en" | "es"; title: string; font: "sans" | "serif";
   show_logo: boolean; show_due: boolean; show_contact: boolean; notes: string; pay_text: string; footer: string;
+  /** BASE 2026-11-30 · the e-mail: plain text, or "styled" (a branded card built from `mail_text`; the HTML goes in email_body). */
+  mail_style?: "plain" | "styled";
+  /** The message as written, when styled (email_body then holds the HTML made from it). */
+  mail_text?: string;
+  /** Styled: a box with the invoice number, total and due date under the message. */
+  mail_summary?: boolean;
 }
 export interface Blueprint { id: string; name: string; design: PdfDesign; email_subject: string; email_body: string; is_default: boolean; updated_at: string }
 export interface Entity {
@@ -49,11 +55,97 @@ export const triggerText = (f: Pick<BillFlow, "trigger" | "trigger_days" | "send
   : f.trigger === "overdue" ? (f.trigger_days ? `${f.trigger_days} day${f.trigger_days === 1 ? "" : "s"} overdue` : "The day it's overdue")
   : f.trigger === "billing_day" ? (f.send_drafts ? "On the billing day" : "On the billing day · once reviewed")
   : "When an invoice is sent";
-export const MAIL_VARS: { key: string; label: string }[] = [
-  { key: "first_name", label: "First name" }, { key: "client", label: "Client" }, { key: "invoice_number", label: "Invoice no." },
-  { key: "invoice_total", label: "Total" }, { key: "due_date", label: "Due date" }, { key: "issue_date", label: "Issue date" },
-  { key: "period", label: "Period" }, { key: "issuer", label: "Issuing company" }, { key: "iban", label: "IBAN" },
+/* BASE 2026-11-30: the same variables in the invoice texts (note, how to pay, footer) and in the e-mail — the billing-flows
+   function fills them; the breakdowns come from what was logged in the Calendar on that invoice (hours, products). */
+export interface VarDef { key: string; label: string; hint: string }
+export const VAR_GROUPS: { k: string; label: string; vars: VarDef[] }[] = [
+  { k: "invoice", label: "Invoice", vars: [
+    { key: "invoice_number", label: "Invoice no.", hint: "2026-0042" }, { key: "invoice_total", label: "Total", hint: "With tax" },
+    { key: "issue_date", label: "Issue date", hint: "" }, { key: "due_date", label: "Due date", hint: "" }, { key: "period", label: "Period", hint: "Month billed" },
+  ] },
+  { k: "client", label: "Client", vars: [
+    { key: "client", label: "Client", hint: "Its name" }, { key: "first_name", label: "First name", hint: "Of the billing contact" },
+  ] },
+  { k: "company", label: "Your company", vars: [
+    { key: "issuer", label: "Company", hint: "The issuing company" }, { key: "iban", label: "IBAN", hint: "" },
+    { key: "issuer_email", label: "Company e-mail", hint: "" }, { key: "issuer_phone", label: "Company phone", hint: "" }, { key: "issuer_website", label: "Website", hint: "" },
+  ] },
+  { k: "services", label: "Services", vars: [
+    { key: "hours_total", label: "Hours", hint: "All the hours on it" }, { key: "services", label: "Services", hint: "Which services" },
+    { key: "work_days", label: "Days worked", hint: "e.g. 3, 4 and 10 Nov" }, { key: "work_breakdown", label: "Hours breakdown", hint: "A line per service: hours and days" },
+  ] },
+  { k: "products", label: "Products", vars: [
+    { key: "units_total", label: "Units", hint: "All the units on it" }, { key: "products", label: "Products", hint: "Which products" },
+    { key: "shipped_dates", label: "Shipped on", hint: "Days they left" }, { key: "delivered_dates", label: "Delivered on", hint: "Days they arrived" },
+    { key: "products_breakdown", label: "Products breakdown", hint: "A line per product: sent and delivered" },
+  ] },
+  { k: "all", label: "Everything", vars: [{ key: "breakdown", label: "Full breakdown", hint: "Hours and products, a line each" }] },
 ];
+export const MAIL_VARS: { key: string; label: string }[] = VAR_GROUPS.flatMap((g) => g.vars.map((v) => ({ key: v.key, label: v.label })));
+
+/** Ready-made sentences that explain an invoice, for the note and the e-mail. */
+export const QUICK_TEXTS: Record<"en" | "es", { k: string; label: string; text: string }[]> = {
+  es: [
+    { k: "hours", label: "Explain the hours", text: "Esta factura corresponde a {{hours_total}} de trabajo en {{services}}, los días {{work_days}}:\n{{work_breakdown}}" },
+    { k: "products", label: "Explain the products", text: "Esta factura corresponde a {{units_total}} de {{products}}, enviados el {{shipped_dates}} y entregados el {{delivered_dates}}:\n{{products_breakdown}}" },
+    { k: "all", label: "Everything on it", text: "Detalle de lo facturado:\n{{breakdown}}" },
+  ],
+  en: [
+    { k: "hours", label: "Explain the hours", text: "This invoice covers {{hours_total}} of work on {{services}}, on {{work_days}}:\n{{work_breakdown}}" },
+    { k: "products", label: "Explain the products", text: "This invoice covers {{units_total}} of {{products}}, shipped on {{shipped_dates}} and delivered on {{delivered_dates}}:\n{{products_breakdown}}" },
+    { k: "all", label: "Everything on it", text: "What this invoice is for:\n{{breakdown}}" },
+  ],
+};
+
+/** What the variables read as on the sample invoice (the preview; the function's own sample matches). */
+export function sampleVars(lang: "en" | "es", ent: Partial<Entity> | null): Record<string, string> {
+  const es = lang === "es";
+  const y = new Date().getFullYear();
+  const day = (n: number) => { const d = new Date(Date.now() + n * 86400000); const m = d.getMonth(); return `${d.getDate()} ${(es ? ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])[m]} ${d.getFullYear()}`; };
+  const issuer = ent?.name || ent?.legal_name || (es ? "Tu empresa" : "Your company");
+  return {
+    invoice_number: `${y}-0042`, number: `${y}-0042`, invoice_total: es ? "6.234,53 €" : "€6,234.53", total: es ? "6.234,53 €" : "€6,234.53",
+    issue_date: day(0), due_date: day(30), period: new Date().toISOString().slice(0, 7),
+    client: "Sample Client S.L.", first_name: "Ana", company: issuer,
+    issuer, iban: ent?.iban || "ES12 3456 7890 1234 5678 9012", issuer_email: ent?.email || "billing@yourcompany.com",
+    issuer_phone: ent?.phone || "+34 910 000 000", issuer_website: ent?.website || "yourcompany.com",
+    hours_total: es ? "46,5 h" : "46.5 h", work_days: es ? "3, 4, 10, 17 y 24 nov" : "3, 4, 10, 17 and 24 Nov",
+    services: es ? "Implantación, Soporte" : "Implementation, Support",
+    work_breakdown: es ? "• Implantación — 38 h · 3, 4, 10 y 17 nov\n• Soporte — 8,5 h · 24 nov" : "• Implementation — 38 h · 3, 4, 10 and 17 Nov\n• Support — 8.5 h · 24 Nov",
+    units_total: es ? "4 uds." : "4 units", products: "Brazo Welcome Kit, Scan Supplies Pack",
+    shipped_dates: es ? "5 y 12 nov" : "5 and 12 Nov", delivered_dates: es ? "7 y 14 nov" : "7 and 14 Nov",
+    products_breakdown: es ? "• 3 × Brazo Welcome Kit — enviado 5 nov · entregado 7 nov\n• 1 × Scan Supplies Pack — enviado 12 nov · entregado 14 nov"
+      : "• 3 × Brazo Welcome Kit — sent 5 Nov · delivered 7 Nov\n• 1 × Scan Supplies Pack — sent 12 Nov · delivered 14 Nov",
+    get breakdown() { return [this.work_breakdown, this.products_breakdown].join("\n"); },
+  } as Record<string, string>;
+}
+
+const escH = (v: string) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** The styled e-mail: a branded card (the {{fields}} stay in it — the function fills them when it sends). Table layout and
+ *  inline styles only, so Gmail and Outlook show it as drawn. */
+export function styledMailHtml(text: string, o: { accent: string; lang: "en" | "es"; summary: boolean }): string {
+  const ac = /^#[0-9a-f]{6}$/i.test(o.accent) ? o.accent : "#0a6f4d";
+  const es = o.lang === "es";
+  const paras = String(text ?? "").trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${escH(p).replace(/\n/g, "<br>")}</p>`).join("");
+  const cell = (k: string, v: string, right = false) => `<td style="padding:14px 18px;${right ? "text-align:right;" : ""}"><div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7b8a83;font-weight:700">${k}</div><div style="margin-top:4px;font-size:16px;font-weight:700;color:#101a15">${v}</div></td>`;
+  const summary = o.summary
+    ? `<tr><td style="padding:4px 32px 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:#f3f7f5;border-radius:14px;border:1px solid #e3ebe7"><tr>${cell(es ? "Factura" : "Invoice", "{{invoice_number}}")}${cell(es ? "Vence" : "Due", "{{due_date}}")}${cell("Total", `<span style="color:${ac}">{{invoice_total}}</span>`, true)}</tr></table></td></tr>`
+    : "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f4f2;padding:28px 12px"><tr><td align="center">`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e3ebe7;font-family:Arial,Helvetica,sans-serif">`
+    + `<tr><td style="background:${ac};padding:22px 32px"><div style="font-size:18px;font-weight:700;color:#ffffff">{{issuer}}</div><div style="margin-top:2px;font-size:12.5px;color:rgba(255,255,255,.8)">${es ? "Factura" : "Invoice"} {{invoice_number}}</div></td></tr>`
+    + `<tr><td style="padding:28px 32px 12px;font-size:14.5px;line-height:1.65;color:#1b2420">${paras}</td></tr>`
+    + summary
+    + `<tr><td style="padding:16px 32px 20px;border-top:1px solid #edf1ef;font-size:12px;line-height:1.6;color:#7b8a83">{{issuer}} · {{issuer_email}} · {{issuer_phone}}<br>${es ? "La factura va adjunta en PDF." : "The invoice is attached as a PDF."}</td></tr>`
+    + `</table></td></tr></table>`;
+}
+/** Fills {{fields}} for the preview (values escaped; their line breaks kept). */
+export function fillSample(tpl: string, v: Record<string, string>, html: boolean): string {
+  return String(tpl ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => {
+    const x = v[k.toLowerCase()] ?? "";
+    return html ? escH(x).replace(/\n/g, "<br>") : x;
+  });
+}
 export const DEFAULT_MAIL = {
   en: { subject: "Invoice {{invoice_number}} from {{issuer}}", body: "Hello {{first_name}},\n\nPlease find attached invoice {{invoice_number}} for {{invoice_total}}, due on {{due_date}}.\n\nThank you,\n{{issuer}}" },
   es: { subject: "Factura {{invoice_number}} de {{issuer}}", body: "Hola {{first_name}},\n\nTe adjuntamos la factura {{invoice_number}} por {{invoice_total}}, con vencimiento el {{due_date}}.\n\nGracias,\n{{issuer}}" },

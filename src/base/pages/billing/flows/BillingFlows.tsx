@@ -16,11 +16,11 @@ import ClientLogo from "../ClientLogo";
 import PdfPaper from "./PdfPaper";
 import { money, type BClient, type Invoice } from "../billingApi";
 import {
-  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, MAIL_VARS, flowEmpty, loadFlowsAll, loadMkTemplates, makeDefault, needsSql, pdfOf,
+  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, MAIL_VARS, QUICK_TEXTS, VAR_GROUPS, fillSample, sampleVars, styledMailHtml, flowEmpty, loadFlowsAll, loadMkTemplates, makeDefault, needsSql, pdfOf,
   removeRow, reorderFlows, saveBlueprint, saveFlow, triggerText,
   type BillFlow, type Blueprint, type Entity, type FlowSend, type MkTpl, type PdfDesign,
 } from "./flowsApi";
-import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, Vars, ago } from "./flowsUi";
+import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, ago } from "./flowsUi";
 import { EntityWizard, FlowWizard } from "./Guided";
 import "./BillingFlows.css";
 
@@ -398,35 +398,57 @@ function Drawer({ title, eyebrow, onClose, children, foot, wide, head }: { title
   );
 }
 /* ============================ blueprints ============================ */
+/* BASE 2026-11-30: the blueprint editor, redone — the whole screen: the steps on the left, the form in the middle (with the
+   variables to insert and ready-made sentences), and what the client gets on the right, always (the real PDF, or the e-mail
+   with a sample invoice's values). The e-mail can be plain text or a styled, branded card. */
+type Part = "layout" | "look" | "texts" | "email";
+type FieldK = "notes" | "pay_text" | "footer" | "subject" | "body";
+function VarPalette({ onPick, target, sample }: { onPick: (k: string) => void; target: string; sample: Record<string, string> }) {
+  const [g, setG] = useState(VAR_GROUPS[0].k);
+  const grp = VAR_GROUPS.find((x) => x.k === g) ?? VAR_GROUPS[0];
+  return (
+    <div className="bf-pal">
+      <div className="bf-pal-h"><Ico d={I.spark} s={13} /><b>Insert a variable</b><small>into <em>{target}</em></small></div>
+      <div className="bf-pal-tabs" role="tablist">
+        {VAR_GROUPS.map((x) => <button key={x.k} role="tab" aria-selected={g === x.k} className={g === x.k ? "is-on" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => setG(x.k)}>{x.label}</button>)}
+      </div>
+      <div className="bf-pal-vars" key={g}>
+        {grp.vars.map((v) => (
+          <button key={v.key} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(v.key)} title={`${v.hint ? `${v.hint} — ` : ""}e.g. ${(sample[v.key] ?? "").replace(/\n/g, " / ")}`}>
+            <b>{v.label}</b>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast }: {
   init: Partial<Blueprint>; ent: Entity | null; usedBy: number; onClose: () => void; onSaved: (b: Blueprint, def: boolean) => void | Promise<void>; onDeleted: () => void | Promise<void>; toast: (t: string) => void;
 }) {
   const [b, setB] = useState<Partial<Blueprint>>(() => ({ ...init, design: { ...DESIGN_DEFAULT, ...(init.design ?? {}) } }));
   const [def, setDef] = useState(!!init.is_default);
-  type Part = "layout" | "look" | "texts" | "email";
-  const PARTS: { k: Part; t: string; q: string; ic: string }[] = [
-    { k: "layout", t: "Layout", q: "Pick a layout", ic: I.layout },
-    { k: "look", t: "Look", q: "Colour, typeface and language", ic: I.brush },
-    { k: "texts", t: "Texts", q: "What the invoice says", ic: I.text },
-    { k: "email", t: "E-mail", q: "The e-mail that carries it", ic: I.mail },
-  ];
   const [part, setPart] = useState<Part>("layout");
-  const pi = PARTS.findIndex((x) => x.k === part);
   const [fit, setFit] = useState<"width" | "page">("width");
   const [pdf, setPdf] = useState<{ url: string; bytes: Uint8Array } | null>(null);
   const [pvErr, setPvErr] = useState<string | null>(null);
   const [pvBusy, setPvBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [showVars, setShowVars] = useState(false);
   const d = b.design!;
   const setD = (p: Partial<PdfDesign>) => setB((x) => ({ ...x, design: { ...x.design!, ...p } }));
-  const lang = d.lang === "en" ? "en" : "es";
-  const subjRef = useRef<HTMLInputElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const lastField = useRef<"subject" | "body">("body");
+  const lang: "en" | "es" = d.lang === "en" ? "en" : "es";
+  const styled = d.mail_style === "styled";
+  // the message as written: when styled, email_body holds the HTML made from it
+  const [mailText, setMailText] = useState<string>(() => (init.design?.mail_style === "styled" ? init.design?.mail_text ?? "" : init.email_body ?? ""));
+  const sample = useMemo(() => sampleVars(lang, ent), [lang, ent]);
+  const refs = { notes: useRef<HTMLTextAreaElement>(null), pay_text: useRef<HTMLTextAreaElement>(null), footer: useRef<HTMLTextAreaElement>(null), subject: useRef<HTMLInputElement>(null), body: useRef<HTMLTextAreaElement>(null) };
+  const [field, setField] = useState<FieldK>("notes");
+  const FIELD_NAME: Record<FieldK, string> = { notes: "the note", pay_text: "how to pay", footer: "the footer", subject: "the subject", body: "the message" };
 
-  // the live preview: the same PDF the client gets (debounced); the last one stays up while the next is made
-  const key = JSON.stringify(d);
+  // the live PDF: the same one the client gets (debounced); the last one stays up while the next is made
+  const key = JSON.stringify({ ...d, mail_text: undefined, mail_style: undefined, mail_summary: undefined });
   useEffect(() => {
     let alive = true; setPvBusy(true);
     const t = window.setTimeout(async () => {
@@ -442,20 +464,34 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   const pdfRef = useRef(pdf); pdfRef.current = pdf;
   useEffect(() => () => { if (pdfRef.current) URL.revokeObjectURL(pdfRef.current.url); }, []);
 
-  const insertVar = (k: string) => {
-    const tag = `{{${k}}}`;
-    const el = lastField.current === "subject" ? subjRef.current : bodyRef.current;
-    const field = lastField.current === "subject" ? "email_subject" : "email_body";
-    const cur = String((b as any)[field] || (field === "email_subject" ? DEFAULT_MAIL[lang].subject : DEFAULT_MAIL[lang].body));
-    const s = el?.selectionStart ?? cur.length, e = el?.selectionEnd ?? cur.length;
-    setB((x) => ({ ...x, [field]: cur.slice(0, s) + tag + cur.slice(e) }));
-    window.setTimeout(() => { el?.focus(); el?.setSelectionRange(s + tag.length, s + tag.length); }, 0);
+  const valueOf = (k: FieldK): string => k === "subject" ? b.email_subject || "" : k === "body" ? mailText : String(d[k] ?? "");
+  const write = (k: FieldK, v: string) => { if (k === "subject") setB((x) => ({ ...x, email_subject: v })); else if (k === "body") setMailText(v); else setD({ [k]: v } as Partial<PdfDesign>); };
+  const insertAt = (k: FieldK, tag: string, whole = false) => {
+    const el = refs[k].current;
+    const cur = valueOf(k);
+    const s0 = whole ? cur.length : el?.selectionStart ?? cur.length, e0 = whole ? cur.length : el?.selectionEnd ?? cur.length;
+    const sep = whole && cur.trim() ? "\n\n" : "";
+    const next = cur.slice(0, s0) + sep + tag + cur.slice(e0);
+    write(k, next);
+    const at = s0 + sep.length + tag.length;
+    window.setTimeout(() => { el?.focus(); el?.setSelectionRange(at, at); }, 0);
   };
+  // where a variable goes: the last field used in this step (else its first one)
+  const tgt: FieldK = part === "email" ? (field === "subject" || field === "body" ? field : "body") : field === "notes" || field === "pay_text" || field === "footer" ? field : "notes";
+  const pick = (v: string) => insertAt(tgt, `{{${v}}}`);
+  const quick = (k: FieldK, text: string) => insertAt(k, text, true);
+  const focusProps = (k: FieldK) => ({ ref: refs[k] as any, onFocus: () => setField(k) });
+
   const layoutName = (l: PdfDesign["layout"]) => (l === "band" ? "Colour band" : l === "minimal" ? "Minimal" : "Classic");
   const save = async () => {
     setBusy(true); setErr(null);
-    try { const out = await saveBlueprint({ ...b, is_default: !!init.is_default, name: (b.name ?? "").trim() || `${layoutName(d.layout)} · ${lang === "es" ? "ES" : "EN"}` }); await onSaved(out, def); }
-    catch (e) { setErr(String((e as Error).message)); setBusy(false); }
+    try {
+      const text = mailText.trim();
+      const body = styled ? (text || DEFAULT_MAIL[lang].body ? styledMailHtml(text || DEFAULT_MAIL[lang].body, { accent: d.accent, lang, summary: d.mail_summary !== false }) : "") : mailText;
+      const design: PdfDesign = { ...d, mail_text: styled ? mailText : "" };
+      const out = await saveBlueprint({ ...b, design, email_body: body, is_default: !!init.is_default, name: (b.name ?? "").trim() || `${layoutName(d.layout)} · ${lang === "es" ? "ES" : "EN"}` });
+      await onSaved(out, def);
+    } catch (e) { setErr(String((e as Error).message)); setBusy(false); }
   };
   const del = async () => {
     if (!b.id) { onClose(); return; }
@@ -470,6 +506,26 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
     </button>
   );
   const from = ent ? (ent.name || ent.legal_name) : null;
+  const PARTS: { k: Part; t: string; q: string; help: string; ic: string; sum: string }[] = [
+    { k: "layout", t: "Layout", q: "How the page is arranged", help: "Pick a layout — the preview on the right is the real PDF your clients get.", ic: I.layout, sum: layoutName(d.layout) },
+    { k: "look", t: "Look", q: "Colour, typeface and language", help: "The colour runs through the headings and the totals; the language sets every printed word.", ic: I.brush, sum: `${d.font === "serif" ? "Serif" : "Sans"} · ${lang === "es" ? "Spanish" : "English"}` },
+    { k: "texts", t: "Texts", q: "What the invoice says", help: "Explain what it's for: insert the hours by service and the days, or the products and when they arrived — filled in from the Calendar.", ic: I.text, sum: [d.notes && "Note", d.pay_text && "How to pay", d.footer && "Footer"].filter(Boolean).join(" · ") || "Standard" },
+    { k: "email", t: "E-mail", q: "The e-mail that carries it", help: "Used when a workflow doesn't pick a Marketing template. Reminders before and after the due date bring their own short text.", ic: I.mail, sum: styled ? "Styled" : "Plain text" },
+  ];
+  const pi = PARTS.findIndex((x) => x.k === part);
+  const P = PARTS[pi];
+
+  // the e-mail as the client reads it (sample values, or the variables as chips)
+  const mailHtml = useMemo(() => {
+    const text = mailText.trim() || DEFAULT_MAIL[lang].body;
+    const raw = styled ? styledMailHtml(text, { accent: d.accent, lang, summary: d.mail_summary !== false })
+      : text.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${p.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join("");
+    const filled = showVars
+      ? raw.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => `<span style="display:inline-block;padding:0 7px;border-radius:999px;background:#e4f5ec;color:#0a6a4a;font-size:.86em;font-weight:700">${(MAIL_VARS.find((x) => x.key === k.toLowerCase())?.label ?? k)}</span>`)
+      : fillSample(raw, sample, true);
+    return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b}${styled ? "" : "body{padding:22px 24px}"}</style></head><body>${filled}</body></html>`;
+  }, [mailText, styled, d.accent, d.mail_summary, lang, sample, showVars]);
+  const subjectShown = showVars ? (b.email_subject || DEFAULT_MAIL[lang].subject) : fillSample(b.email_subject || DEFAULT_MAIL[lang].subject, sample, false);
 
   return (
     <Drawer wide eyebrow="" onClose={onClose} foot={null}
@@ -483,34 +539,35 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
         <button className="bf-btn" onClick={onClose}>Cancel</button>
         <button className="bf-btn is-primary" onClick={() => void save()} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
       </>}>
-      <div className="bf-bp">
-        <div className="bf-bp-side">
-          <nav className="bf-bp-steps" aria-label="Steps">
-            {PARTS.map((x, i) => (
-              <button key={x.k} className={`${part === x.k ? "is-on" : ""} ${i < pi ? "is-done" : ""}`} onClick={() => setPart(x.k)} aria-current={part === x.k ? "step" : undefined}>
-                <i>{i < pi ? <Ico d={I.check} s={11} /> : i + 1}</i>{x.t}
-              </button>
-            ))}
-          </nav>
-          <div className="bf-bp-q"><small><Ico d={PARTS[pi].ic} s={13} />Step {pi + 1} of {PARTS.length}</small><h4>{PARTS[pi].q}</h4></div>
+      <div className="bf-bp2">
+        <nav className="bf-bp2-rail" aria-label="Steps">
+          {PARTS.map((x, i) => (
+            <button key={x.k} className={`${part === x.k ? "is-on" : ""} ${i < pi ? "is-done" : ""}`} onClick={() => setPart(x.k)} aria-current={part === x.k ? "step" : undefined} title={`${x.t} · ${x.sum}`}>
+              <i><Ico d={x.ic} s={16} /></i>
+              <span><b>{x.t}</b><small>{x.sum}</small></span>
+            </button>
+          ))}
+          <span className="bf-sp" />
+          <div className="bf-bp2-from"><small>Sample issued by</small><b>{from ?? "Your details (Billing settings)"}</b></div>
+        </nav>
 
-          <div className="bf-bp-form" key={part}>
-            {part === "layout" && <>
-              <section className="bf-sec">
-                <p className="bf-help">How the page is arranged. You can change it any time — the preview on the right is the real PDF.</p>
-                <div className="bf-layouts">
-                  {(["classic", "band", "minimal"] as const).map((l) => (
-                    <button key={l} className={d.layout === l ? "is-on" : ""} onClick={() => setD({ layout: l })}>
-                      <BpThumb d={{ ...d, layout: l }} ent={ent} /><b>{layoutName(l)}</b>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </>}
+        <section className="bf-bp2-form">
+          <header className="bf-bp2-q"><small>Step {pi + 1} of {PARTS.length}</small><h4>{P.q}</h4><p>{P.help}</p></header>
+          <div className="bf-bp2-body" key={part}>
+            {part === "layout" && (
+              <div className="bf-layouts is-big">
+                {(["classic", "band", "minimal"] as const).map((l) => (
+                  <button key={l} className={d.layout === l ? "is-on" : ""} onClick={() => setD({ layout: l })}>
+                    <BpThumb d={{ ...d, layout: l }} ent={ent} /><b>{layoutName(l)}</b>
+                    <small>{l === "classic" ? "Logo and details on top, a coloured rule at the foot" : l === "band" ? "A band of your colour across the top" : "Black on white, nothing else"}</small>
+                  </button>
+                ))}
+              </div>
+            )}
             {part === "look" && <>
               <section className="bf-sec">
                 <h5 className="bf-h5row">Colour<code className="bf-hex">{d.accent.toUpperCase()}</code></h5>
-                <div className="bf-swatches">
+                <div className="bf-swatches is-big">
                   {ACCENTS.map((c) => <button key={c} className={d.accent.toLowerCase() === c ? "is-on" : ""} style={{ background: c }} onClick={() => setD({ accent: c })} aria-label={c} />)}
                   <label className={`bf-swatch-in ${ACCENTS.includes(d.accent.toLowerCase()) ? "" : "is-on"}`} title="Another colour"><input type="color" value={/^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent : "#0a6f4d"} onChange={(e) => setD({ accent: e.target.value })} aria-label="Another colour" /></label>
                 </div>
@@ -518,12 +575,12 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               <section className="bf-sec">
                 <h5>Typeface</h5>
                 <div className="bf-fonts">
-                  <button className={d.font !== "serif" ? "is-on" : ""} onClick={() => setD({ font: "sans" })}><b style={{ fontFamily: "Helvetica, Arial, sans-serif" }}>Aa</b><small>Sans</small></button>
-                  <button className={d.font === "serif" ? "is-on" : ""} onClick={() => setD({ font: "serif" })}><b style={{ fontFamily: "'Times New Roman', Times, serif" }}>Aa</b><small>Serif</small></button>
+                  <button className={d.font !== "serif" ? "is-on" : ""} onClick={() => setD({ font: "sans" })}><b style={{ fontFamily: "Helvetica, Arial, sans-serif" }}>Aa</b><small>Sans · modern</small></button>
+                  <button className={d.font === "serif" ? "is-on" : ""} onClick={() => setD({ font: "serif" })}><b style={{ fontFamily: "'Times New Roman', Times, serif" }}>Aa</b><small>Serif · classic</small></button>
                 </div>
               </section>
               <section className="bf-sec">
-                <h5>Language of the invoice</h5>
+                <h5>Language of the invoice and its e-mail</h5>
                 <div className="bf-mini-seg is-wide"><button className={lang === "es" ? "is-on" : ""} onClick={() => setD({ lang: "es" })}>Spanish</button><button className={lang === "en" ? "is-on" : ""} onClick={() => setD({ lang: "en" })}>English</button></div>
               </section>
             </>}
@@ -532,9 +589,6 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               <section className="bf-sec">
                 <h5>Heading</h5>
                 <label className="bf-f"><span>Title</span><input value={d.title} placeholder={lang === "es" ? "Factura" : "Invoice"} onChange={(e) => setD({ title: e.target.value })} /></label>
-              </section>
-              <section className="bf-sec">
-                <h5>On the invoice</h5>
                 <div className="bf-tgs">
                   <Toggle on={d.show_logo} set={(v) => setD({ show_logo: v })} label="Company logo" sub="From the issuing company" />
                   <Toggle on={d.show_due} set={(v) => setD({ show_due: v })} label="Due date" sub="Next to the issue date" />
@@ -543,49 +597,76 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               </section>
               <section className="bf-sec">
                 <h5>Under the totals</h5>
-                <label className="bf-f"><span>Note <em>optional</em></span><textarea rows={2} value={d.notes} placeholder={lang === "es" ? "Gracias por confiar en nosotros." : "Thank you for your business."} onChange={(e) => setD({ notes: e.target.value })} /></label>
-                <label className="bf-f"><span>How to pay <em>empty = “Pay to IBAN …”</em></span><textarea rows={2} value={d.pay_text} placeholder={lang === "es" ? "Pagar a IBAN {{iban}}" : "Pay to IBAN {{iban}}"} onChange={(e) => setD({ pay_text: e.target.value })} /></label>
+                <label className={`bf-f ${tgt === "notes" ? "is-target" : ""}`}><span>What it's for <em>optional · the breakdown goes here</em></span>
+                  <textarea rows={4} value={d.notes} placeholder={lang === "es" ? "Gracias por confiar en nosotros." : "Thank you for your business."} onChange={(e) => setD({ notes: e.target.value })} {...focusProps("notes")} />
+                </label>
+                <div className="bf-quick"><small>Ready-made</small>{QUICK_TEXTS[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("notes", q.text)}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
+                <label className={`bf-f ${tgt === "pay_text" ? "is-target" : ""}`}><span>How to pay <em>empty = “Pay to IBAN …”</em></span>
+                  <textarea rows={2} value={d.pay_text} placeholder={lang === "es" ? "Pagar a IBAN {{iban}}" : "Pay to IBAN {{iban}}"} onChange={(e) => setD({ pay_text: e.target.value })} {...focusProps("pay_text")} />
+                </label>
               </section>
               <section className="bf-sec">
                 <h5>Footer</h5>
-                <label className="bf-f"><span>Legal text <em>registry, conditions…</em></span><textarea rows={3} value={d.footer} placeholder="{{company}} · Registro Mercantil de Madrid, Tomo …" onChange={(e) => setD({ footer: e.target.value })} /></label>
-                <p className="bf-help">Write <code>{"{{iban}}"}</code> or <code>{"{{company}}"}</code> and they're filled in with the issuing company's.</p>
+                <label className={`bf-f ${tgt === "footer" ? "is-target" : ""}`}><span>Legal text <em>registry, conditions…</em></span>
+                  <textarea rows={2} value={d.footer} placeholder="{{issuer}} · Registro Mercantil de Madrid, Tomo …" onChange={(e) => setD({ footer: e.target.value })} {...focusProps("footer")} />
+                </label>
               </section>
             </>}
 
             {part === "email" && <>
               <section className="bf-sec">
-                <h5>The e-mail that carries it</h5>
-                <p className="bf-help">Used when a workflow doesn't pick a Marketing template. Reminders before and after the due date bring their own short text.</p>
-                <label className="bf-f"><span>Subject</span><input ref={subjRef} value={b.email_subject || ""} placeholder={DEFAULT_MAIL[lang].subject} onFocus={() => { lastField.current = "subject"; }} onChange={(e) => setB({ ...b, email_subject: e.target.value })} /></label>
-                <label className="bf-f"><span>Message</span><textarea ref={bodyRef} rows={9} value={b.email_body || ""} placeholder={DEFAULT_MAIL[lang].body} onFocus={() => { lastField.current = "body"; }} onChange={(e) => setB({ ...b, email_body: e.target.value })} /></label>
-                <div className="bf-varbar"><small>Insert</small>{MAIL_VARS.map((v) => <button key={v.key} onMouseDown={(e) => e.preventDefault()} onClick={() => insertVar(v.key)}>{v.label}</button>)}</div>
+                <h5>Style</h5>
+                <div className="bf-mailstyles">
+                  <button className={!styled ? "is-on" : ""} onClick={() => setD({ mail_style: "plain" })}><span className="bf-ms-pic is-plain"><s /><s /><s /></span><b>Plain text</b><small>Like a mail written by hand</small></button>
+                  <button className={styled ? "is-on" : ""} onClick={() => setD({ mail_style: "styled" })}><span className="bf-ms-pic is-styled" style={{ ["--ac" as string]: d.accent }}><i /><s /><s /><u /></span><b>Styled</b><small>Your colour, the invoice in a box</small></button>
+                </div>
+                {styled && <Toggle on={d.mail_summary !== false} set={(v) => setD({ mail_summary: v })} label="Invoice summary" sub="Number, due date and total in a box under the message" />}
+              </section>
+              <section className="bf-sec">
+                <h5>Message</h5>
+                <label className={`bf-f ${tgt === "subject" ? "is-target" : ""}`}><span>Subject</span><input value={b.email_subject || ""} placeholder={DEFAULT_MAIL[lang].subject} onChange={(e) => setB({ ...b, email_subject: e.target.value })} {...focusProps("subject")} /></label>
+                <label className={`bf-f ${tgt === "body" ? "is-target" : ""}`}><span>Message</span><textarea rows={10} value={mailText} placeholder={DEFAULT_MAIL[lang].body} onChange={(e) => setMailText(e.target.value)} {...focusProps("body")} /></label>
+                <div className="bf-quick"><small>Ready-made</small>{QUICK_TEXTS[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => setMailText((cur) => {
+                  // the sentence goes before the sign-off ("Thank you, …"), the standard message when it's still empty
+                  const ps = (cur.trim() || DEFAULT_MAIL[lang].body).split(/\n{2,}/);
+                  if (ps.length >= 2) ps.splice(ps.length - 1, 0, q.text); else ps.push(q.text);
+                  return ps.join("\n\n");
+                })}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
               </section>
             </>}
           </div>
-          <div className="bf-bp-nav">
-            {pi > 0 ? <button className="bf-btn" onClick={() => setPart(PARTS[pi - 1].k)}><Ico d={I.left} s={14} />Back</button> : <span />}
+          {(part === "texts" || part === "email") && (
+            <VarPalette onPick={pick} target={FIELD_NAME[tgt]} sample={sample} />
+          )}
+          <footer className="bf-bp2-nav">
+            {pi > 0 ? <button className="bf-btn" onClick={() => setPart(PARTS[pi - 1].k)}><Ico d={I.left} s={14} />{PARTS[pi - 1].t}</button> : <span />}
             <span className="bf-sp" />
             {pi < PARTS.length - 1
               ? <button className="bf-btn is-primary" onClick={() => setPart(PARTS[pi + 1].k)}>Next: {PARTS[pi + 1].t}<Ico d={I.right} s={14} /></button>
               : <button className="bf-btn is-primary" onClick={() => void save()} disabled={busy}><Ico d={I.check} s={14} />{busy ? "Saving…" : b.id ? "Save blueprint" : "Create blueprint"}</button>}
-          </div>
-        </div>
+          </footer>
+        </section>
 
-        <div className="bf-bp-pv">
+        <section className="bf-bp2-pv">
           {part === "email" ? (
-            <div className="bf-pv-stage is-mail">
-              <span className="bf-pv-tag">The e-mail as the client reads it · sample invoice</span>
-              <div className="bf-mailcard">
-                <div className="bf-mail-h">
-                  <span><small>From</small>{from ?? "Your company"}{ent?.email ? ` <${ent.email}>` : ""}</span>
-                  <span><small>To</small>billing@client.com</span>
-                  <span><small>Subject</small><b><Vars t={b.email_subject || DEFAULT_MAIL[lang].subject} /></b></span>
+            <div className="bf-pv-stage is-mail2">
+              <div className="bf-pv-bar">
+                <span className="bf-pv-tag">The e-mail as the client reads it · sample invoice</span>
+                <span className="bf-sp" />
+                <div className="bf-mini-seg is-glass">
+                  <button className={!showVars ? "is-on" : ""} onClick={() => setShowVars(false)}>Example</button>
+                  <button className={showVars ? "is-on" : ""} onClick={() => setShowVars(true)}>Variables</button>
                 </div>
-                <div className="bf-mail-b">
-                  {(b.email_body || DEFAULT_MAIL[lang].body).split(/\n{2,}/).map((p, i) => <p key={i}><Vars t={p} /></p>)}
-                  <span className="bf-att"><Ico d={I.doc} s={15} /><b>{lang === "es" ? "Factura" : "Invoice"} 2026-0042{from ? ` - ${from}` : ""}.pdf</b><small>PDF</small></span>
+              </div>
+              <div className="bf-mail2">
+                <div className="bf-mail2-h">
+                  <span className="bf-mail2-av" style={{ background: d.accent }}>{(from ?? "Y").trim()[0]?.toUpperCase()}</span>
+                  <span className="bf-mail2-who"><b>{from ?? "Your company"}</b><small>{ent?.email ? `<${ent.email}>` : "from your mailbox"} · to billing@client.com</small></span>
+                  <span className="bf-mail2-when">{lang === "es" ? "ahora" : "now"}</span>
                 </div>
+                <h3 className="bf-mail2-s">{subjectShown}</h3>
+                <iframe className={`bf-mail2-f ${styled ? "is-styled" : ""}`} title="E-mail preview" srcDoc={mailHtml} sandbox="" />
+                <span className="bf-att"><Ico d={I.doc} s={15} /><b>{lang === "es" ? "Factura" : "Invoice"} {sample.invoice_number}{from ? ` - ${from}` : ""}.pdf</b><small>PDF</small></span>
               </div>
             </div>
           ) : (
@@ -603,7 +684,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               {pvErr && !pdf ? <p className="bf-pv-err"><Ico d={I.alert} s={18} />{pvErr}</p> : <div className="bf-pv-scroll"><PdfPaper bytes={pdf?.bytes ?? null} busy={pvBusy} /></div>}
             </div>
           )}
-        </div>
+        </section>
       </div>
     </Drawer>
   );
