@@ -371,6 +371,9 @@ export default function BillingPage() {
                 colorOf={(e) => tOpen.split.find((x) => x.name === (tGroup === "client" || tGroup === "service" ? personOf(e.user_id) : tCtx.cname(e.client_id)))?.color ?? "#12a374"}
                 amt={tCtx.amt} fmtA={tCtx.fmtA} units={units}
                 what={(e) => (units ? (tGroup === "product" ? personOf(e.user_id) : productOf(e)) : [tGroup !== "service" ? tCtx.svcOf(e.project_id) : "", e.notes || (tGroup === "service" ? "Work" : "")].filter(Boolean).join(" · ") || "Work")}
+                facet={units
+                  ? (tGroup === "product" ? { label: "By person", of: (e) => personOf(e.user_id) } : { label: "By product", of: productOf })
+                  : tGroup === "service" ? (undefined) : { label: "By service", of: (e) => tCtx.svcOf(e.project_id) || "General" }}
                 onClose={() => setTOpen(null)} />
             )}
           </>
@@ -886,38 +889,55 @@ function GroupPick({ value, onChange, options, counts }: { value: TGroup; onChan
 
 /** Time's month: a calendar button next to Actions (as Clients' "as of" day) — the month shows on it when it isn't this one. */
 function MonthPick({ value, onChange }: { value: Date; onChange: (d: Date) => void }) {
+  /* BASE 2026-11-29: the month as a pill in the header (as the group / stage drop-downs): ‹ Nov 2026 › — the label opens the year */
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(value.getFullYear());
   const now = new Date();
   const isNow = value.getFullYear() === now.getFullYear() && value.getMonth() === now.getMonth();
   const label = `${MONTHS[value.getMonth()].slice(0, 3)} ${value.getFullYear()}`;
+  const shift = (n: number) => { const d = new Date(value.getFullYear(), value.getMonth() + n, 1); if (d <= new Date(now.getFullYear(), now.getMonth(), 1)) onChange(d); };
+  const atNow = value.getFullYear() === now.getFullYear() && value.getMonth() >= now.getMonth();
   useEffect(() => { if (open) setYear(value.getFullYear()); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open]);
+  const pick = (y: number, m: number) => { onChange(new Date(y, m, 1)); setOpen(false); };
   return (
-    <div className={`bz-cal ${isNow ? "" : "is-on"}`}>
-      <button type="button" className="bz-cal-btn" onClick={() => setOpen((o) => !o)} aria-label="Pick the month" title={isNow ? "This month — pick another" : `${MONTHS[value.getMonth()]} ${value.getFullYear()} — pick another`}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3" /><path d="M8 2.5v4M16 2.5v4M3 10h18" /></svg>
-        {!isNow && <span>{label}</span>}
+    <div className={`bz-mp ${isNow ? "" : "is-set"} ${open ? "is-open" : ""}`}>
+      <button type="button" className="bz-mp-arr" onClick={() => shift(-1)} aria-label="Previous month" title="Previous month"><Ico d="M15 18l-6-6 6-6" s={15} /></button>
+      <button type="button" className="bz-mp-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} title={isNow ? "This month — pick another" : `${MONTHS[value.getMonth()]} ${value.getFullYear()} — pick another`}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="4" /><path d="M8 3v4M16 3v4M3.5 10h17" /><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none" /></svg>
+        <span>{label}</span>
       </button>
-      {!isNow && <button type="button" className="bz-cal-x" onClick={() => onChange(new Date(now.getFullYear(), now.getMonth(), 1))} aria-label="Back to this month" title="Back to this month"><Ico d={IC.x} s={13} /></button>}
+      <button type="button" className="bz-mp-arr" onClick={() => shift(1)} disabled={atNow} aria-label="Next month" title="Next month"><Ico d="M9 18l6-6-6-6" s={15} /></button>
       {open && (
         <>
           <div className="bz-kx-scrim" onMouseDown={() => setOpen(false)} />
-          <div className="bz-cal-pop" role="dialog" aria-label="Pick the month">
+          <div className="bz-mp-pop" role="dialog" aria-label="Pick the month">
             <header>
-              <button onClick={() => setYear((y) => y - 1)} aria-label="Previous year">‹</button>
+              <button type="button" onClick={() => setYear((y) => y - 1)} aria-label="Previous year"><Ico d="M15 18l-6-6 6-6" s={15} /></button>
               <b>{year}</b>
-              <button onClick={() => setYear((y) => y + 1)} aria-label="Next year" disabled={year >= now.getFullYear()}>›</button>
+              <button type="button" onClick={() => setYear((y) => y + 1)} aria-label="Next year" disabled={year >= now.getFullYear()}><Ico d="M9 18l6-6-6-6" s={15} /></button>
             </header>
-            <div className="bz-cal-grid">
+            <div className="bz-mp-grid">
               {MONTHS.map((m, i) => {
                 const future = year > now.getFullYear() || (year === now.getFullYear() && i > now.getMonth());
                 const on = year === value.getFullYear() && i === value.getMonth();
                 const cur = year === now.getFullYear() && i === now.getMonth();
                 return (
-                  <button key={m} disabled={future} className={`${on ? "is-on" : ""} ${cur ? "is-now" : ""}`} onClick={() => { onChange(new Date(year, i, 1)); setOpen(false); }}>{m.slice(0, 3)}</button>
+                  <button key={m} type="button" disabled={future} className={`${on ? "is-on" : ""} ${cur ? "is-now" : ""}`} onClick={() => pick(year, i)} style={{ ["--i" as string]: i } as CSSProperties}>
+                    {m.slice(0, 3)}{cur && <i aria-hidden="true" />}
+                  </button>
                 );
               })}
             </div>
+            <footer>
+              <button type="button" className={isNow ? "is-on" : ""} onClick={() => pick(now.getFullYear(), now.getMonth())}>This month</button>
+              <button type="button" onClick={() => { const d = new Date(now.getFullYear(), now.getMonth() - 1, 1); pick(d.getFullYear(), d.getMonth()); }}>Last month</button>
+            </footer>
           </div>
         </>
       )}
@@ -938,77 +958,177 @@ function Check({ on, some, onChange, label }: { on: boolean; some?: boolean; onC
 }
 
 /** Time: one person's month (by client) or one client's month (by person), day by day — a pop-up in the Billing look. */
-function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, units, what, onClose, site, siteOfOther }: {
+function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, units, what, onClose, site, siteOfOther, facet }: {
   kind: TGroup; id: string; title: string; month: string; entries: WorkEntry[];
   /** The client's website (its logo), and for a person's month each client's. */
   site: string; siteOfOther: (e: WorkEntry) => string | null;
   other: (e: WorkEntry) => string; colorOf: (e: WorkEntry) => string; amt: (e: WorkEntry) => number; fmtA: (n: number) => string;
   units: boolean; what: (e: WorkEntry) => string; onClose: () => void;
+  /** A second way to cut it (service / product / person) — a row of chips. */
+  facet?: { label: string; of: (e: WorkEntry) => string };
 }) {
+  /* BASE 2026-11-29: everything filters everything — a client / person, a service / product, a day (the bars), invoiced or not */
   const [closing, setClosing] = useState(false);
+  const [who, setWho] = useState<string | null>(null);
+  const [fac, setFac] = useState<string | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  const [st, setSt] = useState<"all" | "open" | "billed">("all");
   const close = () => { setClosing(true); window.setTimeout(onClose, 200); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const total = round2(entries.reduce((s, e) => s + amt(e), 0));
-  const billed = round2(entries.filter((e) => e.invoice_id).reduce((s, e) => s + amt(e), 0));
+  const sum = (es: WorkEntry[]) => round2(es.reduce((s, e) => s + amt(e), 0));
+  // each filter applies to the others' lists, so they show what's left to pick
+  const pass = (e: WorkEntry, skip?: "who" | "fac" | "day" | "st") =>
+    (skip === "who" || !who || other(e) === who) && (skip === "fac" || !fac || !facet || facet.of(e) === fac)
+    && (skip === "day" || !day || e.date === day) && (skip === "st" || st === "all" || (st === "billed" ? !!e.invoice_id : !e.invoice_id));
+  const shown = useMemo(() => entries.filter((e) => pass(e)), [entries, who, fac, day, st]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = sum(shown);
+  const billed = sum(shown.filter((e) => e.invoice_id));
   const split = useMemo(() => {
     const m = new Map<string, { n: number; color: string; site: string | null }>();
-    entries.forEach((e) => { const k = other(e); const x = m.get(k) ?? { n: 0, color: colorOf(e), site: siteOfOther(e) }; x.n += amt(e); m.set(k, x); });
+    entries.filter((e) => pass(e, "who")).forEach((e) => { const k = other(e); const x = m.get(k) ?? { n: 0, color: colorOf(e), site: siteOfOther(e) }; x.n += amt(e); m.set(k, x); });
+    // the picked one stays listed even when the other filters leave it nothing
+    if (who && !m.has(who)) { const e0 = entries.find((e) => other(e) === who); if (e0) m.set(who, { n: 0, color: colorOf(e0), site: siteOfOther(e0) }); }
     return Array.from(m, ([name, x]) => ({ name, n: round2(x.n), color: x.color, site: x.site })).sort((a, b) => b.n - a.n);
-  }, [entries]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, who, fac, day, st]); // eslint-disable-line react-hooks/exhaustive-deps
+  const facets = useMemo(() => {
+    if (!facet) return [];
+    const m = new Map<string, number>();
+    entries.filter((e) => pass(e, "fac")).forEach((e) => { const k = facet.of(e); m.set(k, (m.get(k) ?? 0) + amt(e)); });
+    if (fac && !m.has(fac)) m.set(fac, 0);
+    return Array.from(m, ([name, n]) => ({ name, n: round2(n) })).sort((a, b) => b.n - a.n);
+  }, [entries, who, fac, day, st]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the month's days, as bars (stacked by client / person)
+  const ym = (entries[0]?.date ?? todayIso()).slice(0, 7);
+  const [yy, mm] = ym.split("-").map(Number);
+  const nDays = new Date(yy, mm, 0).getDate();
+  const bars = useMemo(() => {
+    const out = Array.from({ length: nDays }, (_, i) => ({ d: `${ym}-${String(i + 1).padStart(2, "0")}`, n: 0, segs: new Map<string, { n: number; color: string }>() }));
+    entries.filter((e) => pass(e, "day")).forEach((e) => {
+      const i = Number(e.date.slice(8, 10)) - 1; if (!out[i]) return;
+      out[i].n += amt(e); const k = other(e); const x = out[i].segs.get(k) ?? { n: 0, color: colorOf(e) }; x.n += amt(e); out[i].segs.set(k, x);
+    });
+    return out;
+  }, [entries, who, fac, day, st, nDays, ym]); // eslint-disable-line react-hooks/exhaustive-deps
+  const peak = Math.max(1, ...bars.map((b) => b.n));
   const days = useMemo(() => {
     const m = new Map<string, WorkEntry[]>();
-    entries.forEach((e) => { const g = m.get(e.date); if (g) g.push(e); else m.set(e.date, [e]); });
-    return Array.from(m, ([d, es]) => ({ d, es, n: round2(es.reduce((s, e) => s + amt(e), 0)) })).sort((a, b) => (a.d < b.d ? 1 : -1));
-  }, [entries]); // eslint-disable-line react-hooks/exhaustive-deps
-  const top = split[0]?.n || 1;
+    shown.forEach((e) => { const g = m.get(e.date); if (g) g.push(e); else m.set(e.date, [e]); });
+    return Array.from(m, ([d, es]) => ({ d, es, n: sum(es) })).sort((a, b) => (a.d < b.d ? 1 : -1));
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const top = Math.max(1, ...split.map((x) => x.n));
+  const splitLabel = kind === "client" || kind === "service" ? "By person" : "By client";
+  const nOpen = sum(entries.filter((e) => pass(e, "st") && !e.invoice_id)), nBilled = sum(entries.filter((e) => pass(e, "st") && e.invoice_id));
+  const filters = [who && { k: "who", label: who, clear: () => setWho(null) }, fac && { k: "fac", label: fac, clear: () => setFac(null) },
+    day && { k: "day", label: fmtDate(day), clear: () => setDay(null) }, st !== "all" && { k: "st", label: st === "open" ? "To bill" : "Invoiced", clear: () => setSt("all") }]
+    .filter(Boolean) as { k: string; label: string; clear: () => void }[];
+  const clearAll = () => { setWho(null); setFac(null); setDay(null); setSt("all"); };
+  const today = todayIso();
   return createPortal(
     <div className={`bzi-backdrop ${closing ? "is-closing" : ""}`} onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="bzi-modal bzt-modal" role="dialog" aria-modal="true" aria-label={`${title} · ${month}`}>
-        <header className="bzi-head">
-          {kind === "client" || kind === "service" ? <ClientLogo name={title} website={site} size={44} /> : kind === "product" ? <span className="bz-prod is-lg"><Ico d={IC.box} s={20} /></span> : <Avatar name={title} size={44} />}
-          <div className="bzi-head-t">
-            <span className="bzi-kicker">{units ? "Products shipped" : "Hours logged"} · {month}</span>
-            <div className="bzi-head-row"><h2>{title}</h2></div>
+      <div className="bzi-modal bzt-modal bzt2" role="dialog" aria-modal="true" aria-label={`${title} · ${month}`}>
+        <header className="bzt2-head">
+          {kind === "client" || kind === "service" ? <ClientLogo name={title} website={site} size={46} /> : kind === "product" ? <span className="bz-prod is-lg"><Ico d={IC.box} s={20} /></span> : <Avatar name={title} size={46} />}
+          <div className="bzt2-head-t">
+            <span>{units ? "Products shipped" : "Hours logged"} · {month}</span>
+            <h2>{title}</h2>
           </div>
           <button className="bzi-x" onClick={close} aria-label="Close"><Ico d={IC.x} s={18} /></button>
         </header>
-        <div className="bzt-body">
-          <div className="bzt-figs">
-            <span><b>{fmtA(total)}</b><small>{units ? "shipped" : "logged"} in {month.split(" ")[0]}</small></span>
+        <div className="bzt2-body">
+          {/* the figures — of what's shown */}
+          <div className="bzt2-figs">
+            <span className="is-main"><b>{fmtA(total)}</b><small>{units ? "shipped" : "logged"}{filters.length ? " · shown" : ` in ${month.split(" ")[0]}`}</small></span>
             <span><b>{days.length}</b><small>day{days.length === 1 ? "" : "s"}</small></span>
-            <span><b>{split.length}</b><small>{kind === "client" || kind === "service" ? (split.length === 1 ? "person" : "people") : (split.length === 1 ? "client" : "clients")}</small></span>
-            <span><b>{total ? `${Math.round((billed / total) * 100)}%` : "—"}</b><small>already on an invoice</small></span>
+            {(() => { const k = new Set(shown.map(other)).size; return <span><b>{k}</b><small>{kind === "client" || kind === "service" ? (k === 1 ? "person" : "people") : (k === 1 ? "client" : "clients")}</small></span>; })()}
+            <span className="is-pct"><b>{total ? `${Math.round((billed / total) * 100)}%` : "—"}</b><small>already on an invoice</small><u><s style={{ width: `${total ? (billed / total) * 100 : 0}%` }} /></u></span>
           </div>
-          <section className="bzt-card">
-            <h3>{kind === "client" || kind === "service" ? "By person" : "By client"}</h3>
-            <div className="bzt-split">
-              {split.map((x) => (
-                <div key={x.name}>{x.site != null ? <ClientLogo name={x.name} website={x.site} size={24} /> : <Avatar name={x.name} size={24} />}<em>{x.name}</em><b>{fmtA(x.n)}</b><u><s style={{ width: `${(x.n / top) * 100}%`, background: x.color }} /></u></div>
-              ))}
+
+          {/* the month, day by day: click a bar to see that day */}
+          <section className="bzt2-card bzt2-month">
+            <div className="bzt2-bars" role="list" aria-label="Day by day">
+              {bars.map((b) => {
+                const on = day === b.d; const wkd = new Date(`${b.d}T12:00:00`).getDay(); const isWe = wkd === 0 || wkd === 6;
+                return (
+                  <button key={b.d} type="button" role="listitem" className={`${on ? "is-on" : ""} ${day && !on ? "is-dim" : ""} ${b.n ? "" : "is-empty"} ${isWe ? "is-we" : ""} ${b.d === today ? "is-today" : ""}`}
+                    disabled={!b.n && !on} onClick={() => setDay(on ? null : b.d)} title={b.n ? `${fmtDate(b.d)} · ${fmtA(round2(b.n))}` : fmtDate(b.d)}>
+                    <span className="bzt2-bar" style={{ height: `${b.n ? Math.max(8, (b.n / peak) * 100) : 4}%` }}>
+                      {Array.from(b.segs.values()).map((x, i) => <i key={i} style={{ flexGrow: x.n, background: x.color }} />)}
+                    </span>
+                    <em>{Number(b.d.slice(8))}</em>
+                  </button>
+                );
+              })}
             </div>
           </section>
-          <section className="bzt-card">
-            <h3>Day by day</h3>
-            <div className="bzt-days">
-              {days.map((g) => (
-                <div key={g.d} className="bzt-day">
-                  <header><b>{fmtDate(g.d)}</b><span>{fmtA(g.n)}</span></header>
-                  {g.es.map((e) => (
-                    <div key={e.id} className="bzt-ent">
-                      <i style={{ background: colorOf(e) }} />
-                      <span>{what(e)}<small>{other(e)}</small></span>
-                      <em className={e.invoice_id ? "is-on" : ""}>{e.invoice_id ? "Invoiced" : "To bill"}</em>
-                      <b>{fmtA(amt(e))}</b>
-                    </div>
+
+          <div className="bzt2-cols">
+            {/* left: who it was for / who did it, and the second cut */}
+            <section className="bzt2-card">
+              <h3>{splitLabel}<small>click one to see only that</small></h3>
+              <div className="bzt2-split">
+                {split.map((x) => {
+                  const on = who === x.name;
+                  return (
+                    <button key={x.name} type="button" className={`${on ? "is-on" : ""} ${who && !on ? "is-dim" : ""}`} onClick={() => setWho(on ? null : x.name)} style={{ ["--c" as string]: x.color } as CSSProperties}>
+                      {x.site != null ? <ClientLogo name={x.name} website={x.site} size={28} /> : <Avatar name={x.name} size={28} />}
+                      <span className="bzt2-split-t"><em>{x.name}</em><u><s style={{ width: `${(x.n / top) * 100}%` }} /></u></span>
+                      <b>{fmtA(x.n)}</b>
+                    </button>
+                  );
+                })}
+                {!split.length && <p className="bzt2-none">Nothing with these filters.</p>}
+              </div>
+              {facet && facets.length > 0 && (
+                <>
+                  <h3 className="is-sub">{facet.label}</h3>
+                  <div className="bzt2-chips">
+                    {facets.map((f) => {
+                      const on = fac === f.name;
+                      return <button key={f.name} type="button" className={on ? "is-on" : ""} onClick={() => setFac(on ? null : f.name)}>{f.name}<i>{fmtA(f.n)}</i></button>;
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
+
+            {/* right: what was done, day by day */}
+            <section className="bzt2-card bzt2-list">
+              <div className="bzt2-list-h">
+                <h3>Day by day</h3>
+                <div className="bzt2-seg" role="tablist" aria-label="Invoiced or not">
+                  {([["all", "All", nOpen + nBilled], ["open", "To bill", nOpen], ["billed", "Invoiced", nBilled]] as const).map(([k, l, n]) => (
+                    <button key={k} type="button" role="tab" aria-selected={st === k} className={st === k ? "is-on" : ""} onClick={() => setSt(k)}>{l}<i>{fmtA(round2(n))}</i></button>
                   ))}
                 </div>
-              ))}
-            </div>
-          </section>
+              </div>
+              {filters.length > 0 && (
+                <div className="bzt2-filters">
+                  {filters.map((f) => <span key={f.k}>{f.label}<button type="button" onClick={f.clear} aria-label={`Clear ${f.label}`}><Ico d={IC.x} s={11} /></button></span>)}
+                  {filters.length > 1 && <button type="button" className="bzt2-clear" onClick={clearAll}>Clear all</button>}
+                </div>
+              )}
+              <div className="bzt2-days" key={`${who}|${fac}|${day}|${st}`}>
+                {days.map((g, gi) => (
+                  <div key={g.d} className="bzt2-day" style={{ ["--i" as string]: Math.min(gi, 10) } as CSSProperties}>
+                    <header><b>{fmtDate(g.d)}</b><span>{fmtA(g.n)}</span></header>
+                    {g.es.map((e) => (
+                      <div key={e.id} className="bzt2-ent">
+                        <i style={{ background: colorOf(e) }} />
+                        <span><b>{what(e)}</b><small>{other(e)}</small></span>
+                        <em className={e.invoice_id ? "is-on" : ""}>{e.invoice_id ? "Invoiced" : "To bill"}</em>
+                        <strong>{fmtA(amt(e))}</strong>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                {!days.length && <p className="bzt2-none">Nothing with these filters. <button type="button" onClick={clearAll}>Clear them</button></p>}
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>,

@@ -208,6 +208,20 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 21:40 · Base · Billing › Logged: modern month pill + picker; the opened row (Time detail) rebuilt and fully interactive
+- **Month** (`MonthPick` → `.bz-mp`):
+  - A pill in the header: ‹ [calendar · Nov 2026] ›. The arrows move a month (never into the future). It turns lime when it isn't this month.
+  - The picker is a white card: the year with arrows, months in a 4×3 grid (the current one has a dot, the picked one is green), and "This month" / "Last month".
+  - The label hides below 1720px, and the arrows below 1440px. The old `.bz-cal` styles are no longer used.
+- **Time detail** (`TimeDetail` → `.bzt2`, `BillingModals.css`), 1040px wide, columns that scroll on their own:
+  - **Figures** (dark first tile; % invoiced with a bar) count only what's shown.
+  - **The month as bars**: one per day, stacked by client/person colour. Click a bar to filter that day.
+  - **Left**: By client / By person as rows with bars. Click one to filter; the others dim. Below it is a second cut as chips (new `facet` prop):
+    - hours: By service (not in the service view);
+    - products: By product, or By person in the product view.
+  - **Right**: Day by day with an All / To bill / Invoiced segment (with amounts), lime chips for the active filters (× each, "Clear all"), and an empty state with "Clear them".
+  - Every filter recomputes the others, so each list shows what's left to pick.
+
 ### 2026-11-29 21:15 · Base · Settings grouped as the menu (Orbit, Growth, Billing); "Auto · 1 Dec" moved to Settings › Billing
 - **Billing header**: the "Auto · 1 Dec" button (When invoices are made) is gone. Actions › Automatic invoices now opens Settings › Billing (`navigate("/settings", { state: { settingsView: "billingpage" } })`). The modal and its state were removed from `BillingPage.tsx`.
 - **`AutoInvoiceModal.tsx`**: new `embed` prop renders the same panel inline, without a window, and Save doesn't close it. It is wrapped in `.bzi-backdrop.is-embed` so its scoped styles still apply. New `AutoInvoiceSettings()` loads settings, unbilled work, clients and catalog itself. It now imports `Billing.css` and `BillingModals.css`.
