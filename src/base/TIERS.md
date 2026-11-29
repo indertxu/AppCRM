@@ -208,6 +208,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing: company logos as big as in Orbit
+- `pages/billing/BillingModern.css`: a logo's picture now fills ~78% of its circle (padding 11%, was 18%: 28px in a 36px mark, as Orbit's `.co-avatar.has-logo img`), Orbit's ring and soft shadow, 6px corners on the picture. Applies to every Billing logo (lists, cards, the opened row).
+
 ### 2026-11-29 — Base Billing: ticks centred for real; Logged opens right
 - `pages/billing/BillingModern.css`: the tick sat top-left in its circle because `.bz-cl > span` (Billing.css) makes every span in the name cell a column flex — `.bz-cl > span.bz-check` is a grid again, svg centred (row and header).
 - `pages/billing/BillingPage.tsx` (Logged): switching Products → Hours reset the grouping to "By person" without saving it, so a reload opened Hours grouped "by product" (a broken table until you switched modes). The stored grouping is now checked against the mode on open (`groupFits`), and the reset is saved. A stored header filter / sort on a column the mode doesn't have (e.g. Delivered) is ignored instead of applied.
