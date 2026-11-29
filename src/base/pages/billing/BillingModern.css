@@ -522,3 +522,12 @@
   .bz.bm .bz-mp { padding: 4px; }
   .bz.bm .bz-mp-arr { display: none; }
 }
+/* Logged › products: Delivered (of the total), with a small delivered · on the way · untracked bar */
+.bz.bm .bz-dlv { display: inline-grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 5px; row-gap: 5px; min-width: 96px; }
+.bz.bm .bz-dlv b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--bm-green); justify-self: end; }
+.bz.bm .bz-dlv small { font-size: 11.5px; color: var(--bm-mute); justify-self: start; }
+.bz.bm .bz-dlv u { grid-column: 1 / -1; display: flex; gap: 2px; height: 5px; border-radius: 999px; overflow: hidden; background: #eef2f0; }
+.bz.bm .bz-dlv s { display: block; min-width: 0; height: 100%; border-radius: 999px; background: #dfe5e2; }
+.bz.bm .bz-dlv s.is-d { background: var(--bm-green-2); }
+.bz.bm .bz-dlv s.is-w { background: #6c7bea; }
+.bz.bm .bz-d.is-way { color: #4f5fd6; font-weight: 650; }

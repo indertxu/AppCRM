@@ -13,6 +13,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
+import { phaseOf, type Phase } from "../../api/shipmentsApi";
+import { supabase } from "../../../components/api/supabase";
 import { usePageAccess } from "../../framework/pageAccess";
 import { useAuth } from "../../../components/api/AuthProvider";
 import InvoiceModal, { IC } from "./InvoiceModal";
@@ -232,6 +234,24 @@ export default function BillingPage() {
     return () => { alive = false; };
   }, [view, tFrom, tTo, meOnly]);
   const units = tMode === "units";
+  /* products: where each shipment logged in the Calendar is (product tracking, SQL 165 shipments.entry_id) */
+  const [shipOf, setShipOf] = useState<Map<string, Phase>>(new Map());
+  useEffect(() => {
+    if (!units || !tAll) return;
+    const ids = tAll.filter((e) => e.kind === "shipment").map((e) => e.id);
+    if (!ids.length) { setShipOf(new Map()); return; }
+    let alive = true;
+    (async () => {
+      const m = new Map<string, Phase>();
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await supabase.from("shipments").select("entry_id, status").in("entry_id", ids.slice(i, i + 200));
+        if (error) break;
+        ((data ?? []) as any[]).forEach((r) => { if (r.entry_id) m.set(String(r.entry_id), phaseOf(String(r.status))); });
+      }
+      if (alive) setShipOf(m);
+    })();
+    return () => { alive = false; };
+  }, [units, tAll]);
   const productOf = useCallback((e: WorkEntry) => e.name?.replace(/^\d+\s*×\s*/, "") || catalog.find((x) => x.id === e.product_id)?.name || "Product", [catalog]);
   const tCtx = useMemo<TimeCtx>(() => ({
     units,
@@ -240,7 +260,8 @@ export default function BillingPage() {
     value: (e) => (units ? (e.quantity || 1) * (e.unit_price || catalog.find((x) => x.kind === "product" && x.id === e.product_id)?.price || 0) : e.hours * hourlyRate(clientOf.get(e.client_id), catalog)),
     personOf, cname: (id) => clientOf.get(id)?.name ?? "—", site: (id) => clientOf.get(id)?.website ?? "", productOf,
     svcOf: (pid) => projectName(projects, catalog, pid),
-  }), [units, catalog, clientOf, personOf, productOf, projects]);
+    ship: (e) => (e.kind === "shipment" ? shipOf.get(e.id) ?? null : null),
+  }), [units, catalog, clientOf, personOf, productOf, projects, shipOf]);
   const tWork = useMemo(() => (tAll ? tAll.filter((e) => e.kind === (units ? "shipment" : "client_work")) : null), [tAll, units]);
   const timeRows = useMemo(() => (tWork ? buildTimeRows(tWork, tGroup, tCtx) : []), [tWork, tGroup, tCtx]);
   const timeFields = useMemo(() => TIME_FIELDS(tGroup, tCtx), [tGroup, tCtx]);
@@ -356,7 +377,7 @@ export default function BillingPage() {
           <>
             <BzKpis defs={TIME_KPIS(tCtx, tMonth)} rows={timeShown} prefKey={units ? "billingUnitsKpis" : "billingTimeKpis"} fallback={TIME_KPI_DEFAULT} ready={!!tWork} key={tMode} />
             <FilterChips fields={timeFields} view={timeView} onView={setTimeView} onEdit={() => setFiltersTick((x) => x + 1)} shown={timeShown.length} total={timeRows.length} noun={noun} />
-            <BzList<TimeRow> nameKey="name" center colW={TIME_W} ready={!!tWork} rows={timeShown} all={timeRows} fields={timeFields} cols={timeCols} view={timeView} onView={setTimeView}
+            <BzList<TimeRow> nameKey="name" center colW={TIME_W} ready={!!tWork} rows={timeShown} all={timeRows} fields={timeFields} cols={units && !timeCols.includes("delivered") ? timeCols.flatMap((k) => (k === "total" ? [k, "delivered"] : [k])) : timeCols} view={timeView} onView={setTimeView}
               nameLabel={tGroup === "person" ? "Person" : tGroup === "client" ? "Client" : tGroup === "service" ? "Service" : "Product"} rowKey={(r) => r.key} rowClass={() => ""} onOpen={setTOpen}
               name={(r) => <>{tGroup === "person" ? <Avatar name={r.name} size={34} /> : tGroup === "client" ? <ClientLogo name={r.name} website={r.site} /> : tGroup === "service" ? <span className={`bz-prod is-svc ${r.name === "General" ? "is-gen" : ""}`}><Ico d={IC.clock} s={16} /></span> : <span className="bz-prod"><Ico d={IC.box} s={16} /></span>}
                 <span><b>{r.name}</b><small>{tGroup === "service" ? `${r.sub} · ` : ""}{r.days} day{r.days === 1 ? "" : "s"} · {r.split.length} {tGroup === "person" ? (r.split.length === 1 ? "client" : "clients") : tGroup === "client" || tGroup === "service" ? (r.split.length === 1 ? "person" : "people") : (r.split.length === 1 ? "client" : "clients")}</small></span></>}
@@ -371,6 +392,9 @@ export default function BillingPage() {
                 colorOf={(e) => tOpen.split.find((x) => x.name === (tGroup === "client" || tGroup === "service" ? personOf(e.user_id) : tCtx.cname(e.client_id)))?.color ?? "#12a374"}
                 amt={tCtx.amt} fmtA={tCtx.fmtA} units={units}
                 what={(e) => (units ? (tGroup === "product" ? personOf(e.user_id) : productOf(e)) : [tGroup !== "service" ? tCtx.svcOf(e.project_id) : "", e.notes || (tGroup === "service" ? "Work" : "")].filter(Boolean).join(" · ") || "Work")}
+                ship={units ? tCtx.ship : undefined}
+                onInvoice={(cid, es) => { setTOpen(null); void newInvoice(cid, es); }}
+                cname={tCtx.cname}
                 facet={units
                   ? (tGroup === "product" ? { label: "By person", of: (e) => personOf(e.user_id) } : { label: "By product", of: productOf })
                   : tGroup === "service" ? (undefined) : { label: "By service", of: (e) => tCtx.svcOf(e.project_id) || "General" }}
@@ -487,12 +511,16 @@ interface TimeCtx {
   personOf: (id: string) => string; cname: (id: string) => string; site: (id: string) => string; productOf: (e: WorkEntry) => string;
   /** The service (project) a piece of work was for; "" when general. */
   svcOf: (projectId: string | null) => string;
+  /** Products: where a shipment is (product tracking) — null when it has no shipment. */
+  ship: (e: WorkEntry) => Phase | null;
 }
 interface TimeRow {
   key: string; id: string; name: string; site?: string; entries: WorkEntry[];
   /** By service: whose service it is. */
   sub?: string;
   total: number; billed: number; toBill: number; days: number; value: number; perDay: number;
+  /** Products: units delivered / still on the way. */
+  delivered: number; onWay: number;
   /** How it splits: a person by client, a client by person, a product by client (busiest first, each with its colour). */
   split: { name: string; n: number; color: string }[];
 }
@@ -513,8 +541,10 @@ function buildTimeRows(work: WorkEntry[], group: TGroup, c: TimeCtx): TimeRow[] 
     const sp = new Map<string, number>();
     es.forEach((e) => { const k = splitOf(e); sp.set(k, (sp.get(k) ?? 0) + c.amt(e)); });
     const days = new Set(es.map((e) => e.date)).size;
+    const delivered = round2(es.filter((e) => c.ship(e) === "delivered").reduce((s, e) => s + c.amt(e), 0));
+    const onWay = round2(es.filter((e) => c.ship(e) === "sent").reduce((s, e) => s + c.amt(e), 0));
     return {
-      key: `${group}:${id}`, id, entries: es,
+      key: `${group}:${id}`, id, entries: es, delivered, onWay,
       name: group === "person" ? c.personOf(id) : group === "client" ? c.cname(id) : group === "service" ? c.svcOf(es[0].project_id) || "General" : id,
       site: group === "client" ? c.site(id) : group === "service" ? c.site(es[0].client_id) : undefined,
       sub: group === "service" ? c.cname(es[0].client_id) : undefined,
@@ -531,6 +561,8 @@ const TIME_FIELDS = (group: TGroup, c: TimeCtx): FField<TimeRow>[] => {
     ...(group === "service" ? [{ key: "client", label: "Client", group: "Row", type: "text" as const, get: (r: TimeRow) => r.sub ?? "" }] : []),
     { key: "split", label: group === "client" || group === "service" ? "By person" : "By client", group: "Row", type: "number", get: (r) => r.total },
     { key: "total", label: u, group: "Figures", type: "number", get: (r) => r.total },
+    ...(c.units ? [{ key: "delivered", label: "Delivered", group: "Figures", type: "number" as const, get: (r: TimeRow) => r.delivered },
+      { key: "onWay", label: "On the way", group: "Figures", type: "number" as const, get: (r: TimeRow) => r.onWay }] : []),
     { key: "toBill", label: "Not invoiced", group: "Figures", type: "number", get: (r) => r.toBill },
     { key: "billed", label: "Invoiced", group: "Figures", type: "number", get: (r) => r.billed },
     { key: "pct", label: "% invoiced", group: "Figures", type: "number", get: (r) => (r.total ? Math.round((r.billed / r.total) * 100) : 0) },
@@ -543,6 +575,7 @@ const TIME_FIELDS = (group: TGroup, c: TimeCtx): FField<TimeRow>[] => {
 const TIME_COLS_DEFAULT = ["split", "total", "toBill", "pct", "value"];
 /** Logged's own column widths: room for the chart, figures that never get cut. */
 const TIME_W: Record<string, string> = {
+  delivered: "minmax(140px, 0.9fr)", onWay: "minmax(110px, 0.7fr)",
   name: "minmax(230px, 1.6fr)", client: "minmax(170px, 1.1fr)", split: "minmax(240px, 1.8fr)", total: "minmax(110px, 0.7fr)", toBill: "minmax(130px, 0.8fr)",
   billed: "minmax(120px, 0.8fr)", pct: "minmax(170px, 1fr)", value: "minmax(120px, 0.8fr)", days: "minmax(90px, 0.6fr)", perDay: "minmax(130px, 0.8fr)", count: "minmax(100px, 0.6fr)",
 };
@@ -564,6 +597,17 @@ const timeCell = (c: TimeCtx, max: number) => (k: string, r: TimeRow): ReactNode
       );
     }
     case "total": return <span className="bz-amt">{c.fmtA(r.total)}</span>;
+    case "delivered": {
+      // delivered (green) · on the way (indigo) · no tracking (grey), as one small bar
+      const rest = Math.max(0, r.total - r.delivered - r.onWay);
+      return (
+        <span className="bz-dlv" title={`${c.fmtA(r.delivered)} delivered · ${c.fmtA(r.onWay)} on the way${rest ? ` · ${c.fmtA(round2(rest))} not tracked` : ""}`}>
+          <b>{c.fmtA(r.delivered)}</b><small>of {c.fmtA(r.total)}</small>
+          <u><s className="is-d" style={{ flexGrow: r.delivered }} /><s className="is-w" style={{ flexGrow: r.onWay }} /><s style={{ flexGrow: rest }} /></u>
+        </span>
+      );
+    }
+    case "onWay": return r.onWay ? <span className="bz-d is-way">{c.fmtA(r.onWay)}</span> : <span className="bz-mute">—</span>;
     case "toBill": return r.toBill ? <span className="bz-d"><b>{c.fmtA(r.toBill)}</b></span> : <span className="bz-mute">—</span>;
     case "billed": return r.billed ? <span className="bz-d">{c.fmtA(r.billed)}</span> : <span className="bz-mute">—</span>;
     case "pct": { const p = r.total ? Math.round((r.billed / r.total) * 100) : 0; return <span className="bz-tpct"><u><s style={{ width: `${p}%` }} /></u><b>{p}%</b></span>; }
@@ -958,7 +1002,7 @@ function Check({ on, some, onChange, label }: { on: boolean; some?: boolean; onC
 }
 
 /** Time: one person's month (by client) or one client's month (by person), day by day — a pop-up in the Billing look. */
-function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, units, what, onClose, site, siteOfOther, facet }: {
+function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, units, what, onClose, site, siteOfOther, facet, ship, onInvoice, cname }: {
   kind: TGroup; id: string; title: string; month: string; entries: WorkEntry[];
   /** The client's website (its logo), and for a person's month each client's. */
   site: string; siteOfOther: (e: WorkEntry) => string | null;
@@ -966,6 +1010,11 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
   units: boolean; what: (e: WorkEntry) => string; onClose: () => void;
   /** A second way to cut it (service / product / person) — a row of chips. */
   facet?: { label: string; of: (e: WorkEntry) => string };
+  /** Products: where each shipment is — adds Delivered / On the way to the filters. */
+  ship?: (e: WorkEntry) => Phase | null;
+  /** Make a draft invoice for these (one client's, not invoiced yet). */
+  onInvoice?: (clientId: string, entries: WorkEntry[]) => void;
+  cname?: (clientId: string) => string;
 }) {
   /* BASE 2026-11-29: everything filters everything — a client / person, a service / product, a day (the bars), invoiced or not */
   const [closing, setClosing] = useState(false);
@@ -973,6 +1022,7 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
   const [fac, setFac] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [st, setSt] = useState<"all" | "open" | "billed">("all");
+  const [dl, setDl] = useState<"all" | "sent" | "delivered">("all");
   const close = () => { setClosing(true); window.setTimeout(onClose, 200); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
@@ -981,10 +1031,11 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const sum = (es: WorkEntry[]) => round2(es.reduce((s, e) => s + amt(e), 0));
   // each filter applies to the others' lists, so they show what's left to pick
-  const pass = (e: WorkEntry, skip?: "who" | "fac" | "day" | "st") =>
+  const pass = (e: WorkEntry, skip?: "who" | "fac" | "day" | "st" | "dl") =>
     (skip === "who" || !who || other(e) === who) && (skip === "fac" || !fac || !facet || facet.of(e) === fac)
-    && (skip === "day" || !day || e.date === day) && (skip === "st" || st === "all" || (st === "billed" ? !!e.invoice_id : !e.invoice_id));
-  const shown = useMemo(() => entries.filter((e) => pass(e)), [entries, who, fac, day, st]); // eslint-disable-line react-hooks/exhaustive-deps
+    && (skip === "day" || !day || e.date === day) && (skip === "st" || st === "all" || (st === "billed" ? !!e.invoice_id : !e.invoice_id))
+    && (skip === "dl" || !ship || dl === "all" || ship(e) === dl);
+  const shown = useMemo(() => entries.filter((e) => pass(e)), [entries, who, fac, day, st, dl]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = sum(shown);
   const billed = sum(shown.filter((e) => e.invoice_id));
   const split = useMemo(() => {
@@ -993,14 +1044,14 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
     // the picked one stays listed even when the other filters leave it nothing
     if (who && !m.has(who)) { const e0 = entries.find((e) => other(e) === who); if (e0) m.set(who, { n: 0, color: colorOf(e0), site: siteOfOther(e0) }); }
     return Array.from(m, ([name, x]) => ({ name, n: round2(x.n), color: x.color, site: x.site })).sort((a, b) => b.n - a.n);
-  }, [entries, who, fac, day, st]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, who, fac, day, st, dl]); // eslint-disable-line react-hooks/exhaustive-deps
   const facets = useMemo(() => {
     if (!facet) return [];
     const m = new Map<string, number>();
     entries.filter((e) => pass(e, "fac")).forEach((e) => { const k = facet.of(e); m.set(k, (m.get(k) ?? 0) + amt(e)); });
     if (fac && !m.has(fac)) m.set(fac, 0);
     return Array.from(m, ([name, n]) => ({ name, n: round2(n) })).sort((a, b) => b.n - a.n);
-  }, [entries, who, fac, day, st]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, who, fac, day, st, dl]); // eslint-disable-line react-hooks/exhaustive-deps
   // the month's days, as bars (stacked by client / person)
   const ym = (entries[0]?.date ?? todayIso()).slice(0, 7);
   const [yy, mm] = ym.split("-").map(Number);
@@ -1012,7 +1063,7 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
       out[i].n += amt(e); const k = other(e); const x = out[i].segs.get(k) ?? { n: 0, color: colorOf(e) }; x.n += amt(e); out[i].segs.set(k, x);
     });
     return out;
-  }, [entries, who, fac, day, st, nDays, ym]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, who, fac, day, st, dl, nDays, ym]); // eslint-disable-line react-hooks/exhaustive-deps
   const peak = Math.max(1, ...bars.map((b) => b.n));
   const days = useMemo(() => {
     const m = new Map<string, WorkEntry[]>();
@@ -1023,9 +1074,16 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
   const splitLabel = kind === "client" || kind === "service" ? "By person" : "By client";
   const nOpen = sum(entries.filter((e) => pass(e, "st") && !e.invoice_id)), nBilled = sum(entries.filter((e) => pass(e, "st") && e.invoice_id));
   const filters = [who && { k: "who", label: who, clear: () => setWho(null) }, fac && { k: "fac", label: fac, clear: () => setFac(null) },
-    day && { k: "day", label: fmtDate(day), clear: () => setDay(null) }, st !== "all" && { k: "st", label: st === "open" ? "To bill" : "Invoiced", clear: () => setSt("all") }]
+    day && { k: "day", label: fmtDate(day), clear: () => setDay(null) }, st !== "all" && { k: "st", label: st === "open" ? "To bill" : "Invoiced", clear: () => setSt("all") },
+    dl !== "all" && { k: "dl", label: dl === "sent" ? "On the way" : "Delivered", clear: () => setDl("all") }]
     .filter(Boolean) as { k: string; label: string; clear: () => void }[];
-  const clearAll = () => { setWho(null); setFac(null); setDay(null); setSt("all"); };
+  const clearAll = () => { setWho(null); setFac(null); setDay(null); setSt("all"); setDl("all"); };
+  const nSent = ship ? sum(entries.filter((e) => pass(e, "dl") && ship(e) === "sent")) : 0;
+  const nDel = ship ? sum(entries.filter((e) => pass(e, "dl") && ship(e) === "delivered")) : 0;
+  const delivered = ship ? sum(shown.filter((e) => ship(e) === "delivered")) : 0;
+  // what an invoice can be made from now: the shown ones not invoiced yet, when they're all one client's
+  const toInv = shown.filter((e) => !e.invoice_id);
+  const invClient = toInv.length && toInv.every((e) => e.client_id === toInv[0].client_id) ? toInv[0].client_id : null;
   const today = todayIso();
   return createPortal(
     <div className={`bzi-backdrop ${closing ? "is-closing" : ""}`} onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -1043,7 +1101,9 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
           <div className="bzt2-figs">
             <span className="is-main"><b>{fmtA(total)}</b><small>{units ? "shipped" : "logged"}{filters.length ? " · shown" : ` in ${month.split(" ")[0]}`}</small></span>
             <span><b>{days.length}</b><small>day{days.length === 1 ? "" : "s"}</small></span>
-            {(() => { const k = new Set(shown.map(other)).size; return <span><b>{k}</b><small>{kind === "client" || kind === "service" ? (k === 1 ? "person" : "people") : (k === 1 ? "client" : "clients")}</small></span>; })()}
+            {ship
+              ? <span className="is-dlv"><b>{fmtA(delivered)}</b><small>delivered · {fmtA(round2(total - delivered))} not yet</small></span>
+              : (() => { const k = new Set(shown.map(other)).size; return <span><b>{k}</b><small>{kind === "client" || kind === "service" ? (k === 1 ? "person" : "people") : (k === 1 ? "client" : "clients")}</small></span>; })()}
             <span className="is-pct"><b>{total ? `${Math.round((billed / total) * 100)}%` : "—"}</b><small>already on an invoice</small><u><s style={{ width: `${total ? (billed / total) * 100 : 0}%` }} /></u></span>
           </div>
 
@@ -1105,6 +1165,23 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
                   ))}
                 </div>
               </div>
+              {ship && (
+                <div className="bzt2-list-h is-2">
+                  <span className="bzt2-k">Delivery</span>
+                  <div className="bzt2-seg is-dlv" role="tablist" aria-label="Delivered or on the way">
+                    {([["all", "All", nSent + nDel], ["sent", "On the way", nSent], ["delivered", "Delivered", nDel]] as const).map(([k, l, n]) => (
+                      <button key={k} type="button" role="tab" aria-selected={dl === k} className={`${dl === k ? "is-on" : ""} is-${k}`} onClick={() => setDl(k)}>{l}<i>{fmtA(round2(n))}</i></button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {onInvoice && invClient && (filters.length > 0 || toInv.length < entries.filter((e) => !e.invoice_id).length || st === "open") && (
+                <button type="button" className="bzt2-inv" onClick={() => onInvoice(invClient, toInv)}>
+                  <Ico d={IC.doc} s={15} />
+                  <span><b>{toInv.length === 1 ? "Invoice this one" : `Invoice these ${toInv.length}`}</b><small>{fmtA(sum(toInv))} · {cname?.(invClient) ?? "this client"} · a draft you review</small></span>
+                  <Ico d="M9 18l6-6-6-6" s={15} />
+                </button>
+              )}
               {filters.length > 0 && (
                 <div className="bzt2-filters">
                   {filters.map((f) => <span key={f.k}>{f.label}<button type="button" onClick={f.clear} aria-label={`Clear ${f.label}`}><Ico d={IC.x} s={11} /></button></span>)}
@@ -1116,9 +1193,10 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
                   <div key={g.d} className="bzt2-day" style={{ ["--i" as string]: Math.min(gi, 10) } as CSSProperties}>
                     <header><b>{fmtDate(g.d)}</b><span>{fmtA(g.n)}</span></header>
                     {g.es.map((e) => (
-                      <div key={e.id} className="bzt2-ent">
+                      <div key={e.id} className={`bzt2-ent ${ship ? "is-ship" : ""}`}>
                         <i style={{ background: colorOf(e) }} />
                         <span><b>{what(e)}</b><small>{other(e)}</small></span>
+                        {ship && (() => { const ph = ship(e); return ph ? <em className={`is-ph is-${ph}`}>{ph === "delivered" ? "Delivered" : ph === "sent" ? "On the way" : "Returned"}</em> : <em className="is-ph is-none">No tracking</em>; })()}
                         <em className={e.invoice_id ? "is-on" : ""}>{e.invoice_id ? "Invoiced" : "To bill"}</em>
                         <strong>{fmtA(amt(e))}</strong>
                       </div>

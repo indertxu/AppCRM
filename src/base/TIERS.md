@@ -208,6 +208,17 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 21:55 · Base · Billing › Logged › Products: delivered / on the way, and "Invoice these"
+- **Products list**:
+  - New **Delivered** column ("8 u of 16 u" with a bar: delivered green · on the way indigo · untracked grey). It is added after Units automatically in Products.
+  - An optional **On the way** column (Columns).
+  - Phases come from `shipments.entry_id` → status (`phaseOf`, api/shipmentsApi), loaded per month in batches of 200.
+  - `TimeCtx.ship(e)`; `TimeRow.delivered/onWay`.
+- **Opened row (products)**:
+  - A second segment **Delivery: All / On the way / Delivered** (with amounts), combined with every other filter.
+  - Each shipment has a badge (Delivered / On the way / Returned / No tracking). The third figure becomes "X delivered · Y not yet".
+- **"Invoice these"** (hours too): when the shown, not-yet-invoiced entries all belong to one client and you have narrowed the list, a dark button makes a draft invoice from exactly those (`newInvoice(clientId, entries)` → the invoice editor). Example: only what was delivered and not billed.
+
 ### 2026-11-29 21:40 · Base · Billing › Logged: modern month pill + picker; the opened row (Time detail) rebuilt and fully interactive
 - **Month** (`MonthPick` → `.bz-mp`):
   - A pill in the header: ‹ [calendar · Nov 2026] ›. The arrows move a month (never into the future). It turns lime when it isn't this month.
