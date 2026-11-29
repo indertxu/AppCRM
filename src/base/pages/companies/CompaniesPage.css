@@ -1753,3 +1753,12 @@ button.co-cc-main { padding: 0; border: 0; background: none; font: inherit; text
 .dw-cask-cancel { border: 1px solid rgba(10, 111, 77, 0.15); background: #fff; color: #405a4f; }
 .dw-cask-ok { border: 0; background: linear-gradient(180deg, #2fd497, #12b57f); color: #fff; }
 .dw-cask-ok:disabled { opacity: 0.45; cursor: default; }
+
+/* BASE 2026-11-29: the Contacts column is centred — its head and its count pill sit in the middle of a fixed track */
+html .co :is(.co-lhead, .co-lrow, .co-row) .co-lcontacts { justify-self: stretch; justify-content: center; min-width: 0; }
+html .co .co-lcontacts > .co-lright { justify-self: center; display: flex; justify-content: center; width: 100%; text-align: center; }
+html .co .co-lcontacts .fx-sort { margin-left: auto; margin-right: auto; }
+html .co .co-lhead .co-lcontacts.co-lright { text-align: center; }
+/* the count itself sits under the head; its arrow hangs to the right of it */
+html .co .co-lcontacts .co-expand { position: relative; }
+html .co .co-lcontacts .co-expand > svg { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 2px; }

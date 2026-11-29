@@ -565,8 +565,8 @@ export default function CompaniesPage({ orbit, only }: { orbit?: OrbitHost; only
   const showContacts = activeColumns.includes("contacts");
   // Every column keeps a readable width; when they don't fit, the list scrolls sideways (the name stays put).
   const colMin = (k: string) => (k === "address" ? 220 : k === "email" || k === "relationship" ? 190 : k === "vat_number" || k === "phone" || k === "landline" ? 130 : 150);
-  const rowGrid = ["minmax(260px, 2.4fr)", ...dataColumns.map((k) => `minmax(${colMin(k)}px, 1.4fr)`), ...(showContacts ? ["minmax(70px, auto)"] : [])].join(" ");
-  const rowMin = 260 + dataColumns.reduce((n, k) => n + colMin(k), 0) + (showContacts ? 70 : 0) + 20 * (dataColumns.length + (showContacts ? 1 : 0)) + 40;
+  const rowGrid = ["minmax(260px, 2.4fr)", ...dataColumns.map((k) => `minmax(${colMin(k)}px, 1.4fr)`), ...(showContacts ? ["minmax(104px, 120px)"] : [])].join(" ");
+  const rowMin = 260 + dataColumns.reduce((n, k) => n + colMin(k), 0) + (showContacts ? 104 : 0) + 20 * (dataColumns.length + (showContacts ? 1 : 0)) + 40;
   const setColumnsPersist = (next: string[]) => { setColumns(next); savePref("companyColumns", next).catch(() => {}); };
 
   const renderCell = (c: Company, key: string) => {

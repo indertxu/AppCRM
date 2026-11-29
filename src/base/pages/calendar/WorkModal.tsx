@@ -334,7 +334,12 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
   // a client picked for "Delivered": with one shipment on its way, it's ticked already
   useEffect(() => {
     if (kind !== "delivered" || editing || !clientId) return;
-    setPicked((l) => { const mine = l.filter((id) => clientWay.some((x) => x.id === id)); return mine.length ? mine : clientWay.length === 1 ? [clientWay[0].id] : []; });
+    setPicked((l) => {
+      const mine = l.filter((id) => clientWay.some((x) => x.id === id));
+      const next = mine.length ? mine : clientWay.length === 1 ? [clientWay[0].id] : [];
+      // the same ticks: keep the same array (a new one would re-run this effect forever)
+      return next.length === l.length && next.every((x, i) => x === l[i]) ? l : next;
+    });
   }, [kind, editing, clientId, clientWay]);
   const hidden = (clients?.length ?? 0) - pickable.length;
   const client = clients?.find((c) => c.id === clientId) ?? null;

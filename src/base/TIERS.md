@@ -208,6 +208,16 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 20:30 · Base · Fix: "Delivered" loop · Companies › Contacts column centred · demo data for Billing › Logged › Products (165b, applied)
+- **Fix (WorkModal)**: the "auto-tick the only shipment on its way" effect gave `setPicked` a new array every time. Because `clientWay` depends on `picked`, it looped ("Maximum update depth exceeded"). It now keeps the same array when the ticks don't change.
+- **Companies list**: the Contacts column is a fixed 104–120px track. Its head and its count are centred, and the arrow hangs to the right of the count (`CompaniesPage.tsx/.css`).
+- **Demo data `src/base/sql/165b_brazo_logged_demo.sql`** (Brazo only, ran once):
+  - Every demo shipment got its calendar **Shipment** entry: by its owner, on the day it left, product × qty × price, and linked to its invoice. `shipments.entry_id` set.
+  - Deliveries since 1 Sep got a calendar **Delivered** entry (`delivered_entry_id` set).
+  - 6 new shipments on 23–28 Nov by different people, **not invoiced yet**. 4 are delivered (with a Delivered entry the next morning), 2 are on the way.
+  - ~60% of the product invoices are marked `source = 'auto'`.
+  - November now has 20 Shipment entries (14 invoiced) and 12 Delivered.
+
 ### 2026-11-29 20:10 · Base · Product tracking: Calendar "Delivered", client › Tracking, Billing "Time" → "Logged" (SQL 165, applied)
 - **SQL 165 `src/base/sql/165_base_shipment_entries.sql`** (additive, applied): `shipments.entry_id` (the calendar Shipment that sent it) and `shipments.delivered_entry_id` (the calendar entry that marked it delivered), plus indexes.
 - **New `src/base/api/shipmentsApi.ts`**:
