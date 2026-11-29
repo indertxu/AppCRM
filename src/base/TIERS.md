@@ -210,6 +210,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 — Base Billing › Workflows: the blueprint editor is a pop-up like the others
+- `pages/billing/flows/BillingFlows.tsx`: `BlueprintEditor` now uses the shared `Wizard` card (as the issuing company / workflow pop-ups): steps rail with progress, the question in the middle (variables fixed under it), the dark side panel with **What the client gets** — Invoice (the real PDF as a page thumbnail; Full size opens it, PDF downloads it) / E-mail (the mail card, Example / Variables). Back / Next / Create in the footer. The old full-screen `Drawer` is gone (no other user).
+- `pages/billing/flows/Guided.tsx`: `Wizard` takes `className` and `below` (a fixed area under the question's scroll).
+- `pages/billing/flows/BillingFlows.css`: `.gw.is-bp` (1420×900, side 340–400px), `.bp-*` preview styles; the `.bf-bp2-*` full-screen styles removed.
+
 ### 2026-11-30 — Base Billing › Workflows: address autocomplete, the blueprint editor redone, styled e-mail, breakdown variables
 - `pages/billing/flows/Guided.tsx` (issuing company, step Address): Companies' `AddressFields` (street / town suggestions, postal code → town and province); the entity keeps one `street` line (street + number + details joined; split back with `splitStreetNumber` on open). The flow wizard's mail preview shows a styled blueprint's written message.
 - `pages/billing/flows/BillingFlows.tsx` + `.css` (`BlueprintEditor`, `.bf-bp2-*`): whole screen — steps rail (icons only < 1500px), the form (wider, scrolls on its own), the preview always on the right (the real PDF; for the e-mail an iframe with the sample invoice's values, or the variables as chips). Texts and E-mail have a **variable palette** (Invoice · Client · Your company · Services · Products · Everything) that inserts into the last field used, and **ready-made sentences** ("Explain the hours / the products / everything"). E-mail **Plain** or **Styled** (branded card in the accent colour, optional invoice-summary box): styled keeps the text in `design.mail_text` and saves the generated HTML (table layout, inline styles, `{{fields}}` left in) in `email_body`.

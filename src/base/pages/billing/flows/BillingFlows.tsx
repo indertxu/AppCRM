@@ -21,7 +21,7 @@ import {
   type BillFlow, type Blueprint, type Entity, type FlowSend, type MkTpl, type PdfDesign,
 } from "./flowsApi";
 import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, ago } from "./flowsUi";
-import { EntityWizard, FlowWizard } from "./Guided";
+import { EntityWizard, FlowWizard, Wizard, type WStep } from "./Guided";
 import "./BillingFlows.css";
 
 type Tab = "flows" | "blueprints" | "companies";
@@ -376,27 +376,6 @@ function Activity({ sends, flows, invoices }: { sends: FlowSend[]; flows: BillFl
 }
 
 /* ============================ the workflow editor ============================ */
-function Drawer({ title, eyebrow, onClose, children, foot, wide, head }: { title: ReactNode; eyebrow: string; onClose: () => void; children: ReactNode; foot: ReactNode; wide?: boolean; head?: ReactNode }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
-  return createPortal(
-    <div className="bf-back" onMouseDown={onClose}>
-      <div className={`bf-dw ${wide ? "is-wide" : ""}`} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <header className="bf-dw-h">
-          <div className="bf-dw-t">{eyebrow && <small>{eyebrow}</small>}{title}</div>
-          {head}
-          <button className="bf-x" onClick={onClose} aria-label="Close"><Ico d={I.x} s={18} /></button>
-        </header>
-        <div className="bf-dw-b">{children}</div>
-        {foot ? <footer className="bf-dw-f">{foot}</footer> : null}
-      </div>
-    </div>,
-    document.body,
-  );
-}
 /* ============================ blueprints ============================ */
 /* BASE 2026-11-30: the blueprint editor, redone — the whole screen: the steps on the left, the form in the middle (with the
    variables to insert and ready-made sentences), and what the client gets on the right, always (the real PDF, or the e-mail
@@ -429,7 +408,6 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   const [b, setB] = useState<Partial<Blueprint>>(() => ({ ...init, design: { ...DESIGN_DEFAULT, ...(init.design ?? {}) } }));
   const [def, setDef] = useState(!!init.is_default);
   const [part, setPart] = useState<Part>("layout");
-  const [fit, setFit] = useState<"width" | "page">("width");
   const [pdf, setPdf] = useState<{ url: string; bytes: Uint8Array } | null>(null);
   const [pvErr, setPvErr] = useState<string | null>(null);
   const [pvBusy, setPvBusy] = useState(false);
@@ -513,7 +491,6 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
     { k: "email", t: "E-mail", q: "The e-mail that carries it", help: "Used when a workflow doesn't pick a Marketing template. Reminders before and after the due date bring their own short text.", ic: I.mail, sum: styled ? "Styled" : "Plain text" },
   ];
   const pi = PARTS.findIndex((x) => x.k === part);
-  const P = PARTS[pi];
 
   // the e-mail as the client reads it (sample values, or the variables as chips)
   const mailHtml = useMemo(() => {
@@ -527,33 +504,62 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   }, [mailText, styled, d.accent, d.mail_summary, lang, sample, showVars]);
   const subjectShown = showVars ? (b.email_subject || DEFAULT_MAIL[lang].subject) : fillSample(b.email_subject || DEFAULT_MAIL[lang].subject, sample, false);
 
+  const steps: WStep[] = PARTS.map((x, i) => ({ key: x.k, label: x.t, icon: x.ic, q: x.q, hint: x.help, summary: x.sum, done: i < pi || !!b.id }));
+  const [pvMode, setPvMode] = useState<"pdf" | "mail" | null>(null);
+  const showMail = (pvMode ?? (part === "email" ? "mail" : "pdf")) === "mail";
+  const frame = useRef<HTMLIFrameElement>(null);
+  const fitFrame = () => { const f = frame.current; const h = f?.contentDocument?.body?.scrollHeight; if (f && h) f.style.height = `${h + 2}px`; };
+  useEffect(() => { setPvMode(null); }, [part]);
+
   return (
-    <Drawer wide eyebrow="" onClose={onClose} foot={null}
-      title={<input className="bf-title-in is-sm" value={b.name ?? ""} placeholder={`${layoutName(d.layout)} · ${lang === "es" ? "ES" : "EN"}`} onChange={(e) => setB({ ...b, name: e.target.value })} aria-label="Blueprint name" title="Blueprint name" />}
+    <Wizard className="is-bp" icon={I.doc} eyebrow={b.id ? "Invoice blueprint" : "New invoice blueprint"} onClose={onClose} steps={steps} at={pi} onAt={(n) => setPart(PARTS[n].k)} canNext
+      title={<input className="bf-title-in" value={b.name ?? ""} placeholder={`${layoutName(d.layout)} · ${lang === "es" ? "ES" : "EN"}`} onChange={(e) => setB({ ...b, name: e.target.value })} aria-label="Blueprint name" title="Blueprint name" />}
       head={<>
-        <span className="bf-sp" />
-        {err && <span className="bf-msg is-err">{err}</span>}
         {usedBy ? <span className="bf-state">Used by {usedBy}</span> : null}
         <button className={`bf-check ${def ? "is-on" : ""}`} onClick={() => setDef(!def)} disabled={!!init.is_default}><i><Ico d={I.check} s={12} /></i>Default</button>
         {b.id && <button className="bf-btn is-danger" onClick={() => void del()} disabled={busy} title="Delete blueprint"><Ico d={I.trash} s={14} /></button>}
-        <button className="bf-btn" onClick={onClose}>Cancel</button>
-        <button className="bf-btn is-primary" onClick={() => void save()} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
-      </>}>
-      <div className="bf-bp2">
-        <nav className="bf-bp2-rail" aria-label="Steps">
-          {PARTS.map((x, i) => (
-            <button key={x.k} className={`${part === x.k ? "is-on" : ""} ${i < pi ? "is-done" : ""}`} onClick={() => setPart(x.k)} aria-current={part === x.k ? "step" : undefined} title={`${x.t} · ${x.sum}`}>
-              <i><Ico d={x.ic} s={16} /></i>
-              <span><b>{x.t}</b><small>{x.sum}</small></span>
-            </button>
-          ))}
-          <span className="bf-sp" />
-          <div className="bf-bp2-from"><small>Sample issued by</small><b>{from ?? "Your details (Billing settings)"}</b></div>
-        </nav>
-
-        <section className="bf-bp2-form">
-          <header className="bf-bp2-q"><small>Step {pi + 1} of {PARTS.length}</small><h4>{P.q}</h4><p>{P.help}</p></header>
-          <div className="bf-bp2-body" key={part}>
+      </>}
+      below={(part === "texts" || part === "email") ? <VarPalette onPick={pick} target={FIELD_NAME[tgt]} sample={sample} /> : null}
+      foot={<>
+        {err && <span className="bf-msg is-err">{err}</span>}
+        <button className="bf-btn is-primary gw-next" onClick={() => void save()} disabled={busy}><Ico d={I.check} s={14} />{busy ? "Saving…" : b.id ? "Save blueprint" : "Create blueprint"}</button>
+      </>}
+      side={
+        <div className="bp-pv">
+          <div className="bp-pv-h">
+            <span className="gw-pv-tag"><Ico d={I.eye} s={13} />What the client gets</span>
+            <div className="bp-seg" role="tablist">
+              <button role="tab" aria-selected={!showMail} className={!showMail ? "is-on" : ""} onClick={() => setPvMode("pdf")}><Ico d={I.doc} s={13} />Invoice</button>
+              <button role="tab" aria-selected={showMail} className={showMail ? "is-on" : ""} onClick={() => setPvMode("mail")}><Ico d={I.mail} s={13} />E-mail</button>
+            </div>
+          </div>
+          {showMail ? (
+            <div className="bp-mail" key="mail">
+              <div className="bp-mail-h">
+                <span className="bp-mail-av" style={{ background: d.accent }}>{(from ?? "Y").trim()[0]?.toUpperCase()}</span>
+                <span className="bp-mail-who"><b>{from ?? "Your company"}</b><small>to billing@client.com</small></span>
+              </div>
+              <h4 className="bp-mail-s">{subjectShown}</h4>
+              <iframe ref={frame} className={`bp-mail-f ${styled ? "is-styled" : ""}`} title="E-mail preview" srcDoc={mailHtml} sandbox="allow-same-origin" onLoad={fitFrame} />
+              <span className="bp-att"><Ico d={I.doc} s={14} /><b>{lang === "es" ? "Factura" : "Invoice"} {sample.invoice_number}.pdf</b></span>
+              <div className="bp-seg is-sm">
+                <button className={!showVars ? "is-on" : ""} onClick={() => setShowVars(false)}>Example</button>
+                <button className={showVars ? "is-on" : ""} onClick={() => setShowVars(true)}>Variables</button>
+              </div>
+            </div>
+          ) : (
+            <div className="bp-pdf" key="pdf">
+              {pvErr && !pdf ? <p className="bp-pdf-err"><Ico d={I.alert} s={18} />{pvErr}</p> : <PdfPaper bytes={pdf?.bytes ?? null} busy={pvBusy} />}
+              <div className="bp-pdf-bar">
+                <small>{pvBusy ? "Updating…" : from ? `Sample · issued by ${from}` : "Sample · your Billing details"}</small>
+                <button onClick={() => pdf && window.open(pdf.url, "_blank", "noopener")} disabled={!pdf} title="Open it full size"><Ico d={I.eye} s={13} />Full size</button>
+                <button onClick={download} disabled={!pdf} title="Download the sample PDF"><Ico d={I.download} s={13} />PDF</button>
+              </div>
+            </div>
+          )}
+        </div>
+      }>
+      <div className="bp-form" key={part}>
             {part === "layout" && (
               <div className="bf-layouts is-big">
                 {(["classic", "band", "minimal"] as const).map((l) => (
@@ -634,59 +640,8 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
                 })}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
               </section>
             </>}
-          </div>
-          {(part === "texts" || part === "email") && (
-            <VarPalette onPick={pick} target={FIELD_NAME[tgt]} sample={sample} />
-          )}
-          <footer className="bf-bp2-nav">
-            {pi > 0 ? <button className="bf-btn" onClick={() => setPart(PARTS[pi - 1].k)}><Ico d={I.left} s={14} />{PARTS[pi - 1].t}</button> : <span />}
-            <span className="bf-sp" />
-            {pi < PARTS.length - 1
-              ? <button className="bf-btn is-primary" onClick={() => setPart(PARTS[pi + 1].k)}>Next: {PARTS[pi + 1].t}<Ico d={I.right} s={14} /></button>
-              : <button className="bf-btn is-primary" onClick={() => void save()} disabled={busy}><Ico d={I.check} s={14} />{busy ? "Saving…" : b.id ? "Save blueprint" : "Create blueprint"}</button>}
-          </footer>
-        </section>
-
-        <section className="bf-bp2-pv">
-          {part === "email" ? (
-            <div className="bf-pv-stage is-mail2">
-              <div className="bf-pv-bar">
-                <span className="bf-pv-tag">The e-mail as the client reads it · sample invoice</span>
-                <span className="bf-sp" />
-                <div className="bf-mini-seg is-glass">
-                  <button className={!showVars ? "is-on" : ""} onClick={() => setShowVars(false)}>Example</button>
-                  <button className={showVars ? "is-on" : ""} onClick={() => setShowVars(true)}>Variables</button>
-                </div>
-              </div>
-              <div className="bf-mail2">
-                <div className="bf-mail2-h">
-                  <span className="bf-mail2-av" style={{ background: d.accent }}>{(from ?? "Y").trim()[0]?.toUpperCase()}</span>
-                  <span className="bf-mail2-who"><b>{from ?? "Your company"}</b><small>{ent?.email ? `<${ent.email}>` : "from your mailbox"} · to billing@client.com</small></span>
-                  <span className="bf-mail2-when">{lang === "es" ? "ahora" : "now"}</span>
-                </div>
-                <h3 className="bf-mail2-s">{subjectShown}</h3>
-                <iframe className={`bf-mail2-f ${styled ? "is-styled" : ""}`} title="E-mail preview" srcDoc={mailHtml} sandbox="" />
-                <span className="bf-att"><Ico d={I.doc} s={15} /><b>{lang === "es" ? "Factura" : "Invoice"} {sample.invoice_number}{from ? ` - ${from}` : ""}.pdf</b><small>PDF</small></span>
-              </div>
-            </div>
-          ) : (
-            <div className={`bf-pv-stage ${fit === "page" ? "is-page" : ""}`}>
-              <div className="bf-pv-bar">
-                <span className="bf-pv-tag">{from ? `Sample invoice issued by ${from}` : "Sample invoice · your details from Billing settings"}</span>
-                <span className="bf-sp" />
-                {pvBusy && <i className="bf-spin" />}
-                <div className="bf-mini-seg is-glass">
-                  <button className={fit === "width" ? "is-on" : ""} onClick={() => setFit("width")}>Fit width</button>
-                  <button className={fit === "page" ? "is-on" : ""} onClick={() => setFit("page")}>Whole page</button>
-                </div>
-                <button className="bf-btn is-sm is-glass" onClick={download} disabled={!pdf}><Ico d={I.download} s={13} />PDF</button>
-              </div>
-              {pvErr && !pdf ? <p className="bf-pv-err"><Ico d={I.alert} s={18} />{pvErr}</p> : <div className="bf-pv-scroll"><PdfPaper bytes={pdf?.bytes ?? null} busy={pvBusy} /></div>}
-            </div>
-          )}
-        </section>
       </div>
-    </Drawer>
+    </Wizard>
   );
 }
 

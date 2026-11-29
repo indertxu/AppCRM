@@ -25,8 +25,12 @@ import "./Guided.css";
 /* ============================ the shell ============================ */
 export interface WStep { key: string; label: string; icon: string; q: string; hint: string; summary?: ReactNode; done?: boolean; optional?: boolean }
 
-export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, children, side, foot, nextLabel, canNext, why, onFinishStep }: {
+export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, children, side, foot, nextLabel, canNext, why, onFinishStep, className, below }: {
   icon: string; eyebrow: string; title: ReactNode; head?: ReactNode;
+  /** A modifier on the card (e.g. "is-bp": the blueprint editor, a wider preview). */
+  className?: string;
+  /** Under the question's scroll, fixed (the blueprint editor's variables). */
+  below?: ReactNode;
   steps: WStep[]; at: number; onAt: (i: number) => void; onClose: () => void;
   children: ReactNode; side?: ReactNode; foot?: ReactNode;
   /** The Next button's text on this step ("Next: Which clients"). */
@@ -48,7 +52,7 @@ export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, c
   const pct = Math.round((steps.filter((x) => x.done).length / steps.length) * 100);
   return createPortal(
     <div ref={backRef} className="bf-back gw-back" onMouseDown={onClose}>
-      <div className="gw" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`gw ${className ?? ""}`} role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
         <header className="gw-h">
           <span className="gw-ico"><Ico d={icon} s={20} /></span>
           <div className="gw-t"><small>{eyebrow}</small>{title}</div>
@@ -74,6 +78,7 @@ export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, c
               </div>
               {children}
             </div>
+            {below}
           </div>
           {side && <aside className="gw-side">{side}</aside>}
         </div>
