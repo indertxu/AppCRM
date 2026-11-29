@@ -1,0 +1,31 @@
+/* The console's AI page (BASE 2026-11-30). Uses the console's tokens (--ink, --muted, --line2, --pine, --lime, --accent). */
+.sa-ai-table td { vertical-align: middle; }
+.sa-ai-table tr.is-off td:not(:nth-child(2)) { opacity: 0.62; }
+.sa-ai-co { display: inline-flex; align-items: center; gap: 10px; }
+.sa-ai-co i { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 10px; color: #fff; font-style: normal; font-weight: 800; font-size: 13px; }
+.sa-ai-sw { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 0; border-radius: 999px; background: #eef2f0; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.sa-ai-sw i { position: relative; width: 36px; height: 22px; border-radius: 999px; background: #d3dad7; transition: background 0.2s; }
+.sa-ai-sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sa-ai-sw.is-on { background: rgba(214, 244, 108, 0.35); color: var(--ink); }
+.sa-ai-sw.is-on i { background: var(--pine, #0a3527); }
+.sa-ai-sw.is-on i::after { transform: translateX(14px); background: var(--lime, #d6f46c); }
+.sa-ai-sw:disabled { opacity: 0.6; cursor: progress; }
+.sa-ai-lim { display: inline-flex; align-items: center; gap: 8px; }
+.sa-ai-lim .sa-nf-in { width: 150px; height: 36px; }
+.sa .sa-btn.is-sm { height: 34px !important; padding: 0 14px !important; font-size: 12.5px; }
+.sa-ai-usecol { min-width: 200px; }
+.sa-ai-use { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 8px; row-gap: 5px; max-width: 260px; }
+.sa-ai-use b { font-variant-numeric: tabular-nums; }
+.sa-ai-use small { color: var(--muted); font-size: 11.5px; }
+.sa-ai-use .sa-meter { grid-column: 1 / -1; }
+.sa-ai-use.is-near .sa-meter i { background: #f59e0b; }
+.sa-ai-use.is-out .sa-meter i { background: #e5484d; }
+.sa-ai-use.is-out small { color: #c2353a; font-weight: 700; }
+.sa-ai-model { display: block; color: var(--muted); font-size: 11px; }
+.sa-ai-plat { display: flex; flex-direction: column; gap: 14px; }
+.sa-ai-prices input { width: 80px; height: 30px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 8px; font: inherit; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.sa-ai-prices code, .sa-ai-steps code { padding: 1px 6px; border-radius: 6px; background: #eef2f0; font-size: 12px; }
+.sa-ai-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.55; }
+.sa-ai-connect { border: 1px dashed #f0b44a; }
+.sa-ai-foot { display: flex; align-items: center; gap: 6px; margin: 4px 4px 24px; color: var(--muted); font-size: 12px; }
+.sa-ai-foot svg { margin-left: 8px; }

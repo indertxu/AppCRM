@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LayoutDashboard, Building2, Users, Wallet, Activity, Database, Plug, LogOut, RefreshCw, CheckCircle2, AlertTriangle, CircleDashed,
-  Plus, Search, Info, ArrowUpRight, X, ChevronRight, ChevronDown, Check, UserPlus, Ban,
+  Plus, Search, Info, ArrowUpRight, X, ChevronRight, ChevronDown, Check, UserPlus, Ban, Sparkles,
 } from "lucide-react";
 import { supabase } from "../../api/supabase";
 import { PageCube } from "../../framework/PageCube";
@@ -17,6 +17,8 @@ import {
   type Dashboard, type CostSettings, type CostModel, type TenantUserRow, type Allocation, type CostsData, type CostSource, type Provider, type CostOrigin, type CompanyRole,
 } from "../../api/superadminApi";
 import SuperAdminCreate, { NewLoginModal } from "./SuperAdminCreate";
+// BASE 2026-11-30 (asked of the Base chat): AI per company — on / off, monthly limit, spend (sql 169, ai-gateway)
+import SuperAdminAI from "./SuperAdminAI";
 import { unseenClientChanges } from "../../api/billingApi";
 import "./SuperAdmin.css";
 import "./SuperAdminModern.css";
@@ -33,7 +35,7 @@ import { NumInput } from "../../framework/NumInput";
 export const TENANT_COLORS = ["#12b57f", "#3b82f6", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316", "#84cc16"];
 export const colorOf = (i: number) => TENANT_COLORS[i % TENANT_COLORS.length];
 
-export type Tab = "overview" | "companies" | "users" | "costs" | "usage" | "data" | "settings";
+export type Tab = "overview" | "companies" | "users" | "costs" | "usage" | "ai" | "data" | "settings";
 /** Each page of the console has its own colour (its icon tile glows in it when open). */
 const NAV: { key: Tab; label: string; icon: typeof LayoutDashboard; c1: string; c2: string }[] = [
   { key: "overview", label: "Overview", icon: LayoutDashboard, c1: "#c084fc", c2: "#ec4899" },
@@ -41,6 +43,7 @@ const NAV: { key: Tab; label: string; icon: typeof LayoutDashboard; c1: string; 
   { key: "users", label: "Users", icon: Users, c1: "#60a5fa", c2: "#2563eb" },
   { key: "costs", label: "Costs", icon: Wallet, c1: "#fbbf24", c2: "#f97316" },
   { key: "usage", label: "Usage", icon: Activity, c1: "#fb7185", c2: "#e11d48" },
+  { key: "ai", label: "AI", icon: Sparkles, c1: "#d9f99d", c2: "#0c875f" },
   { key: "data", label: "Data & storage", icon: Database, c1: "#22d3ee", c2: "#0891b2" },
   { key: "settings", label: "Cost sources", icon: Plug, c1: "#d9f99d", c2: "#84cc16" },
 ];
@@ -617,6 +620,7 @@ export default function SuperAdminHome() {
             onRole={(uid, r) => setPeople((ps) => ps && ps.map((p) => (p.id === uid ? { ...p, role: r } : p)))} />}
           {tab === "costs" && model && <Costs d={dash} m={model} c={costs} people={people} tools={tools} onSave={saveSettings} />}
           {tab === "usage" && model && <Usage d={dash} c={costs} tools={tools} />}
+          {tab === "ai" && <SuperAdminAI />}
           {tab === "data" && <DataView d={dash} tools={tools} onSnapshot={snapshot} busy={snapBusy} />}
           {tab === "settings" && <SourcesView d={dash} c={costs} k={costsData} m={model} syncing={syncing} onSync={() => void sync()} onSave={saveSettings} />}
         </div>

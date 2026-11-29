@@ -312,7 +312,7 @@ export async function markPaid(ids: string[], date: string | null): Promise<numb
   return data?.length ?? 0;
 }
 
-/** BASE 2026-11-29: when the client said they'll pay (null: as due) — sql/166. */
+/** BASE 2026-11-29: when the client said they'll pay (null: as due) — sql/168. */
 export async function setExpectedDate(ids: string[], date: string | null): Promise<number> {
   if (!ids.length) return 0;
   const { data, error } = await supabase.from("invoices").update({ expected_date: date }).in("id", ids).select("id");

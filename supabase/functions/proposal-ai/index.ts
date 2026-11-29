@@ -11,6 +11,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
    Only text goes to the model (no pictures, no files).
    Secrets: ANTHROPIC_API_KEY (required), PROPOSAL_AI_MODEL (optional).
    Every call's tokens are written to platform_ai_usage (the superadmin cost panel).
+   Only for companies with AI switched on and within their monthly limit (ai_allowance(), Base sql 169) — else 402.
    ===================================================================== */
 
 const URL = Deno.env.get("SUPABASE_URL")!;
@@ -325,6 +326,12 @@ Deno.serve(async (req) => {
     if (!u?.user) return json({ error: "Unauthorized" }, 401);
     uid = u.user.id;
     if (!KEY) return json({ error: "no_key", message: "Set the ANTHROPIC_API_KEY secret to use AI suggestions." }, 501);
+    // BASE 2026-11-30: only companies the superadmin switched AI on for, within their monthly limit (sql 169)
+    const { data: allow } = await asUser.rpc("ai_allowance");
+    if (!allow?.allowed) {
+      const lim = allow?.reason === "limit";
+      return json({ error: lim ? "Your company has used this month's AI allowance. It starts again next month." : "AI isn't switched on for your company.", code: lim ? "ai_limit" : "ai_off", allowance: allow ?? null }, 402);
+    }
     const b = (await req.json()) as Body;
     const model0 = (typeof b.model === "string" && /^claude-[\w.-]+$/.test(b.model)) ? b.model : DEFAULT_MODEL;
     if (b.action === "marketing_write") {
