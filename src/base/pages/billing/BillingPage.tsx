@@ -1081,7 +1081,7 @@ function Picker({ label, noun, opts, on, onToggle, onClear, compact, mode, fmtA 
 const dShort = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const dWk = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
 
-function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what, onClose, site, siteOfOther, facet, ship, onInvoice, cname }: {
+function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what, onClose, site, siteOfOther, facet, ship }: {
   kind: TGroup; id: string; title: string; month: string; entries: WorkEntry[];
   /** The client's website (its logo), and for a person's month each client's. */
   site: string; siteOfOther: (e: WorkEntry) => string | null;
@@ -1099,8 +1099,8 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
   const [who, setWho] = useState<Set<string>>(() => new Set());
   const [fac, setFac] = useState<Set<string>>(() => new Set());
   const [day, setDay] = useState<string | null>(null);
-  const [st, setSt] = useState<"all" | "open" | "billed">("all");
-  const [dl, setDl] = useState<"all" | "sent" | "delivered">("all");
+  // the table's own filters and sort, from its column headers (like every list in the app)
+  const [view, setView] = useState<FView>(() => emptyView());
   const close = () => { setClosing(true); window.setTimeout(onClose, 200); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
@@ -1110,11 +1110,27 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
   const toggle = (set: (f: (s: Set<string>) => Set<string>) => void) => (n: string) => set((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else x.add(n); return x; });
   const sum = (es: WorkEntry[]) => round2(es.reduce((s, e) => s + amt(e), 0));
   // each filter applies to the others' lists, so they show what's left
-  const pass = (e: WorkEntry, skip?: "who" | "fac" | "day" | "st" | "dl") =>
-    (skip === "who" || !who.size || who.has(other(e))) && (skip === "fac" || !fac.size || !facet || fac.has(facet.of(e)))
-    && (skip === "day" || !day || e.date === day) && (skip === "st" || st === "all" || (st === "billed" ? !!e.invoice_id : !e.invoice_id))
-    && (skip === "dl" || !ship || dl === "all" || ship(e) === dl);
-  const deps = [entries, who, fac, day, st, dl];
+  const byClient = kind === "client" || kind === "service";
+  const otherLabel = byClient ? "Person" : "Client";
+  const whatLabel = units ? (kind === "product" ? "Shipped by" : "Product") : "Work";
+  const tFields = useMemo<FField<WorkEntry>[]>(() => {
+    const opts = (get: (e: WorkEntry) => string) => () => Array.from(new Set(entries.map(get))).sort().map((v) => ({ value: v, label: v }));
+    return [
+      { key: "day", label: "Day", group: "Entry", type: "date", get: (e) => e.date },
+      { key: "who", label: otherLabel, group: "Entry", type: "select", get: other, options: opts(other) },
+      { key: "what", label: whatLabel, group: "Entry", type: "select", get: what, options: opts(what) },
+      ...(ship ? [{ key: "delivery", label: "Delivery", group: "Entry", type: "select" as const, get: (e: WorkEntry) => ship(e) ?? "none",
+        options: () => [{ value: "sent", label: "On the way" }, { value: "delivered", label: "Delivered" }, { value: "returned", label: "Returned" }, { value: "none", label: "No tracking" }] }] : []),
+      { key: "invoice", label: "Invoice", group: "Entry", type: "select", get: (e) => (e.invoice_id ? "billed" : "open"), options: () => [{ value: "open", label: "To bill" }, { value: "billed", label: "Invoiced" }] },
+      { key: "amount", label: units ? "Units" : "Hours", group: "Entry", type: "number", get: amt },
+    ];
+  }, [entries, units, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  // header filters count everywhere (figures, pickers, bars); the sort only orders the table
+  const vOk = useMemo(() => new Set(applyView(entries, tFields, { ...view, sort: [] }).map((e) => e.id)), [entries, tFields, view]);
+  const pass = (e: WorkEntry, skip?: "who" | "fac" | "day") =>
+    vOk.has(e.id) && (skip === "who" || !who.size || who.has(other(e))) && (skip === "fac" || !fac.size || !facet || fac.has(facet.of(e)))
+    && (skip === "day" || !day || e.date === day);
+  const deps = [entries, who, fac, day, vOk];
   const shown = useMemo(() => entries.filter((e) => pass(e)), deps); // eslint-disable-line react-hooks/exhaustive-deps
   const total = sum(shown);
   const billed = sum(shown.filter((e) => e.invoice_id));
@@ -1142,24 +1158,13 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
     shown.forEach((e) => { const g = m.get(e.date); if (g) g.push(e); else m.set(e.date, [e]); });
     return Array.from(m, ([d, es]) => ({ d, es: es.sort((a, b) => amt(b) - amt(a)), n: sum(es) })).sort((a, b) => (a.d < b.d ? 1 : -1));
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const byClient = kind === "client" || kind === "service";
-  const otherLabel = byClient ? "Person" : "Client";
-  const whatLabel = units ? (kind === "product" ? "Shipped by" : "Product") : "Work";
+  // the table: newest day first (the day written once); a header's sort orders it flat
+  const dayTot = useMemo(() => { const m = new Map<string, { n: number; k: number }>(); shown.forEach((e) => { const x = m.get(e.date) ?? { n: 0, k: 0 }; x.n += amt(e); x.k += 1; m.set(e.date, x); }); return m; }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tRows = useMemo(() => (view.sort.length ? applyView(shown, tFields, { match: "all", conds: [], sort: view.sort }) : days.flatMap((g) => g.es)), [shown, days, view.sort, tFields]);
   const facetMode: "person" | "product" | "service" = !facet ? "service" : /person/i.test(facet.label) ? "person" : /product/i.test(facet.label) ? "product" : "service";
-  const nOpen = sum(entries.filter((e) => pass(e, "st") && !e.invoice_id)), nBilled = sum(entries.filter((e) => pass(e, "st") && e.invoice_id));
-  const nSent = ship ? sum(entries.filter((e) => pass(e, "dl") && ship(e) === "sent")) : 0;
-  const nDel = ship ? sum(entries.filter((e) => pass(e, "dl") && ship(e) === "delivered")) : 0;
   const delivered = ship ? sum(shown.filter((e) => ship(e) === "delivered")) : 0;
-  const filters = [
-    ...Array.from(who).map((w) => ({ k: `w:${w}`, label: w, clear: () => toggle(setWho)(w) })),
-    ...Array.from(fac).map((f) => ({ k: `f:${f}`, label: f, clear: () => toggle(setFac)(f) })),
-    ...(day ? [{ k: "day", label: `${dWk(day)} ${dShort(day)}`, clear: () => setDay(null) }] : []),
-    ...(st !== "all" ? [{ k: "st", label: st === "open" ? "To bill" : "Invoiced", clear: () => setSt("all") }] : []),
-    ...(dl !== "all" ? [{ k: "dl", label: dl === "sent" ? "On the way" : "Delivered", clear: () => setDl("all") }] : []),
-  ];
-  const clearAll = () => { setWho(new Set()); setFac(new Set()); setDay(null); setSt("all"); setDl("all"); };
-  const toInv = shown.filter((e) => !e.invoice_id);
-  const invClient = toInv.length && toInv.every((e) => e.client_id === toInv[0].client_id) ? toInv[0].client_id : null;
+  const narrowed = who.size > 0 || fac.size > 0 || !!day || view.conds.length > 0;
+  const clearAll = () => { setWho(new Set()); setFac(new Set()); setDay(null); setView((v) => ({ ...v, conds: [] })); };
   const today = todayIso();
 
   // the pickers: all options listed while they fit under the figures; a dropdown once they'd need a scroll
@@ -1197,7 +1202,7 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
         <div className="bzt3-body">
           <aside className="bzt3-side">
             <div className="bzt3-hero">
-              <small>{units ? "Shipped" : "Logged"} · {filters.length ? "what's shown" : month}</small>
+              <small>{units ? "Shipped" : "Logged"} · {narrowed ? "what's shown" : month}</small>
               <b>{fmtA(total)}</b>
               <div className="bzt3-meter"><s style={{ width: `${pct}%` }} /></div>
               <p><span><i className="is-inv" />{fmtA(billed)} invoiced</span><span><i className="is-open" />{fmtA(round2(total - billed))} to bill</span></p>
@@ -1245,46 +1250,22 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
             <section className="bzt3-card bzt3-list">
               <header className="bzt3-lh">
                 <h3>Entries<small>{shown.length} · {fmtA(total)}</small></h3>
-                <div className="bzt3-segs">
-                  <div className="bzt3-seg" role="tablist" aria-label="Invoiced or not">
-                    {([["all", "All", nOpen + nBilled], ["open", "To bill", nOpen], ["billed", "Invoiced", nBilled]] as const).map(([k, l, n]) => (
-                      <button key={k} type="button" role="tab" aria-selected={st === k} className={st === k ? "is-on" : ""} onClick={() => setSt(k)}>{l}<i>{fmtA(round2(n))}</i></button>
-                    ))}
-                  </div>
-                  {ship && (
-                    <div className="bzt3-seg" role="tablist" aria-label="Delivered or on the way">
-                      {([["all", "Any delivery", nSent + nDel], ["sent", "On the way", nSent], ["delivered", "Delivered", nDel]] as const).map(([k, l, n]) => (
-                        <button key={k} type="button" role="tab" aria-selected={dl === k} className={dl === k ? "is-on" : ""} onClick={() => setDl(k)}>{l}<i>{fmtA(round2(n))}</i></button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                {narrowed && <button type="button" className="bzt3-clear" onClick={clearAll}>Clear filters</button>}
               </header>
-              {(filters.length > 0 || (onInvoice && invClient)) && (
-                <div className="bzt3-bar2">
-                  <div className="bzt3-chips">
-                    {filters.map((f) => <span key={f.k}>{f.label}<button type="button" onClick={f.clear} aria-label={`Clear ${f.label}`}><Ico d={IC.x} s={11} /></button></span>)}
-                    {filters.length > 1 && <button type="button" className="bzt3-clear" onClick={clearAll}>Clear all</button>}
-                  </div>
-                  {onInvoice && invClient && (
-                    <button type="button" className="bzt3-inv" onClick={() => onInvoice(invClient, toInv)} title="A draft invoice you review before sending">
-                      <Ico d={IC.doc} s={15} />
-                      {toInv.length === 1 ? "Invoice this one" : `Invoice these ${toInv.length}`}<i>{fmtA(sum(toInv))} · {cname?.(invClient) ?? "this client"}</i>
-                    </button>
-                  )}
-                </div>
-              )}
               <div className={`bzt3-table ${ship ? "is-ship" : ""}`} role="table">
                 <div className="bzt3-tr is-head" role="row">
-                  <span role="columnheader">Day</span><span role="columnheader">{otherLabel}</span><span role="columnheader">{whatLabel}</span>
-                  {ship && <span role="columnheader">Delivery</span>}<span role="columnheader">Invoice</span><span role="columnheader" className="is-num">{units ? "Units" : "Hours"}</span>
+                  {tFields.map((f) => (
+                    <span key={f.key} role="columnheader" className={`ch-cell ${f.key === "amount" ? "is-num" : ""}`}>
+                      <ColumnHead label={f.label} view={view} onView={setView} rows={entries} fields={[f]} sortKey={f.key} />
+                    </span>
+                  ))}
                 </div>
                 <div className="bzt3-rows">
-                  {days.map((g) => g.es.map((e, i) => {
-                    const ph = ship?.(e) ?? null; const s = siteOfOther(e);
+                  {tRows.map((e, i) => {
+                    const ph = ship?.(e) ?? null; const s = siteOfOther(e); const first = i === 0 || tRows[i - 1].date !== e.date; const dt = dayTot.get(e.date);
                     return (
-                      <div key={e.id} className={`bzt3-tr ${i === 0 ? "is-first" : ""} ${g.d === day ? "is-day" : ""}`} role="row">
-                        <span className="bzt3-d">{i === 0 && <><b>{dShort(g.d)}</b><small>{dWk(g.d)}{g.es.length > 1 ? ` · ${fmtA(g.n)}` : ""}</small></>}</span>
+                      <div key={e.id} className={`bzt3-tr ${first ? "is-first" : ""}`} role="row">
+                        <span className="bzt3-d">{first && <><b>{dShort(e.date)}</b><small>{dWk(e.date)}{dt && dt.k > 1 && !view.sort.length ? ` · ${fmtA(round2(dt.n))}` : ""}</small></>}</span>
                         <span className="bzt3-who">{s != null ? <ClientLogo name={other(e)} website={s} size={24} /> : <Avatar name={other(e)} size={24} />}<em>{other(e)}</em></span>
                         <span className="bzt3-what" title={what(e)}>{what(e)}</span>
                         {ship && <span><em className={`bzt3-pill is-${ph ?? "none"}`}>{ph === "delivered" ? <><Ico d={IC.check} s={11} />Delivered</> : ph === "sent" ? <><i />On the way</> : ph === "returned" ? "Returned" : "No tracking"}</em></span>}
@@ -1292,7 +1273,7 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
                         <strong className="is-num">{fmtA(amt(e))}</strong>
                       </div>
                     );
-                  }))}
+                  })}
                   {!days.length && <p className="bzt3-none is-big">Nothing with these filters. <button type="button" onClick={clearAll}>Clear them</button></p>}
                 </div>
               </div>

@@ -208,6 +208,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing › Logged: the opened row filters from its column headers
+- `pages/billing/BillingPage.tsx` (TimeDetail): the To bill / Invoiced and delivery segments, the filter chips and "Invoice these N" are gone (invoicing happens elsewhere). The table's headers (Day, Client/Person, Work/Product, Delivery, Invoice, Hours/Units) are `ColumnHead`s on a local FView: sort + filter like every list. Header filters count everywhere (figures, pickers, bars); a header sort orders the table flat. "Clear filters" in the table head when anything narrows it.
+- `pages/billing/BillingModals.css`: segment / chips / invoice-bar styles removed; `body:has(.bzt3) .ch-menu { z-index: 3200 }` so the header menus open above the window; wider number column.
+
 ### 2026-11-29 — Base Billing › Logged: the opened row redone (c)
 - `pages/billing/BillingPage.tsx` (TimeDetail): Next colours only. Left: a pine hero (total + invoiced / to-bill meter), two tiles, and the pickers (`Picker`): every option listed while they fit; once they wouldn't (measured with a ResizeObserver), a multi-select dropdown with search. Client/person and service/product filters are now multi-select (Sets).
 - Right: the month bars split invoiced (green) / to bill (lime) with a legend; one plain table (Day · Client/Person · Work/Product · Delivery · Invoice · Hours/Units), the day written once per group, vertical scroll only. Filter chips + "Invoice these N" in one bar.
