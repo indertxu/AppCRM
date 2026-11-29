@@ -1309,24 +1309,30 @@ export interface Directory {
 /** Fired when names were added to the shared directory: holders re-render. */
 export const DIR_EVENT = "directory-names";
 let dirPromise: Promise<Directory> | null = null;
+/** The directory once read: a desk opened again starts from it instead of waiting. */
+let dirSnap: Directory | null = null;
+export const directoryNow = () => dirSnap;
 export function loadDirectory(fresh = false): Promise<Directory> {
   if (dirPromise && !fresh) return dirPromise;
   dirPromise = (async () => {
-    const { data: s } = await supabase.auth.getSession();
-    const me = s?.session?.user?.id ?? null;
     const safe = (p: Promise<any[]>) => p.catch(() => [] as any[]);
-    // contacts, companies and deals can be hundreds of thousands: with the search in the database
-    // they are never downloaded whole (only the ones in use, and what you search for)
-    const remote = await globalSearchReady();
-    const none = Promise.resolve([] as any[]);
-    const [profs, clients, companies, deals, projects, contacts, former] = await Promise.all([
+    // everything at once: who I am, the people / clients / projects, and whether the search lives in the database
+    // (contacts, companies and deals can be hundreds of thousands: then they are never downloaded whole —
+    // only the ones in use, and what you search for)
+    const remoteP = globalSearchReady().catch(() => false);
+    const [s, profs, clients, projects, former, remote] = await Promise.all([
+      supabase.auth.getSession().then((r: any) => r?.data).catch(() => null),
       safe(allRows(() => supabase.from("profiles").select("id, first_name, last_name, email, department, role"))),
       safe(allRows(() => supabase.from("clients").select("id, name"))),
-      remote ? none : safe(allRows(() => supabase.from("companies").select("id, name, legal_name"))),
-      remote ? none : safe(allRows(() => supabase.from("trackings").select("id, deal_name, company_id, status"))),
       safe(allRows(() => supabase.from("projects").select("id, name, client_id"))),
-      remote ? none : safe(allRows(() => supabase.from("contacts").select("id, first_name, last_name, email, job_title"))),
       loadInactiveIds().catch(() => new Set<string>()),
+      remoteP,
+    ]);
+    const me = s?.session?.user?.id ?? null;
+    const [companies, deals, contacts] = remote ? [[], [], []] as any[][] : await Promise.all([
+      safe(allRows(() => supabase.from("companies").select("id, name, legal_name"))),
+      safe(allRows(() => supabase.from("trackings").select("id, deal_name, company_id, status"))),
+      safe(allRows(() => supabase.from("contacts").select("id, first_name, last_name, email, job_title"))),
     ]);
     const coName = new Map<string, string>(companies.map((c: any) => [c.id, c.name]));
     const people: DirPerson[] = profs.map((p: any) => ({
@@ -1342,9 +1348,10 @@ export function loadDirectory(fresh = false): Promise<Directory> {
       projects: projects.map((p: any) => ({ id: p.id, name: p.name ?? "Project", clientId: p.client_id ?? null })),
       contacts: contacts.map((c: any) => ({ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || "Contact", email: c.email ?? null, title: c.job_title ?? null })),
       remote,
-    };
+    } as Directory;
   })();
-  dirPromise.catch(() => { dirPromise = null; });
+  const mine = dirPromise;
+  mine.then((d) => { if (dirPromise === mine) dirSnap = d; }, () => { if (dirPromise === mine) dirPromise = null; });
   return dirPromise;
 }
 
@@ -1368,7 +1375,8 @@ export async function ensureDirNames(dir: Directory | null, refs: { contacts?: (
   await Promise.all([
     ...chunks(ctIds).map((ids) => Promise.resolve(supabase.from("contacts").select("id, first_name, last_name, email, position").in("id", ids))
       .then(({ data }) => add(dir.contacts, ((data ?? []) as any[]).map(toContact)))),
-    ...chunks(mails, 60).map((ms) => Promise.resolve(supabase.from("contacts").select("id, first_name, last_name, email, position").or(ms.map((m) => `email.ilike.${m.replace(/[,()]/g, "")}`).join(",")))
+    // an exact match on the address (one quick read), not a pattern per address (seconds on a big contact list)
+    ...chunks(mails, 100).map((ms) => Promise.resolve(supabase.from("contacts").select("id, first_name, last_name, email, position").in("email", ms))
       .then(({ data }) => add(dir.contacts, ((data ?? []) as any[]).map(toContact)))),
     ...chunks(coIds).map((ids) => Promise.resolve(supabase.from("companies").select("id, name, legal_name").in("id", ids))
       .then(({ data }) => add(dir.companies, ((data ?? []) as any[]).map((c) => ({ id: c.id, name: c.name ?? "Company", legal: c.legal_name ?? null }))))),
@@ -1401,7 +1409,30 @@ export function useDirNames(setDir: (f: (d: Directory | null) => Directory | nul
 export const TICKETS_EVENT = "tickets-changed";
 const tell = () => window.dispatchEvent(new Event(TICKETS_EVENT));
 
-export async function loadTickets(): Promise<{ tickets: Ticket[]; ready: boolean; ownedDeals: string[]; catReady: boolean }> {
+export interface TicketsLoad { tickets: Ticket[]; ready: boolean; ownedDeals: string[]; catReady: boolean }
+/**
+ * The desk's tickets. Callers at the same moment share one read (the page, its home card, a picker…);
+ * a change (TICKETS_EVENT) starts a fresh one. The last result is kept so the desk opens with it at once.
+ */
+let tkGen = 0;
+let tkFlight: { gen: number; p: Promise<TicketsLoad> } | null = null;
+let tkSnap: TicketsLoad | null = null;
+export const ticketsNow = () => tkSnap;
+if (typeof window !== "undefined") window.addEventListener(TICKETS_EVENT, () => { tkGen++; });
+try {
+  // someone else signing in on this tab never sees the last person's desk
+  supabase.auth.onAuthStateChange((e: string) => { if (e !== "SIGNED_OUT") return; tkSnap = null; dirSnap = null; dirPromise = null; try { inboxSnap = undefined; } catch { /* not set up yet */ } });
+} catch { /* no auth client (tests) */ }
+export function loadTickets(): Promise<TicketsLoad> {
+  if (tkFlight && tkFlight.gen === tkGen) return tkFlight.p;
+  const gen = tkGen;
+  const p = readTickets();
+  tkFlight = { gen, p };
+  const done = () => { if (tkFlight?.p === p) tkFlight = null; };
+  p.then((r) => { if (gen === tkGen) tkSnap = r; done(); }, done);
+  return p;
+}
+async function readTickets(): Promise<TicketsLoad> {
   const { data: s } = await supabase.auth.getSession();
   const me = s?.session?.user?.id ?? null;
   const [rows, tags, owned] = await Promise.all([
@@ -1665,11 +1696,38 @@ export async function loadTicketMail(ticketId: string): Promise<MailMsg[] | null
   return ((data ?? []) as any[]).map(toMail);
 }
 /** Mail that reached the desk and isn't on a ticket yet. null = the table is missing. */
+let inboxSnap: MailMsg[] | null | undefined = undefined;
+/** The Inbox as last read (undefined: not read yet). */
+export const inboxNow = () => inboxSnap;
+/** The Inbox list's columns: everything but the body (hundreds of e-mails × their HTML was megabytes on every open). */
+const INBOX_COLS = "id, tenant_id, mailbox_id, direction, graph_id, internet_message_id, conversation_id, from_name, from_email, to_recipients, cc_recipients, subject, snippet, received_at, has_attachments, attachments, ticket_id, rule_id, status, sent_by, created_at, client_id, contact_id";
+const mailBodies = new Map<string, string>();
+/** One e-mail's body, read when it is opened (kept for the session). */
+export async function loadMailBody(id: string): Promise<string> {
+  const got = mailBodies.get(id);
+  if (got !== undefined) return got;
+  const { data } = await supabase.from("ticket_mail_messages").select("body_html").eq("id", id).maybeSingle();
+  const html = String((data as any)?.body_html ?? "");
+  mailBodies.set(id, html);
+  return html;
+}
+/** The body to show: the one on the mail, or read now for an Inbox mail (listed without it). */
+function useMailBody(m: MailMsg): { html: string; loading: boolean } {
+  const [got, setGot] = useState<{ id: string; html: string } | null>(() => (mailBodies.has(m.id) ? { id: m.id, html: mailBodies.get(m.id)! } : null));
+  useEffect(() => {
+    if (m.html || got?.id === m.id) return;
+    let alive = true;
+    loadMailBody(m.id).then((html) => { if (alive) setGot({ id: m.id, html }); }).catch(() => { if (alive) setGot({ id: m.id, html: "" }); });
+    return () => { alive = false; };
+  }, [m.id, m.html]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (m.html) return { html: m.html, loading: false };
+  return got?.id === m.id ? { html: got.html, loading: false } : { html: "", loading: true };
+}
 export async function loadInboxMail(): Promise<MailMsg[] | null> {
-  const { data, error } = await supabase.from("ticket_mail_messages").select("*").eq("status", "new").is("ticket_id", null)
+  const { data, error } = await supabase.from("ticket_mail_messages").select(INBOX_COLS).eq("status", "new").is("ticket_id", null)
     .order("received_at", { ascending: false }).limit(300);
-  if (error) return missingTable(error.message) ? null : [];
-  return ((data ?? []) as any[]).map(toMail);
+  if (error) return (inboxSnap = missingTable(error.message) ? null : []);
+  return (inboxSnap = ((data ?? []) as any[]).map(toMail));
 }
 /** Puts a mail (and the rest of its conversation still in the Inbox) on a ticket. */
 export async function setMailTicket(m: MailMsg, ticketId: string): Promise<string | null> {
@@ -1905,6 +1963,7 @@ export async function mergeTicket(from: Ticket, into: Ticket, ready: boolean): P
 /* ---------------------------- small pieces ---------------------------- */
 const TK_ICON: Record<string, string> = {
   plus: "M12 5v14M5 12h14",
+  pin: "M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",
   expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
   panel: "M4 4h16v16H4zM15 4v16",
   pen: "M4 20c3-1 4.5-2.5 6-5M14.5 4.5l5 5L10 19l-6 1 1-6z",
@@ -2089,6 +2148,36 @@ let deskSyncBusy = false;
 const AUTO_SYNC_MS = 5 * 60000;
 interface SavedView { name: string; tab: DeskTab; view: DeskView; sort: DeskSort; q: string; prio: TaskPriority | ""; type: string }
 const VIEWS_PREF = "tickets.views";
+/** Your pinned tickets / tasks (ids, newest pin first): kept on your profile, shared by every desk on the page. */
+const PIN_PREF = "desk.pins";
+const PINS_EVENT = "desk-pins";
+let pinsNow: string[] | null = null;
+let pinsLoading: Promise<void> | null = null;
+function usePins(): [string[], (ids: string[], on: boolean) => void] {
+  const [pins, setPins] = useState<string[]>(() => pinsNow ?? []);
+  useEffect(() => {
+    const f = () => setPins(pinsNow ?? []);
+    window.addEventListener(PINS_EVENT, f);
+    if (!pinsNow && !pinsLoading) {
+      pinsLoading = loadPrefs().then((p) => {
+        const v = p?.[PIN_PREF];
+        const saved = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+        // pins made while they were loading win
+        pinsNow = pinsNow ? [...pinsNow, ...saved.filter((id) => !pinsNow!.includes(id))] : saved;
+        window.dispatchEvent(new Event(PINS_EVENT));
+      }).catch(() => { pinsNow = pinsNow ?? []; }).finally(() => { pinsLoading = null; });
+    }
+    return () => window.removeEventListener(PINS_EVENT, f);
+  }, []);
+  const toggle = useCallback((ids: string[], on: boolean) => {
+    const cur = pinsNow ?? [];
+    const next = on ? [...ids.filter((id) => !cur.includes(id)), ...cur] : cur.filter((id) => !ids.includes(id));
+    pinsNow = next.slice(0, 200);
+    window.dispatchEvent(new Event(PINS_EVENT));
+    void savePref(PIN_PREF, pinsNow).catch(() => {});
+  }, []);
+  return [pins, toggle];
+}
 const typingIn = (el: EventTarget | null) => {
   const e = el as HTMLElement | null;
   if (!e) return false;
@@ -2160,7 +2249,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   const full = fullProp || page;
   const navTo = useNavigate();
   const today = isoDay(new Date());
-  const [data, setData] = useState<{ tickets: Ticket[]; ready: boolean; ownedDeals: string[]; catReady: boolean } | null>(null);
+  const [loaded, setData] = useState<TicketsLoad | null>(() => (scope ? null : ticketsNow()));
   /** Tickets are conversations (e-mail, messages, calls — with clients or the team); tasks are the work itself. */
   const [kind, setKindState] = useState<ItemCat>(() => (scope ? "ticket" : startKind ?? readKind()));
   const setKind = (k: ItemCat) => {
@@ -2205,8 +2294,13 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   });
   const isT = kind === "ticket";
   const noun = isT ? "ticket" : "task";
-  const [dir, setDir] = useState<Directory | null>(null);
+  const [dir, setDir] = useState<Directory | null>(directoryNow);
   useDirNames(setDir);
+  /**
+   * The tickets, once there is someone to count them for: "Mine", the counts and the empty state all need
+   * to know who you are (the directory), so until both have arrived the desk shows it is loading — never zeros.
+   */
+  const data = dir ? loaded : null;
   const [types, setTypes] = useState<string[]>(DEFAULT_TYPES);
   const [tab, setTab] = useState<DeskTab>(scope ? "all" : "mine");
   const [view, setView] = useState<DeskView>("active");
@@ -2236,7 +2330,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   const [wide, setWideState] = useState(() => { try { return localStorage.getItem("ticketsWide") === "1"; } catch { return false; } });
   const setWide = (v: boolean) => { setWideState(v); try { localStorage.setItem("ticketsWide", v ? "1" : "0"); } catch { /* fine */ } };
   useEffect(() => { if (startInbox) setPane("inbox"); }, [startInbox]);
-  const [inbox, setInbox] = useState<MailMsg[] | null | undefined>(undefined);
+  const [inbox, setInbox] = useState<MailMsg[] | null | undefined>(() => (scope ? undefined : inboxNow()));
   const [boxes, setBoxes] = useState<Mailbox[]>([]);
   const [mailSt, setMailSt] = useState<OutlookMailStatus | null>(null);
   const [sla, setSla] = useState<SlaMap | null>(null);
@@ -2257,6 +2351,9 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   const storeSegs = (list: MailSegment[]) => { setSegs(list); void savePref(SEG_PREF, list); if (segOn && !list.some((x) => x.id === segOn)) setSegOn(""); };
   useEffect(() => { loadPrefs().then((p) => { const v = p?.[SEG_PREF]; if (Array.isArray(v)) setSegs(v as MailSegment[]); }).catch(() => {}); }, []);
   const [sel, setSel] = useState<Set<string>>(() => new Set());
+  const [pins, setPinned] = usePins();
+  const pinSet = useMemo(() => new Set(pins), [pins]);
+  const pinRank = (id: string) => pins.indexOf(id);
   const [delAsk, setDelAsk] = useState(false);
   const [bulk, setBulk] = useState<{ kind: "stage" | "assignee" | "priority" | "merge"; rect: DOMRect } | null>(null);
   const [views, setViews] = useState<SavedView[]>([]);
@@ -2275,13 +2372,15 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   const qRef = useRef<HTMLInputElement>(null);
 
   const scopeKey = scope ? `${scope.clientId}|${scope.companyId ?? ""}` : "";
+  /** The list has been read from the database on this visit (not only the copy kept from the last one). */
+  const freshRef = useRef(false);
   const reload = useCallback(() => {
     if (scope) {
       loadClientTickets(scope.clientId, scope.companyId).then((r) => setData({ tickets: r.tickets, ready: r.ready, ownedDeals: [], catReady: true }))
         .catch(() => setData({ tickets: [], ready: false, ownedDeals: [], catReady: true }));
       return;
     }
-    loadTickets().then(setData).catch(() => setData({ tickets: [], ready: false, ownedDeals: [], catReady: false }));
+    loadTickets().then((r) => { freshRef.current = true; setData(r); }).catch(() => setData({ tickets: [], ready: false, ownedDeals: [], catReady: false }));
   }, [scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const reloadMail = useCallback(() => {
     if (scope) { setInbox([]); return; }
@@ -2291,7 +2390,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   useEffect(() => {
     reload();
     reloadMail();
-    loadDirectory().then(setDir).catch(() => {});
+    loadDirectory().then(setDir).catch(() => setDir((d) => d ?? { me: null, myDept: null, people: [], clients: [], companies: [], deals: [], projects: [], contacts: [] }));
     loadTicketTypes().then(setTypes).catch(() => {});
     loadSla().then((r) => setSla(r.sla)).catch(() => setSla(DEFAULT_SLA));
     if (!scope) getMailStatus().then(setMailSt).catch(() => {});
@@ -2456,12 +2555,22 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   const shown = page ? applyHead(shown0, headFields, { ...hvQ, sort: [] }) : shown0;
   const rank: Record<TaskPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
   const headSorted = !!page && hv.sort.length > 0;
-  const sorted = headSorted ? applyHead(shown, headFields, { ...hv, conds: [] }) : [...shown].sort((a, b) => {
+  const sorted0 = headSorted ? applyHead(shown, headFields, { ...hv, conds: [] }) : [...shown].sort((a, b) => {
     if (sort === "priority") return rank[a.priority] - rank[b.priority] || (a.due ?? "9").localeCompare(b.due ?? "9");
     if (sort === "updated") return (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt);
     if (sort === "number") return (b.no ?? 0) - (a.no ?? 0);
     return (a.due ?? "9999").localeCompare(b.due ?? "9999") || rank[a.priority] - rank[b.priority];
   });
+  /** Pinned ones first (newest pin first), then the rest as sorted. */
+  const pinFirst = (xs: Ticket[]) => {
+    const on = xs.filter((t) => pinSet.has(t.id));
+    return on.length ? [...on.sort((a, b) => pinRank(a.id) - pinRank(b.id)), ...xs.filter((t) => !pinSet.has(t.id))] : xs;
+  };
+  const byDue = sort === "due" && view !== "done" && !headSorted;
+  // the list: pinned rows go to the very top (highlighted, no heading of their own), then the usual groups
+  const pinnedShown = pinFirst(sorted0.filter((t) => pinSet.has(t.id)));
+  const unpinned = pinnedShown.length ? sorted0.filter((t) => !pinSet.has(t.id)) : sorted0;
+  const sorted = [...pinnedShown, ...(byDue ? GROUPS.flatMap((g) => unpinned.filter((t) => groupOf(t, today) === g.key)) : unpinned)];
   const counts = Object.fromEntries(DESK_TABS.map((x) => [x.key, all.filter((t) => !t.mergedInto && isActive(t.stage) && inTab(t, x.key)).length])) as Record<DeskTab, number>;
   const breached = sla ? all.filter((t) => inTab(t, tab) && slaOf(t, sla, now)?.breached).length : 0;
   const seg = segs.find((x) => x.id === segOn) ?? null;
@@ -2526,6 +2635,12 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   // opening one from elsewhere (search, a link) shows the list it belongs to
   const openCat = openId ? everything.find((t) => t.id === openId)?.category : undefined;
   useEffect(() => { if (openCat && openCat !== kind) setKind(openCat); }, [openCat]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** A link (an e-mail's "Open the task") to one that isn't in the loaded list — resolved long ago, say: open it by itself. */
+  const [linkOnly, setLinkOnly] = useState<string | null>(null);
+  useEffect(() => {
+    if (!page || !openFirst || !data || !freshRef.current || openId !== openFirst) return;
+    if (!everything.some((t) => t.id === openFirst)) { setLinkOnly(openFirst); setOpenId(null); }
+  }, [data, openFirst]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- Inbox actions ---- */
   const dropMail = (id: string) => { setInbox((xs) => (xs ? xs.filter((x) => x.id !== id) : xs)); setPreview((p) => (p?.id === id ? null : p)); };
@@ -2632,6 +2747,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
         case "e": if (cur && isActive(cur.stage)) patch(cur, { stage: "resolved" }); break;
         case "a": if (cur && me && cur.assignee !== me) patch(cur, { assignee: me }); break;
         case "x": if (cur && st.full) toggleSel(cur.id); break;
+        case "p": if (cur) setPinned([cur.id], !pinSet.has(cur.id)); break;
         case "i": if (!scope && (isT || page)) { if (!isT) setKindState("ticket"); setPreview(null); setPane((p) => (p === "inbox" ? "tickets" : "inbox")); } break;
         case "s": if (!scope) syncNow(); break;
         case "?": setHelp(true); break;
@@ -2706,9 +2822,11 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
     );
   };
 
-  const groups: { key: string; label: string; items: Ticket[] }[] = sort === "due" && view !== "done" && !headSorted
-    ? GROUPS.map((g) => ({ ...g, items: sorted.filter((t) => groupOf(t, today) === g.key) })).filter((g) => g.items.length)
-    : [{ key: "all" as const, label: "", items: sorted }];
+  const groups: { key: string; label: string; items: Ticket[] }[] = [
+    ...(pinnedShown.length ? [{ key: "pinned", label: "", items: pinnedShown }] : []),
+    ...(byDue ? GROUPS.map((g) => ({ ...g, items: unpinned.filter((t) => groupOf(t, today) === g.key) })).filter((g) => g.items.length)
+      : unpinned.length || !pinnedShown.length ? [{ key: "all" as const, label: "", items: unpinned }] : []),
+  ];
 
   const filters = (
     <div className="tk-filters">
@@ -2867,6 +2985,14 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
           <button type="button" onClick={(e) => setBulk({ kind: "assignee", rect: e.currentTarget.getBoundingClientRect() })} title="Owner"><TkIco d="user" />{full && "Owner"}</button>
           {full && <button type="button" onClick={(e) => setBulk({ kind: "priority", rect: e.currentTarget.getBoundingClientRect() })}><FlagIcon />Priority</button>}
           {full && isT && selected.length > 1 && <button type="button" onClick={(e) => setBulk({ kind: "merge", rect: e.currentTarget.getBoundingClientRect() })}><TkIco d="merge" />Merge</button>}
+          {(() => {
+            const allPinned = selected.every((t) => pinSet.has(t.id));
+            return (
+              <button type="button" onClick={() => setPinned(selected.map((t) => t.id), !allPinned)} title={allPinned ? "Unpin them" : "Pin them to the top"}>
+                <TkIco d="pin" />{full && (allPinned ? "Unpin" : "Pin")}
+              </button>
+            );
+          })()}
           <button type="button" onClick={() => bulkPatch({ stage: "resolved" })} title={isT ? "Resolve" : "Mark done"}><TkIco d="check" />{isT ? "Resolve" : "Done"}</button>
           <button type="button" className="is-danger" onClick={() => setDelAsk(true)} title="Delete"><TkIco d="trash" />Delete</button>
           <span className="td-spacer" />
@@ -2942,6 +3068,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
           onConnect={() => connectOutlook({ withMail: true })} />
       )}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
+      {linkOnly && <TicketDrawerById id={linkOnly} onClose={() => { setLinkOnly(null); reload(); }} />}
       {syncTipEl}
       {sortMenu && (
         <Pop anchor={sortMenu} onClose={() => setSortMenu(null)} width={210}>
@@ -3021,8 +3148,9 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
     // the board: one column per stage, the same filters as the list (not the Open / Done switch)
     const COLS: TicketStage[] = ["new", "open", "in_progress", "waiting", "resolved"];
     const boardItems = all.filter((t) => !t.mergedInto && inTab(t, tab) && isQuick(t, quick) && matches(t) && (!fPrio || t.priority === fPrio) && (!fType || t.type === fType));
-    const colItems = (st: TicketStage) => boardItems.filter((t) => (st === "resolved" ? !isActive(t.stage) : t.stage === st))
-      .sort((x, y) => st === "resolved" ? (y.resolvedAt ?? y.updatedAt ?? "").localeCompare(x.resolvedAt ?? x.updatedAt ?? "") : (x.due ?? "9999").localeCompare(y.due ?? "9999") || rank[x.priority] - rank[y.priority]);
+    /** Each column: its pinned cards on top (newest pin first, highlighted), then the rest. */
+    const colItems = (st: TicketStage) => pinFirst(boardItems.filter((t) => (st === "resolved" ? !isActive(t.stage) : t.stage === st))
+      .sort((x, y) => st === "resolved" ? (y.resolvedAt ?? y.updatedAt ?? "").localeCompare(x.resolvedAt ?? x.updatedAt ?? "") : (x.due ?? "9999").localeCompare(y.due ?? "9999") || rank[x.priority] - rank[y.priority]));
     const colOf = (t: Ticket): TicketStage => (isActive(t.stage) ? t.stage : "resolved");
     /** ⌘/Ctrl-click a card picks it (or drops it), Shift-click picks the run up to it in its column; a plain click opens it. */
     const pickCard = (t: Ticket, e: React.MouseEvent) => {
@@ -3062,17 +3190,20 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
     const card = (t: Ticket, i: number) => {
       const link = linkLabel(t, dir);
       const picked = sel.has(t.id);
+      const pinned = pinSet.has(t.id);
       const stepsDone = t.checklist.filter((x) => x.done).length;
       const crew = [t.assignee, ...t.watchers.filter((w) => w !== t.assignee)].filter(Boolean) as string[];
       const mine = me ? t.checklist.filter((x) => !x.done && x.who === me).length : 0;
       return (
-        <div key={t.id} className={`tkb-card is-p-${t.priority} ${openId === t.id ? "is-open" : ""} ${dragId === t.id || (dragId && picked && sel.has(dragId)) ? "is-drag" : ""} ${picked ? "is-sel" : ""}`} style={{ ["--i" as string]: Math.min(i, 10) } as React.CSSProperties}
+        <div key={t.id} className={`tkb-card is-p-${t.priority} ${pinned ? "is-pinned" : ""} ${openId === t.id ? "is-open" : ""} ${dragId === t.id || (dragId && picked && sel.has(dragId)) ? "is-drag" : ""} ${picked ? "is-sel" : ""}`} style={{ ["--i" as string]: Math.min(i, 10) } as React.CSSProperties}
           draggable onDragStart={(e) => dragStart(t, e)}
           onDragEnd={() => { setDragId(null); setDropOn(null); }}
           onClick={(e) => { if (!pickCard(t, e)) setOpenId(t.id); }} role="button" tabIndex={0} aria-selected={picked}
           onKeyDown={(e) => { if (e.key === "Enter") setOpenId(t.id); if (e.key === " ") { e.preventDefault(); toggleSel(t.id); } }}>
           <button type="button" className="tkb-pick" aria-pressed={picked} title={picked ? "Unpick (⌘/Ctrl-click)" : "Pick it — ⌘/Ctrl-click picks more, Shift-click a run"}
             onClick={(e) => { e.stopPropagation(); if (!pickCard(t, e)) { toggleSel(t.id); boardAnchor.current = t.id; } }}><TkIco d="check" /></button>
+          <button type="button" className="tk-pin tkb-pin" aria-pressed={pinned} title={pinned ? "Unpin (P)" : "Pin to the top (P)"} aria-label={pinned ? "Unpin" : "Pin to the top"}
+            onClick={(e) => { e.stopPropagation(); setPinned([t.id], !pinned); }}><TkIco d="pin" />{pinned && <span>Pinned</span>}</button>
           <div className="tkb-top">
             <span className="tk-ref">{ticketRef(t)}</span>
             {(t.priority === "urgent" || t.priority === "high") && <span className={`tk-prio is-${t.priority}`}><FlagIcon />{PRIORITY_LABEL[t.priority]}</span>}
@@ -3122,7 +3253,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
                 {st === "new" && <button type="button" className="tkb-add" onClick={() => { setOpenId(null); setCreating(newDraft()); }} title={`New ${noun}`} aria-label={`New ${noun}`}><TkIco d="plus" /></button>}
               </header>
               <div className="tkb-list">
-                {shown.map(card)}
+                {shown.map((t, i) => card(t, i))}
                 {!items.length && <p className="tkb-empty">{dragId ? "Drop it here" : st === "resolved" ? "Nothing done lately" : "Nothing here"}</p>}
                 {items.length > shown.length && <p className="tkb-empty">+{items.length - shown.length} older</p>}
               </div>
@@ -3151,6 +3282,8 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
         title: (
             <span key="title" className="tkl-c is-title">
               <b><Rich text={t.title} /></b>
+              <button type="button" className="tk-pin tkl-pin" aria-pressed={pinSet.has(t.id)} title={pinSet.has(t.id) ? "Unpin (P)" : "Pin to the top (P)"} aria-label={pinSet.has(t.id) ? "Unpin" : "Pin to the top"}
+                onClick={(e) => { e.stopPropagation(); setPinned([t.id], !pinSet.has(t.id)); }}><TkIco d="pin" /></button>
               {t.source === "email" && isT && <span className="tkl-src" title="Came in by e-mail"><TkIco d="mail" /></span>}
               {mySteps > 0 && <span className="tk-mine-dot" title={mySteps === 1 ? "1 step for you" : `${mySteps} steps for you`} />}
               {/* narrow list: what the hidden columns would say, on one quiet line */}
@@ -3205,7 +3338,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
       };
       return (
         <div key={t.id} data-tk={t.id} role="row" tabIndex={0} style={{ ["--i" as string]: Math.min(i, 14) } as React.CSSProperties}
-          className={`tkl-tr is-p-${t.priority} ${late ? "is-late" : ""} ${active ? "" : "is-done"} ${openId === t.id ? "is-open" : ""} ${sorted[cursor]?.id === t.id ? "is-cur" : ""} ${sel.has(t.id) ? "is-picked" : ""}`}
+          className={`tkl-tr is-p-${t.priority} ${pinSet.has(t.id) ? "is-pinned" : ""} ${late ? "is-late" : ""} ${active ? "" : "is-done"} ${openId === t.id ? "is-open" : ""} ${sorted[cursor]?.id === t.id ? "is-cur" : ""} ${sel.has(t.id) ? "is-picked" : ""}`}
           onClick={() => setOpenId(t.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpenId(t.id); }}>
           <span className="tkl-c is-cb" onClick={(e) => e.stopPropagation()}>
             <input type="checkbox" checked={sel.has(t.id)} onChange={() => toggleSel(t.id)} aria-label={`Select ${ticketRef(t)}`} />
@@ -4149,7 +4282,7 @@ export function TicketDrawer({ ticket, draft, dir, types, ready, tickets, inline
     setSendNote("Sending the notices…");
     const fresh = await loadTicket(id).catch(() => ({ ticket: null }));
     const ref = fresh.ticket ? ticketRef(fresh.ticket) : `New ${noun}`;
-    const link = `${publicOrigin()}/tickets?ticket=${id}`;
+    const link = ticketLink(id, isTask);
     const meName = person(dir.me)?.name ?? "Someone";
     const linkNames = [t.clientId && dir.clients.find((x) => x.id === t.clientId)?.name, t.companyId && dir.companies.find((x) => x.id === t.companyId)?.name,
       t.trackingId && dir.deals.find((x) => x.id === t.trackingId)?.name, t.projectId && dir.projects.find((x) => x.id === t.projectId)?.name].filter(Boolean) as string[];
@@ -5204,7 +5337,7 @@ export function TicketDrawer({ ticket, draft, dir, types, ready, tickets, inline
         const x = ntOut[0];
         const m = ticketNoticeEmail({ isTask, ref: `${isTask ? "#" : "T-"}…`, title: plain(t.title) || `New ${noun}`, description: plain(t.description), priority: t.priority, due: t.due,
           steps: t.checklist.map((st) => ({ text: plain(st.text), who: st.who ? person(st.who)?.name ?? null : null })), from: person(dir.me)?.name ?? "You", to: x?.p?.name ?? "there", role: x?.role ?? "owner",
-          link: `${publicOrigin()}/tickets`, links: [t.clientId && dir.clients.find((y) => y.id === t.clientId)?.name, t.companyId && dir.companies.find((y) => y.id === t.companyId)?.name].filter(Boolean) as string[] });
+          link: `${publicOrigin()}/tickets?ticket=…&kind=${isTask ? "task" : "ticket"}`, links: [t.clientId && dir.clients.find((y) => y.id === t.clientId)?.name, t.companyId && dir.companies.find((y) => y.id === t.companyId)?.name].filter(Boolean) as string[] });
         return (
           <div className="tdw-mail-back" onMouseDown={() => setNtPreview(false)}>
             <div className="tdw-mail" role="dialog" aria-modal="true" aria-label="The notice" onMouseDown={(e) => e.stopPropagation()}>
@@ -5338,7 +5471,17 @@ export function TicketDrawerById({ id, onClose }: { id: string; onClose: () => v
     window.addEventListener(DIR_EVENT, f);
     return () => { alive = false; window.removeEventListener(DIR_EVENT, f); };
   }, [id]);
-  if (!state?.t) return null;
+  if (!state) return null;
+  if (!state.t) return (
+    <DeskFloat onClose={onClose}>
+      <div className="tk-gone" role="status">
+        <TkIco d="search" />
+        <b>This ticket or task can't be opened</b>
+        <span>It was deleted, or it isn't shared with you. Ask whoever sent you the link.</span>
+        <button type="button" className="td-ghost" onClick={onClose}>Close</button>
+      </div>
+    </DeskFloat>
+  );
   return (
     <DeskFloat onClose={onClose}>
       <TicketDrawer inline ticket={state.t} dir={state.dir} types={state.types} ready={state.ready} onClose={onClose}
@@ -5850,6 +5993,17 @@ function SlidePane({ wide, children }: { wide: boolean; children: React.ReactNod
    Next's look: ink header with a lime tag, white card, the context and the steps, one lime button to open it. Inline
    styles and tables only, so Outlook, Gmail and phones all show it the same. */
 const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** The link a notice opens: the live site's Tickets page with that ticket / task open (and its list in view). */
+export function ticketLink(id: string, isTask: boolean): string {
+  return `${publicOrigin()}/tickets?ticket=${encodeURIComponent(id)}&kind=${isTask ? "task" : "ticket"}`;
+}
+
+/**
+ * The e-mail that tells the owner / a watcher about a new ticket or task. Built to survive every mail app:
+ * tables with bgcolor (not only CSS), the font on every cell (Outlook for Windows doesn't inherit it and falls
+ * back to Times), a "bulletproof" button (the coloured cell is the button, so Outlook keeps its size), a hidden
+ * preview line for the inbox, and the plain link under the button for apps that block buttons.
+ */
 export function ticketNoticeEmail(o: {
   isTask: boolean; ref: string; title: string; description: string; steps: { text: string; who?: string | null }[];
   priority: TaskPriority; due: string | null; from: string; to: string; role: "owner" | "watcher"; link: string; links: string[];
@@ -5860,35 +6014,45 @@ export function ticketNoticeEmail(o: {
   const due = o.due ? new Date(o.due).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : null;
   const prioTone: Record<TaskPriority, string> = { urgent: "#c23a2b", high: "#c9771f", normal: "#4a524e", low: "#7b8580" };
   const desc = o.description.trim();
-  const para = (s: string) => escHtml(s).replace(/\n{2,}/g, "</p><p style=\"margin:0 0 10px\">").replace(/\n/g, "<br>");
-  const fact = (k: string, v: string, tone = "#111815") => `<td style="padding:0 18px 0 0;vertical-align:top"><div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8a9a93;margin-bottom:4px">${k}</div><div style="font-size:14px;font-weight:600;color:${tone}">${escHtml(v)}</div></td>`;
-  const steps = o.steps.map((x, i) => `<tr><td style="padding:7px 0;vertical-align:top;width:40px"><span style="display:inline-block;min-width:26px;padding:3px 0;border-radius:7px;background:#f3f4f3;color:#4a524e;font-size:11px;font-weight:700;text-align:center">S${i + 1}</span></td><td style="padding:7px 0;font-size:14px;line-height:1.45;color:#111815">${escHtml(x.text)}${x.who ? ` <span style="color:#7b8580">· ${escHtml(x.who)}</span>` : ""}</td></tr>`).join("");
-  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f3f4f3">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f3;padding:28px 12px;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif">
-<tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:24px;overflow:hidden">
-<tr><td style="background:#111815;padding:22px 28px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td style="font-size:18px;font-weight:700;letter-spacing:-.02em;color:#ffffff">Next</td>
-    <td align="right"><span style="display:inline-block;padding:5px 12px;border-radius:999px;background:#d4f25f;color:#1f2a06;font-size:12px;font-weight:700">${o.isTask ? "New task" : "New ticket"} · ${escHtml(o.ref)}</span></td>
+  const F = "font-family:Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+  const para = (s: string) => escHtml(s).replace(/\n{2,}/g, `</p><p style="margin:0 0 10px;${F}font-size:14px;line-height:1.6;color:#111815">`).replace(/\n/g, "<br>");
+  const label = (k: string) => `<div style="${F}font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8a9a93;margin:0 0 4px">${k}</div>`;
+  const fact = (k: string, v: string, tone = "#111815") => `<td valign="top" style="padding:0 22px 8px 0;${F}">${label(k)}<div style="${F}font-size:14px;font-weight:600;color:${tone}">${escHtml(v)}</div></td>`;
+  const steps = o.steps.map((x, i) => `<tr><td valign="top" width="40" style="padding:7px 0;width:40px;${F}"><span style="${F}display:inline-block;min-width:26px;padding:3px 0;border-radius:7px;background:#f3f4f3;color:#4a524e;font-size:11px;font-weight:700;text-align:center">S${i + 1}</span></td><td valign="top" style="padding:7px 0;${F}font-size:14px;line-height:1.45;color:#111815">${escHtml(x.text)}${x.who ? ` <span style="color:#7b8580">· ${escHtml(x.who)}</span>` : ""}</td></tr>`).join("");
+  const href = escHtml(o.link);
+  const preheader = `${o.from} ${what}${due ? ` · due ${due}` : ""} · ${PRIORITY_LABEL[o.priority]} priority`;
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:#f3f4f3;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${escHtml(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f4f3" style="background:#f3f4f3"><tr><td align="center" style="padding:28px 12px;${F}">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:24px;border-collapse:separate">
+<tr><td bgcolor="#111815" style="background:#111815;padding:20px 28px;border-radius:24px 24px 0 0;${F}">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td style="${F}font-size:18px;font-weight:700;letter-spacing:-.02em;color:#ffffff">Next</td>
+    <td align="right" style="${F}"><span style="${F}display:inline-block;padding:5px 12px;border-radius:999px;background:#d4f25f;color:#1f2a06;font-size:12px;font-weight:700;white-space:nowrap">${o.isTask ? "New task" : "New ticket"} &middot; ${escHtml(o.ref)}</span></td>
   </tr></table>
 </td></tr>
-<tr><td style="padding:28px 28px 8px">
-  <div style="font-size:14px;color:#4a524e;margin-bottom:6px">Hi ${escHtml(o.to.split(/\s+/)[0] || o.to)},</div>
-  <div style="font-size:15px;color:#4a524e;margin-bottom:14px"><b style="color:#111815">${escHtml(o.from)}</b> ${what}${o.role === "watcher" ? " — you'll hear about what happens on it" : ""}.</div>
-  <div style="font-size:24px;font-weight:700;letter-spacing:-.03em;line-height:1.2;color:#111815;margin-bottom:18px">${escHtml(o.title)}</div>
-  <table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:20px"><tr>
+<tr><td style="padding:28px 28px 6px;${F}">
+  <p style="margin:0 0 6px;${F}font-size:14px;color:#4a524e">Hi ${escHtml(o.to.split(/\s+/)[0] || o.to)},</p>
+  <p style="margin:0 0 14px;${F}font-size:15px;line-height:1.5;color:#4a524e"><b style="color:#111815">${escHtml(o.from)}</b> ${what}${o.role === "watcher" ? " &mdash; you'll hear about what happens on it" : ""}.</p>
+  <h1 style="margin:0 0 18px;${F}font-size:24px;font-weight:700;letter-spacing:-.03em;line-height:1.2;color:#111815">${escHtml(o.title)}</h1>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr>
     ${fact("Priority", PRIORITY_LABEL[o.priority], prioTone[o.priority])}${due ? fact("Due", due) : ""}${o.links.length ? fact("For", o.links.join(" · ")) : ""}
   </tr></table>
 </td></tr>
-${desc ? `<tr><td style="padding:0 28px 8px"><div style="padding:16px 18px;border-radius:16px;background:#f7f8f7;font-size:14px;line-height:1.6;color:#111815"><div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8a9a93;margin-bottom:8px">Context</div><p style="margin:0 0 10px">${para(desc)}</p></div></td></tr>` : ""}
-${o.steps.length ? `<tr><td style="padding:12px 28px 4px"><div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8a9a93;margin-bottom:4px">Steps</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${steps}</table></td></tr>` : ""}
-<tr><td style="padding:22px 28px 30px">
-  <a href="${escHtml(o.link)}" style="display:inline-block;padding:14px 24px;border-radius:999px;background:#d4f25f;color:#1f2a06;font-size:15px;font-weight:700;text-decoration:none">Open the ${noun} in Next &rarr;</a>
+${desc ? `<tr><td style="padding:0 28px 8px;${F}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f7f8f7" style="background:#f7f8f7;padding:16px 18px;border-radius:16px;${F}">${label("Context")}<p style="margin:6px 0 0;${F}font-size:14px;line-height:1.6;color:#111815">${para(desc)}</p></td></tr></table></td></tr>` : ""}
+${o.steps.length ? `<tr><td style="padding:12px 28px 4px;${F}">${label("Steps")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${steps}</table></td></tr>` : ""}
+<tr><td style="padding:22px 28px 28px;${F}">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#d4f25f" style="background:#d4f25f;border-radius:999px;mso-padding-alt:14px 26px">
+    <a href="${href}" target="_blank" rel="noopener" style="${F}display:inline-block;padding:14px 26px;font-size:15px;font-weight:700;line-height:1.2;color:#1f2a06;text-decoration:none;border-radius:999px">Open the ${noun} in Next &rarr;</a>
+  </td></tr></table>
+  <p style="margin:16px 0 0;${F}font-size:12px;line-height:1.5;color:#8a9a93">Button not working? Open this link:<br><a href="${href}" target="_blank" rel="noopener" style="color:#4a524e;text-decoration:underline;word-break:break-all">${href}</a></p>
 </td></tr>
 </table>
-<div style="max-width:600px;padding:14px 8px;font-size:12px;color:#8a9a93;text-align:center">Sent from Next by ${escHtml(o.from)} · Reply in Next so everyone on the ${noun} sees it.</div>
-</td></tr></table></body></html>`;
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:14px 8px;${F}font-size:12px;color:#8a9a93">Sent from Next by ${escHtml(o.from)} &middot; reply in Next so everyone on the ${noun} sees it.</td></tr></table>
+</td></tr></table>
+</body></html>`;
   const text = `${o.from} ${what}: ${o.title} (${o.ref})\n${due ? `Due ${due} · ` : ""}Priority ${PRIORITY_LABEL[o.priority]}\n${desc ? `\n${desc}\n` : ""}${o.steps.length ? `\n${o.steps.map((x, i) => `S${i + 1}. ${x.text}`).join("\n")}\n` : ""}\nOpen it: ${o.link}`;
   return { subject, html, text };
 }
@@ -6151,6 +6315,7 @@ function MailPreview({ m, boxes, inline = false, wide = false, onWide, onClose, 
     return () => document.removeEventListener("keydown", k);
   }, [onClose]);
   const box = boxes.find((b) => b.id === m.mailboxId);
+  const body = useMailBody(m);
   const card = (
       <div className={`tm-modal ${inline ? "is-inline" : ""}`} role={inline ? "region" : "dialog"} aria-label="E-mail">
         <header className="tm-modal-h">
@@ -6164,7 +6329,7 @@ function MailPreview({ m, boxes, inline = false, wide = false, onWide, onClose, 
         </header>
         <h3 className="tm-modal-subj">{m.subject || "(no subject)"}</h3>
         {(m.to.length > 0 || m.cc.length > 0) && <p className="tm-modal-to">To {m.to.map((x) => x.email).join(", ")}{m.cc.length ? ` · Cc ${m.cc.map((x) => x.email).join(", ")}` : ""}</p>}
-        <div className="tm-modal-body">{m.html ? <MailFrame html={m.html} maxHeight={2000} /> : <p className="tm-card-snip">{m.snippet}</p>}<Attachments m={m} /></div>
+        <div className="tm-modal-body">{body.html ? <MailFrame html={body.html} maxHeight={2000} /> : <p className={`tm-card-snip ${body.loading ? "is-loading" : ""}`}>{m.snippet}</p>}<Attachments m={m} /></div>
         <footer className="tm-modal-f">
           <button type="button" className="td-ghost tm-f-opt" onClick={onIgnore} title="Ignore — hide it from the Inbox"><TkIco d="ban" /><span>Ignore</span></button>
           <button type="button" className="td-ghost tm-f-opt" onClick={onRule} title="Make a rule from this e-mail"><TkIco d="filter" /><span>Make a rule</span></button>
@@ -6185,7 +6350,7 @@ function MailPreview({ m, boxes, inline = false, wide = false, onWide, onClose, 
 /* ---- keyboard help ---- */
 const SHORTCUTS: [string, string][] = [
   ["N", "New ticket"], ["/", "Filter"], ["J / K", "Next / previous ticket"], ["Enter", "Open it"], ["E", "Resolve it"],
-  ["A", "Assign it to me"], ["X", "Select it (full view)"], ["I", "Inbox"], ["S", "Sync mail"], ["?", "This help"],
+  ["A", "Assign it to me"], ["X", "Select it (full view)"], ["P", "Pin it to the top (again: unpin)"], ["I", "Inbox"], ["S", "Sync mail"], ["?", "This help"],
 ];
 function ShortcutHelp({ onClose }: { onClose: () => void }) {
   useEffect(() => {

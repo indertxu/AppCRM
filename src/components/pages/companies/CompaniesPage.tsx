@@ -16,7 +16,7 @@ import {
   loadPrefs, savePref, setCompanyParent, syncCompanyBilling,
   companyStatus, type RelStatus, REL_SYSTEM, relLabel, relationshipOptions, sectorOptions, sourceOptions, guessSector, DEFAULT_SECTORS,
   listCrmOptions, addCrmOption, removeCrmOption, crmOptionUses, type CrmOption,
-  partnerCompanies, partnerList, setPartnerType, isPartnerTag,
+  partnerCompanies, partnerList, setPartnerType, isPartnerTag, listPartnerRates, partnerDefault, setPartnerRate, listPartnerDeals,
   loadHistory, type HistoryEntry, descendantsOf, groupRootOf,
   type Company, type Contact, type Employee, type CompanyField, type ContactField, type Billing,
   renameCustomValue, customList,
@@ -1408,6 +1408,8 @@ function CompanyEditor({ company, companies, employees, fields, contacts, contac
                   </span>
                 )}
               </div>
+              <PartnerBlock c={c} partnerTags={tags.filter(isPartnerTag)} onBroughtBy={(id) => set({ partner_id: id })}
+                onOpenDeal={(id) => leaveFor(() => navigate(`/sales?tracking=${id}`))} />
               <div className="dw-subh"><DwIcon name="euro" />Billing{billFilled && <span className="dw-pill is-ok">Set</span>}</div>
               <div className="dw-grid">
                 <div className={`dw-f ${mc("billing_name")}`}><label>Name{rq("billing_name")}</label>
@@ -2460,6 +2462,82 @@ const DW_ICON: Record<string, string> = {
   dot: "M12 12h.01",
   eye: "M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6zM12 14.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z",
 };
+/**
+ * A company's partner side, in its panel (one system with Settings › Companies page and the deals):
+ *  · a partner (it has a type switched on as a partner type): what it usually takes on a deal line — the
+ *    calculator starts from it — and the deals where it is the partner on a line;
+ *  · any other company: the partner that brought it ("Brought by"), which a deal line suggests as its partner.
+ */
+function PartnerBlock({ c, partnerTags, onBroughtBy, onOpenDeal }: {
+  c: Company; partnerTags: string[]; onBroughtBy: (id: string | null) => void; onOpenDeal: (id: string) => void;
+}) {
+  const isP = partnerTags.length > 0;
+  const [rate, setRate] = useState<{ mode: "percent" | "amount"; value: string } | null>(null);
+  const [saved, setSaved] = useState<"" | "saving" | "saved" | string>("");
+  const [pDeals, setPDeals] = useState<DealRef[] | null>(null);
+  const [partners, setPartners] = useState<{ id: string; name: string }[] | null>(null);
+  useEffect(() => {
+    let on = true;
+    if (isP && c.id) {
+      listPartnerRates().then((rs) => { if (!on) return; const d = partnerDefault(rs, c.id!); setRate({ mode: d?.mode ?? "percent", value: d ? String(d.value) : "" }); }).catch(() => setRate({ mode: "percent", value: "" }));
+      listPartnerDeals(c.id).then((d) => { if (on) setPDeals(d); }).catch(() => { if (on) setPDeals([]); });
+    }
+    if (!isP) partnerList().then((p) => { if (on) setPartners(p.filter((x) => x.id !== c.id)); }).catch(() => { if (on) setPartners([]); });
+    return () => { on = false; };
+  }, [isP, c.id]);
+  const saveRate = async (next: { mode: "percent" | "amount"; value: string }) => {
+    setRate(next);
+    if (!c.id) return;
+    setSaved("saving");
+    const v = Number(String(next.value).replace(",", "."));
+    const e = await setPartnerRate(c.id, Number.isFinite(v) && v > 0 ? { mode: next.mode, value: v } : null);
+    setSaved(e ?? "saved");
+  };
+  if (isP) return (
+    <div className="dw-pt">
+      <div className="dw-subh"><DwIcon name="users" />Partner<span className="dw-pill is-partner">{partnerTags.join(" · ")}</span></div>
+      {!c.id ? <p className="dw-empty-hint">Save the company first; then set what it takes and see its deals.</p> : (
+        <div className="dw-pt-grid">
+          <div className="dw-f">
+            <label>Usually takes on a deal line{saved === "saving" ? <span className="dw-f-assist">Saving…</span> : saved === "saved" ? <span className="dw-f-assist">Saved</span> : saved ? <span className="dw-f-assist is-bad">{saved}</span> : null}</label>
+            <div className="dw-pt-rate">
+              <span className="dw-seg" role="radiogroup" aria-label="Percent or amount">
+                {(["percent", "amount"] as const).map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={rate?.mode === m} className={rate?.mode === m ? "is-on" : ""}
+                    onClick={() => rate && void saveRate({ ...rate, mode: m })}>{m === "percent" ? "%" : "€"}</button>
+                ))}
+              </span>
+              <input inputMode="decimal" value={rate?.value ?? ""} disabled={!rate} placeholder={rate?.mode === "amount" ? "e.g. 500" : "e.g. 15"}
+                onChange={(e) => setRate((r) => (r ? { ...r, value: e.target.value } : r))}
+                onBlur={() => rate && void saveRate(rate)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+            </div>
+            <small className="dw-f-help">The calculator starts a line with this partner from it; each deal can change it.</small>
+          </div>
+          <div className="dw-f">
+            <label>Deals where it is the partner</label>
+            <DealRows deals={pDeals} empty="Not the partner on any deal line yet." onOpen={onOpenDeal} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  return (
+    <div className="dw-pt">
+      <div className="dw-subh"><DwIcon name="users" />Partner</div>
+      <div className="dw-grid">
+        <div className="dw-f dw-col2">
+          <label>Brought by partner</label>
+          <Select searchable value={c.partner_id ?? ""} onChange={(v) => onBroughtBy(v || null)} aria-label="Brought by partner"
+            placeholder={partners === null ? "Loading partners…" : partners.length ? "No partner" : "No partners yet"}
+            options={[{ value: "", label: "No partner" }, ...(partners ?? []).map((p) => ({ value: p.id, label: p.name })),
+              ...(c.partner_id && partners && !partners.some((p) => p.id === c.partner_id) ? [{ value: c.partner_id, label: "A company no longer typed as a partner" }] : [])]} />
+          <small className="dw-f-help">Its deals then offer this partner on their lines. Partners are the companies with a partner type (Settings › Companies page).</small>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function DwIcon({ name }: { name: string }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={DW_ICON[name] ?? ""} /></svg>;
 }

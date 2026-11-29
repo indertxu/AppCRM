@@ -476,8 +476,11 @@ export async function entryInvite(e: any, me: { id: string; email?: string | nul
   // what the person chose to leave out of the invite everyone sees (115_invite_bill_mode.sql); by default, what is billed
   const hide = new Set<string>(Array.isArray(e.outlook_hide) ? e.outlook_hide : ["billable"]);
   const KEY: Record<string, string> = { "Type of work": "work_type", How: "how", Meeting: "how", Client: "client", Company: "client", Project: "project", Phase: "phase", Tasks: "tasks", Role: "role", Billable: "billable", "Client people": "client_people", Contact: "contact", Team: "team", With: "with", Deal: "deal", Status: "status" };
-  const shown = details.filter(([k, v]) => !!v && !hide.has(KEY[k] ?? k));
-  const notesOut = hide.has("notes") ? "" : ((e.notes ?? "") as string);
+  // The calendar event (Outlook / Google) carries your notes and nothing else: no summary of the entry's settings.
+  // (`details` is kept, empty, for the callers; `hide` / KEY stay for older entries' saved choice and are not used.)
+  void hide; void KEY; void details;
+  const shown: [string, string][] = [];
+  const notesOut = String(e.notes ?? "").trim();
   const subject = isMeeting
     ? [companyName || contacts[0]?.name, e.name || e.title].filter(Boolean).join(" · ") || "Meeting"
     : [e.status === "cancelled" ? "Cancelled:" : "", [clientName || companyName, e.name || e.title || wtName || "Work"].filter(Boolean).join(" · ")].filter(Boolean).join(" ");
@@ -487,8 +490,8 @@ export async function entryInvite(e: any, me: { id: string; email?: string | nul
     online: e.meeting_kind === "teams" || e.meeting_kind === "meet",
     location: e.meeting_kind === "in_person" ? (companyName || clientName || undefined) : undefined,
     place: companyName || clientName,
-    workType: hide.has("work_type") ? "" : wtName, client: hide.has("client") ? "" : clientName || companyName, project: hide.has("project") ? "" : projectName,
-    phase: hide.has("phase") ? "" : phaseName, tasks: hide.has("tasks") ? "" : tasks.join(", "),
+    // empty on purpose: outlook-sync builds a summary table from these when no details are given
+    workType: "", client: "", project: "", phase: "", tasks: "",
   };
 }
 

@@ -6,16 +6,7 @@ import DatePicker from "../../framework/DatePicker";
 import { supabase } from "../../api/supabase";
 import { loadInactiveIds } from "../../framework/peopleStatus";
 import { busyAt, type BillMode, type Summon } from "./invitesApi";
-import { loadPrefs, savePref } from "../companies/companiesApi";
 
-/** What the Outlook event may show; the ones left out are kept in calendar_entries.outlook_hide. */
-const OUTLOOK_FIELDS: { k: string; label: string }[] = [
-  { k: "work_type", label: "Type of work" }, { k: "client", label: "Client" }, { k: "project", label: "Project" },
-  { k: "phase", label: "Phase" }, { k: "tasks", label: "Tasks" }, { k: "role", label: "Role" },
-  { k: "billable", label: "Billable time" }, { k: "client_people", label: "Client people" }, { k: "team", label: "Team" }, { k: "notes", label: "Notes" },
-];
-/** Left out unless you say otherwise: what anyone bills stays out of the invite. */
-const OUTLOOK_HIDE_DEFAULT = ["billable"];
 import { useAuth } from "../../api/AuthProvider";
 import { loadRoles } from "../settings/blueprintsApi";
 import {
@@ -336,13 +327,6 @@ const closeDate = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(
   const [summoned, setSummoned] = useState<Record<string, number>>({});
   /** Who decides what each colleague bills: you ("fixed") or they, when they accept ("they"). */
   const [summonMode, setSummonMode] = useState<Record<string, BillMode>>({});
-  /** What the Outlook event leaves out; a new entry starts from your last choice. */
-  const [olHide, setOlHide] = useState<string[]>(initial.outlookHide ?? OUTLOOK_HIDE_DEFAULT);
-  useEffect(() => {
-    if (initial.outlookHide) return;
-    loadPrefs().then((p) => { if (Array.isArray(p?.outlook_hide)) setOlHide(p.outlook_hide); }).catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const togOl = (k: string) => setOlHide((h) => { const n = h.includes(k) ? h.filter((x) => x !== k) : [...h, k]; void savePref("outlook_hide", n).catch(() => {}); return n; });
   const [summonNote, setSummonNote] = useState("");
   /** How the time is spent: on a call, on Teams, or in the room. */
   const [meetKind, setMeetKind] = useState<string>(initial.meetKind ?? "in_person");
@@ -690,7 +674,6 @@ startMin, endMin, type,
       taskId: taskIds.join(","),
      attendees: attendeeIds.join(","),
       summoned: Object.entries(summoned).map(([id, b]) => ({ id, billable: isClientWork ? Number(b) || 0 : 0, mode: isClientWork ? summonMode[id] ?? "fixed" : "fixed" })),
-      outlookHide: olHide,
       summonNote: summonNote.trim() || undefined,
       notes,
       name: name.trim(),
@@ -1361,22 +1344,6 @@ if (!pickedLine) {
                 </div>
               </div>
             )}
-            <div className="bm6-ol">
-              <label className="bm6-label">In the calendar invite <small>everyone invited sees it — tap to hide or show</small></label>
-              <div className="bm6-ol-chips">
-                {OUTLOOK_FIELDS.filter((f) => isClientWork || !["billable", "project", "phase", "tasks", "role", "client_people"].includes(f.k)).map((f) => {
-                  const off = olHide.includes(f.k);
-                  return (
-                    <button key={f.k} type="button" className={`bm6-ol-chip ${off ? "is-off" : ""}`} aria-pressed={!off} onClick={() => togOl(f.k)} title={off ? "Hidden in the invite — click to show" : "Shown in the invite — click to hide"}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{off
-                        ? <path d="M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M9.9 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.4-1.6" />
-                        : <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />}</svg>
-                      {f.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </>
         );
     }

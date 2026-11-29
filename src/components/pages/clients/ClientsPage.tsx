@@ -43,6 +43,7 @@ import { useNavSection, useClientEdit } from "../../framework/pageAccess";
 import { useInactiveIds } from "../../framework/peopleStatus";
 import LinkPopover, { captureLinkTarget, placeLink, type LinkTarget } from "../../framework/LinkPopover";
 import { CsCampaignBoard } from "./CsCampaigns";
+import { CsAudiencesView, csAudienceApply, loadCsAudiences, type CsAudienceRec } from "./CsAudiences";
 import CsFlowEditor, { CsFlowCalendar, flowOf, flowEmails, flowStats, flowHere, flowHasBranches, flowCount, flowDays, FIELD_CHIP, FIELD_GROUPS, type CsFlowNode } from "./CsFlow";
 import { NumInput } from "../../framework/NumInput";
 import { ColumnHead } from "../../framework/ColumnHead";
@@ -1937,7 +1938,11 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   /** The page header's slot: the tabs and buttons of this panel go up there (2026-11-26). */
   slot?: HTMLElement | null;
 }) {
-  const [view, setView] = useState<"sequences" | "blueprints" | "activity" | "cadence">("sequences");
+  const [view, setView] = useState<"sequences" | "blueprints" | "activity" | "cadence" | "audiences">("sequences");
+  /** saved audiences (166_cs_audiences.sql): made here or out of a campaign's report, taken by a campaign's first step */
+  const [auds, setAuds] = useState<{ rows: CsAudienceRec[]; ready: boolean }>({ rows: [], ready: true });
+  const reloadAuds = () => { void loadCsAudiences().then(setAuds); };
+  useEffect(() => { reloadAuds(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** cards or a list, for campaigns / sequences and blueprints — one switch in the header, remembered on this browser */
   const [layout, setLayoutRaw] = useState<"cards" | "list">(() => { try { return localStorage.getItem("cs-fu-layout") === "list" ? "list" : "cards"; } catch { return "cards"; } });
   const setLayout = (v: "cards" | "list") => { setLayoutRaw(v); try { localStorage.setItem("cs-fu-layout", v); } catch { /* private mode */ } };
@@ -1946,6 +1951,10 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   const [seqKind, setSeqKind] = useState<"all" | "campaign" | "sequence">("all");
   const [tpl, setTpl] = useState<Partial<CsTemplate> | null>(null);
   const [seq, setSeq] = useState<Partial<CsSequence> | null>(null);
+  /** the step the editor opens on (Send again › a new timing: "start") */
+  const [seqStep, setSeqStep] = useState<"start" | undefined>(undefined);
+  /** a report's "Send again": now, on a new timing, or just a copy */
+  const [againQ, setAgainQ] = useState<CsSequence | null>(null);
   /** Activity: filtered and sorted from its column headers, like the other lists */
   const [logOpen, setLogOpen] = useState<CsLogCol | null>(null);
   const [lf, setLf] = useState<CsLogFilter>(CS_LOG_NOF);
@@ -1985,6 +1994,10 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   const pName = (id: string | null | undefined) => (id ? people.find((p) => p.id === id)?.name ?? "Someone" : "—");
   const newSeq = (): Partial<CsSequence> => ({ name: "", active: false, audience: {}, steps: [newStep(templates[0]?.id ?? "", 0)], start_mode: "now", start_days: 30, repeat: false, recipients: "all", sender: "owner", log_contact: true, kind: "sequence" });
   const newCampaign = (): Partial<CsSequence> => ({ ...newSeq(), kind: "campaign", sender: "me" });
+  /** a new campaign that goes to a saved audience */
+  const campaignFor = (r: CsAudienceRec) => { const x = csAudienceApply(r, accounts); setSeq({ ...newCampaign(), name: r.name, audience: x.audience, ...(x.recipients ? { recipients: x.recipients } : {}) }); };
+  /** how many clients / people a rule reaches today */
+  const reachRule = (a: CsSequence["audience"]) => { const q = { audience: a ?? {}, recipients: "all" } as CsSequence; const fits = accounts.filter((c) => csFits(q, c)); return { clients: fits.length, people: fits.reduce((n, c) => n + csTo(q, c, null).length, 0) }; };
   /** a one-time campaign goes out now: its clients are taken in and sent it (a big one finishes within the hour) */
   const [sending, setSending] = useState<string | null>(null);
   /** "Send now" always asks twice (CsSendConfirm) */
@@ -2114,11 +2127,12 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   const mailWarn = mail && !mail.mail ? (mail.connected ? "Your Outlook has no mail permission — reconnect it with mail" : "Connect your Outlook (Settings › Interface)") : null;
   // one line, like Accounts: search · what you're looking at ▾ · Send what's due · New ▾
   const nCamp = sequences.filter((q) => q.kind === "campaign").length;
-  const viewLabel = view === "sequences" ? (seqKind === "campaign" ? "Campaigns" : seqKind === "sequence" ? "Sequences" : "All e-mails") : view === "blueprints" ? "Blueprints" : view === "activity" ? "Activity" : "Cadence";
+  const viewLabel = view === "sequences" ? (seqKind === "campaign" ? "Campaigns" : seqKind === "sequence" ? "Sequences" : "All e-mails") : view === "blueprints" ? "Blueprints" : view === "activity" ? "Activity" : view === "audiences" ? "Audiences" : "Cadence";
   const viewItems: CsDropItem[] = [
     { key: "all", label: "Campaigns & sequences", short: "Everything", group: "What sends", tile: true, hint: "Everything that sends e-mails", icon: "mail", n: sequences.length, on: view === "sequences" && seqKind === "all", onSelect: () => { setView("sequences"); setSeqKind("all"); } },
     { key: "camp", label: "Only campaigns", short: "Campaigns", group: "What sends", tile: true, hint: "One e-mail, sent once", icon: "send", n: nCamp, on: view === "sequences" && seqKind === "campaign", onSelect: () => { setView("sequences"); setSeqKind("campaign"); } },
     { key: "seq", label: "Only sequences", short: "Sequences", group: "What sends", tile: true, hint: "E-mails that go out by themselves", icon: "repeat", n: sequences.length - nCamp, on: view === "sequences" && seqKind === "sequence", onSelect: () => { setView("sequences"); setSeqKind("sequence"); } },
+    { key: "aud", label: "Audiences", group: "Around them", hint: "Who to send to — saved, or made from a campaign", icon: "users", n: auds.rows.length, on: view === "audiences", onSelect: () => setView("audiences") },
     { key: "bp", label: "E-mail blueprints", group: "Around them", hint: "The e-mails they're made of", icon: "page", n: templates.length, on: view === "blueprints", onSelect: () => setView("blueprints") },
     { key: "act", label: "Activity", group: "Around them", hint: "What went out, opened, failed", icon: "trend", n: sub.find((x) => x.key === "activity")?.n, on: view === "activity", onSelect: () => setView("activity") },
     { key: "cad", label: "Priorities & cadence", group: "Around them", hint: "How often each client hears from you", icon: "clock", on: view === "cadence", onSelect: () => setView("cadence") },
@@ -2161,7 +2175,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
               reach={(q) => { const fits = accounts.filter((c) => csFits(q, c)); return { clients: fits.length, people: fits.reduce((n, c) => n + csTo(q, c, null).length, 0) }; }}
               sending={sending} kind={seqKind} setKind={setSeqKind} search={fq} hideKinds layout={layout}
               onEdit={(q) => setSeq(q)} onSend={(q) => void sendCampaign(q)} onCopy={(q) => void dupSeq(q)} onDelete={(q) => void dropSeq(q)} onToggle={(q) => void toggleSeq(q)}
-              onOpenClient={onOpenClient}
+              onOpenClient={onOpenClient} onAudience={() => reloadAuds()} onAgain={(q) => setAgainQ(q)}
               empty={(
             <div className="cs4-fu-empty">
               <span className="csx-empty-ico"><CsIco n="mail" s={22} /></span>
@@ -2410,6 +2424,11 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
             );
           })()}
 
+          {view === "audiences" && (
+            <CsAudiencesView rows={auds.rows} ready={auds.ready} sequences={sequences} reach={reachRule} search={fq} onChanged={reloadAuds} onUse={campaignFor}
+              priorities={[...CS_PRIORITIES.map((p) => ({ k: p.key as string, l: p.label })), { k: "none", l: "No priority" }]}
+              health={HEALTH_KEYS.map((h) => ({ k: h.key, l: h.label }))} types={types} clients={accounts.map((c) => ({ id: c.id, name: c.name }))} />
+          )}
           {view === "cadence" && setts && (() => {
             // where every client stands against its own cadence right now
             const never = accounts.filter((c) => c.days == null).length;
@@ -2515,8 +2534,41 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
         const fits = accounts.filter((c) => csFits(confirmQ, c));
         return <CsSendConfirm q={confirmQ} clients={fits.length} people={fits.reduce((n, c) => n + csTo(confirmQ, c, null).length, 0)} templates={templates} sender={confirmQ.from_address || (confirmQ.sender === "owner" ? "each client's owner" : pName(me))} onCancel={() => setConfirmQ(null)} onSend={() => void doSend(confirmQ)} />;
       })()}
-      {seq && <CsSequenceEditor onAutoSaved={upSeq} onEditTemplate={(id) => { const t = templates.find((x) => x.id === id); if (t) setTpl(t); }} onSend={(q) => { setSeq(null); void sendCampaign(q); }} initial={seq} templates={templates} folders={folders} accounts={accounts} runs={runs} log={log} types={types} me={me} people={people}
-        onClose={() => setSeq(null)} onSaved={(q) => { upSeq(q); say(q.kind === "campaign" ? (q.launched_at ? `${q.name} saved` : `${q.name} saved as a draft — send it when you're ready`) : q.active ? `${q.name} saved — it's on` : `${q.name} saved`); }} onNewTemplate={() => { setSeq(null); setView("blueprints"); setTpl(newTpl()); }} />}
+      {againQ && (() => {
+        const q = againQ; const camp = q.kind === "campaign";
+        const base = { ...q, id: undefined, active: false, launched_at: null, launched_by: null } as Partial<CsSequence>;
+        const now = async () => { setAgainQ(null); const r = await saveCsSequence({ ...base, name: `${q.name} (again)` }); if (!r.row) { say(r.error ?? "Not saved"); return; } upSeq(r.row); void sendCampaign(r.row); };
+        const timing = () => { setAgainQ(null); setSeqStep("start"); setSeq({ ...base, name: `${q.name} (again)`, kind: "sequence", repeat: true, start_mode: camp ? "dates" : q.start_mode, audience: { ...(q.audience ?? {}), ...(camp ? { dates: [], dates_yearly: false } : {}) } }); };
+        const copy = () => { setAgainQ(null); void dupSeq(q); };
+        return createPortal(
+          <div className="cs14-back" onMouseDown={(e) => { if (e.target === e.currentTarget) setAgainQ(null); }} onKeyDown={(e) => { if (e.key === "Escape") setAgainQ(null); }}>
+            <div className="cs14" role="dialog" aria-modal="true" aria-label="Send it again">
+              <header><span className="cs14-i"><CsIco n="repeat" s={16} /></span><div><b>Send “{q.name}” again</b><i>Nothing goes out until you confirm.</i></div>
+                <button type="button" className="cs14-x" onClick={() => setAgainQ(null)} aria-label="Close"><CsIco n="x" s={14} /></button></header>
+              <div className="cs14-opts">
+                {camp && (
+                  <button type="button" className="cs14-o is-go" onClick={() => void now()} autoFocus>
+                    <span className="cs14-oi"><CsIco n="send" s={16} /></span>
+                    <span><b>Send it now</b><i>The same e-mails to whoever matches its audience today — you confirm twice before it goes.</i></span>
+                    <CsIco n="arrow" s={15} />
+                  </button>
+                )}
+                <button type="button" className="cs14-o" onClick={timing} autoFocus={!camp}>
+                  <span className="cs14-oi is-cal"><CsIco n="cal" s={16} /></span>
+                  <span><b>Choose when it goes out</b><i>On set dates (e.g. 1 January, 6 July), before each renewal, or once a client has gone quiet — then adjust anything else.</i></span>
+                  <CsIco n="arrow" s={15} />
+                </button>
+                <button type="button" className="cs14-o is-quiet" onClick={copy}>
+                  <span className="cs14-oi is-grey"><CsIco n="edit" s={16} /></span>
+                  <span><b>Just make a copy</b><i>A draft with the same settings, to change and send later.</i></span>
+                  <CsIco n="arrow" s={15} />
+                </button>
+              </div>
+            </div>
+          </div>, document.body);
+      })()}
+      {seq && <CsSequenceEditor onAutoSaved={upSeq} onEditTemplate={(id) => { const t = templates.find((x) => x.id === id); if (t) setTpl(t); }} onSend={(q) => { setSeq(null); void sendCampaign(q); }} initial={seq} startStep={seqStep} audiences={auds.rows} templates={templates} folders={folders} accounts={accounts} runs={runs} log={log} types={types} me={me} people={people}
+        onClose={() => { setSeq(null); setSeqStep(undefined); }} onSaved={(q) => { upSeq(q); say(q.kind === "campaign" ? (q.launched_at ? `${q.name} saved` : `${q.name} saved as a draft — send it when you're ready`) : q.active ? `${q.name} saved — it's on` : `${q.name} saved`); }} onNewTemplate={() => { setSeq(null); setView("blueprints"); setTpl(newTpl()); }} />}
       {tpl && <CsTemplateEditor initial={tpl} folders={folders} accounts={accounts} people={people} me={me} say={say} onClose={() => setTpl(null)} onSaved={(t) => { upTpl(t); }}
         onDelete={tpl.id ? () => { const t = templates.find((x) => x.id === tpl.id); setTpl(null); if (t) dropTpl(t); } : undefined} />}
     </div>
@@ -3724,8 +3776,8 @@ function CsSendConfirm({ q, clients, people, templates, sender, onCancel, onSend
   );
 }
 
-function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, types, me, people, onClose, onSaved, onAutoSaved, onNewTemplate, onSend, onEditTemplate }: {
-  initial: Partial<CsSequence>; templates: CsTemplate[]; folders: CsFolder[]; accounts: CsClient[]; runs: CsRun[]; log: CsMailLog[]; types: { id: string; name: string }[];
+function CsSequenceEditor({ initial, startStep, audiences = [], templates, folders, accounts, runs, log, types, me, people, onClose, onSaved, onAutoSaved, onNewTemplate, onSend, onEditTemplate }: {
+  initial: Partial<CsSequence>; startStep?: "who" | "start" | "mails" | "send"; audiences?: CsAudienceRec[]; templates: CsTemplate[]; folders: CsFolder[]; accounts: CsClient[]; runs: CsRun[]; log: CsMailLog[]; types: { id: string; name: string }[];
   me: string | null; people: Employee[];
   onClose: () => void; onSaved: (q: CsSequence) => void; onNewTemplate: () => void;
   /** open a step's e-mail blueprint, over the editor */
@@ -3753,7 +3805,7 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   /* one step at a time: who, when (recurring only), what happens, sent to and from */
   type SKey = "who" | "start" | "mails" | "send";
   const stepKeys: SKey[] = camp ? ["who", "mails", "send"] : ["who", "start", "mails", "send"];
-  const [stepK, setStepK0] = useState<SKey>(initial.id ? "mails" : "who");
+  const [stepK, setStepK0] = useState<SKey>(startStep && stepKeys.includes(startStep) ? startStep : initial.id ? "mails" : "who");
   const formRef = useRef<HTMLDivElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
   const setStepK = (k: SKey) => { setStepK0(k); formRef.current?.scrollTo({ top: 0 }); };
@@ -3795,7 +3847,16 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   const tog = (k: "priorities" | "types" | "health", v: string) => { const cur = a[k] ?? []; setA({ [k]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] }); };
   /** its e-mails, in order (for the summaries) */
   const steps: CsStep[] = flowEmails(nodes).map((n) => ({ id: n.id, template_id: n.template_id ?? "", wait_days: Number(n.wait_days) || 0 }));
-  const full = { ...q, audience: who === "picked" ? { clients: a.clients ?? [], exclude: a.exclude ?? [], exclude_emails: a.exclude_emails ?? [] } : { ...a, clients: [] } } as CsSequence;
+  const audTag = (a as any).audience_id ? { audience_id: (a as any).audience_id, audience_name: (a as any).audience_name } : {};
+  const full = { ...q, audience: who === "picked" ? { clients: a.clients ?? [], exclude: a.exclude ?? [], exclude_emails: a.exclude_emails ?? [], ...audTag } : { ...a, clients: [] } } as CsSequence;
+  /** take a saved audience: it's copied in (changing it here doesn't change the saved one) */
+  const takeAud = (id: string) => {
+    if (!id) { setQ((x) => { const { audience_id: _i, audience_name: _n, ...rest } = (x.audience ?? {}) as any; return { ...x, audience: rest }; }); return; }
+    const r = audiences.find((x) => x.id === id); if (!r) return;
+    const x = csAudienceApply(r, accounts);
+    setWho(x.who);
+    setQ((y) => ({ ...y, audience: { ...x.audience, quiet_days: (y.audience as any)?.quiet_days ?? null }, ...(x.recipients ? { recipients: x.recipients } : {}) }));
+  };
   /** everyone it would go to before anything is switched off by hand (the list on the right shows them all) */
   const cand = accounts.filter((c) => csFits({ ...full, audience: { ...full.audience, exclude: [] } } as CsSequence, c));
   const offC = new Set(a.exclude ?? []);
@@ -3808,6 +3869,7 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   /** what's wrong at a step (null: fine) */
   const problem = (k: SKey): string | null => {
     if (k === "who" && who === "picked" && !(a.clients ?? []).length) return "Pick the clients it goes to.";
+    if (k === "start" && !camp && q.start_mode === "dates" && !(a.dates ?? []).length) return "Add the dates it goes out on.";
     if (k === "mails") {
       if (!steps.some((s) => s.template_id)) return camp ? "Pick its first e-mail." : "Pick the e-mail of at least one step.";
       if (flowEmails(nodes).some((n) => !n.template_id)) return "Every e-mail step needs its blueprint.";
@@ -3820,7 +3882,7 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
      only takes changes that are complete, so a half-made step never goes out) */
   const idRef = useRef<string | undefined>(initial.id);
   const payload = (activate?: boolean) => ({ ...full, id: idRef.current, steps: steps.filter((s) => s.template_id), flow: { nodes }, from_address: fromBox || null,
-    active: camp ? !!q.launched_at : activate ?? !!q.active, ...(camp ? { repeat: false, start_mode: "now" as const } : {}) });
+    active: camp ? !!q.launched_at : activate ?? !!q.active, ...(camp ? { repeat: false, start_mode: "now" as const } : q.start_mode === "dates" ? { repeat: true } : {}) });
   const persist = async (activate?: boolean): Promise<{ row: CsSequence | null; error: string | null }> => {
     const r = await saveCsSequence(payload(activate));
     if (r.row) {
@@ -3884,6 +3946,21 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   const inNow = q.id ? runs.filter((r) => r.sequence_id === q.id && r.status === "active").length : 0;
   const clientOpts = accounts.map((c) => ({ value: c.id, label: c.name }));
   const before = q.start_mode === "before_renewal";
+  const onDates = q.start_mode === "dates";
+  const dates = [...(a.dates ?? [])].sort();
+  const yearly = a.dates_yearly !== false;
+  const [dateIn, setDateIn] = useState("");
+  const addDate = (v: string) => { if (/^\d{4}-\d{2}-\d{2}$/.test(v) && !dates.includes(v)) setA({ dates: [...dates, v].sort() }); setDateIn(""); };
+  const dLabel = (v: string, withYear: boolean) => new Date(v + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}) });
+  /** the next times it goes out (as the database works them out: 07:00 UTC) */
+  const nextDates = (() => {
+    const now = Date.now(), y0 = new Date().getFullYear(), out: number[] = [];
+    for (const d of dates) {
+      const [y, m, dd] = d.split("-").map(Number);
+      for (const yy of yearly ? [y0, y0 + 1] : [y]) { const t = Date.UTC(yy, m - 1, Math.min(dd, new Date(Date.UTC(yy, m, 0)).getUTCDate()), 7); if (t >= now - 12 * 3600e3) out.push(t); }
+    }
+    return out.sort((x, y) => x - y).slice(0, 4);
+  })();
   // the step-by-step guide: each step lights up the part of the editor it explains
   const [tour, setTour] = useState<number | null>(null);
   useEffect(() => {
@@ -3921,7 +3998,7 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
   const STEP_INFO: Record<SKey, { label: string; sub: string; title: string; lead: string }> = {
     who: { label: "Audience", sub: `${plural(fits.length, "client")} · ${ppl(people_n)}`, title: "Who gets it",
       lead: camp ? "Choose the clients. Everyone who matches when you press Send gets it, once. Switch a client or an address off in the list on the right." : "Which clients are in it. Priority, type and health only choose clients — they don't set any dates." },
-    start: { label: "Timing", sub: quietN ? `After ${quietN} quiet days` : before ? `${q.start_days ?? 60} days before renewal` : "As each client joins", title: "When it starts",
+    start: { label: "Timing", sub: onDates ? (dates.length ? `On ${plural(dates.length, "date")}${yearly ? " a year" : ""}` : "Pick the dates") : quietN ? `After ${quietN} quiet days` : before ? `${q.start_days ?? 60} days before renewal` : "As each client joins", title: "When it starts",
       lead: "The day each client's clock starts — the waits between steps count from it." },
     mails: { label: "Steps", sub: [plural(cnt.email, "e-mail"), cnt.branch ? plural(cnt.branch, "check") : "", cnt.task ? plural(cnt.task, "task") : "", flowEnd?.hi ? `${flowEnd.lo === flowEnd.hi ? "over" : "up to"} ${plural(flowEnd.hi, "day")}` : ""].filter(Boolean).join(" · "), title: "What happens",
       lead: camp ? "The first e-mail goes out when you press Send. Then follow-ups, and checks that go one way or another by whether the client opened or answered." : "E-mails, and checks that go one way or another by whether the client opened or answered. Each step waits its days after the one before." },
@@ -4017,6 +4094,15 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
               </div>
               {stepK === "who" && (
                 <section className={`cs5-step ${tourOn("who")}`} data-tour="who">
+                  {(
+                    <div className={`cs5-aud ${(a as any).audience_id ? "is-on" : ""}`}>
+                      <span className="cs5-aud-i"><CsIco n="users" s={15} /></span>
+                      <span className="cs5-aud-t"><b>{(a as any).audience_id ? `Audience: ${(a as any).audience_name ?? "saved"}` : "Use a saved audience"}</b>
+                        <i>{(a as any).audience_id ? "Copied in — change anything below and it's this campaign's own." : audiences.length ? `${audiences.length} saved — made in E-mails › Audiences, or from a campaign's report.` : "None saved yet — make one in E-mails › Audiences, or from a sent campaign's report › Create audience."}</i></span>
+                      <span className="cs5-aud-s"><Select size="sm" value={(a as any).audience_id ?? ""} onChange={(v) => takeAud(v)} searchable placeholder="Pick an audience…"
+                        disabled={!audiences.length} options={[{ value: "", label: audiences.length ? "None — choose below" : "No saved audiences" }, ...audiences.map((r) => ({ value: r.id, label: `${r.name} · ${r.kind === "people" ? `${r.members.length} people` : "by rule"}` }))]} /></span>
+                    </div>
+                  )}
                   <div className="cs5-seg2" role="radiogroup" aria-label="How clients are chosen">
                     <button type="button" role="radio" aria-checked={who === "filters"} className={who === "filters" ? "is-on" : ""} onClick={() => setWho("filters")}><span className="cs5-seg2-i"><CsIco n="grid" s={15} /></span><b>Clients that match</b><i>By priority, type and health</i></button>
                     <button type="button" role="radio" aria-checked={who === "picked"} className={who === "picked" ? "is-on" : ""} onClick={() => setWho("picked")}><span className="cs5-seg2-i"><CsIco n="check" s={15} /></span><b>Only the clients I pick</b><i>A hand-made list</i></button>
@@ -4060,9 +4146,37 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
               {stepK === "start" && !camp && (
                 <section className={`cs5-step ${tourOn("start")}`} data-tour="start">
                   <div className="cs4-opts cs4-sq-opts">
-                    <button type="button" className={!before ? "is-on" : ""} onClick={() => setQ((x) => ({ ...x, start_mode: "now" }))}><span className="cs4-sq-oi"><CsIco n="bolt" s={15} /></span><b>Right away</b><i>The day a client joins the sequence</i></button>
+                    <button type="button" className={!before && !onDates ? "is-on" : ""} onClick={() => setQ((x) => ({ ...x, start_mode: "now" }))}><span className="cs4-sq-oi"><CsIco n="bolt" s={15} /></span><b>Right away</b><i>The day a client joins the sequence</i></button>
                     <button type="button" className={before ? "is-on" : ""} onClick={() => setQ((x) => ({ ...x, start_mode: "before_renewal" }))}><span className="cs4-sq-oi"><CsIco n="cal" s={15} /></span><b>Before each renewal</b><i>A set number of days before the client's renewal date</i></button>
+                    <button type="button" className={onDates ? "is-on" : ""} onClick={() => setQ((x) => ({ ...x, start_mode: "dates" }))}><span className="cs4-sq-oi"><CsIco n="flag" s={15} /></span><b>On set dates</b><i>Days you pick — e.g. 1 January, 6 July, 30 November</i></button>
                   </div>
+                  {onDates && (
+                    <div className="cs5-dates">
+                      <div className="cs5-dates-h">
+                        <span className="cs5-dates-add">
+                          <input type="date" value={dateIn} onChange={(e) => setDateIn(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addDate(dateIn); }} aria-label="A date" />
+                          <button type="button" disabled={!dateIn} onClick={() => addDate(dateIn)}><CsIco n="plus" s={13} />Add date</button>
+                        </span>
+                        <button type="button" role="switch" aria-checked={yearly} className={`cs5-dates-y ${yearly ? "is-on" : ""}`} onClick={() => setA({ dates_yearly: !yearly })}>
+                          <span className={`csx-switch ${yearly ? "is-on" : ""}`} aria-hidden="true"><i /></span><span><b>Every year</b><i>{yearly ? "Same days each year" : "Only these exact days"}</i></span>
+                        </button>
+                      </div>
+                      {dates.length ? (
+                        <div className="cs5-dates-l">
+                          {dates.map((d) => (
+                            <span key={d} className="cs5-date">
+                              <span className="cs5-date-c"><b>{new Date(d + "T12:00:00").getDate()}</b><i>{new Date(d + "T12:00:00").toLocaleDateString("en-GB", { month: "short" })}</i></span>
+                              <span className="cs5-date-t"><b>{dLabel(d, !yearly)}</b><i>{yearly ? "every year" : new Date(d + "T12:00:00").getTime() < Date.now() - 864e5 ? "already passed" : "once"}</i></span>
+                              <button type="button" onClick={() => setA({ dates: dates.filter((x) => x !== d) })} aria-label={`Remove ${dLabel(d, true)}`} title="Remove"><CsIco n="x" s={12} /></button>
+                            </span>
+                          ))}
+                        </div>
+                      ) : <p className="cs5-dates-none">No dates yet — pick a day above and press Add date.</p>}
+                      <p className="cs4-help">{nextDates.length
+                        ? `Next: ${nextDates.map((t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })).join(" · ")}. On each one, every client it reaches gets it from e-mail 1, from about 08:00.`
+                        : dates.length ? "None of these days is still to come — add another, or switch on Every year." : "On each date, every client it reaches gets it from e-mail 1, from about 08:00."}</p>
+                    </div>
+                  )}
                   {before && (
                     <div className="cs4-inline cs4-sq-inline"><NumInput type="number" min={0} value={q.start_days ?? 60} onChange={(e) => setQ((x) => ({ ...x, start_days: Math.max(0, Number(e.target.value) || 0) }))} aria-label="Days before the renewal" /><span>days before the renewal <em>(signed products' terms, their deals' contracts, else the yearly anniversary)</em></span></div>
                   )}
@@ -4094,9 +4208,12 @@ function CsSequenceEditor({ initial, templates, folders, accounts, runs, log, ty
                   </div>
                   {flowView === "days" ? <CsFlowCalendar nodes={nodes} templates={templates} people={people} campaign={camp} startAt={sent ? new Date(q.launched_at!) : null} /> : <CsFlowEditor nodes={nodes} onChange={setNodes} templates={templates} folders={folders} people={people} campaign={camp} sent={sent}
                     startAt={sent ? new Date(q.launched_at!) : null}
-                    startText={camp ? (sent ? `Day 0 · sent ${csDate(q.launched_at!)}` : "Day 0 · when you press Send — the first e-mail goes out to everyone") : quietN ? `Day 0 · the day the client has gone ${quietN} days without contact${before ? ` (from ${q.start_days ?? 60} days before its renewal)` : ""}` : before ? `Day 0 · ${q.start_days ?? 60} days before the client's renewal` : "Day 0 · the day the client joins"}
+                    startText={camp ? (sent ? `Day 0 · sent ${csDate(q.launched_at!)}` : "Day 0 · when you press Send — the first e-mail goes out to everyone") : quietN ? `Day 0 · the day the client has gone ${quietN} days without contact${before ? ` (from ${q.start_days ?? 60} days before its renewal)` : ""}` : before ? `Day 0 · ${q.start_days ?? 60} days before the client's renewal` : onDates ? `Day 0 · each set date${dates.length ? ` (${dates.map((d) => dLabel(d, !yearly)).join(", ")})` : ""}` : "Day 0 · the day the client joins"}
                     stats={flowStats(log, q.id)} here={flowHere(runs, q.id)} onNewTemplate={onNewTemplate} onEditTemplate={onEditTemplate} />}
-                  {!camp && (
+                  {!camp && onDates && (
+                    <div className="cs5-box cs5-end"><div className="cs5-box-h"><b>At the end</b><i>It waits for the next date{yearly ? "" : " (once the last one has passed, it's done)"}.</i></div></div>
+                  )}
+                  {!camp && !onDates && (
                     <div className="cs5-box cs5-end">
                       <div className="cs5-box-h"><b>At the end</b><i>When a client has been through every step.</i></div>
                       <div className="cs4-opts is-sm">
@@ -4793,61 +4910,63 @@ export function CustomerSuccessPage() {
                         <span className="cs10-sum-p is-own">{c.owners.length ? <>{c.owners.slice(0, 3).map((o) => <CsAvatar key={o} id={o} name={pName(o)} tone={csTone(o)} size={20} />)}{pName(c.primary ?? c.owners[0]).split(" ")[0]}{c.owners.length > 1 ? <em>+{c.owners.length - 1}</em> : null}</> : "No owner"}</span>
                         <span className="cs10-sum-go">{stateOpen ? "Done" : "Edit"}<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
                       </button>
-                      {stateOpen && <div className="cs10-state-b">
-                      <div className="cs10-row">
-                        <span className="cs10-k">Health</span>
-                        {notReady ? <CsLocked what="Health tracking" /> : (
-                          <div className="cs10-seg" role="radiogroup" aria-label="Health">
-                            {(["green", "amber", "red"] as CsHealthStatus[]).map((st) => (
-                              <button key={st} type="button" role="radio" aria-checked={h?.status === st} className={`is-${st} ${h?.status === st ? "is-on" : ""}`} onClick={() => setHealth(c.id, { status: st })}><i />{HEALTH_TONE[st]}</button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      {!notReady && h && h.status !== "green" && (
-                        <div className="cs10-row is-sub">
-                          <span className="cs10-k">Why</span>
-                          <div className="cs10-why">
-                            <Select size="sm" value={h?.reason ?? ""} onChange={(v) => setHealth(c.id, { reason: v || null })} placeholder="Why?"
-                              options={[{ value: "", label: "No reason" }, ...CS_REASONS.map((r) => ({ value: r.key, label: r.label }))]} />
-                            <input key={`${c.id}-${h?.note ?? ""}`} className="cs10-in" defaultValue={h?.note ?? ""} placeholder="What's going on?"
+                      {stateOpen && <div className="cs13">
+                        <div className="cs13-r">
+                          <span className="cs13-k">Health</span>
+                          {notReady ? <CsLocked what="Health tracking" /> : <>
+                            <div className="cs13-seg" role="radiogroup" aria-label="Health">
+                              {(["green", "amber", "red"] as CsHealthStatus[]).map((st) => (
+                                <button key={st} type="button" role="radio" aria-checked={h?.status === st} className={`is-${st} ${h?.status === st ? "is-on" : ""}`} onClick={() => setHealth(c.id, { status: st })}><i />{HEALTH_TONE[st]}</button>
+                              ))}
+                            </div>
+                            {h && h.status !== "green" && (
+                              <span className="cs13-why">
+                                <Select size="sm" value={h.reason ?? ""} onChange={(v) => setHealth(c.id, { reason: v || null })} placeholder="Why?"
+                                  options={[{ value: "", label: "Why?" }, ...CS_REASONS.filter((r) => r.key !== "healthy").map((r) => ({ value: r.key, label: r.label }))]} />
+                              </span>
+                            )}
+                          </>}
+                        </div>
+                        {!notReady && h && h.status !== "green" && (
+                          <div className="cs13-r is-note">
+                            <span className="cs13-k">Note</span>
+                            <input key={`${c.id}-${h?.note ?? ""}`} className="cs13-in" defaultValue={h?.note ?? ""} placeholder="What's going on? A line for the team…"
                               onBlur={(e) => { if ((e.target.value || null) !== (h?.note ?? null)) setHealth(c.id, { note: e.target.value || null }); }}
                               onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
                           </div>
-                        </div>
-                      )}
-                      <div className="cs10-row">
-                        <span className="cs10-k">Priority</span>
-                        <div className="cs10-seg" role="radiogroup" aria-label="Priority">
-                          {CS_PRIORITIES.map((pp) => (
-                            <button key={pp.key} type="button" role="radio" aria-checked={c.priority === pp.key} className={`is-${pp.key} ${c.priority === pp.key ? "is-on" : ""}`} disabled={!ready}
-                              onClick={() => setPri([c.id], c.priority === pp.key ? null : pp.key)} title={`Every ${cs?.settings.priority_cadence[pp.key] ?? pp.days} days`}>
-                              {pp.label}<em>{cs?.settings.priority_cadence[pp.key] ?? pp.days} d</em>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="cs10-row">
-                        <span className="cs10-k">Owners</span>
-                        {notReady ? <CsLocked what="Client owners" /> : (
-                          <div className="cs10-owners">
-                            {c.owners.map((o) => (
-                              <span key={o} className={`cs10-owner ${c.primary === o ? "is-primary" : ""}`} title={c.primary === o ? "Primary · gets the follow-ups" : "Owner"}>
-                                <CsAvatar id={o} name={pName(o)} tone={csTone(o)} size={26} />
-                                <b>{pName(o).split(" ")[0]}</b>
-                                {c.primary === o ? <CsIco n="star" s={11} /> : <button type="button" className="cs10-mini" title="Make primary" aria-label={`Make ${pName(o)} primary`} onClick={() => makePrimary(c, o)}><CsIco n="star" s={11} /></button>}
-                                <button type="button" className="cs10-mini" title="Remove" aria-label={`Remove ${pName(o)}`} onClick={() => toggleOwner(c, o)}><CsIco n="x" s={11} /></button>
-                              </span>
-                            ))}
-                            {ownPick ? (
-                              <span className="cs10-pick">
-                                <Select size="sm" value="" onChange={(v) => { if (v) { toggleOwner(c, v); setOwnPick(false); } }} placeholder="Pick someone…" searchable
-                                  options={cat.pickable.filter((p) => !c.owners.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))} />
-                              </span>
-                            ) : <button type="button" className="cs10-add" onClick={() => setOwnPick(true)}><CsIco n="plus" s={12} />{c.owners.length ? "Add" : "Assign an owner"}</button>}
-                          </div>
                         )}
-                      </div>
+                        <div className="cs13-r">
+                          <span className="cs13-k">Priority</span>
+                          <div className="cs13-seg" role="radiogroup" aria-label="Priority">
+                            {CS_PRIORITIES.map((pp) => (
+                              <button key={pp.key} type="button" role="radio" aria-checked={c.priority === pp.key} className={`is-${pp.key} ${c.priority === pp.key ? "is-on" : ""}`} disabled={!ready}
+                                onClick={() => setPri([c.id], c.priority === pp.key ? null : pp.key)} title={c.priority === pp.key ? "Click again to clear it" : undefined}>
+                                {pp.label}<em>{cs?.settings.priority_cadence[pp.key] ?? pp.days} d</em>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="cs13-r">
+                          <span className="cs13-k">Owners</span>
+                          {notReady ? <CsLocked what="Client owners" /> : (
+                            <div className="cs13-own">
+                              {c.owners.map((o) => (
+                                <span key={o} className={`cs13-o ${c.primary === o ? "is-primary" : ""}`} title={c.primary === o ? "Primary · gets the follow-ups" : "Owner"}>
+                                  <CsAvatar id={o} name={pName(o)} tone={csTone(o)} size={24} />
+                                  <b>{pName(o).split(" ")[0]}</b>
+                                  {c.primary === o ? <span className="cs13-star"><CsIco n="star" s={11} /></span> : <button type="button" className="cs13-mini" title="Make primary" aria-label={`Make ${pName(o)} primary`} onClick={() => makePrimary(c, o)}><CsIco n="star" s={11} /></button>}
+                                  <button type="button" className="cs13-mini" title="Remove" aria-label={`Remove ${pName(o)}`} onClick={() => toggleOwner(c, o)}><CsIco n="x" s={11} /></button>
+                                </span>
+                              ))}
+                              {ownPick ? (
+                                <span className="cs13-pick">
+                                  <Select size="sm" value="" onChange={(v) => { if (v) { toggleOwner(c, v); setOwnPick(false); } }} placeholder="Pick someone…" searchable
+                                    options={cat.pickable.filter((p) => !c.owners.includes(p.id)).map((p) => ({ value: p.id, label: p.name }))} />
+                                </span>
+                              ) : <button type="button" className="cs13-add" onClick={() => setOwnPick(true)} title="Add an owner" aria-label="Add an owner"><CsIco n="plus" s={12} />{c.owners.length ? "" : "Assign"}</button>}
+                            </div>
+                          )}
+                        </div>
                       </div>}
                     </section>
 
@@ -5120,13 +5239,7 @@ export function CustomerSuccessPage() {
 
   const upsellsTab = () => (
     <CsPanel icon="trend" title="Upsell planning" sub={upView === "pipeline" ? "Every open opportunity, by stage" : "What each client has, and what we could sell them next"} tone="violet"
-      right={<>
-        <span className="csx-badge is-violet">{csShort(openUps.reduce((t, u) => t + u.est_value, 0))}/yr open</span>
-        <div className="csx-seg is-sm">
-          <button type="button" className={upView === "pipeline" ? "is-on" : ""} onClick={() => setUpView("pipeline")}><CsIco n="cols" s={12} />Pipeline</button>
-          <button type="button" className={upView === "matrix" ? "is-on" : ""} onClick={() => setUpView("matrix")}><CsIco n="grid" s={12} />Matrix</button>
-        </div>
-      </>}>
+      right={<span className="csx-badge is-violet">{csShort(openUps.reduce((t, u) => t + u.est_value, 0))}/yr open</span>}>
       {notReady ? <CsLocked what="Upsell planning" /> : upView === "matrix" ? (
         <div className="csx-matrix-wrap">
           <table className="csx-matrix">
@@ -5222,7 +5335,17 @@ export function CustomerSuccessPage() {
                 saved={csSaved} onSaved={saveCsSaved} openSignal={filtersTick} />
             </div>
           </div>
-        ) : tab === "followups" ? <div className="csa-fu-slot" ref={setFuSlot} /> : <span className="csa-bar-sp" />}
+        ) : tab === "followups" ? <div className="csa-fu-slot" ref={setFuSlot} /> : tab === "upsells" ? (
+          <div className="cl-bar-tools csa-tools csa-up-tools">
+            {/* Pipeline / Matrix: one sliding switch in the header (2026-11-29) */}
+            <div className={`csa-upv ${upView === "matrix" ? "is-matrix" : ""}`} role="tablist" aria-label="Upsells view">
+              <span className="csa-upv-knob" aria-hidden="true" />
+              <button type="button" role="tab" aria-selected={upView === "pipeline"} className={upView === "pipeline" ? "is-on" : ""} onClick={() => setUpView("pipeline")}><CsIco n="cols" s={14} />Pipeline</button>
+              <button type="button" role="tab" aria-selected={upView === "matrix"} className={upView === "matrix" ? "is-on" : ""} onClick={() => setUpView("matrix")}><CsIco n="grid" s={14} />Matrix</button>
+            </div>
+            <span className="csa-bar-sp" />
+          </div>
+        ) : <span className="csa-bar-sp" />}
         {tab !== "followups" && <CsOwnerPick value={scope === "mine" ? "__me" : owner} me={cat.me} people={cat.pickable}
           count={(id) => (!id ? all.length : all.filter((c) => c.owners.includes(id)).length)}
           onPick={(v) => { if (v === "__me") { setScope("mine"); setOwner(""); } else { setScope("all"); setOwner(v); } }} />}

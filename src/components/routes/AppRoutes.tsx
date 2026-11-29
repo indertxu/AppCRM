@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Routes, Route, Navigate, Outlet, useNavigate, useLocation } from "react-router-dom";
-import { supabase } from "../api/supabase";
+import { supabase, RETURN_TO_KEY, takeReturnTo } from "../api/supabase";
 import { useAuth } from "../api/authContext";
 import ProtectedRoute from "./ProtectedRoute";
 import LoginPage, { loginLaunching, JUST_SIGNED_IN_KEY, RESET_PATH, openedFromRecovery } from "../login/LoginPage";
@@ -26,10 +26,16 @@ const SuperAdminClient = lazy(() => import("../pages/superadmin/SuperAdminClient
 // If already logged in, /login redirects to the right landing page.
 function LoginRoute() {
   const { session, loading, isSuperadmin, roleLoading } = useAuth();
+  // already signed in (a session that turned up after the app sent you here): back to the page you were opening —
+  // a link from an e-mail to one task, say — not to home
+  let back: string | null = null;
+  try { back = session && !roleLoading ? sessionStorage.getItem(RETURN_TO_KEY) : null; } catch { back = null; }
+  if (back && (isSuperadmin ? !back.startsWith("/superadmin") : back.startsWith("/superadmin"))) back = null;
+  useEffect(() => { if (back) takeReturnTo(); }, [back]);
   // signing in right now: the sign-in page plays its launch and leaves by itself
   if (loginLaunching()) return <LoginPage />;
   if (loading || (session && roleLoading)) return null;
-  if (session) return <Navigate to={isSuperadmin ? "/superadmin" : "/home"} replace />;
+  if (session) return <Navigate to={back ?? (isSuperadmin ? "/superadmin" : "/home")} replace />;
   return <LoginPage />;
 }
 

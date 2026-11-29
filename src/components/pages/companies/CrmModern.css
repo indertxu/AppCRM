@@ -841,3 +841,15 @@ html :is(.co.co-mod, .ct.ct-mod) :is(.co-scroll, .ct-scroll)::-webkit-scrollbar,
 html :is(.co.co-mod, .ct.ct-mod) :is(.co-scroll, .ct-scroll)::-webkit-scrollbar-track, html :is(.co.co-mod, .ct.ct-mod) :is(.co-scroll, .ct-scroll).is-fit::-webkit-scrollbar-track { background: transparent; }
 html :is(.co.co-mod, .ct.ct-mod) :is(.co-scroll, .ct-scroll)::-webkit-scrollbar-thumb, html :is(.co.co-mod, .ct.ct-mod) :is(.co-scroll, .ct-scroll).is-fit::-webkit-scrollbar-thumb { background: rgba(17, 24, 21, 0.16); border: 0; border-radius: 999px; }
 html :is(.co.co-mod, .ct.ct-mod) :is(.co-scroll, .ct-scroll).is-fit::-webkit-scrollbar-thumb:hover { background: rgba(17, 24, 21, 0.28); }
+
+/* the company panel's partner side: what a partner takes and its deals, or who brought this company */
+.dw.dw-mod .dw-pill.is-partner { background: #fde4ec; color: #a3204d; font-size: 11px; font-weight: 650; }
+.dw.dw-mod .dw-pt-grid { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 14px 22px; align-items: start; }
+.dw.dw-mod .dw-pt-rate { display: flex; align-items: center; gap: 8px; }
+.dw.dw-mod .dw-pt-rate input { flex: 1 1 auto; min-width: 0; }
+.dw.dw-mod .dw-seg { flex: none; display: inline-flex; padding: 3px; border-radius: 999px; background: #f4f6f5; }
+.dw.dw-mod .dw-seg button { min-width: 36px; height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 13px; font-weight: 650; color: #5f706a; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.dw.dw-mod .dw-seg button.is-on { background: #fff; color: #0b241a; box-shadow: 0 2px 6px -3px rgba(11, 36, 26, 0.35); }
+.dw.dw-mod .dw-f-help { display: block; margin-top: 6px; font-size: 11.5px; line-height: 1.45; color: #8a9a93; }
+.dw.dw-mod .dw-f > label .dw-f-assist.is-bad { color: #c23a2b; }
+@media (max-width: 900px) { .dw.dw-mod .dw-pt-grid { grid-template-columns: 1fr; } }

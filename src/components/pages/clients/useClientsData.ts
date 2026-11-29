@@ -949,10 +949,12 @@ export interface CsAudience {
   quiet_days?: number | null;
   /** with quiet_days: a client's round stops as soon as someone is in touch (default on) */
   quiet_stop?: boolean;
+  /** start_mode "dates" (167_cs_start_dates.sql): the days it starts on ("YYYY-MM-DD"), every year unless dates_yearly is false */
+  dates?: string[]; dates_yearly?: boolean;
 }
 export interface CsSequence {
   id: string; name: string; active: boolean; audience: CsAudience; steps: CsStep[];
-  start_mode: "now" | "before_renewal"; start_days: number; repeat: boolean;
+  start_mode: "now" | "before_renewal" | "dates"; start_days: number; repeat: boolean;
   recipients: "main" | "all" | "billing"; sender: "owner" | "me"; log_contact: boolean;
   created_by?: string | null; created_at?: string;
   /** sequence: recurring, by itself · campaign: one e-mail, sent once when you press Send (108_cs_campaigns.sql) */

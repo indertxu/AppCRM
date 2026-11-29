@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **163**  ← update this line when you claim one (and say which file in the log).
+Next free number: **168** (164–165 Base, 166–167 Enterprise)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -193,6 +193,8 @@ Next free number: **163**  ← update this line when you claim one (and say whic
 | 161 | sql/161_line_bill_to.sql | Enterprise | `bill_to jsonb` on client_products and tracking_potential_services (handoff: who each line is invoiced to) — applied |
 | 162 | sql/162_license_bills.sql | Enterprise | `license_bills`: one row per billed licence period (Billing › Licenses) — to apply |
 | 163 | sql/163_cs_mail_signals.sql | Enterprise | What comes back that isn't the client: `client_contacts_log.auto_kind/preview`, `cs_email_log.auto_reply_at/auto_kind/bounced_at`, tables `mail_signals`, `mail_signal_sync`, `contact_mail_issues`, `mail_previews`; `cs_auto_subject()`, `cs_mark_replies()` leaves automatic replies out, `cs_apply_mail_signals()`, `mail_signals_due()` + pg_cron mail-signals-hourly (:03) — applied 2026-11-28 23:50 (existing data fixed: 38 automatic replies marked, 55 replies that were only automatic taken back) |
+| 166 | sql/166_cs_audiences.sql | Enterprise | `cs_audiences` (saved CS audiences: by rule or a list of people made from a sent campaign; RLS tenant_all, set_tenant_id) — applied 2026-11-29 22:05 |
+| 167 | sql/167_cs_start_dates.sql | Enterprise | cs_sequences.start_mode 'dates' (check widened), `cs_next_date()`, triggers `cs_runs_on_dates` (cs_sequence_runs) and `cs_seq_dates_moved` (cs_sequences) — applied 2026-11-29 22:30 |
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
@@ -208,21 +210,60 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 00:10 · Enterprise · Partners: only real partner types count (246 → 30); a partner side in the company panel
+- files: src/components/pages/companies/CompaniesPage.tsx, src/components/pages/companies/companiesApi.ts, src/components/pages/companies/CrmModern.css, src/components/framework/LineCalcModal.tsx
+- DB (data only, Konsolidator tenant): crm_options.is_partner switched OFF for "2. Potential Partner Portugal", "3. Potential Partner Spain", "4. Potential Partner Italy", "5. Pot Partners LATAM", "999. Lost - Partner", "Lost Partner" (77_partner_tag.sql had switched on every type called "…partner…"). Partner types now: Partner, 6. Partner Portugal, 7. Partner Spain, 9. Partner LATAM → 30 partners (were 246). Companies keep all their types; nothing deleted; reversible from Settings › Companies page.
+- Everywhere partners show reads the same list (`partnerList()`: settings count, deal-line partner in the calculator, "Client or partner" on tickets / tasks, "…partner…" dropdown fields), so all follow.
+- Company panel › Company information › Partner (new `PartnerBlock`): a partner shows what it usually takes on a deal line (% / €, `partner_rates` general rate — editable again; the calculator starts from it) and the deals where it is the partner on a line (`listPartnerDeals`); any other company gets "Brought by partner" (companies.partner_id, saved with the company; a deal line then suggests it).
+- Calculator: a line whose partner is no longer typed as one shows that company's name ("· no longer a partner type"), not "Partner (no longer tagged)" (Excelia, typed "Lost Partner", is on deal lines).
+- tags: DB / PORT? (src/base has its own companies page and LineCalcModal)
+- deploy: written to the Mac · data change applied in Supabase · user to commit
+
 ### 2026-11-29 — Base Calendar → Outlook / Google: only the notes go in the event
 - `api/outlookSync.ts` (`syncCalendarEntry`): no more details table (type of work, client, project, phase, tasks, role, billable, client people, contact, team, status) nor the older loose fields (`workType`, `client`, `project`, `phase`, `tasks` — the `outlook-sync` function builds the table from those when `details` is empty). The event carries the subject, time, attendees, location / Teams and the entry's optional **notes** only. Queries it no longer needs dropped.
 - `api/calendarPush.ts` (`eventFor`, Google): the description is the optional notes only (no "Work · client", "Billable", "With:", "Logged in Next").
 - Reason: an invited client could read how the entry was set up. Existing events change on their next sync (any edit of the entry). The `outlook-sync` function still adds its one-line footer "Synced from the CRM calendar" (shared function, left as is — Enterprise's call).
 
+### 2026-11-29 23:40 · Enterprise · Calendar → Outlook / Google: the event carries only your notes (no summary of the entry)
+- files: src/components/api/outlookSync.ts, src/components/api/calendarPush.ts, src/components/pages/sales/sales/salesApi.ts, src/components/pages/calendar/BookingModal.tsx
+- `entryInvite()` no longer puts a details table (type of work, client, project, phase, tasks, role, billable, people, team…) in the event: details empty, and the legacy fields (workType / client / project / phase / tasks) empty too, since outlook-sync builds the same table from them when no details come. The body is the entry's notes only. Google: description = the notes only (no details, no "Teams link…" / "Logged in Next" lines; Next still finds its events by extendedProperties.nextEntry).
+- Deal meetings (`syncMeetingToOutlook`): body = the meeting's note only (no Meeting / Deal / Client rows); the subject is sent explicitly, the same as outlook-sync used to make it.
+- Booking window: the "In the calendar invite — tap to hide or show" chips are gone (calendar_entries.outlook_hide is no longer read or written; column kept).
+- Outlook still adds its small grey "Synced from the CRM calendar" line (outlook-sync, not deployed here): it is how Next tells its own events from Outlook's.
+- tags: PORT? (src/base has its own copies of the calendar / salesApi)
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 — Base Billing: company logos as big as in Orbit
 - `pages/billing/BillingModern.css`: a logo's picture now fills ~78% of its circle (padding 11%, was 18%: 28px in a 36px mark, as Orbit's `.co-avatar.has-logo img`), Orbit's ring and soft shadow, 6px corners on the picture. Applies to every Billing logo (lists, cards, the opened row).
+
+### 2026-11-29 23:30 · Enterprise · Tickets & Tasks: the "new task / ticket" e-mail redone for every mail app; its link opens the task itself
+- files: src/components/pages/homepage/shared/HomeTodo.tsx, src/components/pages/homepage/shared/TicketsModern.css, src/components/routes/AppRoutes.tsx
+- The notice e-mail (`ticketNoticeEmail`): head with charset / viewport / light colour scheme, a hidden preview line, tables with bgcolor, the font on every cell (Outlook for Windows fell back to Times), a "bulletproof" button (the coloured cell is the button) and the plain link under it ("Button not working? Open this link").
+- The link: `ticketLink(id, isTask)` → `<live site>/tickets?ticket=<id>&kind=task|ticket` (was without kind; the WhatsApp notice uses it too). The Tickets page, when the linked one isn't in the list it loaded (resolved long ago, say), opens it by itself (TicketDrawerById); one that can't be read says so ("deleted, or not shared with you") instead of showing nothing.
+- KERNEL (AppRoutes › LoginRoute, backwards compatible): when a session turns up while on /login, it now goes back to the page you were opening (np-return-to, as the sign-in already did) instead of always /home.
+- tags: KERNEL / PORT?
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-29 — Base Billing: ticks centred for real; Logged opens right
 - `pages/billing/BillingModern.css`: the tick sat top-left in its circle because `.bz-cl > span` (Billing.css) makes every span in the name cell a column flex — `.bz-cl > span.bz-check` is a grid again, svg centred (row and header).
 - `pages/billing/BillingPage.tsx` (Logged): switching Products → Hours reset the grouping to "By person" without saving it, so a reload opened Hours grouped "by product" (a broken table until you switched modes). The stored grouping is now checked against the mode on open (`groupFits`), and the reset is saved. A stored header filter / sort on a column the mode doesn't have (e.g. Delivered) is ignored instead of applied.
 
+### 2026-11-29 23:20 · Enterprise · Tickets & Tasks: pinned rows lead the whole list; the Inbox no longer downloads every e-mail body
+- files: src/components/pages/homepage/shared/HomeTodo.tsx, src/components/pages/homepage/shared/TicketsModern.css
+- List: a pinned row now goes to the very top of the list (highlighted, no heading of its own), not just the top of its due group — pinning one under "Later" / "No due date" looked like nothing happened. The board keeps them on top of their own column. A pin made while your saved pins are still loading is no longer overwritten when they arrive.
+- Speed: the Inbox list was read with `select *` — 300+ e-mails with their HTML bodies, 12–24 MB per visit, read 2–3 times on every open. It now reads every column but `body_html`; an e-mail's body is read when you open it (`loadMailBody`, kept for the session; the preview text shows meanwhile). Segment / rule "body contains" tests on the Inbox list now look at the preview text only.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 — Base Billing lists in Orbit's look; the tick lives on the logo
 - `pages/billing/BillingModern.css`: rows 58px, round marks 36px, names 14px (as Companies / Contacts). The row tick (round, lime when on) sits on the logo: it shows on hover, on picked rows and on every row while something is picked (the logo fades) — no column of its own. Header tick over the marks' column, the label in line with the names. Header labels never clip (whole words, arrows hang to the right).
 - `pages/billing/BillingPage.tsx`: Invoiced and To invoice lists centred (head + cells), like Logged; BzList marks `has-check` / `is-picking`. The client/person split colours (`SEG`) are Next greens and limes only.
+
+### 2026-11-29 23:10 · Enterprise · Tickets & Tasks: pinned ones stay in their own column / group, on top and highlighted
+- files: src/components/pages/homepage/shared/HomeTodo.tsx, src/components/pages/homepage/shared/TicketsModern.css
+- Replaces the separate "Pinned" group / row of 23:00: a pinned ticket or task now leads its own board column (stage) or list group (Overdue, Today…), newest pin first, and is highlighted — cards get a lime ring and wash with a "Pinned" pill in the corner, rows a lime wash with a lime left edge. Pin / unpin, the P key and the selection bar's Pin are unchanged.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-29 — Base Billing › Invoiced: picking several, and a bottom bar to act on them
 - **DB (applied):** `sql/166_base_invoice_expected.sql` — `invoices.expected_date date` (nullable, additive): when the client said they'll pay.
@@ -231,6 +272,20 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - `pages/billing/BillingModern.css`: ticks centred (svg as a block, tick drawn in the middle), no text selection on shift-click, the "expected" pill.
 - `pages/companies/CompaniesPage.tsx/.css` (shared): `BulkBar` takes an optional `note` (a figure after the count — Billing shows the amount) + `.bk-note`. Contacts / Companies unchanged.
 
+### 2026-11-29 23:00 · Enterprise · Tickets & Tasks: pin tickets / tasks to the top
+- files: src/components/pages/homepage/shared/HomeTodo.tsx, src/components/pages/homepage/shared/TicketsModern.css
+- A pin on every row (shows on hover, stays when pinned), on every board card, in the selection bar (Pin / Unpin the picked ones) and the P key. Pinned ones (newest pin first) lead the list as a "Pinned" group, and ride in a "Pinned" row above the board's columns (each card shows its status; drag one onto a column to change it). Filters still apply.
+- Pins are per person, kept in `profiles.prefs["desk.pins"]` (no SQL), shared live by every desk on the page (`desk-pins` event).
+- tags: PORT? (src/base has its own HomeTodo copy)
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 22:50 · Enterprise · Tickets & Tasks: opens faster, and shows it is loading instead of zeros
+- files: src/components/pages/homepage/shared/HomeTodo.tsx
+- The counts, "Mine" and the empty state need to know who you are (the directory). Tickets usually arrived first, so the page showed "Tickets 0 · Tasks 0 · No conversations waiting on you" until the directory came. Now the desk keeps its loading state (skeleton rows, dots on the counts) until both have arrived; if the directory fails it falls back instead of loading forever.
+- Faster: `loadTickets()` now shares one read among callers at the same moment (the page read every table twice on open) and keeps the last result (`ticketsNow()`), so the desk opens again at once and refreshes behind; the same for the directory (`directoryNow()`) and the Inbox (`inboxNow()`). All of it is cleared on sign-out. `loadDirectory()` asks for the session, the people/clients/projects and the search check all at once (was one round trip after another). The Inbox's sender → contact lookup uses an exact `in("email", …)` instead of one `ilike` per address (2.4 s → a quick read; addresses are stored lower case).
+- tags: PORT? (src/base has its own HomeTodo copy)
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 — Base Billing › Logged: the opened row's table runs day 1 first
 - `pages/billing/BillingPage.tsx` (TimeDetail): Entries now go oldest day first, the same way as the month chart beside it (a header's sort still overrides).
 
@@ -238,14 +293,39 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - `pages/billing/BillingModals.css`: window `100vw-24px` × `100vh-24px`; body in three columns — figures + pickers (270–310px), the month (260–320px), Entries (rest, full height). The month is one row a day: day + weekday, a bar (invoiced green / to bill lime) that grows in on open (staggered), the amount; weeks split on Mondays, weekends hatched, today marked, hover tints, the picked day in ink. Narrower set of table columns between 1101–1440px.
 - `pages/billing/BillingPage.tsx` (TimeDetail): the vertical month replaces the bars; hovering a day highlights its rows in the table and scrolls the first into view; hovering a row lights its day. Footer: busiest day, "Every day" when one is picked.
 
+### 2026-11-29 22:40 · Enterprise · Customer success › Upsells: Pipeline / Matrix switch in the page header
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- The Pipeline / Matrix choice moved from the Upsell planning card to the page header (next to the title), as one sliding switch (`.csa-upv`); the card keeps only the "€…/yr open" figure.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 — Base Billing › Logged: the opened row filters from its column headers
 - `pages/billing/BillingPage.tsx` (TimeDetail): the To bill / Invoiced and delivery segments, the filter chips and "Invoice these N" are gone (invoicing happens elsewhere). The table's headers (Day, Client/Person, Work/Product, Delivery, Invoice, Hours/Units) are `ColumnHead`s on a local FView: sort + filter like every list. Header filters count everywhere (figures, pickers, bars); a header sort orders the table flat. "Clear filters" in the table head when anything narrows it.
 - `pages/billing/BillingModals.css`: segment / chips / invoice-bar styles removed; `body:has(.bzt3) .ch-menu { z-index: 3200 }` so the header menus open above the window; wider number column.
+
+### 2026-11-29 22:30 · Enterprise · Customer success › sequences "On set dates"; "Send again" asks now / new timing / copy; saved audience always offered in step 1 — SQL 167
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css, src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/useClientsData.ts, sql/167_cs_start_dates.sql (new)
+- **DB** SQL 167 (applied): cs_sequences.start_mode may be 'dates' (check widened). `cs_next_date(audience, from)` (07:00 UTC on each audience.dates "YYYY-MM-DD"; audience.dates_yearly default true repeats month/day yearly; 29 Feb → 28 Feb). Trigger `cs_runs_on_dates` (before insert/update on cs_sequence_runs): a client joining a 'dates' sequence or starting a new round (back to node 0) waits for the next date; none left → done. Trigger `cs_seq_dates_moved` (after update on cs_sequences): dates changed → waiting runs move. cs-engine unchanged (v12): the DB sets next_at. Tested in a rolled-back DO block.
+- Editor › Timing: third option "On set dates" — add days with a date picker, chips (day · month), Every year switch, the next 4 sends listed; saved with repeat = true; "At the end" says it waits for the next date. Works with "Only once a client has gone quiet".
+- Report › "Send again" (campaigns and sequences) opens a choice: Send it now (copy + the usual double confirm), Choose when it goes out (a recurring copy opened on the Timing step, campaigns preset to set dates), Just make a copy. New editor prop startStep.
+- Step 1 "Use a saved audience" is always shown (disabled with a hint when none is saved).
+- tags: DB · PORT?
+- deploy: SQL applied in Supabase · written to the Mac · user to commit
 
 ### 2026-11-29 — Base Billing › Logged: the opened row redone (c)
 - `pages/billing/BillingPage.tsx` (TimeDetail): Next colours only. Left: a pine hero (total + invoiced / to-bill meter), two tiles, and the pickers (`Picker`): every option listed while they fit; once they wouldn't (measured with a ResizeObserver), a multi-select dropdown with search. Client/person and service/product filters are now multi-select (Sets).
 - Right: the month bars split invoiced (green) / to bill (lime) with a legend; one plain table (Day · Client/Person · Work/Product · Delivery · Invoice · Hours/Units), the day written once per group, vertical scroll only. Filter chips + "Invoice these N" in one bar.
 - `pages/billing/BillingModals.css`: old bzt2 body styles replaced by `.bzt3-*` (header styles kept).
+
+### 2026-11-29 22:05 · Enterprise · Customer success › E-mails: Audiences (saved, or made from a sent campaign) usable in campaigns; list columns centred — SQL 166
+- files: src/components/pages/clients/CsAudiences.tsx (new), src/components/pages/clients/CsAudiences.css (new), src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css, src/components/pages/clients/ClientsPage.tsx, sql/166_cs_audiences.sql (new)
+- **DB** SQL 166 `cs_audiences` (applied): id, tenant_id (set_tenant_id trigger, RLS tenant_all), name, description, kind 'rules' | 'people', rules jsonb (same shape as cs_sequences.audience), members jsonb [{client_id, email, name}], source_sequence_id → cs_sequences (set null), source_filter jsonb, created_by/at, updated_at. Additive only.
+- E-mails › view menu › **Audiences**: cards (people / clients / saved), New audience by rule (priority, health, type, clients) with today's reach, Rename / Edit / Delete, "New campaign" to that audience.
+- A sent campaign / sequence's report › **Create audience** (under To update): who = got it / opened / didn't open / clicked / didn't click / replied / didn't reply / automatic reply / didn't arrive (any / all), which e-mail of the flow, version, date range (of the action or of the send), clients, leave out "To update" addresses, save as these people or their whole clients; live list on the right; custom name.
+- Campaign editor › step 1 (Audience): "Use a saved audience" drop-down — copied into the campaign's own audience (cs_sequences.audience gets audience_id / audience_name for the label; people lists become picked clients + every other address switched off, recipients "all"). cs-engine unchanged. Note: a person in a list whose address isn't among their client's contacts any more isn't sent to.
+- Campaigns & sequences list: figures, From and their titles centred under each column.
+- tags: DB · PORT?
+- deploy: SQL applied in Supabase · written to the Mac · user to commit
 
 ### 2026-11-29 — Base Billing › Logged: the opened row is wider and full height
 - `pages/billing/BillingPage.tsx` (TimeDetail): body split into `.bzt2-side` (figures 2×2, main figure + "% on an invoice" full width; By client/person card with facet chips) and `.bzt2-main` (month bars card + Day-by-day list card).
@@ -277,6 +357,13 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
   - **Right**: Day by day with an All / To bill / Invoiced segment (with amounts), lime chips for the active filters (× each, "Clear all"), and an empty state with "Clear them".
   - Every filter recomputes the others, so each list shows what's left to pick.
 
+### 2026-11-29 21:20 · Enterprise · Customer success › E-mails: campaigns & sequences filtered from column headers; lit cards no longer cut
+- files: src/components/pages/clients/CsCampaigns.tsx, src/components/pages/clients/CsCampaigns.css
+- CsCampaignBoard: the column titles (Campaign / sequence · Sent · Opened · Clicked · Replied · From) are the standard ColumnHead menus (sort + filter: name, type, status; sent + last sent date; open / click %; replies; sender), in the list and as a header bar over the cards. "x of y · Clear" when filtered. Default order unchanged (what's going on first).
+- Cards light up with a lime ring instead of lifting, and the grid has room around it, so hover is never clipped at the sides or top.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 21:15 · Base · Settings grouped as the menu (Orbit, Growth, Billing); "Auto · 1 Dec" moved to Settings › Billing
 - **Billing header**: the "Auto · 1 Dec" button (When invoices are made) is gone. Actions › Automatic invoices now opens Settings › Billing (`navigate("/settings", { state: { settingsView: "billingpage" } })`). The modal and its state were removed from `BillingPage.tsx`.
 - **`AutoInvoiceModal.tsx`**: new `embed` prop renders the same panel inline, without a window, and Save doesn't close it. It is wrapped in `.bzi-backdrop.is-embed` so its scoped styles still apply. New `AutoInvoiceSettings()` loads settings, unbilled work, clients and catalog itself. It now imports `Billing.css` and `BillingModals.css`.
@@ -287,6 +374,18 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
   - **Billing** (new view `billingpage`): sections *Automatic invoices* (the embedded panel) and *Security* (the `management` page, since Billing in the menu is that page). `mgmtpage` (deep links / state) now opens `billingpage`.
 - **The group's switch**: `SettingsHubCtx` (exported from `CompaniesPage.tsx`) lets SettingsShell show a pill under "‹ Settings" (ORBIT: Companies | Contacts | Clients | Projects; GROWTH: Customer success | Marketing). It lists only the pages you can open, and appears only when there are 2 or more.
 - "Plan & billing" (Next's own subscription) is renamed **Plan & subscription** so it isn't confused with Billing.
+
+### 2026-11-29 21:05 · Enterprise · Customer success › account Overview: the state editor, simple again
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Replaces 20:55's three blocks with four slim rows (40 px): Health as a tinted segmented pill + "Why?" drop-down on the same line (only when not Healthy), Note (only when not Healthy), Priority as a tinted segmented pill (click again to clear), Owners as small chips (primary in lime, star / remove) + a round "+". About half the height of 20:55.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 20:55 · Enterprise · Customer success › account Overview: the state editor redesigned
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Opening Health · Priority · Owners (Edit) now shows three soft blocks: Health as three described tiles (Healthy / Watch / At risk, tinted ring + check on the chosen one, "Updated …"), with "Why" as reason chips and a note line when it isn't Healthy; Priority as three cadence tiles (HIGH 30 d / MEDIUM 60 d / LOW 90 d, click again to clear); Owners as people cards (primary ringed in lime, "gets the tasks", star / remove on each) + "Add someone". Same functions as before (setHealth, setPri, makePrimary, toggleOwner).
+- tags: PORT?
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-29 20:50 · Base · Billing › Logged: group + Hours/Products in the header, centred columns, modern "By client" chart
 - **Header** (`BillingPage.tsx`):

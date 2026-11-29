@@ -1248,38 +1248,34 @@ export async function syncMeetingToOutlook(entryId: string): Promise<MeetingOutl
     // Only the organiser's own Outlook (the sync writes to the signed-in user's calendar).
     else if (!me || row.user_id !== me.id) result = { ok: false, eventId: row.outlook_event_id ?? null, notMine: true, error: "Booked by someone else — it goes to their Outlook." };
     else {
-      const [{ data: co }, { data: trk }, attendees] = await Promise.all([
+      const [{ data: co }, attendees] = await Promise.all([
         row.company_id ? supabase.from("companies").select("name").eq("id", row.company_id).maybeSingle() : Promise.resolve({ data: null }),
-        row.tracking_id ? supabase.from("trackings").select("deal_name").eq("id", row.tracking_id).maybeSingle() : Promise.resolve({ data: null }),
         mentionedAttendees(row.title ?? "", me.email),
       ]);
       // never invite my own Outlook mailbox (its address can differ from the CRM one): a second copy, and a "Canceled:" one on delete
       const mine = new Set(await myOutlookAddresses().catch(() => [] as string[]));
       if (mine.size) for (let i = attendees.length - 1; i >= 0; i--) if (mine.has(attendees[i].email.toLowerCase())) attendees.splice(i, 1);
       const kind = (row.meeting_kind ?? "in_person") as MeetingKind;
-      const description = plainText(row.title ?? "") || MEETING_KIND_LABEL[kind];
+      const note = plainText(row.title ?? "");
+      const description = note || MEETING_KIND_LABEL[kind];
       const company = ((co as any)?.name as string) ?? "";
-      const deal = (((trk as any)?.deal_name as string) ?? "").trim() || company;
       const name = String(row.name ?? "").trim();
       const r = await syncEntryToOutlookDetailed({
         // Named meetings carry their name as the event title.
-        ...(name ? { subject: [company, name].filter(Boolean).join(" · ") } : {}),
+        // the title as before (outlook-sync made it from client + description when none was given)
+        subject: (name ? [company, name] : [company, description]).filter(Boolean).join(" · ") || "Meeting",
         outlookEventId: row.outlook_event_id ?? null,
         date: row.entry_date,
         startMin: row.start_min,
         endMin: row.end_min ?? row.start_min + 60,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         kind: "meeting",
-        client: company,
-        deal,
-        meetingType: MEETING_KIND_LABEL[kind],
-        description,
+        // the event's body is the meeting's note and nothing else: no type / deal / client fields (outlook-sync
+        // turns those into a summary table)
+        description: note,
+        notes: note,
         attendees,
         online: kind === "teams",
-        // read by an older outlook-sync that doesn't know "meeting" yet
-        workType: description,
-        project: deal && deal !== company ? deal : "",
-        notes: description,
       });
       // Deleted in Outlook while you were editing it here: it goes from the deal too.
       if (r.gone) await supabase.from("calendar_entries").delete().eq("id", entryId);

@@ -72,12 +72,8 @@ export async function pushEntryToGoogle(entryId: string): Promise<{ meetUrl: str
     const organiser = kind === "meet" ? 0 : kind === "teams" ? (olOn ? -1 : 0) : olOn ? -1 : 0;
     const end = Number(e.end_min) > Number(e.start_min) ? Number(e.end_min) : Number(e.start_min) + 30;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const description = [
-      inv.notes,
-      inv.details.map(([k, v]) => `${k}: ${v.replace(/\n/g, ", ")}`).join("\n"),
-      kind === "teams" ? "The Teams link is in the Outlook invite." : "",
-      "Logged in Next",
-    ].filter(Boolean).join("\n\n");
+    // the event's description is your notes and nothing else (Next finds its own events by extendedProperties.nextEntry)
+    const description = inv.notes;
     const ids: Ids = { ...idsOf(e.google_event_ids) };
     let changed = false;
     for (const [i, a] of targets.entries()) {

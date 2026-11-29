@@ -1272,6 +1272,18 @@ export async function setPartnerRate(partnerId: string, next: { mode: "percent" 
     : id ? await deletePartnerRate(id) : null;
   return e && /partner_rates|relation|schema/i.test(e) ? "Run 12_proposals_partners.sql in Supabase to save what partners take." : e;
 }
+/** The deals where this company is the partner on a line (a product or a service of the deal). */
+export async function listPartnerDeals(partnerId: string): Promise<DealRef[]> {
+  const [pr, sv] = await Promise.all([
+    supabase.from("tracking_products").select("tracking_id").eq("partner_id", partnerId),
+    supabase.from("tracking_potential_services").select("tracking_id").eq("partner_id", partnerId),
+  ]);
+  const ids = [...new Set([...((pr.data ?? []) as any[]), ...((sv.data ?? []) as any[])].map((r) => r.tracking_id as string).filter(Boolean))];
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from("trackings").select(DEAL_COLS).in("id", ids);
+  if (error) return [];
+  return dealRefs(data ?? []);
+}
 /** What the partner takes from a line worth `gross`. */
 export function partnerCut(gross: number, mode: string | null | undefined, value: number | null | undefined): number {
   const v = Number(value) || 0;

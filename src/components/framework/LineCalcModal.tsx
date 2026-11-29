@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { calcBreakdown, discountOf, BASE_KEY, PRICE_SUFFIX, varAmount, withoutPriceOverrides, type Calculator, type CalcDiscount, type CalcVariable, type TierDuration } from "../pages/settings/catalogApi";
 import { lineBreakdown, yearAmounts, hasIncrements, partnerByPeriod, PAY_FREQUENCIES, type LineIncrements, type PartnerPeriods, type RevenueLineFields, type TermPatch } from "../pages/sales/sales/salesApi";
 import Select from "./Select";
+import { supabase } from "../api/supabase";
 import { listPartnerRates, partnerList, partnerDefault, type PartnerRate } from "../pages/companies/companiesApi";
 import "./LineCalcModal.css";
 import { NumInput } from "./NumInput";
@@ -357,6 +358,16 @@ export default function LineCalcModal({ title, line, tiers, roles, roleName, cal
     if (!partnerPeriods) setPartnerPeriods({ mode: "recurring", skip: [] });
   };
   const partnerDef = partnerId && partnerItem && partnerData ? partnerDefault(partnerData.rates, partnerId, partnerItem.type, partnerItem.id) : null;
+  /** A line whose partner's company is no longer typed as a partner: still shown by its name. */
+  const [oldPartner, setOldPartner] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!partnerId || !partnerData || partnerData.partners.some((x) => x.id === partnerId) || oldPartner?.id === partnerId) return;
+    let on = true;
+    void Promise.resolve(supabase.from("companies").select("name").eq("id", partnerId).maybeSingle())
+      .then(({ data }: any) => { if (on) setOldPartner({ id: partnerId, name: String(data?.name ?? "Partner") }); }, () => {});
+    return () => { on = false; };
+  }, [partnerId, partnerData]); // eslint-disable-line react-hooks/exhaustive-deps
+  const oldName = oldPartner?.id === partnerId ? oldPartner.name : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -421,7 +432,7 @@ export default function LineCalcModal({ title, line, tiers, roles, roleName, cal
     if (next.size >= ptYears.length) return;
     setPartnerPeriods({ mode: "recurring", skip: [...next].sort((a, b) => a - b) });
   };
-  const partnerName = partnerData?.partners.find((x) => x.id === partnerId)?.name ?? "Partner";
+  const partnerName = partnerData?.partners.find((x) => x.id === partnerId)?.name ?? oldName ?? "Partner";
 
   // What the same line would cost at list price: the tier's own price, no
   // commitment, no override, no discounts. The difference is what the deal saves.
@@ -814,7 +825,7 @@ export default function LineCalcModal({ title, line, tiers, roles, roleName, cal
                       options={[
                         { value: "", label: "No partner" },
                         ...(partnerData?.partners ?? []).map((pt) => ({ value: pt.id, label: pt.name })),
-                        ...(partnerId && partnerData && !partnerData.partners.some((x) => x.id === partnerId) ? [{ value: partnerId, label: "Partner (no longer tagged)" }] : []),
+                        ...(partnerId && partnerData && !partnerData.partners.some((x) => x.id === partnerId) ? [{ value: partnerId, label: `${oldName ?? "Partner"} · no longer a partner type` }] : []),
                       ]} />
                   </div>
                   {partnerId && (
