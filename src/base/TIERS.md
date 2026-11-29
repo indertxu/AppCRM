@@ -208,6 +208,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 20:40 · Enterprise · Fix: "Last contact" read only the first 1000 contacts of the history (Customer success + Management home)
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/homepage/management/ManagementHome.tsx
+- client_contacts_log has ~5.900 rows; a plain select returns only the API's first 1000, unordered, so many clients showed "Never" or an old date although their contacts (e.g. Bridge for Billions: campaign e-mails on 18 and 28 Nov) are in the table. New local allContactLogs(cols): reads newest first, page by page, until empty. Used for the CS accounts (last contact, history) and the Management home "last contact" list. No data changed.
+- tags: PORT? (any Base page that reads client_contacts_log without a client filter has the same 1000-row cap)
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 20:30 · Base · Fix: "Delivered" loop · Companies › Contacts column centred · demo data for Billing › Logged › Products (165b, applied)
 - **Fix (WorkModal)**: the "auto-tick the only shipment on its way" effect gave `setPicked` a new array every time. Because `clientWay` depends on `picked`, it looped ("Maximum update depth exceeded"). It now keeps the same array when the ticks don't change.
 - **Companies list**: the Contacts column is a fixed 104–120px track. Its head and its count are centred, and the arrow hangs to the right of the count (`CompaniesPage.tsx/.css`).
@@ -217,6 +223,12 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
   - 6 new shipments on 23–28 Nov by different people, **not invoiced yet**. 4 are delivered (with a Delivered entry the next morning), 2 are on the way.
   - ~60% of the product invoices are marked `source = 'auto'`.
   - November now has 20 Shipment entries (14 invoiced) and 12 Delivered.
+
+### 2026-11-29 20:15 · Enterprise · Customer success › Accounts list: "Last contact" centred
+- files: src/components/pages/clients/CsModern.css
+- The ring + text block has the same width on every row and sits centred under the column title, so the rings line up in one column whatever the text length.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-29 20:10 · Base · Product tracking: Calendar "Delivered", client › Tracking, Billing "Time" → "Logged" (SQL 165, applied)
 - **SQL 165 `src/base/sql/165_base_shipment_entries.sql`** (additive, applied): `shipments.entry_id` (the calendar Shipment that sent it) and `shipments.delivered_entry_id` (the calendar entry that marked it delivered), plus indexes.
@@ -237,15 +249,60 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
   - The 6 existing calendar Shipments (ERP Connector) got their shipment rows (delivered 2 days after).
   - The 2 demo shipments still in draft/ready went out today (in transit), so everything fits Sent / Delivered.
 
+### 2026-11-29 19:50 · Enterprise · Customer success › Accounts: a lighter look for the account panel; "Last contact" in the list as a ring
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Side panel, no black blocks: the header is one soft lime-tinted block (white logo tile, white figure cards; the Last contact ring turns red when overdue), the open tab is lime, "what to do now" is a tinted card (warm when a call is due, mint when in touch) with Log a call (lime) + Task (white), the open Priority / Health segments are tinted (red / amber / blue) instead of black.
+- List › Last contact (CsCadence, non-wide): a ring of how far into its cadence it is (green / amber / red; dashed grey for never) with who moved last inside, the time and "who → who" (or the cadence) underneath — instead of the thick red bar. The wide variant used elsewhere is unchanged.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 19:35 · Enterprise · Customer success › Accounts list: no scrollbar, the first row's ring has room under the titles
+- files: src/components/pages/clients/CsModern.css
+- The accounts list still scrolls but shows no scrollbar. The column titles bar sits flush at the top of the list (level with the side panel) with 10 px before the first row, and a lit / open row is drawn above its neighbours, so its lime ring is never covered.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 19:25 · Enterprise · Customer success › Accounts side panel: level with the list, nothing cut, no card behind the cards; state folds to one line; tabs close it
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- The panel starts level with the list's column titles and ends where the list ends (the old 54 px offset pushed its bottom out of view). The grey card behind everything is gone: header, tab bar and each card share the same left / right edges; the sections scroll inside the panel.
+- Overview: Health · Priority · Owners is one summary line (pills) with Edit; it opens to the full editor (health + why, priority, owners) and folds back with Done.
+- Switching to E-mails / Upsells from the page tabs (or the side nav) now closes the open account; before, the open account jumped into the old pop-up over that page.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 16:25 · Base · Orbit › Clients: "As of" button exactly as Enterprise
 - Reverted the custom calendar-with-dial icon (the user didn't like it). Now it's Enterprise's markup and CSS 1:1: the plain calendar SVG, 18px ink, in a soft 46px pill. On another day it becomes the amber pill: the calendar in a white circle, "As of" over the day (`.cl-asof-t em/b`), and a round × that turns orange and rotates on hover.
 - Base `DatePicker` has no `look="mod"`, so the picker keeps the Base look.
+
+### 2026-11-29 16:15 · Enterprise · Customer success › Accounts: the top figures stay while an account is open; the panel fills its height
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Undid 16:05's folding of the KPI cards when the side panel opens: they always stay.
+- The side panel's Overview stretches to the panel's bottom (the links grid grows), no empty band under it; on narrow panels the links are 3 columns and the Log a call / Task buttons stay on one line.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-29 16:10 · Base · Orbit › Clients: custom "As of" icon, cards that fit, no shade over the first row
 - **"As of" button** (`ClientsPage.tsx` + `ClientsModern.css`): custom icon (calendar with a lime dial) in the 44px white pill like Filters/Views. Base had no CSS for it, so the stock SVG drew huge. When a day is picked: green pill "AS OF · date" + round ×.
 - **Client cards**: the footer (ring + two squeezed columns + arrow) is replaced by two tiles. *Projects*: value, "x of y open", delivered bar + %. *Recurring/Products*: value /yr or contract value, n products. Amounts ≥ 10,000 are short (22K €, 1.3M €) with the full figure in the tooltip. Tags ellipsis. Grid is `minmax(min(100%, 280px), 1fr)`. Container query < 290px tightens the tiles. `ring()` removed (unused).
 - **First row / card never under a shade**: `.cl-scroll` has 12px room on top and gets `is-scrolled-y` on scroll. The list header's fade (`.cx-tr.is-head::after`) and its 8px band only show once scrolled. Cards view gets a 26px top mask fade only once scrolled.
 - **All / Contacts / Companies** (`OrbitModern.css`): the same soft fade under the column headers, only while scrolled (uses their existing `is-scrolled-y`).
+
+### 2026-11-29 16:05 · Enterprise · Customer success › Accounts side panel: fits whole, level with the list, compact
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- While an account is open beside the list, the top figures fold away (animated), so the list and the panel get the height; the panel now starts level with the first account card and ends with the list.
+- Panel header in two short lines (logo · name · health / priority / Open client, then the three figures), slim tabs, tighter overview (one-line "Due a call · 84 days…" with Log a call / Task, 44 px rows, the links as a 3-column grid). The Overview fits without scrolling at 1280–1913 × 900.
+- Column titles of the accounts list are a glass bar (the old grey band didn't match the page behind).
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 15:45 · Enterprise · Customer success › Accounts: lit rows no longer cut, livelier side panel, a clean Overview, QBRs gone
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- List: the room for the hover / open ring is now inside the list (it reached 10 px outside the clipped body and got cut).
+- Side panel: opens by making room (the list slides aside), the card springs in from the right and its header, tabs and blocks rise one after another; closing (×, Esc) plays it backwards before it goes (closeAcc + sideOut). Switching account replays the card.
+- Overview rebuilt as three blocks: what to do now (due / in touch, with Log a call + Follow-up task), the state (Health — with "why" only when Watch / At risk —, Priority, Owners as rows of segmented pills), and one list linking to Products, Renewal, Upsells, E-mails, Contacts. The 5 mini cards and 4 action tiles are gone.
+- QBRs removed from the account (section, overview card, the "QBRs planned" top figure and the QBR helpers). The qbrs table is untouched. Revenue stays as a section only when the client has movements.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-29 15:40 · Base · Physical products: stock + shipments (SQL 164, applied) and Brazo demo data (164b, applied)
 - **SQL 164 `src/base/sql/164_base_shipments.sql`** (additive, applied to Next-management):
@@ -266,6 +323,21 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Photo instead of initials (`PicOr`) in: Dock (your avatar), SuperAdmin, Settings (UsersView, UserDetailModal, Organization ×6, OrgSteps, PageAccessModal ×7), Calendar (CalendarPage, BookingModal, HoursEditor, InvitesTray, SharedBookingView, TimeOffRequest, CalendarAccess), Clients (CsAvatar owners, ClientWorkspace, ClientTeam, ClientBilling workers, NewClientForm members), Billing person avatars (not companies), ReportShare, HomeTodo requester, Marketing (sender preview, LinkedIn "post as" you, social preview). Contacts/companies keep initials/logos.
 - **§8 request → Enterprise**: please add a `google` source to the `profile-photo` function (action `google` and in `auto`, after Outlook) so photos fill server-side for everyone, not only for the person signed in. Base's browser-side `googleAvatar` can then call it.
 
+### 2026-11-29 13:55 · Enterprise · Customer success › Accounts: an account opens in a side panel (half list / half panel); calmer rows, centred columns
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Accounts tab: clicking an account no longer opens the pop-up; the page splits — the list keeps Account / Health / Last contact, the panel on the right shows the same account view (header with figures, the sections as a pill bar, the cards). ↑ / ↓ in the list move the panel to the next account; × or Esc closes it. From E-mails and Upsells the pop-up stays as it was (accountModal(c, side) — same content, two frames).
+- Rows: no lift on hover (it was cut at the edges), a lime ring and a short shadow that fits its room; the list has room on both sides. Every column's content is centred under its title (Last contact wasn't).
+- Section "Automatic e-mails" in the account is now called "E-mails".
+- tags: PORT? (Base's CS accounts, if it wants the side panel)
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 02:30 · Enterprise · Customer success: Activity filtered from its column headers (only the list scrolls); QBRs and Revenue pages removed
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- E-mails › Activity: the Everything / Sent / Failed / Skipped / Test pills are gone. Each column header (When, Client, E-mail, To, Status) opens a menu with its sort and its filter (time range; client name; subject/blueprint + which sequence; address; status incl. opened / clicked / replied, with counts). Active filters show as chips over the list with "Clear all". The page no longer scrolls: the header row stays and only the rows scroll. New local CsColHead (portal menu).
+- Customer success tabs: QBRs and Revenue removed (tabs, their pages qbrTab / revenueTab, and /success/qbr|revenue deep links fall back to Accounts). The client pop-up keeps its own QBRs / Revenue sections and the KPI cards are unchanged. No data touched.
+- tags: PORT? (if Base keeps QBR / Revenue tabs on its CS page, nothing changes there)
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 02:05 · Base · Growth › Customer success: only Accounts and Campaigns; campaigns use Marketing's templates; Enterprise's campaign board and report
 - files: src/base/pages/clients/{ClientsPage.tsx, CsCampaigns.tsx + .css (new, Enterprise's as of 28 Nov), useClientsData.ts (CsMailLog + opens / clicks / variant)}, src/base/framework/JourneyRoad.tsx + .css (new, Enterprise's), src/base/pages/growth/campaigns/{MarketingHub.tsx, GrowthCs.css}
 - The user: in Growth, Customer success is only the accounts overview (with its side panel) and launching campaigns with their records, as in Enterprise — no upsells, QBRs, revenue; no template making (templates are made in Growth › E-mail).
@@ -275,6 +347,37 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - tags: none (no SQL; uses cs_* tables and mk_templates as they are; reads contact_mail_issues / mail_previews from Enterprise's SQL 163, applied)
 - deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
 
+### 2026-11-29 02:10 · Enterprise · Customer success › Priorities & cadence redone; Blueprint folders keep their count after a click
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Priorities & cadence (E-mails › view menu): a top card with where everyone stands now (in touch / to contact now / never contacted + one bar), one tile per priority (High / Medium / Low / No priority) with a −/+ stepper on its days (saves at once), its client count and a meter of how many are due; then "One number for every client" and "Follow-up tasks" side by side. Same settings and functions as before (saveSettings, applyAll, clearAll, onRunTasks).
+- Blueprint folder rail: the count no longer disappears while the clicked folder keeps focus (old ClientsPage.css hid it on :focus-within); it only fades for the ⋯ button while hovering a folder that has one.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 01:55 · Enterprise · Customer success › blueprint editor: one-line header, the preview as a slide-in add-on, nicer panels
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Header is one line: name (folder under it) · the 4 steps (only the open one shows its detail) · Preview toggle · test · delete · back · save · next · close.
+- The preview is off at first; "Preview" in the header slides it in from the right (and × hides it). Its own top line picks the client and the contact; From / To / Subject fold into one line (subject · to …) and open on click.
+- Fields rail is now a short list per group with what each field becomes for the client (e.g. Client — Datisa); "Its look" cards have headings (The top of the e-mail / A button / How it ends); Files and Versions are narrower and calmer.
+- tags: PORT?
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 01:40 · Enterprise · Customer success › blueprint editor: fields beside the text, the e-mail fits the preview, no footer
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- The footer is gone: name · folder · Send me a test · Delete · Close on the first header line; the steps · Back · Save · Next on the second. The step's title and explanation are one quiet line.
+- "Insert a field" is a sticky rail to the right of the subject / message (and of the sign-off / footer in "Its look"), so a field is one click away anywhere in a long e-mail. The message toolbar stays stuck on top while you scroll.
+- Preview: "Preview as" client + person on one line, a compact envelope, and the e-mail drawn at its own width and scaled to the panel (iframe now sandbox="allow-same-origin" to measure it, still no scripts), so wide designed e-mails are never cut or scrolled sideways. Wide tables / images in the editor are held to its width.
+- tags: PORT? (Base's clients page, if it wants the same editor)
+- deploy: written to the Mac · user to commit
+
+### 2026-11-29 01:05 · Enterprise · Customer success › E-mails: a step-by-step blueprint editor, a modern Blueprints page and a modern "what to show" menu
+- files: src/components/pages/clients/ClientsPage.tsx, src/components/pages/clients/CsModern.css
+- Blueprint editor (CsTemplateEditor) is now a 4-step stepper on the campaign editor's light shell (cs6 classes + bp7-*): Write it → Its look → Files → Versions, with Back / Save / Next. The e-mail preview is always on the right (sample client + person, envelope, the whole e-mail scrolling inside); the left column scrolls on its own. Same data and save logic as before.
+- Blueprints page: white folder card (dark pill = open folder, lime count), white header with "in use / not used yet" and a "New blueprint" button, neutral dotted previews, quiet chips (lime = used in sequences), a lighter "New blueprint" tile.
+- CsDrop gained optional `group`, `tile`, `short` per item and `menuW` / `menuClass`; the E-mails "what to show" menu shows Everything / Campaigns / Sequences as three count tiles and Blueprints / Activity / Cadence as rows. The trigger shows the open view's icon. Other CsDrop menus unchanged.
+- tags: PORT? (src/base has its own clients page — take it if Base wants the stepper editor)
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-29 00:55 · Base · Growth: Marketing and Customer success on one page — a "Customer success" button next to Workflows (step 1)
 - files: src/base/pages/clients/ClientsPage.tsx (CustomerSuccessPage gets `embed`), src/base/pages/growth/campaigns/{MarketingHub.tsx, GrowthCs.css (new)}
 - The user's plan: one page for growth — e-mail campaigns serve both outside marketing and Customer success. Step 1 (this): on Growth's Overview, next to Workflows, a "Customer success" button (only with access to the Customer success page) opens Base's Customer success inside Growth: figures (ARR, NRR, expansion, churn, renewals 90 d) and the Accounts list — each client's owners (or "No owner"), priority, health, last contact against its cadence (Never / N d ago, the bar), renewal and ARR; a click opens the account's panel (health, priority, contact log, owners, automatic e-mails, products, upsells, QBRs). Its tabs (Accounts · Automatic e-mails · Upsells · QBRs · Revenue), the owner pick and its Actions go into Growth's bar; Growth's own Actions step aside while it shows. Old /success and /health links (→ /growth?s=customers) open it.
@@ -283,6 +386,17 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Next (step 2, the user's "emailing"): Customer success's automatic e-mails into Growth › E-mail with the campaigns.
 - tags: none (no DB; same tables as before: client_cs_owners, client_contacts_log, cs_* …). IDEA→ENT: Enterprise has Marketing and Customer success as two pages.
 - deploy: written to the Mac, device tsc 0 errors / committed locally (user pushes)
+
+### 2026-11-29 00:45 · Enterprise · Customer success: the open tab's pill is a pill again
+- files: src/components/pages/clients/CsModern.css
+- The white pill under the open tab kept the old `border-radius: 50%` from the icon-only circle, so with a name it drew an oval; now `999px`.
+- deploy: written to the Mac; user to commit
+
+### 2026-11-29 00:40 · Enterprise · Customer success: every tab says its name on wide screens
+- files: src/components/pages/clients/CsModern.css
+- From 1800px wide the tabs read "Accounts · E-mails · Upsells · QBRs · Revenue" (icon + name, the white pill measured under the open one); 1440–1799px: the open one with its name, the rest icons; below: icons. No hover tips.
+- tags: PORT?
+- deploy: written to the Mac; user to commit
 
 ### 2026-11-29 00:35 · Base · Billing › To invoice: the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header
 - files: src/base/pages/billing/{BillingPage.tsx, BillingModern.css}

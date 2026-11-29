@@ -20,6 +20,19 @@ import { loadInactiveIds } from "../../../framework/peopleStatus";
 import { ClientLogo } from "../../clients/ClientWorkspace";
 import "./ManagementHome.css";
 
+/** every row of the contact history, newest first — one read only returns the first 1000 rows (the API's cap), so it reads page by page */
+async function allContactLogs(cols: string): Promise<{ data: any[] | null; error: any }> {
+  const out: any[] = [];
+  for (let from = 0; from < 200000;) {
+    const r = await supabase.from("client_contacts_log").select(cols).order("contacted_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
+    if (r.error) return { data: out.length ? out : null, error: r.error };
+    const rows = (r.data ?? []) as any[];
+    if (!rows.length) break;
+    out.push(...rows); from += rows.length;
+  }
+  return { data: out, error: null };
+}
+
 const eur = (n: number) => Math.round(n).toLocaleString("en-US");
 const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 
@@ -137,7 +150,7 @@ export function NeglectedClientsWidget() {
         supabase.from("clients").select("id, name"),
         supabase.from("calendar_entries").select("client_id, entry_date").eq("status", "confirmed").lte("entry_date", todayISO).not("client_id", "is", null),
         supabase.from("client_notes").select("client_id, created_at"),
-        supabase.from("client_contacts_log").select("client_id, contacted_at"),
+        allContactLogs("client_id, contacted_at"),
       ]);
       if (!alive) return;
       // most recent contact per client, from any source
