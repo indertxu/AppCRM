@@ -383,7 +383,7 @@ export default function BillingPage() {
             <FilterChips fields={INV_FIELDS} view={invView} onView={setInvView} onEdit={() => setFiltersTick((x) => x + 1)} shown={invShown.length} total={invRows.length} noun={noun} />
             <BulkBar count={picked.length} noun={["invoice", "invoices"]} note={money(round2(picked.reduce((a, i) => a + i.amount, 0)))} actions={invActions}
               onClear={clearSel} onSelectAll={() => setSel(new Set(invShown.map((r) => r.i.id)))} allOn={invShown.length > 0 && picked.length >= invShown.length} total={invShown.length} />
-            <BzList<InvRow> ready={!!invoices} rows={invShown} all={invRows} fields={INV_FIELDS} cols={invCols} view={invView} onView={setInvView}
+            <BzList<InvRow> center ready={!!invoices} rows={invShown} all={invRows} fields={INV_FIELDS} cols={invCols} view={invView} onView={setInvView}
               nameLabel="Client" rowKey={(r) => r.i.id} rowClass={(r) => `is-${r.s}`} onOpen={(r) => void openInvoice(r.i)}
               name={(r) => <><ClientLogo name={r.client} website={siteOf(r.i.client_id, r.i.bill_to?.email)} /><span><b>{r.client}</b><small>{r.i.bill_to?.email || r.i.bill_to?.legal_name || ""}</small></span></>}
               cell={invCell(today)}
@@ -399,7 +399,7 @@ export default function BillingPage() {
             <BzKpis defs={TO_KPIS(auto)} rows={toShown} prefKey="billingToKpis" fallback={TO_KPI_DEFAULT} ready={!!invoices && !!unbilled} />
             {/* the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header now (2026-11-28) */}
             <FilterChips fields={TO_FIELDS} view={toView} onView={setToView} onEdit={() => setFiltersTick((x) => x + 1)} shown={toShown.length} total={toRows.length} noun={noun} />
-            <BzList<ToRow> ready={!!invoices && !!unbilled} rows={toShown} all={toRows} fields={TO_FIELDS} cols={toCols} view={toView} onView={setToView}
+            <BzList<ToRow> center ready={!!invoices && !!unbilled} rows={toShown} all={toRows} fields={TO_FIELDS} cols={toCols} view={toView} onView={setToView}
               nameLabel="Client" rowKey={(r) => r.key} rowClass={(r) => `is-${r.stage}`}
               onOpen={(r) => (r.inv ? void openInvoice(r.inv) : r.cid && void newInvoice(r.cid, r.entries ?? []))}
               name={(r) => <><ClientLogo name={r.client} website={siteOf(r.cid, r.inv?.bill_to?.email)} /><span><b>{r.client}</b><small>{r.note}</small></span></>}
@@ -565,7 +565,8 @@ interface TimeRow {
   split: { name: string; n: number; color: string }[];
 }
 /* the split's colours: one calm family, the busiest the deepest (2026-11-29) */
-const SEG = ["#0c875f", "#5b6ee1", "#2fb8a6", "#e0a13c", "#a37ce0", "#e07a93", "#86c94f", "#4aa3df", "#c9772f", "#8a9590"];
+// BASE 2026-11-29: Next greens and limes only (no blues / purples)
+const SEG = ["#0c875f", "#c4ea4f", "#3ccf8e", "#0a3527", "#8fdcb8", "#9bc43a", "#5f8f7a", "#e2f6a6", "#1f6b52", "#b8c7c0"];
 function buildTimeRows(work: WorkEntry[], group: TGroup, c: TimeCtx): TimeRow[] {
   const keyOf = (e: WorkEntry) => (group === "person" ? e.user_id : group === "client" ? e.client_id : group === "service" ? `${e.client_id}|${e.project_id ?? ""}` : c.productOf(e));
   const splitOf = (e: WorkEntry) => (group === "client" || group === "service" ? c.personOf(e.user_id) : c.cname(e.client_id));
@@ -711,7 +712,7 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
   if (!ready) return <div className="bz-loading"><span /><span /><span /><span /></div>;
   if (!all.length) return <>{empty}</>;
   return (
-    <div className={`bz-scroll ${center ? "is-centred" : ""}`}>
+    <div className={`bz-scroll ${center ? "is-centred" : ""} ${check ? "has-check" : ""} ${check && (check.some || check.all) ? "is-picking" : ""}`}>
       <div className="bz-lhead" style={style}>
         <span className="bz-cl ch-cell">
           {check && <Check on={check.all} some={check.some} onChange={(on) => check.toggleAll(on)} label="Select all shown" />}

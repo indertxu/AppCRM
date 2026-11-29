@@ -535,8 +535,26 @@
 /* BASE 2026-11-29: ticks centred (the svg is a block, the tick drawn in the middle); "expected" on Due; the selected rows */
 .bz.bm .bz-check { width: 20px; height: 20px; border-radius: 7px; padding: 0; line-height: 0; }
 .bz.bm .bz-check svg { display: block; width: 13px; height: 13px; flex: none; }
-.bz.bm .bz-check.is-on, .bz.bm .bz-check.is-some { background: var(--bm-green); border-color: var(--bm-green); transform: none; }
-.bz.bm .bz-lrow > .bz-cl > .bz-check { margin-right: -2px; }
 .bz.bm .bz-lrow { -webkit-user-select: none; user-select: none; }
 .bz.bm .bz-lrow .bz-d em.is-exp { color: #5b4a0a; background: #f6efc7; }
 .bz.bm .bz-lrow .bz-d em.is-exp.is-late { color: #b2382d; background: #fdecea; }
+
+/* BASE 2026-11-29 (b): the lists in Orbit's look — 36px round marks, 58px rows, 14px names; the tick lives on the
+   logo (shows on hover, or on every row while picking) so it takes no width; headers never clip */
+.bz.bm .bz-lrow { min-height: 58px; padding-top: 8px; padding-bottom: 8px; contain-intrinsic-size: auto 58px; }
+.bz.bm .bz-lrow > .bz-cl { position: relative; }
+.bz.bm .bz-lrow > .bz-cl > :is(.bz-logo-wrap, .bz-av, .bz-prod) { width: 36px !important; height: 36px !important; border-radius: 50%; transition: opacity 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.bz.bm .bz-lrow > .bz-cl b { font-size: 14px; font-weight: 600; }
+.bz.bm .bz-check { width: 24px; height: 24px; border-radius: 50%; }
+.bz.bm .bz-check.is-on, .bz.bm .bz-check.is-some { background: var(--bm-lime); border-color: var(--bm-lime); color: var(--bm-ink); transform: none; }
+.bz.bm .bz-lrow > .bz-cl > .bz-check { position: absolute; z-index: 1; left: 6px; top: 50%; margin-top: -12px; opacity: 0; transform: scale(0.7); transition: opacity 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.bz.bm .bz-lrow:hover > .bz-cl > .bz-check, .bz.bm .bz-lrow.is-sel > .bz-cl > .bz-check, .bz.bm .bz-scroll.is-picking .bz-lrow > .bz-cl > .bz-check { opacity: 1; transform: none; }
+.bz.bm .bz-lrow:hover > .bz-cl > .bz-check + *, .bz.bm .bz-lrow.is-sel > .bz-cl > .bz-check + *, .bz.bm .bz-scroll.is-picking .bz-lrow > .bz-cl > .bz-check + * { opacity: 0; transform: scale(0.8); }
+/* the header's tick over the marks' column, the label in line with the names */
+.bz.bm .bz-scroll.has-check .bz-lhead > .bz-cl { position: relative; padding-left: 48px; }
+.bz.bm .bz-scroll.has-check .bz-lhead > .bz-cl > .bz-check { position: absolute; left: 6px; top: 50%; margin-top: -12px; opacity: 0.55; transition: opacity 0.2s; }
+.bz.bm .bz-lhead:hover > .bz-cl > .bz-check, .bz.bm .bz-lhead > .bz-cl > .bz-check:is(.is-on, .is-some) { opacity: 1; }
+.bz.bm .bz-scroll:not(.has-check) .bz-lhead > .bz-cl { padding-left: 48px; }
+/* header labels: whole words (the arrows hang to their right) */
+.bz.bm .bz-lhead .fx-sort > span { flex: none; overflow: visible; text-overflow: clip; }
+.bz.bm .bz-lhead > .ch-cell { overflow: visible; }

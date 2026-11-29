@@ -208,6 +208,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing lists in Orbit's look; the tick lives on the logo
+- `pages/billing/BillingModern.css`: rows 58px, round marks 36px, names 14px (as Companies / Contacts). The row tick (round, lime when on) sits on the logo: it shows on hover, on picked rows and on every row while something is picked (the logo fades) — no column of its own. Header tick over the marks' column, the label in line with the names. Header labels never clip (whole words, arrows hang to the right).
+- `pages/billing/BillingPage.tsx`: Invoiced and To invoice lists centred (head + cells), like Logged; BzList marks `has-check` / `is-picking`. The client/person split colours (`SEG`) are Next greens and limes only.
+
 ### 2026-11-29 — Base Billing › Invoiced: picking several, and a bottom bar to act on them
 - **DB (applied):** `sql/166_base_invoice_expected.sql` — `invoices.expected_date date` (nullable, additive): when the client said they'll pay.
 - `pages/billing/billingApi.ts`: `Invoice.expected_date` (loaded); `markPaid(ids, date|null)` (sent → paid on a date; null: paid → back to sent), `setExpectedDate(ids, date|null)`.
