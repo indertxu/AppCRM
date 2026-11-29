@@ -16,7 +16,7 @@ import ClientLogo from "../ClientLogo";
 import PdfPaper from "./PdfPaper";
 import { money, type BClient, type Invoice } from "../billingApi";
 import {
-  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, MAIL_VARS, QUICK_TEXTS, VAR_GROUPS, fillSample, sampleVars, styledMailHtml, flowEmpty, loadFlowsAll, loadMkTemplates, makeDefault, needsSql, pdfOf,
+  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, MAIL_VARS, QUICK_LEGAL, QUICK_PAY, QUICK_TEXTS, VAR_GROUPS, fillSample, sampleVars, styledMailHtml, flowEmpty, loadFlowsAll, loadMkTemplates, makeDefault, needsSql, pdfOf,
   removeRow, reorderFlows, saveBlueprint, saveFlow, triggerText,
   type BillFlow, type Blueprint, type Entity, type FlowSend, type MkTpl, type PdfDesign,
 } from "./flowsApi";
@@ -444,11 +444,11 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
 
   const valueOf = (k: FieldK): string => k === "subject" ? b.email_subject || "" : k === "body" ? mailText : String(d[k] ?? "");
   const write = (k: FieldK, v: string) => { if (k === "subject") setB((x) => ({ ...x, email_subject: v })); else if (k === "body") setMailText(v); else setD({ [k]: v } as Partial<PdfDesign>); };
-  const insertAt = (k: FieldK, tag: string, whole = false) => {
+  const insertAt = (k: FieldK, tag: string, whole = false, gap = "\n\n") => {
     const el = refs[k].current;
     const cur = valueOf(k);
     const s0 = whole ? cur.length : el?.selectionStart ?? cur.length, e0 = whole ? cur.length : el?.selectionEnd ?? cur.length;
-    const sep = whole && cur.trim() ? "\n\n" : "";
+    const sep = whole && cur.trim() ? gap : "";
     const next = cur.slice(0, s0) + sep + tag + cur.slice(e0);
     write(k, next);
     const at = s0 + sep.length + tag.length;
@@ -457,7 +457,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   // where a variable goes: the last field used in this step (else its first one)
   const tgt: FieldK = part === "email" ? (field === "subject" || field === "body" ? field : "body") : field === "notes" || field === "pay_text" || field === "footer" ? field : "notes";
   const pick = (v: string) => insertAt(tgt, `{{${v}}}`);
-  const quick = (k: FieldK, text: string) => insertAt(k, text, true);
+  const quick = (k: FieldK, text: string, gap?: string) => insertAt(k, text, true, gap);
   const focusProps = (k: FieldK) => ({ ref: refs[k] as any, onFocus: () => setField(k) });
 
   const layoutName = (l: PdfDesign["layout"]) => (l === "band" ? "Colour band" : l === "minimal" ? "Minimal" : "Classic");
@@ -506,6 +506,8 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
 
   const steps: WStep[] = PARTS.map((x, i) => ({ key: x.k, label: x.t, icon: x.ic, q: x.q, hint: x.help, summary: x.sum, done: i < pi || !!b.id }));
   const [pvMode, setPvMode] = useState<"pdf" | "mail" | null>(null);
+  // the invoice: the whole page in view (default), or as wide as the panel
+  const [pdfFit, setPdfFit] = useState<"page" | "width">("page");
   const showMail = (pvMode ?? (part === "email" ? "mail" : "pdf")) === "mail";
   const frame = useRef<HTMLIFrameElement>(null);
   const fitFrame = () => { const f = frame.current; const h = f?.contentDocument?.body?.scrollHeight; if (f && h) f.style.height = `${h + 2}px`; };
@@ -548,10 +550,14 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               </div>
             </div>
           ) : (
-            <div className="bp-pdf" key="pdf">
+            <div className={`bp-pdf ${pdfFit === "page" ? "is-page" : ""}`} key="pdf">
               {pvErr && !pdf ? <p className="bp-pdf-err"><Ico d={I.alert} s={18} />{pvErr}</p> : <PdfPaper bytes={pdf?.bytes ?? null} busy={pvBusy} />}
               <div className="bp-pdf-bar">
                 <small>{pvBusy ? "Updating…" : from ? `Sample · issued by ${from}` : "Sample · your Billing details"}</small>
+                <span className="bp-seg is-dark">
+                  <button className={pdfFit === "page" ? "is-on" : ""} onClick={() => setPdfFit("page")} title="The whole page in view">Page</button>
+                  <button className={pdfFit === "width" ? "is-on" : ""} onClick={() => setPdfFit("width")} title="As wide as the panel">Width</button>
+                </span>
                 <button onClick={() => pdf && window.open(pdf.url, "_blank", "noopener")} disabled={!pdf} title="Open it full size"><Ico d={I.eye} s={13} />Full size</button>
                 <button onClick={download} disabled={!pdf} title="Download the sample PDF"><Ico d={I.download} s={13} />PDF</button>
               </div>
@@ -610,12 +616,15 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
                 <label className={`bf-f ${tgt === "pay_text" ? "is-target" : ""}`}><span>How to pay <em>empty = “Pay to IBAN …”</em></span>
                   <textarea rows={2} value={d.pay_text} placeholder={lang === "es" ? "Pagar a IBAN {{iban}}" : "Pay to IBAN {{iban}}"} onChange={(e) => setD({ pay_text: e.target.value })} {...focusProps("pay_text")} />
                 </label>
+                <div className="bf-quick"><small>Ready-made</small>{QUICK_PAY[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("pay_text", q.text, "\n")}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
               </section>
               <section className="bf-sec">
                 <h5>Footer</h5>
                 <label className={`bf-f ${tgt === "footer" ? "is-target" : ""}`}><span>Legal text <em>registry, conditions…</em></span>
-                  <textarea rows={2} value={d.footer} placeholder="{{issuer}} · Registro Mercantil de Madrid, Tomo …" onChange={(e) => setD({ footer: e.target.value })} {...focusProps("footer")} />
+                  <textarea rows={3} value={d.footer} placeholder="{{issuer}} · Registro Mercantil de Madrid, Tomo …" onChange={(e) => setD({ footer: e.target.value })} {...focusProps("footer")} />
                 </label>
+                <div className="bf-quick"><small>Ready-made</small>{QUICK_LEGAL[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("footer", q.text, " ")}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
+                <p className="bf-help">The footer prints up to three lines at the foot of every page — edit the [bracketed] bits.</p>
               </section>
             </>}
 

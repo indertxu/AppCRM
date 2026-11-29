@@ -210,6 +210,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 — Base Billing › Workflows: blueprint editor wider; ready-made "How to pay" and legal texts
+- `pages/billing/flows/BillingFlows.css`: the blueprint pop-up as wide as the screen allows (up to 1860×960; rail 210px, form and preview share the rest 1:1; icons-only rail under 1440px); the invoice preview fits the whole page by default (Page / Width toggle), the e-mail card up to 680px.
+- `pages/billing/flows/BillingFlows.tsx`: Texts › How to pay and Footer get ready-made lines (`QUICK_PAY`: transfer, before the due date, direct debit, card or transfer; `QUICK_LEGAL`: company register, data protection, late payment, reverse charge, VAT exempt) — appended to what's there; a note that the footer prints up to 3 lines.
+- `pages/billing/flows/flowsApi.ts`: `QUICK_PAY`, `QUICK_LEGAL` (ES / EN).
+
 ### 2026-11-30 — Base Billing › Workflows: the blueprint editor is a pop-up like the others
 - `pages/billing/flows/BillingFlows.tsx`: `BlueprintEditor` now uses the shared `Wizard` card (as the issuing company / workflow pop-ups): steps rail with progress, the question in the middle (variables fixed under it), the dark side panel with **What the client gets** — Invoice (the real PDF as a page thumbnail; Full size opens it, PDF downloads it) / E-mail (the mail card, Example / Variables). Back / Next / Create in the footer. The old full-screen `Drawer` is gone (no other user).
 - `pages/billing/flows/Guided.tsx`: `Wizard` takes `className` and `below` (a fixed area under the question's scroll).

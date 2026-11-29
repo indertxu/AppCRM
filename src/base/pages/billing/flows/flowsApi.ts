@@ -97,6 +97,38 @@ export const QUICK_TEXTS: Record<"en" | "es", { k: string; label: string; text: 
   ],
 };
 
+/** Ready-made "How to pay" and footer (legal) lines — edit the [bracketed] bits. */
+export const QUICK_PAY: Record<"en" | "es", { k: string; label: string; text: string }[]> = {
+  es: [
+    { k: "transfer", label: "Bank transfer", text: "Pago por transferencia a IBAN {{iban}} indicando la factura {{invoice_number}}." },
+    { k: "due", label: "Before the due date", text: "Pagar antes del {{due_date}} a IBAN {{iban}} · Ref. {{invoice_number}}" },
+    { k: "debit", label: "Direct debit", text: "Se cargará por domiciliación bancaria en su cuenta el {{due_date}}." },
+    { k: "card", label: "Card or transfer", text: "Puede pagar con tarjeta o por transferencia a IBAN {{iban}}. Dudas: {{issuer_email}}" },
+  ],
+  en: [
+    { k: "transfer", label: "Bank transfer", text: "Pay by bank transfer to IBAN {{iban}}, quoting invoice {{invoice_number}}." },
+    { k: "due", label: "Before the due date", text: "Please pay by {{due_date}} to IBAN {{iban}} · Ref. {{invoice_number}}" },
+    { k: "debit", label: "Direct debit", text: "This amount will be collected from your account by direct debit on {{due_date}}." },
+    { k: "card", label: "Card or transfer", text: "Pay by card or by transfer to IBAN {{iban}}. Questions: {{issuer_email}}" },
+  ],
+};
+export const QUICK_LEGAL: Record<"en" | "es", { k: string; label: string; text: string }[]> = {
+  es: [
+    { k: "registry", label: "Company register", text: "{{issuer}} · Inscrita en el Registro Mercantil de [ciudad], Tomo [ ], Folio [ ], Hoja [ ]." },
+    { k: "gdpr", label: "Data protection", text: "{{issuer}} trata sus datos para gestionar la facturación. Puede ejercer sus derechos en {{issuer_email}}." },
+    { k: "late", label: "Late payment", text: "Los pagos fuera de plazo devengarán los intereses de demora de la Ley 3/2004." },
+    { k: "reverse", label: "Reverse charge", text: "Inversión del sujeto pasivo (art. 84.Uno.2º Ley 37/1992)." },
+    { k: "exempt", label: "VAT exempt", text: "Operación exenta de IVA (art. 20 Ley 37/1992)." },
+  ],
+  en: [
+    { k: "registry", label: "Company register", text: "{{issuer}} · Registered in [city], company number [ ]." },
+    { k: "gdpr", label: "Data protection", text: "{{issuer}} processes your data to manage billing. Exercise your rights at {{issuer_email}}." },
+    { k: "late", label: "Late payment", text: "Late payments accrue statutory interest." },
+    { k: "reverse", label: "Reverse charge", text: "Reverse charge — VAT to be accounted for by the recipient." },
+    { k: "exempt", label: "VAT exempt", text: "VAT exempt supply." },
+  ],
+};
+
 /** What the variables read as on the sample invoice (the preview; the function's own sample matches). */
 export function sampleVars(lang: "en" | "es", ent: Partial<Entity> | null): Record<string, string> {
   const es = lang === "es";

@@ -523,8 +523,10 @@
 
 
 /* ---------- the blueprint editor as a pop-up (the Wizard card, like the issuing company) ---------- */
-.gw.is-bp { width: min(1420px, 100%); height: min(900px, 100%); }
-.gw.is-bp .gw-main { grid-template-columns: 228px minmax(0, 1fr) minmax(340px, 400px); }
+/* as wide as the screen allows: the form and what the client gets side by side, neither squeezed */
+.bf-back.gw-back:has(.gw.is-bp) { padding: 14px; }
+.gw.is-bp { width: min(1860px, 100%); height: min(960px, 100%); }
+.gw.is-bp .gw-main { grid-template-columns: 210px minmax(440px, 1fr) minmax(420px, 1fr); }
 .gw.is-bp .gw-t .bf-title-in { max-width: 420px; }
 .gw.is-bp .gw-h .bf-check { background: #fff; box-shadow: var(--f-shadow); height: 40px; }
 .gw.is-bp .gw-h .bf-btn.is-danger { width: 40px; padding: 0; justify-content: center; }
@@ -570,8 +572,14 @@
 .bp-att { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: 0 16px; padding: 7px 11px; border-radius: 10px; background: var(--f-soft); font-size: 12px; }
 .bp-att svg { color: #b33a12; }
 
-@media (max-width: 1280px) {
-  .gw.is-bp .gw-main { grid-template-columns: 64px minmax(0, 1fr) minmax(300px, 340px); }
+@media (max-width: 1440px) {
+  .gw.is-bp .gw-main { grid-template-columns: 64px minmax(400px, 1fr) minmax(380px, 1fr); }
   .gw.is-bp .gw-rail .gw-prog, .gw.is-bp .gw-st > span { display: none; }
   .gw.is-bp .gw-st { grid-template-columns: 28px; justify-content: center; }
 }
+.gw.is-bp .bp-pdf { width: 100%; max-width: 620px; align-self: center; }
+.gw.is-bp .bp-mail { width: 100%; max-width: 680px; align-self: center; }
+.gw.is-bp .bp-mail-f.is-styled { background: #f1f4f2; }
+.gw.is-bp .bp-pdf.is-page .bf-paper { width: min(100%, calc((min(960px, 100vh - 28px) - 262px) * 0.707)); margin: 0 auto; }
+.bp-seg.is-dark { background: rgba(255, 255, 255, 0.08); }
+.bp-seg.is-dark button { height: 26px; padding: 0 10px; font-size: 11.5px; }
