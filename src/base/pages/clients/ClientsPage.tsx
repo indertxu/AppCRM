@@ -839,15 +839,8 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
         <div className="cl-bar-tools" ref={setToolsSlot} />
         <div className={`cl-asof ${asOfDay ? "is-on" : ""}`}>
           <button ref={calRef} type="button" className="cl-asof-btn" onClick={() => setCalOpen((o) => !o)} aria-label="See it as on another day" title={asOfDay ? `As of ${asOfLabel} — pick another day` : "See it as on another day"}>
-            {/* custom: a calendar with a lime dial — "see it as on another day" */}
-            <svg className="cl-asof-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M8 3v3.2M16 3v3.2" />
-              <path d="M20.5 11.2V8.6a3 3 0 0 0-3-3h-11a3 3 0 0 0-3 3v8.9a3 3 0 0 0 3 3h4.6" />
-              <path d="M3.6 10.2h16.8" />
-              <circle className="cl-asof-dial" cx="17.4" cy="17.4" r="4.3" />
-              <path d="M17.4 15.5v2l1.4.9" />
-            </svg>
-            {asOfDay && <span><em>As of</em>{asOfLabel}</span>}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3" /><path d="M8 2.5v4M16 2.5v4M3 10h18" />{asOfDay && <path d="M12 14v3l2 1" />}</svg>
+            {asOfDay && <span className="cl-asof-t"><em>As of</em><b>{asOfLabel}</b></span>}
           </button>
           {asOfDay && <button type="button" className="cl-asof-x" onClick={() => setAsOf(null)} aria-label="Back to today" title="Back to today"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>}
           {calOpen && <DatePicker hideTrigger open anchorRef={calRef} value={asOfDay ?? asOfToday()} onOpenChange={setCalOpen} onChange={(d) => { setAsOf(d || null); setCalOpen(false); }} />}

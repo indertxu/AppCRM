@@ -208,6 +208,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 16:25 · Base · Orbit › Clients: "As of" button exactly as Enterprise
+- Reverted the custom calendar-with-dial icon (the user didn't like it). Now it's Enterprise's markup and CSS 1:1: the plain calendar SVG, 18px ink, in a soft 46px pill. On another day it becomes the amber pill: the calendar in a white circle, "As of" over the day (`.cl-asof-t em/b`), and a round × that turns orange and rotates on hover.
+- Base `DatePicker` has no `look="mod"`, so the picker keeps the Base look.
+
 ### 2026-11-29 16:10 · Base · Orbit › Clients: custom "As of" icon, cards that fit, no shade over the first row
 - **"As of" button** (`ClientsPage.tsx` + `ClientsModern.css`): custom icon (calendar with a lime dial) in the 44px white pill like Filters/Views. Base had no CSS for it, so the stock SVG drew huge. When a day is picked: green pill "AS OF · date" + round ×.
 - **Client cards**: the footer (ring + two squeezed columns + arrow) is replaced by two tiles. *Projects*: value, "x of y open", delivered bar + %. *Recurring/Products*: value /yr or contract value, n products. Amounts ≥ 10,000 are short (22K €, 1.3M €) with the full figure in the tooltip. Tags ellipsis. Grid is `minmax(min(100%, 280px), 1fr)`. Container query < 290px tightens the tiles. `ring()` removed (unused).
