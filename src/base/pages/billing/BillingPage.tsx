@@ -1164,9 +1164,9 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
   const days = useMemo(() => {
     const m = new Map<string, WorkEntry[]>();
     shown.forEach((e) => { const g = m.get(e.date); if (g) g.push(e); else m.set(e.date, [e]); });
-    return Array.from(m, ([d, es]) => ({ d, es: es.sort((a, b) => amt(b) - amt(a)), n: sum(es) })).sort((a, b) => (a.d < b.d ? 1 : -1));
+    return Array.from(m, ([d, es]) => ({ d, es: es.sort((a, b) => amt(b) - amt(a)), n: sum(es) })).sort((a, b) => (a.d < b.d ? -1 : 1));
   }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the table: newest day first (the day written once); a header's sort orders it flat
+  // the table: day 1 first, like the month beside it (the day written once); a header's sort orders it flat
   const dayTot = useMemo(() => { const m = new Map<string, { n: number; k: number }>(); shown.forEach((e) => { const x = m.get(e.date) ?? { n: 0, k: 0 }; x.n += amt(e); x.k += 1; m.set(e.date, x); }); return m; }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const tRows = useMemo(() => (view.sort.length ? applyView(shown, tFields, { match: "all", conds: [], sort: view.sort }) : days.flatMap((g) => g.es)), [shown, days, view.sort, tFields]);
   const facetMode: "person" | "product" | "service" = !facet ? "service" : /person/i.test(facet.label) ? "person" : /product/i.test(facet.label) ? "product" : "service";
