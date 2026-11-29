@@ -387,15 +387,8 @@ export function ClientList({
   }
 
   const money = (n: number) => `${Math.round(n).toLocaleString()} €`;
-  const ring = (pct: number) => {
-    const r = 17, c = 2 * Math.PI * r;
-    return (
-      <svg className="cx-ring" viewBox="0 0 44 44" aria-hidden="true">
-        <circle cx="22" cy="22" r={r} className="cx-ring-bg" />
-        <circle cx="22" cy="22" r={r} className="cx-ring-fg" style={{ strokeDasharray: `${(pct / 100) * c} ${c}` }} />
-      </svg>
-    );
-  };
+  /** In a card: whole up to 9,999, then short (22K €, 1.3M €) so it always fits; the full figure is in the tooltip. */
+  const short = (n: number) => (Math.abs(n) < 10000 ? money(n) : `${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: Math.abs(n) < 1e6 ? 0 : 1 }).format(n)} €`);
   const kIco = (n: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={KPI_ICONS[n] ?? KPI_ICONS.euro} /></svg>;
   const spot = (e: RPointerEvent<HTMLElement>) => {
     const el = e.currentTarget, b = el.getBoundingClientRect();
@@ -529,7 +522,7 @@ export function ClientList({
           <p className="cx-search-note">No client is called “{q.trim()}” — showing clients where it appears in their service, products, city or contacts.</p>
         )}
 
-        <div className="cl-scroll">
+        <div className="cl-scroll" onScroll={(e) => e.currentTarget.classList.toggle("is-scrolled-y", e.currentTarget.scrollTop > 2)}>
           {shown.length === 0 ? (
             <div className="cx-none"><b>No clients match</b><span>Try another search or change the filters.</span></div>
           ) : (
@@ -604,11 +597,19 @@ export function ClientList({
                         <span>{c.churnReason || "Not counted in the figures"}</span>
                       </div>
                     )}
-                    <div className="cx-card-foot">
-                      <span className="cx-prog" title={`${r.delivered}% of signed days delivered`}>{ring(r.delivered)}<i>{r.delivered}%</i></span>
-                      <span className="cx-stat"><b>{r.projectsValue > 0 ? money(r.projectsValue) : "—"}</b><small>{r.openProjects}/{r.projects} projects open</small></span>
-                      <span className="cx-stat is-r"><b>{r.recurring > 0 ? <>{money(r.recurring)}<em> /yr</em></> : r.contract > 0 ? money(r.contract) : "—"}</b><small>{r.activeProducts ? `${r.activeProducts} product${r.activeProducts === 1 ? "" : "s"}` : "no products"}</small></span>
-                      <svg className="cx-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+                    {/* two tiles that fit any card width: projects (value, open, delivered bar) · products (recurring or contract value) */}
+                    <div className="cx-card-foot cx-foot2">
+                      <span className="cx-tile" title={`${r.openProjects} of ${r.projects} projects open · ${r.delivered}% of signed days delivered`}>
+                        <em>Projects</em>
+                        <b title={r.projectsValue > 0 ? money(r.projectsValue) : undefined}>{r.projectsValue > 0 ? short(r.projectsValue) : "—"}</b>
+                        <small>{r.projects ? `${r.openProjects} of ${r.projects} open` : "none yet"}</small>
+                        {r.projects > 0 && <span className="cx-tile-prog" aria-label={`${r.delivered}% delivered`}><span className="cx-tile-bar"><i style={{ width: `${Math.min(100, Math.max(0, r.delivered))}%` }} /></span><i>{r.delivered}%</i></span>}
+                      </span>
+                      <span className="cx-tile" title={r.activeProducts ? `${r.activeProducts} product${r.activeProducts === 1 ? "" : "s"} running` : "No products"}>
+                        <em>{r.recurring > 0 ? "Recurring" : "Products"}</em>
+                        <b title={r.recurring > 0 ? `${money(r.recurring)} / yr` : r.contract > 0 ? money(r.contract) : undefined}>{r.recurring > 0 ? <>{short(r.recurring)}<sub>/yr</sub></> : r.contract > 0 ? short(r.contract) : "—"}</b>
+                        <small>{r.activeProducts ? `${r.activeProducts} product${r.activeProducts === 1 ? "" : "s"}` : "no products"}</small>
+                      </span>
                     </div>
                   </div>
                 );
@@ -838,7 +839,14 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
         <div className="cl-bar-tools" ref={setToolsSlot} />
         <div className={`cl-asof ${asOfDay ? "is-on" : ""}`}>
           <button ref={calRef} type="button" className="cl-asof-btn" onClick={() => setCalOpen((o) => !o)} aria-label="See it as on another day" title={asOfDay ? `As of ${asOfLabel} — pick another day` : "See it as on another day"}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3" /><path d="M8 2.5v4M16 2.5v4M3 10h18" />{asOfDay && <path d="M12 14v3l2 1" />}</svg>
+            {/* custom: a calendar with a lime dial — "see it as on another day" */}
+            <svg className="cl-asof-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M8 3v3.2M16 3v3.2" />
+              <path d="M20.5 11.2V8.6a3 3 0 0 0-3-3h-11a3 3 0 0 0-3 3v8.9a3 3 0 0 0 3 3h4.6" />
+              <path d="M3.6 10.2h16.8" />
+              <circle className="cl-asof-dial" cx="17.4" cy="17.4" r="4.3" />
+              <path d="M17.4 15.5v2l1.4.9" />
+            </svg>
             {asOfDay && <span><em>As of</em>{asOfLabel}</span>}
           </button>
           {asOfDay && <button type="button" className="cl-asof-x" onClick={() => setAsOf(null)} aria-label="Back to today" title="Back to today"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg></button>}

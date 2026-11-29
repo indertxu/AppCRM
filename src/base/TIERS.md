@@ -208,6 +208,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 16:10 · Base · Orbit › Clients: custom "As of" icon, cards that fit, no shade over the first row
+- **"As of" button** (`ClientsPage.tsx` + `ClientsModern.css`): custom icon (calendar with a lime dial) in the 44px white pill like Filters/Views. Base had no CSS for it, so the stock SVG drew huge. When a day is picked: green pill "AS OF · date" + round ×.
+- **Client cards**: the footer (ring + two squeezed columns + arrow) is replaced by two tiles. *Projects*: value, "x of y open", delivered bar + %. *Recurring/Products*: value /yr or contract value, n products. Amounts ≥ 10,000 are short (22K €, 1.3M €) with the full figure in the tooltip. Tags ellipsis. Grid is `minmax(min(100%, 280px), 1fr)`. Container query < 290px tightens the tiles. `ring()` removed (unused).
+- **First row / card never under a shade**: `.cl-scroll` has 12px room on top and gets `is-scrolled-y` on scroll. The list header's fade (`.cx-tr.is-head::after`) and its 8px band only show once scrolled. Cards view gets a 26px top mask fade only once scrolled.
+- **All / Contacts / Companies** (`OrbitModern.css`): the same soft fade under the column headers, only while scrolled (uses their existing `is-scrolled-y`).
+
 ### 2026-11-29 15:40 · Base · Physical products: stock + shipments (SQL 164, applied) and Brazo demo data (164b, applied)
 - **SQL 164 `src/base/sql/164_base_shipments.sql`** (additive, applied to Next-management):
   - `products` + `ships`, `sku`, `weight_kg`, `size_cm`, `reorder_level`, `lead_time_days`.

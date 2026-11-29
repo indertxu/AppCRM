@@ -251,3 +251,57 @@ html .cl.cl-ov.fh.cl-mod .cx-kpis { padding-top: 14px; padding-bottom: 16px; }
 /* every figure card with the same soft shadow: the coloured glow of the first two ran into the list's header strip and got cut */
 html .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(n) { box-shadow: var(--m-shadow); }
 html .cl.cl-ov.fh.cl-mod .cx-kpis > .cx-kpi:nth-child(n):hover { box-shadow: var(--m-shadow-h); }
+
+/* =====================================================================
+   BASE 2026-11-29 · Orbit › Clients polish
+   ===================================================================== */
+/* "As of" — a custom calendar-with-dial icon in the same white pill as the other controls */
+html .cl.cl-ov.fh.cl-mod .cl-bar > .cl-asof { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-btn { cursor: pointer; color: var(--m-green) !important; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-ico { width: 20px; height: 20px; flex: none; transition: transform 0.25s ease; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-dial { fill: var(--m-lime); stroke: currentColor; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-btn:hover .cl-asof-ico { transform: rotate(-8deg) scale(1.06); }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof.is-on .cl-asof-btn { width: auto; display: inline-flex; gap: 9px; padding: 0 16px 0 13px; background: var(--m-green) !important; color: #fff !important; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof.is-on .cl-asof-dial { fill: var(--m-lime); stroke: #fff; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-btn span { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.1; font: 650 13px "Inter", sans-serif; white-space: nowrap; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-btn span em { font-style: normal; font-size: 9.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-lime); }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-x { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--m-card); color: var(--m-ink); box-shadow: var(--m-shadow); cursor: pointer; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-x svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+html .cl.cl-ov.fh.cl-mod .cl-bar .cl-asof-x:hover { box-shadow: var(--m-shadow-h); }
+
+/* the first card / row is never under a shade: room above it for its shadow and hover lift;
+   the soft fade under the header shows only once the list is scrolled */
+html .cl.cl-ov.fh.cl-mod .cl-scroll { padding-top: 12px; }
+html .cl.cl-ov.fh.cl-mod .cx-tr.is-head::after { opacity: 0; transition: opacity 0.2s ease; }
+html .cl.cl-ov.fh.cl-mod .cl-scroll.is-scrolled-y .cx-tr.is-head::after { opacity: 1; }
+html .cl.cl-ov.fh.cl-mod .cl-scroll:not(.is-scrolled-y) .cx-tr.is-head { box-shadow: 0 -14px 0 var(--m-bg) !important; }
+html .cl.cl-ov.fh.cl-mod .cl-scroll.is-scrolled-y .cx-tr.is-head { box-shadow: 0 -14px 0 var(--m-bg), 0 8px 0 var(--m-bg) !important; }
+html .cl.cl-ov.fh.cl-mod .cl-scroll.is-scrolled-y:has(.cx-grid) {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 26px); mask-image: linear-gradient(180deg, transparent 0, #000 26px);
+}
+
+/* client cards: everything fits at any width — two figure tiles instead of ring + squeezed columns */
+html .cl.cl-ov.fh.cl-mod .cx-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); align-items: stretch; }
+html .cl.cl-ov.fh.cl-mod .cx-card { min-width: 0; }
+html .cl.cl-ov.fh.cl-mod .cx-card-top { gap: 12px; }
+html .cl.cl-ov.fh.cl-mod .cx-card .cx-health { flex: none; }
+html .cl.cl-ov.fh.cl-mod .cx-tags { min-width: 0; }
+html .cl.cl-ov.fh.cl-mod .cx-tags > span:not(.cx-st) { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 26px; }
+html .cl.cl-ov.fh.cl-mod .cx-card-foot.cx-foot2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; margin-top: auto; padding-top: 2px; border-top: 0; }
+html .cl.cl-ov.fh.cl-mod .cx-tile { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px 11px; border-radius: 16px; background: var(--m-soft); }
+html .cl.cl-ov.fh.cl-mod .cx-tile > em { font: 650 10px "Inter", sans-serif; font-style: normal; letter-spacing: 0.07em; text-transform: uppercase; color: var(--m-mute); }
+html .cl.cl-ov.fh.cl-mod .cx-tile > b { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 16.5px "Inter", sans-serif; letter-spacing: -0.02em; color: var(--m-ink); font-variant-numeric: tabular-nums; }
+html .cl.cl-ov.fh.cl-mod .cx-tile > b sub { vertical-align: baseline; margin-left: 2px; font-size: 11px; font-weight: 550; letter-spacing: 0; color: var(--m-mute); }
+html .cl.cl-ov.fh.cl-mod .cx-tile > small { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--m-mute); }
+html .cl.cl-ov.fh.cl-mod .cx-tile-prog { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+html .cl.cl-ov.fh.cl-mod .cx-tile-prog > i { flex: none; font: 700 10.5px "Inter", sans-serif; font-style: normal; color: var(--m-green); font-variant-numeric: tabular-nums; }
+html .cl.cl-ov.fh.cl-mod .cx-tile-bar { flex: 1; display: block; min-width: 0; height: 4px; border-radius: 999px; background: rgba(16, 26, 21, 0.08); overflow: hidden; }
+html .cl.cl-ov.fh.cl-mod .cx-tile-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--m-jade), var(--m-green)); }
+html .cl.cl-ov.fh.cl-mod .cx-card:hover .cx-tile { background: #eef4f1; }
+html .cl.cl-ov.fh.cl-mod .cx-card.is-churned .cx-card-foot { opacity: 0.55; }
+/* narrow cards (many columns, small screens): tighter tiles */
+html .cl.cl-ov.fh.cl-mod .cx-card { container-type: inline-size; }
+@container (max-width: 290px) {
+  html .cl.cl-ov.fh.cl-mod .cx-card .cx-tile { padding: 9px 10px 10px; border-radius: 14px; }
+  html .cl.cl-ov.fh.cl-mod .cx-card .cx-tile > b { font-size: 15px; }
+}

@@ -348,3 +348,11 @@ html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn { background: var(--om-w
 html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn:hover { background: var(--om-well-h) !important; }
 html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn.is-open { background: #fff !important; box-shadow: 0 0 0 3px var(--om-lime) !important; }
 html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn.is-active { background: var(--om-lime) !important; color: var(--om-ink) !important; }
+
+/* BASE 2026-11-29: once a list is scrolled, the rows fade softly under the column headers
+   (at rest nothing covers the first row). Same in All, Contacts and Companies as in Clients. */
+.ob-stage .ob-pane :is(.ct-lhead-wrap, .co-lhead-wrap)::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 18px; pointer-events: none;
+  background: linear-gradient(180deg, var(--om-bg), rgba(241, 243, 242, 0)); opacity: 0; transition: opacity 0.2s ease;
+}
+.ob-stage .ob-pane :is(.ct-scroll, .co-scroll).is-scrolled-y :is(.ct-lhead-wrap, .co-lhead-wrap)::after { opacity: 1; }
