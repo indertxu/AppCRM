@@ -208,6 +208,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing: ticks centred for real; Logged opens right
+- `pages/billing/BillingModern.css`: the tick sat top-left in its circle because `.bz-cl > span` (Billing.css) makes every span in the name cell a column flex — `.bz-cl > span.bz-check` is a grid again, svg centred (row and header).
+- `pages/billing/BillingPage.tsx` (Logged): switching Products → Hours reset the grouping to "By person" without saving it, so a reload opened Hours grouped "by product" (a broken table until you switched modes). The stored grouping is now checked against the mode on open (`groupFits`), and the reset is saved. A stored header filter / sort on a column the mode doesn't have (e.g. Delivered) is ignored instead of applied.
+
 ### 2026-11-29 — Base Billing lists in Orbit's look; the tick lives on the logo
 - `pages/billing/BillingModern.css`: rows 58px, round marks 36px, names 14px (as Companies / Contacts). The row tick (round, lime when on) sits on the logo: it shows on hover, on picked rows and on every row while something is picked (the logo fades) — no column of its own. Header tick over the marks' column, the label in line with the names. Header labels never clip (whole words, arrows hang to the right).
 - `pages/billing/BillingPage.tsx`: Invoiced and To invoice lists centred (head + cells), like Logged; BzList marks `has-check` / `is-picking`. The client/person split colours (`SEG`) are Next greens and limes only.

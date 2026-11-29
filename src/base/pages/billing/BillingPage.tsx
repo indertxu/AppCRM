@@ -101,8 +101,15 @@ export default function BillingPage() {
   /* ---------- Time: one month of work (hours) or shipments (units), by person, client or product ---------- */
   const [tAnchor, setTAnchor] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), 1); });
   const [tMode, setTModeS] = useState<TMode>(() => { try { return localStorage.getItem("bz.time.mode") === "units" ? "units" : "hours"; } catch { return "hours"; } });
-  const setTMode = (m: TMode) => { setTModeS(m); if ((m === "hours" && tGroup === "product") || (m === "units" && tGroup === "service")) setTGroupS("person"); try { localStorage.setItem("bz.time.mode", m); } catch { /* ignore */ } };
-  const [tGroup, setTGroupS] = useState<TGroup>(() => { try { const g = localStorage.getItem("bz.time.group"); return g === "client" || g === "product" || g === "service" ? g : "person"; } catch { return "person"; } });
+  const setTMode = (m: TMode) => { setTModeS(m); if (!groupFits(m, tGroup)) setTGroup("person"); try { localStorage.setItem("bz.time.mode", m); } catch { /* ignore */ } };
+  // BASE 2026-11-29: a stored "by product" must not open Hours (nor "by service" Products) — it showed a broken table until you switched modes
+  const [tGroup, setTGroupS] = useState<TGroup>(() => {
+    try {
+      const g = localStorage.getItem("bz.time.group"); const m: TMode = localStorage.getItem("bz.time.mode") === "units" ? "units" : "hours";
+      const ok = g === "client" || g === "product" || g === "service" ? g : "person";
+      return groupFits(m, ok) ? ok : "person";
+    } catch { return "person"; }
+  });
   const setTGroup = (g: TGroup) => { setTGroupS(g); try { localStorage.setItem("bz.time.group", g); } catch { /* ignore */ } };
   const [tAll, setTAll] = useState<WorkEntry[] | null>(null);
   const [timeView, setTimeView] = useStoredView("bz.time.view", emptyView([{ key: "total", dir: "desc" }]));
@@ -268,7 +275,10 @@ export default function BillingPage() {
   const timeShown = useMemo(() => {
     const t = q.trim().toLowerCase();
     const hit = t ? timeRows.filter((r) => r.name.toLowerCase().includes(t) || r.split.some((x) => x.name.toLowerCase().includes(t))) : timeRows;
-    return applyView(hit, timeFields, timeView);
+    // a stored filter / sort on a column this mode doesn't have (e.g. Delivered, from Products) is left out, not applied
+    const keys = new Set(timeFields.map((f) => f.key));
+    const v = { ...timeView, conds: timeView.conds.filter((c) => keys.has(c.field)), sort: timeView.sort.filter((x) => keys.has(x.key)) };
+    return applyView(hit, timeFields, v);
   }, [timeRows, q, timeFields, timeView]);
   const tMonth = `${MONTHS[tAnchor.getMonth()]} ${tAnchor.getFullYear()}`;
 
@@ -615,6 +625,9 @@ const TIME_FIELDS = (group: TGroup, c: TimeCtx): FField<TimeRow>[] => {
 };
 const TIME_COLS_DEFAULT = ["split", "total", "toBill", "pct", "value"];
 /** Logged's own column widths: room for the chart, figures that never get cut. */
+/** Hours have no products to group by, products no services. */
+const groupFits = (m: TMode, g: TGroup) => !((m === "hours" && g === "product") || (m === "units" && g === "service"));
+
 const TIME_W: Record<string, string> = {
   delivered: "minmax(140px, 0.9fr)", onWay: "minmax(110px, 0.7fr)",
   name: "minmax(230px, 1.6fr)", client: "minmax(170px, 1.1fr)", split: "minmax(240px, 1.8fr)", total: "minmax(110px, 0.7fr)", toBill: "minmax(130px, 0.8fr)",

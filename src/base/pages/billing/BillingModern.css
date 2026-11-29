@@ -558,3 +558,6 @@
 /* header labels: whole words (the arrows hang to their right) */
 .bz.bm .bz-lhead .fx-sort > span { flex: none; overflow: visible; text-overflow: clip; }
 .bz.bm .bz-lhead > .ch-cell { overflow: visible; }
+/* the tick inside its circle: .bz-cl > span is a column flex otherwise, which pinned it to the top-left */
+.bz.bm .bz-cl > span.bz-check { display: grid; place-items: center; flex-direction: initial; padding: 0; line-height: 0; }
+.bz.bm .bz-cl > span.bz-check svg { display: block; width: 13px; height: 13px; margin: 0; }
