@@ -208,6 +208,18 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 15:40 · Base · Physical products: stock + shipments (SQL 164, applied) and Brazo demo data (164b, applied)
+- **SQL 164 `src/base/sql/164_base_shipments.sql`** (additive, applied to Next-management):
+  - `products` + `ships`, `sku`, `weight_kg`, `size_cm`, `reorder_level`, `lead_time_days`.
+  - New tables (tenant RLS + set_tenant_id): `warehouses`, `shipments` (number SHP-YYYY-NNNN, client / client_product / invoice / warehouse, status draft→ready→picked→in_transit→out_for_delivery→delivered | exception | returned | cancelled, carrier, service, tracking_number/url, ship_to jsonb, contact, packages, weight, shipping_cost vs shipping_charged, planned/shipped/eta/delivered, signed_by, issue, owner), `shipment_lines` (product, qty, serial_numbers[]), `shipment_events` (tracking timeline), `stock_moves` (+receipt/return, −shipment, ±adjustment).
+  - View `product_stock` (security_invoker): on_hand / reserved (lines of draft·ready·picked shipments) / available per product and warehouse.
+- **Demo data 164b (tenant Brazo only, ran once)**:
+  - 5 Physical products with tiers: Brazo Edge Box (1,890 / pair 3,490), Brazo Scan Station (649), Brazo Board Display 55" (2,450 / installed 2,950), Brazo Welcome Kit (120), Scan Supplies Pack (39/month subscription, a pack every 3 months).
+  - 2 warehouses (Madrid · Central default, Lisboa · Hub) and purchase receipts. Scan Station LIS and Supplies are at/under their reorder level on purpose.
+  - 46 sales (`client_products` BRZ-P-001…046) and 46 invoices (2026-0083…0128, product line + shipping line; paid / sent / draft).
+  - 51 shipments (SEUR, MRW, CTT Expresso, DB Schenker pallets, DHL Express to MX) with 288 tracking events. Statuses: delivered 42, in transit 3 (2 late vs ETA), out for delivery 1, ready 1, draft 1, 1 exception (address), 1 returned + its replacement. One delivered late (van breakdown).
+- **No UI yet.** Next: a Shipments view (Billing or Orbit) with tracking timeline, stock card per product in Products & Services, and "Create shipment" from a sale. Enterprise doesn't read these tables.
+
 ### 2026-11-29 14:10 · Base · Profile photos everywhere (as Enterprise) + "Use my Gmail photo"
 - **Settings › Your account**: the circle is now Enterprise's photo picker (click or drop a picture; cropped square, avatars bucket, SQL 158) with **Use my Gmail photo**, **Use my Outlook photo**, **Use my LinkedIn photo** and Remove (`AccountSettings.tsx/.css`).
 - **Base-only `googleAvatar(uid)`** in `src/base/framework/avatars.tsx`: takes your connected Google account(s) (`listAccounts` → `accountToken`) → `openidconnect.googleapis.com/v1/userinfo` → `picture` (=s400-c); keeps a copy in the bucket via `uploadMyAvatar`, else saves Google's link to `profiles.avatar_url`. Also uses the Google sign-in photo (`user_metadata.avatar_url/picture`). If nothing is connected it opens Google's connect (openid profile only).
