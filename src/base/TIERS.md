@@ -208,6 +208,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing › Logged: the opened row is wider and full height
+- `pages/billing/BillingPage.tsx` (TimeDetail): body split into `.bzt2-side` (figures 2×2, main figure + "% on an invoice" full width; By client/person card with facet chips) and `.bzt2-main` (month bars card + Day-by-day list card).
+- `pages/billing/BillingModals.css`: modal `min(1440px, 100vw-40px)` × `100vh-40px`; side 300–340px + main 1fr; taller bars (`clamp(110px,16vh,170px)`); day list flows in 2 columns (380px min, `break-inside: avoid`) and scrolls inside its card; single column under 1100px.
+- Hours and Products both. No DB, no Enterprise files.
+
 ### 2026-11-29 21:55 · Base · Billing › Logged › Products: delivered / on the way, and "Invoice these"
 - **Products list**:
   - New **Delivered** column ("8 u of 16 u" with a bar: delivered green · on the way indigo · untracked grey). It is added after Units automatically in Products.

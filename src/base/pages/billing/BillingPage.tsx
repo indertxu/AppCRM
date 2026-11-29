@@ -1097,115 +1097,118 @@ function TimeDetail({ kind, title, month, entries, other, colorOf, amt, fmtA, un
           <button className="bzi-x" onClick={close} aria-label="Close"><Ico d={IC.x} s={18} /></button>
         </header>
         <div className="bzt2-body">
-          {/* the figures — of what's shown */}
-          <div className="bzt2-figs">
-            <span className="is-main"><b>{fmtA(total)}</b><small>{units ? "shipped" : "logged"}{filters.length ? " · shown" : ` in ${month.split(" ")[0]}`}</small></span>
-            <span><b>{days.length}</b><small>day{days.length === 1 ? "" : "s"}</small></span>
-            {ship
-              ? <span className="is-dlv"><b>{fmtA(delivered)}</b><small>delivered · {fmtA(round2(total - delivered))} not yet</small></span>
-              : (() => { const k = new Set(shown.map(other)).size; return <span><b>{k}</b><small>{kind === "client" || kind === "service" ? (k === 1 ? "person" : "people") : (k === 1 ? "client" : "clients")}</small></span>; })()}
-            <span className="is-pct"><b>{total ? `${Math.round((billed / total) * 100)}%` : "—"}</b><small>already on an invoice</small><u><s style={{ width: `${total ? (billed / total) * 100 : 0}%` }} /></u></span>
-          </div>
-
-          {/* the month, day by day: click a bar to see that day */}
-          <section className="bzt2-card bzt2-month">
-            <div className="bzt2-bars" role="list" aria-label="Day by day">
-              {bars.map((b) => {
-                const on = day === b.d; const wkd = new Date(`${b.d}T12:00:00`).getDay(); const isWe = wkd === 0 || wkd === 6;
-                return (
-                  <button key={b.d} type="button" role="listitem" className={`${on ? "is-on" : ""} ${day && !on ? "is-dim" : ""} ${b.n ? "" : "is-empty"} ${isWe ? "is-we" : ""} ${b.d === today ? "is-today" : ""}`}
-                    disabled={!b.n && !on} onClick={() => setDay(on ? null : b.d)} title={b.n ? `${fmtDate(b.d)} · ${fmtA(round2(b.n))}` : fmtDate(b.d)}>
-                    <span className="bzt2-bar" style={{ height: `${b.n ? Math.max(8, (b.n / peak) * 100) : 4}%` }}>
-                      {Array.from(b.segs.values()).map((x, i) => <i key={i} style={{ flexGrow: x.n, background: x.color }} />)}
-                    </span>
-                    <em>{Number(b.d.slice(8))}</em>
-                  </button>
-                );
-              })}
+          {/* BASE 2026-11-29 (b): wider, full height — a side column (figures, who / what) and the main one (the month, the list in columns) */}
+          <aside className="bzt2-side">
+            {/* the figures — of what's shown */}
+            <div className="bzt2-figs">
+              <span className="is-main"><b>{fmtA(total)}</b><small>{units ? "shipped" : "logged"}{filters.length ? " · shown" : ` in ${month.split(" ")[0]}`}</small></span>
+              <span><b>{days.length}</b><small>day{days.length === 1 ? "" : "s"}</small></span>
+              {ship
+                ? <span className="is-dlv"><b>{fmtA(delivered)}</b><small>delivered · {fmtA(round2(total - delivered))} not yet</small></span>
+                : (() => { const k = new Set(shown.map(other)).size; return <span><b>{k}</b><small>{kind === "client" || kind === "service" ? (k === 1 ? "person" : "people") : (k === 1 ? "client" : "clients")}</small></span>; })()}
+              <span className="is-pct"><b>{total ? `${Math.round((billed / total) * 100)}%` : "—"}</b><small>already on an invoice</small><u><s style={{ width: `${total ? (billed / total) * 100 : 0}%` }} /></u></span>
             </div>
-          </section>
 
-          <div className="bzt2-cols">
-            {/* left: who it was for / who did it, and the second cut */}
-            <section className="bzt2-card">
-              <h3>{splitLabel}<small>click one to see only that</small></h3>
-              <div className="bzt2-split">
-                {split.map((x) => {
-                  const on = who === x.name;
+              {/* left: who it was for / who did it, and the second cut */}
+              <section className="bzt2-card">
+                <h3>{splitLabel}<small>click one to see only that</small></h3>
+                <div className="bzt2-split">
+                  {split.map((x) => {
+                    const on = who === x.name;
+                    return (
+                      <button key={x.name} type="button" className={`${on ? "is-on" : ""} ${who && !on ? "is-dim" : ""}`} onClick={() => setWho(on ? null : x.name)} style={{ ["--c" as string]: x.color } as CSSProperties}>
+                        {x.site != null ? <ClientLogo name={x.name} website={x.site} size={28} /> : <Avatar name={x.name} size={28} />}
+                        <span className="bzt2-split-t"><em>{x.name}</em><u><s style={{ width: `${(x.n / top) * 100}%` }} /></u></span>
+                        <b>{fmtA(x.n)}</b>
+                      </button>
+                    );
+                  })}
+                  {!split.length && <p className="bzt2-none">Nothing with these filters.</p>}
+                </div>
+                {facet && facets.length > 0 && (
+                  <>
+                    <h3 className="is-sub">{facet.label}</h3>
+                    <div className="bzt2-chips">
+                      {facets.map((f) => {
+                        const on = fac === f.name;
+                        return <button key={f.name} type="button" className={on ? "is-on" : ""} onClick={() => setFac(on ? null : f.name)}>{f.name}<i>{fmtA(f.n)}</i></button>;
+                      })}
+                    </div>
+                  </>
+                )}
+              </section>
+
+          </aside>
+          <div className="bzt2-main">
+            {/* the month, day by day: click a bar to see that day */}
+            <section className="bzt2-card bzt2-month">
+              <div className="bzt2-bars" role="list" aria-label="Day by day">
+                {bars.map((b) => {
+                  const on = day === b.d; const wkd = new Date(`${b.d}T12:00:00`).getDay(); const isWe = wkd === 0 || wkd === 6;
                   return (
-                    <button key={x.name} type="button" className={`${on ? "is-on" : ""} ${who && !on ? "is-dim" : ""}`} onClick={() => setWho(on ? null : x.name)} style={{ ["--c" as string]: x.color } as CSSProperties}>
-                      {x.site != null ? <ClientLogo name={x.name} website={x.site} size={28} /> : <Avatar name={x.name} size={28} />}
-                      <span className="bzt2-split-t"><em>{x.name}</em><u><s style={{ width: `${(x.n / top) * 100}%` }} /></u></span>
-                      <b>{fmtA(x.n)}</b>
+                    <button key={b.d} type="button" role="listitem" className={`${on ? "is-on" : ""} ${day && !on ? "is-dim" : ""} ${b.n ? "" : "is-empty"} ${isWe ? "is-we" : ""} ${b.d === today ? "is-today" : ""}`}
+                      disabled={!b.n && !on} onClick={() => setDay(on ? null : b.d)} title={b.n ? `${fmtDate(b.d)} · ${fmtA(round2(b.n))}` : fmtDate(b.d)}>
+                      <span className="bzt2-bar" style={{ height: `${b.n ? Math.max(8, (b.n / peak) * 100) : 4}%` }}>
+                        {Array.from(b.segs.values()).map((x, i) => <i key={i} style={{ flexGrow: x.n, background: x.color }} />)}
+                      </span>
+                      <em>{Number(b.d.slice(8))}</em>
                     </button>
                   );
                 })}
-                {!split.length && <p className="bzt2-none">Nothing with these filters.</p>}
               </div>
-              {facet && facets.length > 0 && (
-                <>
-                  <h3 className="is-sub">{facet.label}</h3>
-                  <div className="bzt2-chips">
-                    {facets.map((f) => {
-                      const on = fac === f.name;
-                      return <button key={f.name} type="button" className={on ? "is-on" : ""} onClick={() => setFac(on ? null : f.name)}>{f.name}<i>{fmtA(f.n)}</i></button>;
-                    })}
-                  </div>
-                </>
-              )}
             </section>
 
-            {/* right: what was done, day by day */}
-            <section className="bzt2-card bzt2-list">
-              <div className="bzt2-list-h">
-                <h3>Day by day</h3>
-                <div className="bzt2-seg" role="tablist" aria-label="Invoiced or not">
-                  {([["all", "All", nOpen + nBilled], ["open", "To bill", nOpen], ["billed", "Invoiced", nBilled]] as const).map(([k, l, n]) => (
-                    <button key={k} type="button" role="tab" aria-selected={st === k} className={st === k ? "is-on" : ""} onClick={() => setSt(k)}>{l}<i>{fmtA(round2(n))}</i></button>
+              {/* right: what was done, day by day */}
+              <section className="bzt2-card bzt2-list">
+                <div className="bzt2-list-h">
+                  <h3>Day by day</h3>
+                  <div className="bzt2-seg" role="tablist" aria-label="Invoiced or not">
+                    {([["all", "All", nOpen + nBilled], ["open", "To bill", nOpen], ["billed", "Invoiced", nBilled]] as const).map(([k, l, n]) => (
+                      <button key={k} type="button" role="tab" aria-selected={st === k} className={st === k ? "is-on" : ""} onClick={() => setSt(k)}>{l}<i>{fmtA(round2(n))}</i></button>
+                    ))}
+                  </div>
+                </div>
+                {ship && (
+                  <div className="bzt2-list-h is-2">
+                    <span className="bzt2-k">Delivery</span>
+                    <div className="bzt2-seg is-dlv" role="tablist" aria-label="Delivered or on the way">
+                      {([["all", "All", nSent + nDel], ["sent", "On the way", nSent], ["delivered", "Delivered", nDel]] as const).map(([k, l, n]) => (
+                        <button key={k} type="button" role="tab" aria-selected={dl === k} className={`${dl === k ? "is-on" : ""} is-${k}`} onClick={() => setDl(k)}>{l}<i>{fmtA(round2(n))}</i></button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {onInvoice && invClient && (filters.length > 0 || toInv.length < entries.filter((e) => !e.invoice_id).length || st === "open") && (
+                  <button type="button" className="bzt2-inv" onClick={() => onInvoice(invClient, toInv)}>
+                    <Ico d={IC.doc} s={15} />
+                    <span><b>{toInv.length === 1 ? "Invoice this one" : `Invoice these ${toInv.length}`}</b><small>{fmtA(sum(toInv))} · {cname?.(invClient) ?? "this client"} · a draft you review</small></span>
+                    <Ico d="M9 18l6-6-6-6" s={15} />
+                  </button>
+                )}
+                {filters.length > 0 && (
+                  <div className="bzt2-filters">
+                    {filters.map((f) => <span key={f.k}>{f.label}<button type="button" onClick={f.clear} aria-label={`Clear ${f.label}`}><Ico d={IC.x} s={11} /></button></span>)}
+                    {filters.length > 1 && <button type="button" className="bzt2-clear" onClick={clearAll}>Clear all</button>}
+                  </div>
+                )}
+                <div className="bzt2-days" key={`${who}|${fac}|${day}|${st}`}>
+                  {days.map((g, gi) => (
+                    <div key={g.d} className="bzt2-day" style={{ ["--i" as string]: Math.min(gi, 10) } as CSSProperties}>
+                      <header><b>{fmtDate(g.d)}</b><span>{fmtA(g.n)}</span></header>
+                      {g.es.map((e) => (
+                        <div key={e.id} className={`bzt2-ent ${ship ? "is-ship" : ""}`}>
+                          <i style={{ background: colorOf(e) }} />
+                          <span><b>{what(e)}</b><small>{other(e)}</small></span>
+                          {ship && (() => { const ph = ship(e); return ph ? <em className={`is-ph is-${ph}`}>{ph === "delivered" ? "Delivered" : ph === "sent" ? "On the way" : "Returned"}</em> : <em className="is-ph is-none">No tracking</em>; })()}
+                          <em className={e.invoice_id ? "is-on" : ""}>{e.invoice_id ? "Invoiced" : "To bill"}</em>
+                          <strong>{fmtA(amt(e))}</strong>
+                        </div>
+                      ))}
+                    </div>
                   ))}
+                  {!days.length && <p className="bzt2-none">Nothing with these filters. <button type="button" onClick={clearAll}>Clear them</button></p>}
                 </div>
-              </div>
-              {ship && (
-                <div className="bzt2-list-h is-2">
-                  <span className="bzt2-k">Delivery</span>
-                  <div className="bzt2-seg is-dlv" role="tablist" aria-label="Delivered or on the way">
-                    {([["all", "All", nSent + nDel], ["sent", "On the way", nSent], ["delivered", "Delivered", nDel]] as const).map(([k, l, n]) => (
-                      <button key={k} type="button" role="tab" aria-selected={dl === k} className={`${dl === k ? "is-on" : ""} is-${k}`} onClick={() => setDl(k)}>{l}<i>{fmtA(round2(n))}</i></button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {onInvoice && invClient && (filters.length > 0 || toInv.length < entries.filter((e) => !e.invoice_id).length || st === "open") && (
-                <button type="button" className="bzt2-inv" onClick={() => onInvoice(invClient, toInv)}>
-                  <Ico d={IC.doc} s={15} />
-                  <span><b>{toInv.length === 1 ? "Invoice this one" : `Invoice these ${toInv.length}`}</b><small>{fmtA(sum(toInv))} · {cname?.(invClient) ?? "this client"} · a draft you review</small></span>
-                  <Ico d="M9 18l6-6-6-6" s={15} />
-                </button>
-              )}
-              {filters.length > 0 && (
-                <div className="bzt2-filters">
-                  {filters.map((f) => <span key={f.k}>{f.label}<button type="button" onClick={f.clear} aria-label={`Clear ${f.label}`}><Ico d={IC.x} s={11} /></button></span>)}
-                  {filters.length > 1 && <button type="button" className="bzt2-clear" onClick={clearAll}>Clear all</button>}
-                </div>
-              )}
-              <div className="bzt2-days" key={`${who}|${fac}|${day}|${st}`}>
-                {days.map((g, gi) => (
-                  <div key={g.d} className="bzt2-day" style={{ ["--i" as string]: Math.min(gi, 10) } as CSSProperties}>
-                    <header><b>{fmtDate(g.d)}</b><span>{fmtA(g.n)}</span></header>
-                    {g.es.map((e) => (
-                      <div key={e.id} className={`bzt2-ent ${ship ? "is-ship" : ""}`}>
-                        <i style={{ background: colorOf(e) }} />
-                        <span><b>{what(e)}</b><small>{other(e)}</small></span>
-                        {ship && (() => { const ph = ship(e); return ph ? <em className={`is-ph is-${ph}`}>{ph === "delivered" ? "Delivered" : ph === "sent" ? "On the way" : "Returned"}</em> : <em className="is-ph is-none">No tracking</em>; })()}
-                        <em className={e.invoice_id ? "is-on" : ""}>{e.invoice_id ? "Invoiced" : "To bill"}</em>
-                        <strong>{fmtA(amt(e))}</strong>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                {!days.length && <p className="bzt2-none">Nothing with these filters. <button type="button" onClick={clearAll}>Clear them</button></p>}
-              </div>
-            </section>
+              </section>
           </div>
         </div>
       </div>
