@@ -1153,6 +1153,14 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
     return out;
   }, [...deps, nDays, ym]); // eslint-disable-line react-hooks/exhaustive-deps
   const peak = Math.max(1, ...bars.map((b) => b.inv + b.open));
+  const peakDay = bars.reduce<string | null>((a, b) => (b.inv + b.open > 0 && (!a || b.inv + b.open > (bars.find((x) => x.d === a)!.inv + bars.find((x) => x.d === a)!.open)) ? b.d : a), null);
+  const [hov, setHov] = useState<string | null>(null);
+  // pointing at a day in the chart brings its first entry into view in the table
+  const rowsBox = useRef<HTMLDivElement>(null);
+  const pointDay = (d: string | null) => {
+    setHov(d);
+    if (d) rowsBox.current?.querySelector<HTMLElement>(`[data-day="${d}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
   const days = useMemo(() => {
     const m = new Map<string, WorkEntry[]>();
     shown.forEach((e) => { const g = m.get(e.date); if (g) g.push(e); else m.set(e.date, [e]); });
@@ -1223,31 +1231,40 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
             </div>
           </aside>
 
-          <div className="bzt3-main">
-            <section className="bzt3-card bzt3-month">
-              <header>
-                <h3>{month.split(" ")[0]}, day by day<small>click a day to see only that one</small></h3>
-                <p className="bzt3-legend"><span><i className="is-inv" />Invoiced</span><span><i className="is-open" />To bill</span></p>
-              </header>
-              <div className="bzt3-bars" role="list" aria-label="The month, day by day">
-                {bars.map((b) => {
-                  const n = b.inv + b.open; const on = day === b.d; const wkd = new Date(`${b.d}T12:00:00`).getDay();
-                  return (
-                    <button key={b.d} type="button" role="listitem" disabled={!n && !on} onClick={() => setDay(on ? null : b.d)}
-                      className={`${on ? "is-on" : ""} ${day && !on ? "is-dim" : ""} ${n ? "" : "is-empty"} ${wkd === 0 || wkd === 6 ? "is-we" : ""} ${b.d === today ? "is-today" : ""}`}
-                      title={n ? `${dWk(b.d)} ${dShort(b.d)} · ${fmtA(round2(n))}${b.open ? ` · ${fmtA(round2(b.open))} to bill` : ""}` : `${dWk(b.d)} ${dShort(b.d)}`}>
-                      <span className="bzt3-track"><span className="bzt3-bar" style={{ height: n ? `${Math.max(8, (n / peak) * 100)}%` : undefined }}>
-                        {b.open > 0 && <i className="is-open" style={{ flexGrow: b.open }} />}
-                        {b.inv > 0 && <i className="is-inv" style={{ flexGrow: b.inv }} />}
-                      </span></span>
-                      <em>{Number(b.d.slice(8))}</em>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+          {/* the month, top to bottom: one row a day, invoiced / to bill side by side; hover to point, click to keep only that day */}
+          <section className="bzt3-card bzt3-month">
+            <header>
+              <h3>{month.split(" ")[0]}<small>day by day</small></h3>
+              <p className="bzt3-legend"><span><i className="is-inv" />Invoiced</span><span><i className="is-open" />To bill</span></p>
+            </header>
+            <div className="bzt3-days" role="list" aria-label="The month, day by day" onMouseLeave={() => setHov(null)} style={{ ["--n" as string]: bars.length } as CSSProperties}>
+              {bars.map((b, i) => {
+                const n = b.inv + b.open; const on = day === b.d; const wkd = new Date(`${b.d}T12:00:00`).getDay();
+                return (
+                  <button key={b.d} type="button" role="listitem" disabled={!n && !on} onClick={() => setDay(on ? null : b.d)} onMouseEnter={() => pointDay(n ? b.d : null)}
+                    className={`bzt3-dr ${on ? "is-on" : ""} ${day && !on ? "is-dim" : ""} ${n ? "" : "is-empty"} ${wkd === 0 || wkd === 6 ? "is-we" : ""} ${wkd === 1 && i ? "is-mon" : ""} ${b.d === today ? "is-today" : ""} ${hov === b.d ? "is-hov" : ""} ${b.d === peakDay ? "is-peak" : ""}`}
+                    title={n ? `${dWk(b.d)} ${dShort(b.d)} · ${fmtA(round2(n))}${b.open ? ` · ${fmtA(round2(b.open))} to bill` : ""}` : `${dWk(b.d)} ${dShort(b.d)}`}>
+                    <span className="bzt3-dl"><b>{Number(b.d.slice(8))}</b><small>{dWk(b.d).slice(0, 2)}</small></span>
+                    <span className="bzt3-dt">
+                      {n > 0 && (
+                        <span className="bzt3-db" style={{ width: `${Math.max(6, (n / peak) * 100)}%`, ["--i" as string]: i } as CSSProperties}>
+                          {b.inv > 0 && <i className="is-inv" style={{ flexGrow: b.inv }} />}
+                          {b.open > 0 && <i className="is-open" style={{ flexGrow: b.open }} />}
+                        </span>
+                      )}
+                    </span>
+                    <em>{n ? fmtA(round2(n)) : ""}</em>
+                  </button>
+                );
+              })}
+            </div>
+            <footer className="bzt3-mfoot">
+              {peakDay ? <span>Busiest <b>{dWk(peakDay)} {dShort(peakDay)}</b> · {fmtA(round2(peak))}</span> : <span>Nothing this month</span>}
+              {day && <button type="button" onClick={() => setDay(null)}>Every day</button>}
+            </footer>
+          </section>
 
-            <section className="bzt3-card bzt3-list">
+          <section className="bzt3-card bzt3-list">
               <header className="bzt3-lh">
                 <h3>Entries<small>{shown.length} · {fmtA(total)}</small></h3>
                 {narrowed && <button type="button" className="bzt3-clear" onClick={clearAll}>Clear filters</button>}
@@ -1260,11 +1277,11 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
                     </span>
                   ))}
                 </div>
-                <div className="bzt3-rows">
+                <div className="bzt3-rows" ref={rowsBox}>
                   {tRows.map((e, i) => {
                     const ph = ship?.(e) ?? null; const s = siteOfOther(e); const first = i === 0 || tRows[i - 1].date !== e.date; const dt = dayTot.get(e.date);
                     return (
-                      <div key={e.id} className={`bzt3-tr ${first ? "is-first" : ""}`} role="row">
+                      <div key={e.id} className={`bzt3-tr ${first ? "is-first" : ""} ${hov === e.date ? "is-hl" : ""}`} role="row" data-day={first ? e.date : undefined} onMouseEnter={() => setHov(e.date)} onMouseLeave={() => setHov(null)}>
                         <span className="bzt3-d">{first && <><b>{dShort(e.date)}</b><small>{dWk(e.date)}{dt && dt.k > 1 && !view.sort.length ? ` · ${fmtA(round2(dt.n))}` : ""}</small></>}</span>
                         <span className="bzt3-who">{s != null ? <ClientLogo name={other(e)} website={s} size={24} /> : <Avatar name={other(e)} size={24} />}<em>{other(e)}</em></span>
                         <span className="bzt3-what" title={what(e)}>{what(e)}</span>
@@ -1277,8 +1294,7 @@ function TimeDetail({ kind, title, month, entries, other, amt, fmtA, units, what
                   {!days.length && <p className="bzt3-none is-big">Nothing with these filters. <button type="button" onClick={clearAll}>Clear them</button></p>}
                 </div>
               </div>
-            </section>
-          </div>
+          </section>
         </div>
       </div>
     </div>,

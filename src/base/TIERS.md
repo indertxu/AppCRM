@@ -208,6 +208,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Billing › Logged: the opened row nearly full screen, the month top to bottom
+- `pages/billing/BillingModals.css`: window `100vw-24px` × `100vh-24px`; body in three columns — figures + pickers (270–310px), the month (260–320px), Entries (rest, full height). The month is one row a day: day + weekday, a bar (invoiced green / to bill lime) that grows in on open (staggered), the amount; weeks split on Mondays, weekends hatched, today marked, hover tints, the picked day in ink. Narrower set of table columns between 1101–1440px.
+- `pages/billing/BillingPage.tsx` (TimeDetail): the vertical month replaces the bars; hovering a day highlights its rows in the table and scrolls the first into view; hovering a row lights its day. Footer: busiest day, "Every day" when one is picked.
+
 ### 2026-11-29 — Base Billing › Logged: the opened row filters from its column headers
 - `pages/billing/BillingPage.tsx` (TimeDetail): the To bill / Invoiced and delivery segments, the filter chips and "Invoice these N" are gone (invoicing happens elsewhere). The table's headers (Day, Client/Person, Work/Product, Delivery, Invoice, Hours/Units) are `ColumnHead`s on a local FView: sort + filter like every list. Header filters count everywhere (figures, pickers, bars); a header sort orders the table flat. "Clear filters" in the table head when anything narrows it.
 - `pages/billing/BillingModals.css`: segment / chips / invoice-bar styles removed; `body:has(.bzt3) .ch-menu { z-index: 3200 }` so the header menus open above the window; wider number column.
