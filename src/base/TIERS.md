@@ -208,6 +208,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 — Base Calendar → Outlook / Google: only the notes go in the event
+- `api/outlookSync.ts` (`syncCalendarEntry`): no more details table (type of work, client, project, phase, tasks, role, billable, client people, contact, team, status) nor the older loose fields (`workType`, `client`, `project`, `phase`, `tasks` — the `outlook-sync` function builds the table from those when `details` is empty). The event carries the subject, time, attendees, location / Teams and the entry's optional **notes** only. Queries it no longer needs dropped.
+- `api/calendarPush.ts` (`eventFor`, Google): the description is the optional notes only (no "Work · client", "Billable", "With:", "Logged in Next").
+- Reason: an invited client could read how the entry was set up. Existing events change on their next sync (any edit of the entry). The `outlook-sync` function still adds its one-line footer "Synced from the CRM calendar" (shared function, left as is — Enterprise's call).
+
 ### 2026-11-29 — Base Billing: company logos as big as in Orbit
 - `pages/billing/BillingModern.css`: a logo's picture now fills ~78% of its circle (padding 11%, was 18%: 28px in a 36px mark, as Orbit's `.co-avatar.has-logo img`), Orbit's ring and soft shadow, 6px corners on the picture. Applies to every Billing logo (lists, cards, the opened row).
 

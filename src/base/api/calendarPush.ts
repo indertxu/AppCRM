@@ -91,29 +91,16 @@ function route(list: Person[], outlook: boolean, google: boolean): { outlook: Pe
   return r;
 }
 
-/** The Google event for an entry row: same title as in Next, the details in the description. */
+/** The Google event for an entry row: same title as in Next. The description is only the entry's optional notes —
+ *  BASE 2026-11-29: the settings behind it (type of work, billable, team…) are not shown to whoever is invited. */
 async function eventFor(e: any, attendees?: Person[], meet = false) {
-  const [cl, inv] = await Promise.all([
-    e.client_id ? supabase.from("clients").select("name").eq("id", e.client_id).maybeSingle() : Promise.resolve({ data: null }),
-    supabase.from("entry_invites").select("invitee_id, status").eq("entry_id", e.id),
-  ]);
-  const client = ((cl as any).data?.name as string) ?? "";
-  const who = (((inv as any).data ?? []) as any[]).filter((i) => i.status !== "declined").map((i) => i.invitee_id);
-  const { data: profs } = who.length ? await supabase.from("profiles").select("first_name, last_name, username, email").in("id", who) : { data: [] as any[] };
-  const team = ((profs ?? []) as any[]).map((p) => [p.first_name, p.last_name].filter(Boolean).join(" ") || p.username || p.email).filter(Boolean);
+  const { data: cl } = e.client_id ? await supabase.from("clients").select("name").eq("id", e.client_id).maybeSingle() : { data: null };
+  const client = ((cl as any)?.name as string) ?? "";
   const name = (e.name || e.title || "") as string;
   const label = KIND_LABEL[e.kind] ?? "Work";
   const summary = [e.status === "cancelled" ? "Cancelled:" : "", [client, name || label].filter((x, i, a) => x && a.indexOf(x) === i).join(" · ")].filter(Boolean).join(" ");
   const end = Number(e.end_min) > Number(e.start_min) ? Number(e.end_min) : Number(e.start_min) + 30;
-  const lines = [
-    e.notes ? String(e.notes) : "",
-    "",
-    `${label}${client ? ` · ${client}` : ""}`,
-    e.kind === "client_work" && Number(e.billable) > 0 ? `Billable: ${Number(e.billable)} h` : "",
-    e.meeting_kind === "teams" ? "Teams call — the link is in the Outlook invitation" : "",
-    team.length ? `With: ${team.join(", ")}` : "",
-    "Logged in Next",
-  ].filter((x, i) => x || i === 1).join("\n").trim();
+  const lines = String(e.notes ?? "").trim();
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return {
     summary,

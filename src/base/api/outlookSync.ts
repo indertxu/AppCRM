@@ -349,17 +349,13 @@ export async function meetingsGoneFromOutlook(entryIds: string[]): Promise<strin
 /* ===========================================================================
    Any calendar entry → its organiser's Outlook
    ---------------------------------------------------------------------------
-   Reads the entry and everything it points at (type of work, client, project,
-   phase and tasks, company, deal, contacts, summoned colleagues) and puts it
-   in the event: a clear subject, a details table, the notes, and the people
-   as attendees so Outlook invites them. Only events still to come invite
+   Puts in the event a clear subject, the time, the optional notes and the
+   people as attendees so Outlook invites them — nothing else (BASE 2026-11-29:
+   no details table: an invited client must not see how the entry is set up). Only events still to come invite
    anyone: logging yesterday's work must not email a meeting request.
    Colleagues summoned are always attendees; for a sales meeting the contacts
-   picked under "Who with" are too. Client contacts on delivery work are
-   listed in the body, not invited.
+   picked under "Who with" are too, and client people picked on the entry.
    =========================================================================== */
-const KIND_LABEL: Record<string, string> = { teams: "Teams meeting", phone: "Phone call", in_person: "In person" };
-const LINE_LABEL: Record<string, string> = { consultor: "Consultancy", supervision: "Project management", connector: "Connector", closure: "Project closure", sales: "Sales" };
 const fullName = (r: any) => [r?.first_name, r?.last_name].filter(Boolean).join(" ") || r?.username || r?.email || "";
 
 /** `opts.attendees`: who gets the Outlook invitation, decided by the caller (BASE calendarPush: the
@@ -380,32 +376,17 @@ export async function syncCalendarEntry(entryId: string, opts?: { attendees?: { 
 
     const ids = (v: unknown) => String(v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     const isMeeting = e.kind === "meeting";
-    const ownLine = e.billing_line === "closure" || e.billing_line === "sales";
-    const [wt, cl, pj, co, inv, mc, ct, rl] = await Promise.all([
-      e.work_type_id ? supabase.from("work_types").select("name").eq("id", e.work_type_id).maybeSingle() : Promise.resolve({ data: null }),
+    // BASE 2026-11-29: only what an invited client may see goes to Outlook — the title, the time, the people and the
+    // optional notes. The settings behind the entry (type of work, project, phase, tasks, role, billable, team…) stay in Next.
+    const [cl, pj, co, inv, mc] = await Promise.all([
       e.client_id ? supabase.from("clients").select("name").eq("id", e.client_id).maybeSingle() : Promise.resolve({ data: null }),
-      e.project_id ? supabase.from("projects").select("*").eq("id", e.project_id).maybeSingle() : Promise.resolve({ data: null }),
+      e.project_id ? supabase.from("projects").select("contacts").eq("id", e.project_id).maybeSingle() : Promise.resolve({ data: null }),
       e.company_id ? supabase.from("companies").select("name").eq("id", e.company_id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.from("entry_invites").select("invitee_id, status").eq("entry_id", entryId),
       isMeeting ? supabase.from("meeting_contacts").select("contact_id").eq("meeting_id", entryId) : Promise.resolve({ data: [] }),
-      e.contact_id ? supabase.from("contacts").select("id, first_name, last_name, email").eq("id", e.contact_id).maybeSingle() : Promise.resolve({ data: null }),
-      // The role the time is logged on (a catalogue role); old entries only have their line.
-      e.role_id && !ownLine ? supabase.from("client_roles").select("name").eq("id", e.role_id).maybeSingle() : Promise.resolve({ data: null }),
     ]);
-    const roleLabel = ((rl as any).data?.name as string) || LINE_LABEL[e.billing_line] || "";
     const project = (pj as any).data;
-    let service = "";
-    if (project?.service_id || project?.project_type_id) {
-      const { data: sv } = await supabase.from("services").select("name").eq("id", project.service_id ?? project.project_type_id).maybeSingle();
-      service = (sv as any)?.name ?? "";
-    }
-    const projectName = project ? (project.name || [service || "Project", project.kickoff_date].filter(Boolean).join(" · ")) : "";
-    const phases: any[] = Array.isArray(project?.phases) ? project.phases : [];
-    const phaseName = phases.find((p) => p.id === e.phase_id)?.name ?? "";
-    const taskSet = new Set(ids(e.task_ids));
-    const tasks = phases.flatMap((p) => (p.tasks ?? []).filter((t: any) => taskSet.has(t.id)).map((t: any) => `${t.name}${p.name ? ` (${p.name})` : ""}`));
     const clientContacts = (Array.isArray(project?.contacts) ? project.contacts : []).filter((c: any) => ids(e.attendees).includes(c.id));
-
     const companyName = ((co as any).data?.name as string) ?? "";
 
     // People: summoned colleagues, and for a meeting the contacts it is with.
@@ -417,7 +398,6 @@ export async function syncCalendarEntry(entryId: string, opts?: { attendees?: { 
     ]);
     const colleagues = ((profs ?? []) as any[]).filter((r) => r.id !== me.id).map((r) => ({ email: r.email as string, name: fullName(r) }));
     const contacts = ((cons ?? []) as any[]).map((r) => ({ email: r.email as string, name: fullName(r) }));
-    const linkedContact = (ct as any).data ? { email: (ct as any).data.email, name: fullName((ct as any).data) } : null;
 
     const end = new Date(`${e.entry_date}T${String(Math.floor(e.end_min / 60)).padStart(2, "0")}:${String(e.end_min % 60).padStart(2, "0")}:00`);
     const upcoming = end.getTime() > Date.now();
@@ -430,34 +410,11 @@ export async function syncCalendarEntry(entryId: string, opts?: { attendees?: { 
         ].filter((a) => a.email && a.email.toLowerCase() !== (me.email ?? "").toLowerCase())
       : [];
 
-    const wtName = ((wt as any).data?.name as string) ?? "";
     const clientName = ((cl as any).data?.name as string) ?? "";
-    const how = KIND_LABEL[e.meeting_kind ?? ""] ?? "";
-    const unit = e.billing_line === "sales" ? "" : `${Number(e.billable) || 0}`;
-    const details: [string, string][] = isMeeting
-      ? [
-          ["Meeting", how],
-          ["Company", companyName],
-          ["With", contacts.map((c) => c.name).join(", ")],
-          ["Team", colleagues.map((c) => c.name).join(", ")],
-        ]
-      : [
-          ["Type of work", wtName],
-          ["How", how],
-          ["Client", clientName || companyName],
-          ["Project", projectName],
-          ["Phase", phaseName],
-          ["Tasks", tasks.join("\n")],
-          ["Role", roleLabel],
-          ["Billable", e.client_id && unit !== "0" ? unit : ""],
-          ["Client people", clientContacts.map((c: any) => c.name).filter(Boolean).join(", ")],
-          ["Contact", linkedContact?.name ?? ""],
-          ["Team", colleagues.map((c) => c.name).join(", ")],
-          ["Status", e.billing_line === "sales" ? "" : e.status === "confirmed" ? "Took place" : e.status === "cancelled" ? "Did not take place" : ""],
-        ];
     const subject = isMeeting
       ? [companyName || contacts[0]?.name, e.name || e.title].filter(Boolean).join(" · ") || "Meeting"
-      : [e.status === "cancelled" ? "Cancelled:" : "", [clientName || companyName, e.name || e.title || wtName || "Work"].filter(Boolean).join(" · ")].filter(Boolean).join(" ");
+      : [e.status === "cancelled" ? "Cancelled:" : "", [clientName || companyName, e.name || e.title || "Work"].filter(Boolean).join(" · ")].filter(Boolean).join(" ");
+    const notes = String(e.notes ?? "").trim();
 
     const r = await syncEntryToOutlookDetailed({
       outlookEventId: e.outlook_event_id ?? null,
@@ -468,14 +425,13 @@ export async function syncCalendarEntry(entryId: string, opts?: { attendees?: { 
       kind: isMeeting ? "meeting" : undefined,
       recreate: true,
       subject,
-      details: details.filter(([, v]) => !!v),
-      description: (e.notes ?? "") as string,
-      notes: (e.notes ?? "") as string,
+      // no details table and none of the older loose fields (the function would build the table from those)
+      details: [],
+      description: notes,
+      notes,
       attendees,
       online: e.meeting_kind === "teams",
       location: e.meeting_kind === "in_person" ? (companyName || clientName || undefined) : undefined,
-      // older outlook-sync reads these
-      workType: wtName, client: clientName || companyName, project: projectName, phase: phaseName, tasks: tasks.join(", "),
     });
     if (r.ok && r.eventId && r.eventId !== e.outlook_event_id) {
       await supabase.from("calendar_entries").update({ outlook_event_id: r.eventId }).eq("id", entryId);
