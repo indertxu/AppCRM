@@ -3,6 +3,7 @@ import { supabase } from "../../../components/api/supabase";
 import { passwordProblem, PASSWORD_HINT } from "../../../components/login/LoginPage";
 import { levelName } from "../../framework/pageAccess";
 import { loadBilling, markBillingSeen, unseenOf, watchBilling, eventText, billingAgo, type BillingEvent } from "../../api/billingApi";
+import { PicOr, avatarUrl, useAvatars, uploadMyAvatar, removeMyAvatar, linkedInAvatar, outlookAvatar, googleAvatar } from "../../framework/avatars";
 import "./AccountSettings.css";
 
 /* =====================================================================
@@ -50,6 +51,7 @@ const I = {
   chev: svg("M9 6l6 6-6 6"),
   down: svg("M12 4v11", "M7 10l5 5 5-5", "M5 20h14"),
   spark: svg("M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"),
+  camera: svg("M4 8h3l2-3h6l2 3h3v11H4z", "M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"),
 };
 
 const money = (v: number | null | undefined, cur = "EUR") =>
@@ -67,6 +69,22 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
   const [saveState, setSaveState] = useState<"idle" | "busy" | "ok" | "err">("idle");
   const [pw, setPw] = useState(""); const [pw2, setPw2] = useState("");
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /* your photo: shown instead of your initials everywhere (SQL 158) — as Enterprise, plus Gmail */
+  useAvatars();
+  const photoIn = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoOver, setPhotoOver] = useState(false);
+  const [photoErr, setPhotoErr] = useState<string | null>(null);
+  const photoDo = async (fn: () => Promise<{ error: string | null } | string | null>) => {
+    if (!me || photoBusy) return;
+    setPhotoBusy(true); setPhotoErr(null);
+    const r = await fn();
+    setPhotoBusy(false);
+    const e = typeof r === "string" ? r : r?.error ?? null;
+    if (e) setPhotoErr(e);
+  };
+  const putPhoto = (file: File | undefined) => { if (file && me) void photoDo(() => uploadMyAvatar(me.id, file)); };
+  const hasPhoto = !!avatarUrl(me?.id);
 
   useEffect(() => {
     (async () => {
@@ -121,10 +139,35 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
         <div className="ya-col">
           <section className="ya-card ya-me" style={{ ["--a" as string]: "#12b57f" }}>
             <div className="ya-me-top">
-              <span className="ya-av">{me ? initials(form.first_name, form.last_name, me.email ?? "") : ""}</span>
+              <button type="button" className={`ya-av ya-photo ${photoBusy ? "is-busy" : ""} ${photoOver ? "is-over" : ""} ${hasPhoto ? "has-photo" : ""}`}
+                onClick={() => photoIn.current?.click()} disabled={!me} title={hasPhoto ? "Change your photo" : "Put a photo instead of your initials"} aria-label={hasPhoto ? "Change your photo" : "Add a photo"}
+                onDragOver={(e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); setPhotoOver(true); }}
+                onDragLeave={() => setPhotoOver(false)}
+                onDrop={(e) => { e.preventDefault(); setPhotoOver(false); putPhoto(e.dataTransfer.files?.[0]); }}>
+                <PicOr id={me?.id}>{me ? initials(form.first_name, form.last_name, me.email ?? "") : ""}</PicOr>
+                <span className="ya-photo-cam" aria-hidden="true">{I.camera}</span>
+              </button>
+              <input ref={photoIn} type="file" accept="image/*" hidden onChange={(e) => { putPhoto(e.target.files?.[0]); e.target.value = ""; }} />
               <div className="ya-me-txt">
                 <b>{name || "…"}</b>
                 <small>{me?.email}</small>
+                <span className="ya-photo-acts">
+                  <button type="button" onClick={() => photoIn.current?.click()} disabled={!me || photoBusy}>{photoBusy ? "Saving…" : hasPhoto ? "Change photo" : "Add a photo"}</button>
+                  <button type="button" className="is-gm" onClick={() => me && void photoDo(() => googleAvatar(me.id))} disabled={!me || photoBusy} title="Takes the photo of the Gmail / Google account you connected">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.06-1.36-.18-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.24c1.9-1.75 2.96-4.33 2.96-7.3z" /><path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.63-2.43l-3.24-2.5c-.9.6-2.04.96-3.4.96-2.6 0-4.8-1.76-5.6-4.12H3.07v2.6A10 10 0 0 0 12 22z" /><path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.07a10 10 0 0 0 0 9z" /><path fill="#EA4335" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.5L6.4 10.1C7.2 7.74 9.4 5.98 12 5.98z" /></svg>
+                    Use my Gmail photo
+                  </button>
+                  <button type="button" className="is-ol" onClick={() => me && void photoDo(() => outlookAvatar(me.id))} disabled={!me || photoBusy} title="Takes the photo of the Outlook / Microsoft 365 account you connected">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 5.5h7.2c.44 0 .8.36.8.8v11.4c0 .44-.36.8-.8.8H13v-2.2h6V10.2l-3 2.1-3-2.1V8.3l3 2.1 3-2.1V7.5h-6zM2.5 4.6 12 3v18l-9.5-1.6zM7.2 8.3c-1.9 0-3.1 1.6-3.1 3.7s1.2 3.7 3.1 3.7 3.1-1.6 3.1-3.7-1.2-3.7-3.1-3.7zm0 1.6c.9 0 1.4.9 1.4 2.1s-.5 2.1-1.4 2.1-1.4-.9-1.4-2.1.5-2.1 1.4-2.1z" /></svg>
+                    Use my Outlook photo
+                  </button>
+                  <button type="button" className="is-li" onClick={() => me && void photoDo(() => linkedInAvatar(me.id))} disabled={!me || photoBusy} title="Signs in with LinkedIn (the first time) and takes your LinkedIn photo">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1V21h-4v-5c0-1.2-.02-2.73-1.66-2.73-1.67 0-1.92 1.3-1.92 2.64V21h-4z" /></svg>
+                    Use my LinkedIn photo
+                  </button>
+                  {hasPhoto && !photoBusy && <button type="button" className="is-del" onClick={() => me && void photoDo(() => removeMyAvatar(me.id))}>Remove</button>}
+                </span>
+                {photoErr && <em className="ya-photo-err">{photoErr}</em>}
               </div>
               {me && <span className="ya-chip">{levelName(me.security_level ?? me.role ?? "") || "—"}</span>}
             </div>

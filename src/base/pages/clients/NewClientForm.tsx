@@ -8,6 +8,7 @@ import { CountryPicker } from "../companies/CompaniesPage";
 import { supabase } from "../../../components/api/supabase";
 import "./ClientsPage.css";
 import { useInactiveIds } from "../../framework/peopleStatus";
+import { PicOr } from "../../framework/avatars";
 
 const uid = () => crypto.randomUUID();
 const emptyAddr = { street: "", number: "", details: "", postalCode: "", city: "", country: "" };
@@ -785,7 +786,7 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
                             return (
                               <li key={m.id} className="pf-member" style={vars({ "--i": i })}>
                                 <button className="pf-member-main" onClick={() => setEditMember(m.id)}>
-                                  <span className="pf-ava" style={vars({ "--h": hue(m.name) })}>{initials(m.name)}</span>
+                                  <span className="pf-ava" style={vars({ "--h": hue(m.name) })}><PicOr name={m.name}>{initials(m.name)}</PicOr></span>
                                   <span className="pf-contact-id"><b>{m.name}</b><small>{roleName(m.role) || "No role"}</small></span>
                                 </button>
                                 <button className="pf-icon is-danger" onClick={() => removeMember(m.id)} aria-label="Remove"><Ico n="trash" s={14} /></button>

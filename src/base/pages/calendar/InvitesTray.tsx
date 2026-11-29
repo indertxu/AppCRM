@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { answerInvite, findClashes, loadMyReplies, markRepliesSeen,
   type InviteCard, type Clash, type InviteReply } from "./invitesApi";
 import "./InvitesTray.css";
+import { PicOr } from "../../framework/avatars";
 
 const hhmm = (m: number) => {
   const h = Math.floor(m / 60);
@@ -127,7 +128,7 @@ export default function InvitesTray({ invites, userId, unit, workTypes, onChange
             )}
 
             <p className="iv-from">
-              <i>{(inv.organiser_name || "?").slice(0, 1).toUpperCase()}</i>
+              <i><PicOr name={inv.organiser_name}>{(inv.organiser_name || "?").slice(0, 1).toUpperCase()}</PicOr></i>
               <span><b>{inv.organiser_name}</b> wants you there{inv.title ? <em className="iv-what">{inv.title}</em> : null}</span>
             </p>
 
@@ -196,7 +197,7 @@ export default function InvitesTray({ invites, userId, unit, workTypes, onChange
           <p className="iv-sec">Replies to yours</p>
           {replies.slice(0, 6).map((r) => (
             <div className={`iv-reply is-${r.status} ${r.seen ? "" : "is-new"}`} key={r.id}>
-              <i>{r.invitee_name.charAt(0).toUpperCase()}</i>
+              <i><PicOr name={r.invitee_name}>{r.invitee_name.charAt(0).toUpperCase()}</PicOr></i>
               <span>
                 <b>{r.invitee_name}</b> {r.status === "accepted" ? "is coming to" : "turned down"}
                 {" "}<em>{r.entry_title || "your booking"}</em>

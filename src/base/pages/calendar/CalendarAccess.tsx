@@ -18,6 +18,7 @@ import {
 } from "../../framework/pageAccess";
 import { CalendarVisibility } from "../settings/PageAccessModal";
 import "./CalendarAccess.css";
+import { PicOr } from "../../framework/avatars";
 
 interface P { id: string; name: string; role: string; department: string | null; full: boolean }
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
@@ -139,7 +140,7 @@ export default function CalendarAccess() {
   });
 
   const Av = ({ p, s = 34 }: { p: P; s?: number }) => (
-    <span className="cax-av" style={{ width: s, height: s, fontSize: s * 0.36, "--c": deptOf(p.department)?.color ?? "#9fb5ab" } as CSSProperties}>{initials(p.name)}</span>
+    <span className="cax-av" style={{ width: s, height: s, fontSize: s * 0.36, "--c": deptOf(p.department)?.color ?? "#9fb5ab" } as CSSProperties}><PicOr id={p.id} name={p.name}>{initials(p.name)}</PicOr></span>
   );
   const sub = (p: P) => { const d = deptOf(p.department)?.name ?? "No department", r = roleName(p.role); return r && r.toLowerCase() !== d.toLowerCase() ? `${d} · ${r}` : d; };
 

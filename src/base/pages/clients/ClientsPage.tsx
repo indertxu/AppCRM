@@ -39,6 +39,7 @@ import { useNavSection, useClientEdit } from "../../framework/pageAccess";
 import { useInactiveIds } from "../../framework/peopleStatus";
 import OrbitSwitch from "../orbit/OrbitSwitch";
 import type { OrbitHost } from "../orbit/orbitTypes";
+import { PicOr } from "../../framework/avatars";
 
 // Re-export shared types & helpers from their new home so existing imports
 // elsewhere (e.g. ./ClientsPage) keep working unchanged.
@@ -1035,7 +1036,7 @@ function useCsCatalog() {
 type CsCatalog = ReturnType<typeof useCsCatalog>;
 
 function CsAvatar({ name, tone = 0, size = 26, title }: { name: string; tone?: number; size?: number; title?: string }) {
-  return <span className={`csx-av is-t${tone % 5}`} style={{ width: size, height: size, fontSize: size * 0.38 }} title={title ?? name}>{csInitials(name)}</span>;
+  return <span className={`csx-av is-t${tone % 5}`} style={{ width: size, height: size, fontSize: size * 0.38 }} title={title ?? name}><PicOr name={name}>{csInitials(name)}</PicOr></span>;
 }
 
 /* ---------- the upsell editor (shared by the page and the client popup) ---------- */

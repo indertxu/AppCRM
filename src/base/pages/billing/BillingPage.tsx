@@ -35,6 +35,7 @@ import {
 import "./Billing.css";
 import "./BillingModern.css";
 import "./BillingModals.css";
+import { PicOr } from "../../framework/avatars";
 
 type View = "invoices" | "toinvoice" | "time" | "workflows";
 
@@ -53,7 +54,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 const HUE = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const Avatar = ({ name, size = 26, square }: { name: string; size?: number; square?: boolean }) => (
-  <span className={`bz-av ${square ? "is-sq" : ""}`} title={name} style={{ width: size, height: size, fontSize: size * 0.38, ["--h" as string]: HUE(name) }}>{initials(name)}</span>
+  <span className={`bz-av ${square ? "is-sq" : ""}`} title={name} style={{ width: size, height: size, fontSize: size * 0.38, ["--h" as string]: HUE(name) }}>{square ? initials(name) : <PicOr name={name}>{initials(name)}</PicOr>}</span>
 );
 
 export default function BillingPage() {

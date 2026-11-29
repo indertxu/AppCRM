@@ -208,6 +208,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-29 14:10 · Base · Profile photos everywhere (as Enterprise) + "Use my Gmail photo"
+- **Settings › Your account**: the circle is now Enterprise's photo picker (click or drop a picture; cropped square, avatars bucket, SQL 158) with **Use my Gmail photo**, **Use my Outlook photo**, **Use my LinkedIn photo** and Remove (`AccountSettings.tsx/.css`).
+- **Base-only `googleAvatar(uid)`** in `src/base/framework/avatars.tsx`: takes your connected Google account(s) (`listAccounts` → `accountToken`) → `openidconnect.googleapis.com/v1/userinfo` → `picture` (=s400-c); keeps a copy in the bucket via `uploadMyAvatar`, else saves Google's link to `profiles.avatar_url`. Also uses the Google sign-in photo (`user_metadata.avatar_url/picture`). If nothing is connected it opens Google's connect (openid profile only).
+- `autoFill` (once a day): after the server's `profile-photo` `auto` (LinkedIn → Outlook), if you still have no photo, Base tries your Gmail one quietly.
+- Photo instead of initials (`PicOr`) in: Dock (your avatar), SuperAdmin, Settings (UsersView, UserDetailModal, Organization ×6, OrgSteps, PageAccessModal ×7), Calendar (CalendarPage, BookingModal, HoursEditor, InvitesTray, SharedBookingView, TimeOffRequest, CalendarAccess), Clients (CsAvatar owners, ClientWorkspace, ClientTeam, ClientBilling workers, NewClientForm members), Billing person avatars (not companies), ReportShare, HomeTodo requester, Marketing (sender preview, LinkedIn "post as" you, social preview). Contacts/companies keep initials/logos.
+- **§8 request → Enterprise**: please add a `google` source to the `profile-photo` function (action `google` and in `auto`, after Outlook) so photos fill server-side for everyone, not only for the person signed in. Base's browser-side `googleAvatar` can then call it.
+
 ### 2026-11-29 02:05 · Base · Growth › Customer success: only Accounts and Campaigns; campaigns use Marketing's templates; Enterprise's campaign board and report
 - files: src/base/pages/clients/{ClientsPage.tsx, CsCampaigns.tsx + .css (new, Enterprise's as of 28 Nov), useClientsData.ts (CsMailLog + opens / clicks / variant)}, src/base/framework/JourneyRoad.tsx + .css (new, Enterprise's), src/base/pages/growth/campaigns/{MarketingHub.tsx, GrowthCs.css}
 - The user: in Growth, Customer success is only the accounts overview (with its side panel) and launching campaigns with their records, as in Enterprise — no upsells, QBRs, revenue; no template making (templates are made in Growth › E-mail).

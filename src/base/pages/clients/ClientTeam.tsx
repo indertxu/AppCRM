@@ -8,6 +8,7 @@ import { supabase } from "../../../components/api/supabase";
 import Select from "../../framework/Select";
 import { loadPeople, type Person } from "../billing/billingApi";
 import "./ClientTeam.css";
+import { PicOr } from "../../framework/avatars";
 
 interface Member { userId: string; name?: string }
 interface Props {
@@ -72,7 +73,7 @@ export default function ClientTeam({ clientId, canEdit, head }: Props) {
             const nm = nameOf(m);
             return (
               <span key={m.userId} className="ctm-chip" style={{ ["--i" as string]: i }}>
-                <i style={{ ["--h" as string]: HUE(nm) }}>{initials(nm)}</i>{nm}
+                <i style={{ ["--h" as string]: HUE(nm) }}><PicOr id={m.userId} name={nm}>{initials(nm)}</PicOr></i>{nm}
                 {canEdit && <button onClick={() => void save(team!.filter((x) => x.userId !== m.userId))} aria-label={`Take ${nm} off the team`}>×</button>}
               </span>
             );

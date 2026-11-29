@@ -46,6 +46,7 @@ import { usePageAccess } from "../../../framework/pageAccess";
 import "./GrowthCs.css";
 import { emailBlock, type MkForm } from "./forms/formsKit";
 import { NumInput } from "../../../framework/NumInput";
+import { PicOr } from "../../../framework/avatars";
 
 type RowMode = "contact" | "company" | "deal";
 interface XRow { ctx: Ctx; key: string }
@@ -2649,7 +2650,7 @@ function MailPreview({ doc, subject, preheader, from, to, nav }: { doc: string; 
       <div className="mst-pv-stage">
         <div className="mst-pv-dev">
           <div className="mst-pv-inbox">
-            <span className="mst-pv-av">{initials(from)}</span>
+            <span className="mst-pv-av"><PicOr name={from}>{initials(from)}</PicOr></span>
             <span className="mst-pv-inbox-t"><b>{from}</b><span><strong>{subject || "No subject"}</strong>{preheader && <em> — {preheader}</em>}</span></span>
             <time>now</time>
           </div>
@@ -3941,7 +3942,7 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
                   <span className="pe-as-k">Post as</span>
                   <div className="pe-as-opts" role="radiogroup" aria-label="Post as">
                     <button type="button" role="radio" aria-checked={!liPage} className={`pe-as-o ${!liPage ? "is-on" : ""}`} onClick={() => setLiAs(null)} title={liAcct.display_name || liAcct.email}>
-                      <span className="pe-as-av is-me">{initials(liAcct.display_name || liAcct.email || "Y")}</span><span className="pe-as-t"><b>{liAcct.display_name || liAcct.email}</b><em>You</em></span>
+                      <span className="pe-as-av is-me"><PicOr name={liAcct.email || liAcct.display_name}>{initials(liAcct.display_name || liAcct.email || "Y")}</PicOr></span><span className="pe-as-t"><b>{liAcct.display_name || liAcct.email}</b><em>You</em></span>
                     </button>
                     {liPages.map((g) => (
                       <button key={`${g.accountId}:${g.orgId}`} type="button" role="radio" aria-checked={liPage === g} className={`pe-as-o ${liPage === g ? "is-on" : ""}`} onClick={() => setLiAs(g)} title={g.name}>
@@ -4053,7 +4054,7 @@ function SocialPreview({ n, text, media, link, name, card, mentions }: { n: Net;
   return (
     <div className={`mkh-spv is-${n}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties}>
       <div className="mkh-spv-top">
-        <span className="mkh-spv-av">{initials(name || "Y")}</span>
+        <span className="mkh-spv-av"><PicOr name={name}>{initials(name || "Y")}</PicOr></span>
         <span className="mkh-spv-id"><b>{name || "Your page"}</b><em>{n === "x" || n === "threads" ? `@${(name || "you").toLowerCase().replace(/[^a-z0-9]+/g, "")}` : n === "instagram" ? "" : "Now"}</em></span>
         <NetBadge n={n} size="sm" />
       </div>

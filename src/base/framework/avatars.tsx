@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../components/api/supabase";
-import { addAccount } from "../../components/api/connectedAccounts";
+import { addAccount, listAccounts, accountToken } from "../../components/api/connectedAccounts";
 import "./avatars.css";
 
 /* =====================================================================
@@ -163,7 +163,49 @@ export async function outlookAvatar(uid: string): Promise<{ url: string | null; 
   return { url: r.url, error: null };
 }
 
-/** People with no photo yet get one from what they connected — LinkedIn first, else Outlook (never replaces a photo).
+/** Your Google (Gmail) photo as your profile photo — from the Google account you connected (Settings › Integrations),
+ *  or from your Google sign-in. Base-only: the profile-photo function has no Google action, so the browser asks Google
+ *  itself (openid profile is in every Google connection) and keeps a copy in the avatars bucket (else Google's link). */
+export async function googleAvatar(uid: string, opts: { quiet?: boolean } = {}): Promise<{ url: string | null; error: string | null }> {
+  try {
+    let pic: string | null = null;
+    const { accounts } = await listAccounts();
+    const g = accounts.filter((a) => a.provider === "google" && a.status === "active");
+    for (const a of g) {
+      try {
+        const tok = await accountToken(a.id);
+        const r = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${tok}` } });
+        const j = r.ok ? await r.json() : null;
+        if (j?.picture) { pic = String(j.picture); break; }
+      } catch { /* next account */ }
+    }
+    if (!pic) {                                            // signed in with Google: the photo came with the sign-in
+      const { data } = await supabase.auth.getUser();
+      const md = (data?.user?.user_metadata ?? {}) as Record<string, unknown>;
+      const u = (md.avatar_url || md.picture) as string | undefined;
+      if (u && /googleusercontent\.com/.test(u)) pic = u;
+    }
+    if (!pic) {
+      if (!opts.quiet && !g.length) { const c = await addAccount("google", []); if (c.error) return { url: null, error: c.error }; return googleAvatar(uid, { quiet: true }); }
+      return { url: null, error: g.length ? "Google didn't give a photo for that account." : "Connect your Gmail first (Settings › Integrations)." };
+    }
+    if (/googleusercontent\.com/.test(pic)) pic = pic.replace(/=s\d+(-c)?$/, "=s400-c");
+    if (/\/a\/default-user|default-user=/.test(pic)) return { url: null, error: "Your Google account has no photo yet." };
+    try {                                                  // a copy of our own (Google's links can change)
+      const b = await fetch(pic).then((r) => (r.ok ? r.blob() : Promise.reject()));
+      const up = await uploadMyAvatar(uid, new File([b], "google.jpg", { type: b.type || "image/jpeg" }));
+      if (up.url) return up;
+    } catch { /* Google didn't let the browser read it: keep its link instead */ }
+    const { error } = await supabase.from("profiles").update({ avatar_url: pic }).eq("id", uid);
+    if (error) return { url: null, error: error.message };
+    setAvatar(uid, pic);
+    return { url: pic, error: null };
+  } catch (e: any) {
+    return { url: null, error: e?.message ?? "Couldn't take your Google photo." };
+  }
+}
+
+/** People with no photo yet get one from what they connected — LinkedIn first, else Outlook, else (Base, yours only) Gmail (never replaces a photo).
  *  Asked at most once a day per browser; the server only touches people of your company who have no photo. */
 let autoAsked = false;
 async function autoFill() {
@@ -178,7 +220,10 @@ async function autoFill() {
   try {
     const { data: s } = await supabase.auth.getSession();
     if (!s?.session) return;
-    const { data } = await supabase.functions.invoke("profile-photo", { body: { action: "auto" } });
-    if ((data as any)?.filled?.length) void loadAvatars(true);
+    const { data } = await supabase.functions.invoke("profile-photo", { body: { action: "auto" } }).catch(() => ({ data: null }));
+    if ((data as any)?.filled?.length) await loadAvatars(true);
+    // Base: still no photo of yours (no LinkedIn / Outlook)? your Gmail's, or your Google sign-in's
+    const me = s.session.user.id;
+    if (!urls.has(me)) await googleAvatar(me, { quiet: true });
   } catch { /* the photos stay as they are */ }
 }

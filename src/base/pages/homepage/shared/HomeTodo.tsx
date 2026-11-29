@@ -4524,7 +4524,7 @@ export function TicketDrawer({ ticket, draft, dir, types, ready, tickets, inline
                 <span className="td-group-h"><TkIco d="mail" />{t.source === "message" ? "From" : "Requester"}</span>
                 {(who || mail) && (
                   <div className="tdx-req-card">
-                    <span className="tdx-req-av" aria-hidden="true">{initials(who || mail)}</span>
+                    <span className="tdx-req-av" aria-hidden="true"><PicOr name={mail || who}>{initials(who || mail)}</PicOr></span>
                     <span className="tdx-req-t"><b title={who || mail}>{who || mail}</b>{who && mail && <small title={mail}>{mail}</small>}</span>
                     <button type="button" className={`tdx-req-edit ${reqEdit ? "is-on" : ""}`} onClick={() => setReqEdit((v) => !v)} title="Change the name or e-mail" aria-label="Change the name or e-mail" aria-pressed={reqEdit}><TkIco d="pen" /></button>
                   </div>

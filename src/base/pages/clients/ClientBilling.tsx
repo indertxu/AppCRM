@@ -16,6 +16,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "../../../components/api/supabase";
 import { hourlyRate, loadCatalog, loadClients, money, round2, stateOf, STATE_LABEL, todayIso, fmtDate, hrs, type CatItem, type BClient, type InvState } from "../billing/billingApi";
 import "./ClientBilling.css";
+import { PicOr } from "../../framework/avatars";
 
 interface Inv { id: string; number: string; status: string; issue_date: string; due_date: string | null; paid_date: string | null; net: number; amount: number; source: string }
 interface Ent { id: string; user_id: string; date: string; hours: number; kind: string; project_id: string | null; invoice_id: string | null; quantity: number; unit_price: number; product_id: string | null; name: string }
@@ -226,7 +227,7 @@ export default function ClientBilling({ clientId, projectIds }: { clientId: stri
                   <div className="cbl-reveal"><div>
                     <div className="cbl-who">
                       {r.who.map((w) => (
-                        <span key={w.u}><i style={{ background: colorOf(w.name) }}>{initials(w.name)}</i>{w.name}<b>{hrs(w.h)}</b></span>
+                        <span key={w.u}><i style={{ background: colorOf(w.name) }}><PicOr id={w.u} name={w.name}>{initials(w.name)}</PicOr></i>{w.name}<b>{hrs(w.h)}</b></span>
                       ))}
                     </div>
                     <div className="cbl-split">

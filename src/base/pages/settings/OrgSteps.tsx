@@ -24,6 +24,7 @@ import {
 } from "../../framework/pageAccess";
 import "./OrgSteps.css";
 import "./OrgModern.css";
+import { PicOr } from "../../framework/avatars";
 
 interface DeptRow { id: string; dept_key: string; name?: string | null; color?: string | null; icon?: string | null; sort?: number | null; security_role: string | null }
 interface Person {
@@ -352,7 +353,7 @@ export default function OrgSteps({ canManage, onBack, corner }: Props) {
                 {members.length === 0 && <p className="os-empty">Nobody here yet.</p>}
                 {members.map((p, i) => (
                   <button key={p.id} type="button" className={`os-item is-person ${personId === p.id ? "is-on" : ""}`} style={{ ["--i" as string]: i }} onClick={() => setPersonId(p.id)}>
-                    <span className="os-av" style={{ background: deptColor(p.department) }}>{initials(p)}</span>
+                    <span className="os-av" style={{ background: deptColor(p.department) }}><PicOr id={p.id}>{initials(p)}</PicOr></span>
                     <span className="os-item-t"><b>{nameOf(p)}</b><small>{levelOf(p)?.name ?? "No level yet"}</small></span>
                     <Ico d={I.chev} s={15} />
                   </button>
@@ -417,7 +418,7 @@ export default function OrgSteps({ canManage, onBack, corner }: Props) {
           {person ? (
             <section className="os-panel" key={`p-${person.id}`}>
               <header className="os-ph is-person">
-                <span className="os-av is-big" style={{ background: deptColor(person.department) }}>{initials(person)}</span>
+                <span className="os-av is-big" style={{ background: deptColor(person.department) }}><PicOr id={person.id}>{initials(person)}</PicOr></span>
                 <div><b>{nameOf(person)}</b><small>{person.email ?? ""}</small></div>
                 <button type="button" className="os-x" onClick={() => setPersonId(null)} aria-label="Close"><Ico d={I.x} s={15} /></button>
               </header>
