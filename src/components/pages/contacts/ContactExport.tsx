@@ -1157,6 +1157,40 @@ function MkTabs<T extends string>({ value, options, onChange }: { value: T; opti
   );
 }
 
+/** The section's pages, as one pill with a menu (E-mail › Campaigns / Templates / Audiences…). */
+function MkSubPick({ items, label }: { items: { k: string; ico: React.ReactNode; label: string; hint: string; count?: number; on: boolean; pick: () => void }[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+  }, [open]);
+  const cur = items.find((i) => i.on) ?? items[0];
+  return (
+    <div className={`mks-pick ${open ? "is-open" : ""}`} ref={wrap}>
+      <button type="button" className="mks-pick-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={`${label}: what to show`}>
+        <span className="mks-pick-ico">{cur.ico}</span><b>{cur.label}</b>{cur.count != null && <em>{cur.count}</em>}
+        <svg className="mks-pick-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="mks-pick-menu" role="menu" aria-label={label}>
+          {items.map((i, n) => (
+            <button key={i.k} type="button" role="menuitemradio" aria-checked={i.on} className={i.on ? "is-on" : ""} style={{ ["--i" as string]: n } as CSSProperties}
+              onClick={() => { setOpen(false); if (!i.on) i.pick(); }}>
+              <span className="mks-pick-tile">{i.ico}</span>
+              <span className="mks-pick-t"><b>{i.label}{i.count != null && <em>{i.count}</em>}</b><i>{i.hint}</i></span>
+              {i.on && <span className="mks-pick-ok">{MkIco.check}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A segmented control whose white "ink" slides to the chosen option. */
 function MkSeg<T extends string>({ value, options, onChange, dark = false, size = "md" }: {
   value: T; options: { value: T; label: React.ReactNode; count?: number }[]; onChange: (v: T) => void; dark?: boolean; size?: "sm" | "md";
@@ -1187,6 +1221,11 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
 type MhTab = "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads";
+/** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
+type MhTop = "overview" | "email" | "social" | "landing";
+const TOP_OF: Record<MhTab, MhTop> = { overview: "overview", email: "email", audiences: "email", social: "social", calendar: "social", ads: "social", forms: "landing", website: "landing" };
+const TOP_FIRST: Record<MhTop, MhTab> = { overview: "overview", email: "email", social: "social", landing: "forms" };
+type EmView = "campaigns" | "templates";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
 interface CampAgg { total: number; sent: number; failed: number; opened: number; clicked: number; replied: number; bounced: number; unsub: number }
@@ -1220,7 +1259,10 @@ export function MarketingPage() {
   const [w, setW] = useState<MkWorld | null>(null);
   const eng = useMkEngine(w);
   const [tab, setTabRaw] = useState<MhTab>(() => { if (urlParam("campaign")) return "email"; try { const t = sessionStorage.getItem("mk-tab"); return (["overview", "email", "social", "calendar", "audiences", "forms", "website", "ads"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
-  const setTab = (t: MhTab) => { setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); } catch { /* private mode */ } };
+  const setTab = (t: MhTab) => { setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); sessionStorage.setItem(`mk-last-${TOP_OF[t]}`, t); } catch { /* private mode */ } };
+  /** E-mail › Campaigns or Templates */
+  const [emView, setEmViewRaw] = useState<EmView>(() => { try { return sessionStorage.getItem("mk-email-view") === "templates" ? "templates" : "campaigns"; } catch { return "campaigns"; } });
+  const setEmView = (v: EmView) => { setEmViewRaw(v); try { sessionStorage.setItem("mk-email-view", v); } catch { /* private mode */ } };
   const [missing, setMissing] = useState(false);
   const [hubMissing, setHubMissing] = useState(false);
   const [lists, setLists] = useState<MkList[]>([]);
@@ -1365,10 +1407,32 @@ export function MarketingPage() {
   const wfWorld: WfWorld = {
     campaigns, posts, forms, lists, accounts: conn.mail, outlookMail, meId: me.id, toast: setToast,
     nets: NET_KEYS.map((k) => ({ key: k, label: NETS[k].label, color: NETS[k].color })),
-    onTemplates: () => { try { sessionStorage.setItem("mk-email-view", "templates"); } catch { /* private mode */ } go("email"); },
+    onTemplates: () => { setEmView("templates"); go("email"); },
     onConnect: ctx.connect,
   };
   const openFlows = () => { if (tab !== "overview") go("overview"); setOvEdit(false); setFlows(true); };
+  const top = TOP_OF[tab];
+  /** a section's tab: back to the page last used in it */
+  const goTop = (t: MhTop) => {
+    if (t === top) { if (t === "email" && camp) setCamp(null); return; }
+    let last: MhTab | null = null;
+    try { const v = sessionStorage.getItem(`mk-last-${t}`) as MhTab | null; last = v && TOP_OF[v] === t ? v : null; } catch { /* private mode */ }
+    go(last ?? TOP_FIRST[t]);
+  };
+  /** what the drop-down beside the tabs offers in this section */
+  const subs: { k: string; ico: React.ReactNode; label: string; hint: string; count?: number; on: boolean; pick: () => void }[] =
+    top === "email" ? [
+      { k: "campaigns", ico: MkIco.mail, label: "Campaigns", hint: "E-mails sent to a list, and how they did", count: campaigns.length || undefined, on: tab === "email" && emView === "campaigns", pick: () => { setEmView("campaigns"); go("email"); } },
+      { k: "templates", ico: MhIco.tpl, label: "Templates", hint: "Saved e-mails to start campaigns and workflows from", on: tab === "email" && emView === "templates", pick: () => { setEmView("templates"); go("email"); } },
+      { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
+    ] : top === "social" ? [
+      { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
+      { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
+      { k: "wallet", ico: ADS_ICO, label: "Wallet", hint: "One budget for Google, LinkedIn, Meta and TikTok ads", on: tab === "ads", pick: () => go("ads") },
+    ] : top === "landing" ? [
+      { k: "forms", ico: MhIco.form, label: "Forms", hint: "Questions that fill your contacts", count: forms.length || undefined, on: tab === "forms", pick: () => go("forms") },
+      { k: "website", ico: MhIco.web, label: "Website", hint: "Your website, made and changed with AI", on: tab === "website", pick: () => go("website") },
+    ] : [];
 
   return (
     <div className="mk mkh mk-mod">
@@ -1377,17 +1441,7 @@ export function MarketingPage() {
           <span className="mkh-bar-ico">{MkIco.megaphone}</span>
           <h1>Marketing</h1>
         </div>
-        <MkTabs value={tab} onChange={go}
-          options={[
-            { value: "overview", ico: MhIco.grid, label: "Overview" },
-            { value: "email", ico: MkIco.mail, label: "E-mail", count: campaigns.length || undefined },
-            { value: "social", ico: MhIco.social, label: "Social", count: posts.length || undefined },
-            { value: "calendar", ico: MhIco.cal, label: "Calendar" },
-            { value: "audiences", ico: MkIco.people, label: "Audiences", count: lists.length || undefined },
-            { value: "forms", ico: MhIco.form, label: "Forms", count: forms.length || undefined },
-            { value: "website", ico: MhIco.web, label: "Website" },
-            { value: "ads", ico: ADS_ICO, label: "Wallet" },
-          ]} />
+        {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "social" ? "Social" : "Landing"} />}
         {tab === "overview" && (
           <button type="button" className={`mkh-wf ${flows ? "is-on" : ""}`} onClick={() => (flows ? setFlows(false) : openFlows())} aria-pressed={flows}
             title={flows ? "Back to the overview" : "Workflows: steps that start by themselves after an e-mail, a post or a form"}>
@@ -1397,23 +1451,24 @@ export function MarketingPage() {
         <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" ? "is-on" : ""}`} ref={setBar} />
         {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
-        <ActionsMenu items={([
-          ["mail", MkIco.mail, "E-mail campaign", "Write it, pick a list, track who opens", "green", "M", () => ctx.openCampaign("new")],
-          ["post", MhIco.social, "Social post", "LinkedIn, Instagram, X… with previews", "blue", "S", () => newPostAt()],
-          ["ai", MhIco.spark, "Plan posts with AI", "A series of posts from one brief", "violet", "A", () => ctx.openAi()],
-          ["import", MhIco.upload, "Import posts", "A CSV with dates, networks and texts", "amber", "I", () => ctx.openImport()],
-          ["list", MkIco.list, "Audience list", "Who to reach, by any field", "slate", "L", () => go("audiences")],
-          ["form", MhIco.form, "Form", "Questions that fill your contacts", "blue", "F", () => go("forms")],
-          ["flow", MhIco.flow, "Workflow", "Follow-ups that start after an e-mail, a post or a form", "green", "W", openFlows],
-          ["website", MhIco.web, "Website", "Your website, made and changed with AI", "violet", "B", () => go("website")],
-          ["ads", ADS_ICO, "Ads wallet", "One budget for Google, LinkedIn, Meta and TikTok ads", "amber", "D", () => go("ads")],
-        ] as [string, React.ReactNode, string, string, ActionItem["tone"], string, () => void][]).map(([key, icon, label, hint, tone, shortcut, onSelect]) => ({ key, group: "Marketing", icon, label, hint, tone, shortcut, onSelect } as ActionItem)).concat(tab === "overview" && mkReady && !flows ? [{
-          key: "customize", group: "Overview", icon: MhIco.sliders, label: ovEdit ? "Stop customizing" : "Customize the overview", hint: "Choose its cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setOvEdit((v) => !v),
-        }] : tab === "ads" ? [{
-          key: "customize-ads", group: "Wallet", icon: MhIco.sliders, label: adsEdit ? "Stop customizing" : "Customize the wallet", hint: "Choose its figures and cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setAdsEdit((v) => !v),
-        }] : tab === "email" && !camp && campaigns.length ? [{
-          key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
-        }] : [])} />
+        <MkTabs value={top} onChange={goTop}
+          options={[
+            { value: "overview", ico: MhIco.grid, label: "Overview" },
+            { value: "email", ico: MkIco.mail, label: "E-mail" },
+            { value: "social", ico: MhIco.social, label: "Social" },
+            { value: "landing", ico: MhIco.web, label: "Landing" },
+          ]} />
+        {(() => {
+          // only what belongs to the page you're on — each page has its own "New …" button
+          const acts: ActionItem[] = tab === "overview" && mkReady && !flows ? [{
+            key: "customize", group: "Overview", icon: MhIco.sliders, label: ovEdit ? "Stop customizing" : "Customize the overview", hint: "Choose its cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setOvEdit((v) => !v),
+          }] : tab === "ads" ? [{
+            key: "customize-ads", group: "Wallet", icon: MhIco.sliders, label: adsEdit ? "Stop customizing" : "Customize the wallet", hint: "Choose its figures and cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setAdsEdit((v) => !v),
+          }] : tab === "email" && !camp && emView === "campaigns" && campaigns.length ? [{
+            key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
+          }] : [];
+          return acts.length ? <ActionsMenu items={acts} quick={false} /> : null;
+        })()}
       </header>
 
       {(missing || hubMissing) && <MhSetup missing={missing} hubMissing={hubMissing} />}
@@ -1430,7 +1485,7 @@ export function MarketingPage() {
             ctx.openCampaign("new");
           }} />
           : !mkReady ? <MkLoading /> : tab === "overview" ? (flows ? <MkWorkflows w={wfWorld} onBack={() => { setFlows(false); void reloadMk(); }} /> : <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />)
-          : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab x={ctx} />)
+          : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab key={emView} x={ctx} view={emView} />)
           : tab === "social" ? <SocialTab x={ctx} />
           : tab === "calendar" ? <CalendarTab x={ctx} />
           : !w || !eng ? <MkLoading /> : <AudiencesTab x={ctx} />}
@@ -2233,12 +2288,9 @@ function EmColumns({ cols, onChange, onClose, at }: { cols: EmCol[]; onChange: (
   );
 }
 
-function EmailTab({ x }: { x: HubCtx }) {
+function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail templates (the bar's drop-down) */ view: EmView }) {
   const [st, setSt] = useState<EmGroup>("all");
   const [q, setQ] = useState("");
-  /** campaigns, or the saved e-mail templates */
-  const [view, setViewRaw] = useState<"campaigns" | "templates">(() => { try { return sessionStorage.getItem("mk-email-view") === "templates" ? "templates" : "campaigns"; } catch { return "campaigns"; } });
-  const setView = (v: "campaigns" | "templates") => { setViewRaw(v); setQ(""); try { sessionStorage.setItem("mk-email-view", v); } catch { /* private mode */ } };
   const [tpls, setTpls] = useState<MkTemplate[] | null>(null);
   const [tplMiss, setTplMiss] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -2275,8 +2327,6 @@ function EmailTab({ x }: { x: HubCtx }) {
   // the tools sit in the page's bar, next to the tabs
   const tools = (
     <div className="em-tools">
-      <MkSeg size="sm" value={view} onChange={setView}
-        options={[{ value: "campaigns", label: "Campaigns", count: x.campaigns.length }, { value: "templates", label: "Templates", count: tpls?.length ?? 0 }]} />
       {view === "campaigns" && (
         <div className="em-status">
           <Select size="sm" value={st} onChange={(v) => setSt((v || "all") as EmGroup)}
@@ -3500,14 +3550,9 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
 function SocialTab({ x }: { x: HubCtx }) {
   type SView = "upcoming" | "drafts" | "published" | "all";
   const [view, setView] = useState<SView>("all");
-  /** Posts (each one as it will look, with its results) or the two-week calendar */
-  const [mode, setModeRaw] = useState<"posts" | "board">(() => { try { return sessionStorage.getItem("mk-social-mode") === "board" ? "board" : "posts"; } catch { return "posts"; } });
-  const setMode = (m: "posts" | "board") => { setModeRaw(m); try { sessionStorage.setItem("mk-social-mode", m); } catch { /* private mode */ } };
   const [net, setNet] = useState<Net | "all">("all");
   const [q, setQ] = useState("");
   const [acct, setAcct] = useState(false);
-  /** the board's first day: Monday of this week, moved by whole weeks */
-  const [wk, setWk] = useState(0);
   const nq = norm(q);
   const inView = (p: MkPost, v: SView = view) => v === "all" ? p.status !== "cancelled"
     : v === "upcoming" ? p.status === "scheduled"
@@ -3549,12 +3594,8 @@ function SocialTab({ x }: { x: HubCtx }) {
 
   const tools = (
     <div className="em-tools msc-tools">
-      <div className="msc-mode" role="tablist" aria-label="Show the posts as">
-        <button type="button" role="tab" aria-selected={mode === "posts"} className={mode === "posts" ? "is-on" : ""} onClick={() => setMode("posts")}>{MhIco.grid}<span>Posts</span></button>
-        <button type="button" role="tab" aria-selected={mode === "board"} className={mode === "board" ? "is-on" : ""} onClick={() => setMode("board")}>{MhIco.cal}<span>Calendar</span></button>
-      </div>
-      {mode === "posts" && <div className="msc-sel"><Select size="sm" value={view} onChange={(v) => v && setView(v as SView)} aria-label="Show"
-        options={[{ value: "upcoming", label: `Scheduled · ${cnt("upcoming")}` }, { value: "drafts", label: `Drafts & ideas · ${cnt("drafts")}` }, { value: "published", label: `Published · ${cnt("published")}` }, { value: "all", label: `All · ${cnt("all")}` }]} /></div>}
+      <div className="msc-sel"><Select size="sm" value={view} onChange={(v) => v && setView(v as SView)} aria-label="Show"
+        options={[{ value: "upcoming", label: `Scheduled · ${cnt("upcoming")}` }, { value: "drafts", label: `Drafts & ideas · ${cnt("drafts")}` }, { value: "published", label: `Published · ${cnt("published")}` }, { value: "all", label: `All · ${cnt("all")}` }]} /></div>
       <label className={`em-search ${q ? "has-q" : ""}`}>{MkIco.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a post" />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{MhIco.x}</button>}</label>
       <button type="button" className="msc-ico" onClick={x.openImport} title="Import posts from a spreadsheet" aria-label="Import posts">{MhIco.upload}</button>
       <button type="button" className="msc-ai" onClick={() => x.openAi()} title="Plan a series of posts with AI">{MhIco.spark}<span>Plan with AI</span></button>
@@ -3566,30 +3607,6 @@ function SocialTab({ x }: { x: HubCtx }) {
   if (x.hubMissing && !x.posts.length) {
     return <div className="mkx-page">{portal}<div className="mkx-scroll"><div className="mk-empty"><div className="mk-empty-art" aria-hidden="true"><span className="is-a">{MhIco.social}</span><span className="is-b">{MhIco.cal}</span><span className="is-c">{MhIco.spark}</span></div><h3>Social posts need one SQL file</h3><p>Run <code>64_marketing_hub.sql</code> in Supabase to plan, schedule and track posts for LinkedIn, Instagram, X and the rest.</p></div></div></div>;
   }
-
-  /* the board: two weeks, Monday first */
-  const start = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + wk * 7); return d; })();
-  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
-  const today = dayKey(new Date());
-  const boardPosts = x.posts.filter((p) => p.status !== "cancelled" && match(p) && postWhen(p));
-  const byDay = new Map<string, MkPost[]>();
-  boardPosts.forEach((p) => { const k = dayKey(new Date(postWhen(p)!)); const a = byDay.get(k) ?? []; a.push(p); byDay.set(k, a); });
-  byDay.forEach((a) => a.sort((m, n) => new Date(postWhen(m)!).getTime() - new Date(postWhen(n)!).getTime()));
-  const range = `${days[0].toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${days[13].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: days[0].getFullYear() !== days[13].getFullYear() ? "numeric" : undefined })}`;
-  const inRange = boardPosts.filter((p) => { const t = new Date(postWhen(p)!).getTime(); return t >= days[0].getTime() && t < days[13].getTime() + 864e5; }).length;
-  const auto = (p: MkPost) => !!p.auto_accounts?.linkedin && p.networks.includes("linkedin");
-  const chip = (p: MkPost) => {
-    const liDone = !!p.results?.linkedin?.url && p.status !== "published";
-    return (
-      <button key={p.id} className={`msc-chip is-${p.status} ${isDue(p) ? "is-due" : ""}`} style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color } as CSSProperties} onClick={() => x.openPost(p)}
-        title={`${hhmm(postWhen(p))} · ${p.networks.map((n) => NETS[n].label).join(", ")} · ${isDue(p) ? "Ready to publish" : POST_STATUS[p.status]}${auto(p) && p.status === "scheduled" ? " · LinkedIn publishes by itself" : ""}`}>
-        <span className="msc-chip-t"><b>{hhmm(postWhen(p))}</b><span className="msc-chip-n">{p.networks.slice(0, 3).map((n) => <NetBadge key={n} n={n} size="sm" />)}{p.networks.length > 3 && <em>+{p.networks.length - 3}</em>}</span>
-          {auto(p) && p.status === "scheduled" && <i className="msc-auto" aria-label="Publishes by itself">{MhIco.spark}</i>}
-          {(isDue(p) || p.status === "failed" || liDone) && <i className={`msc-dot ${p.status === "failed" ? "is-fail" : liDone ? "is-half" : ""}`} />}</span>
-        <span className="msc-chip-x">{p.title || p.body.split("\n")[0] || "Untitled post"}</span>
-      </button>
-    );
-  };
 
   return (
     <div className="mkx-page msc">
@@ -3619,31 +3636,7 @@ function SocialTab({ x }: { x: HubCtx }) {
       </div>
       <div className="msc-split">
         <section className="msc-main">
-          {mode === "board" ? (
-            <div className="msc-board">
-              <div className="msc-board-h">
-                <button className="msc-nav" onClick={() => setWk((v) => v - 2)} aria-label="Two weeks back">‹</button>
-                <button className={`msc-today ${wk === 0 ? "is-on" : ""}`} onClick={() => setWk(0)}>Today</button>
-                <button className="msc-nav" onClick={() => setWk((v) => v + 2)} aria-label="Two weeks on">›</button>
-                <b>{range}</b><em>{inRange === 1 ? "1 post" : `${inRange} posts`}</em>
-                <span className="mk-grow" />
-                <span className="msc-legend"><i className="msc-dot" />Ready<i className="msc-dot is-fail" />Failed{li && <><i className="msc-auto">{MhIco.spark}</i>Publishes by itself</>}</span>
-              </div>
-              <div className="msc-week msc-wd">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d}>{d}</span>)}</div>
-              <div className="msc-grid">
-                {days.map((d) => {
-                  const k = dayKey(d), ps = byDay.get(k) ?? [], past = k < today;
-                  return (
-                    <div key={k} className={`msc-day ${k === today ? "is-today" : ""} ${past ? "is-past" : ""} ${d.getDate() === 1 ? "is-first" : ""} ${(d.getDay() + 6) % 7 >= 5 ? "is-we" : ""}`}>
-                      <div className="msc-day-h"><b>{d.getDate()}</b>{d.getDate() === 1 || d.getTime() === days[0].getTime() ? <em>{d.toLocaleDateString("en-GB", { month: "short" })}</em> : null}
-                        {!past && <button className="msc-add" onClick={() => x.newPostAt(k)} aria-label={`New post on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`}>{MkIco.plus}</button>}</div>
-                      <div className="msc-day-b">{ps.map(chip)}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : !shown.length ? (
+          {!shown.length ? (
             <div className="mk-empty">
               <div className="mk-empty-art" aria-hidden="true"><span className="is-a">{MhIco.social}</span><span className="is-b">{MhIco.spark}</span><span className="is-c">{MhIco.cal}</span></div>
               <h3>{x.posts.length ? "Nothing here" : "Plan your first posts"}</h3>

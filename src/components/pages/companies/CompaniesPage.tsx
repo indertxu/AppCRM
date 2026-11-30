@@ -33,6 +33,7 @@ import { searchPlaces, lookupPostal, postalLooksComplete, provinceFromPostal, co
 import "../clients/ClientsPage.css";
 import "../sales/extras/TrackingFields.css";
 import CompanyImport from "./CompanyImport";
+import { LushaReview, useLushaOn } from "./LushaEnrich";
 import { useDataScope, useNavSection } from "../../framework/pageAccess";
 import { PageLoader } from "../../framework/AppLayout";
 import ContactExport from "../contacts/ContactExport";
@@ -1050,6 +1051,9 @@ function CompanyEditor({ company, companies, employees, fields, contacts, contac
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (patch: Partial<Company>) => setC((x) => ({ ...x, ...patch }));
+  /** Lusha: connected for the company → a tile in the header that fills the form from Lusha */
+  const lushaOn = useLushaOn();
+  const [lusha, setLusha] = useState(false);
   // required built-in fields (Settings › Companies page › Required fields): "*" on the label, red once a save was tried
   useRequiredFields();
   const [tried, setTried] = useState(false);
@@ -1340,7 +1344,10 @@ function CompanyEditor({ company, companies, employees, fields, contacts, contac
             <DwFact icon="users" k="Contacts" v={`${peopleCount} ${peopleCount === 1 ? "person" : "people"}`}
               onClick={() => (linked.length === 1 && newContacts.length === 0 && linked[0].id ? leaveFor(() => onOpenContact(linked[0].id!)) : goTo("people"))}
               title={linked.length === 1 && newContacts.length === 0 ? `Open ${contactName(linked[0])}` : "Go to Contacts"} />
+            {lushaOn && <button type="button" className="dw-fact is-lusha" onClick={() => setLusha(true)} title="Look this company up in Lusha: website, LinkedIn, location, size and industry">
+              <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg></i><span><small>Lusha</small><b>Enrich with Lusha</b></span></button>}
           </div>
+          {lusha && <LushaReview kind="company" record={c} onApply={(p) => set(p as Partial<Company>)} onClose={() => setLusha(false)} />}
         </header>
 
         <div className="dw-layout">

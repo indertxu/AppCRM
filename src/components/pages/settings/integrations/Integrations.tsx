@@ -23,13 +23,14 @@
                               the edge function; its groups are read (SQL 125)
    Prefix .ig-
    ===================================================================== */
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   addAccount, checkAccount, connectSmtp, connectWhatsAppToken, connectMailrelay, IONOS_SMTP_HOSTS, LINKEDIN_PAGES, LINKEDIN_PAGES_APP, listWhatsAppMessages, sendWhatsApp, lastMailReads, listAccounts, listAssets, myOutlookConnection, providerReady, removeAccount, syncAssets,
   type ConnectedAccount, type ConnectedAsset, type OutlookFacts, type Provider, type Service, type WhatsAppMessage,
 } from "../../../api/connectedAccounts";
 import { createPortal } from "react-dom";
 import { BRANDS } from "./brandIcons";
+import { lushaConnect, lushaDisconnect, lushaStatus, type LushaStatus } from "../../../api/lusha";
 import "./Integrations.css";
 import "./IntegrationsModern.css";
 
@@ -83,6 +84,8 @@ const LIVE: AppDef[] = [
   { k: "mailrelay", name: "Mailrelay", what: "E-mail marketing: groups, subscribers and newsletters", logo: { color: "#1f6fd1", letters: "Mr" }, live: { provider: "mailrelay", service: "mailrelay" },
     brings: ["Your Mailrelay groups and how many subscribers each has", "New clients and contacts can go into a group", "Newsletters and their results in Growth", "Several Mailrelay accounts"] },
 ];
+LIVE.push({ k: "lusha", name: "Lusha", what: "Fill contacts and companies: e-mails, phones, job titles, company data", logo: { color: "#5b2be0", letters: "Lu" }, live: { provider: "lusha", service: "lusha" },
+  brings: ["A person's work e-mails, mobile and direct phones", "Their job title, LinkedIn and location", "A company's website, LinkedIn, location, size and industry", "From the contact's or company's panel — you tick what to keep", "One key for the whole company; each lookup uses Lusha credits"] });
 const SOON: AppDef[] = [
   { k: "messenger", name: "Messenger", what: "Facebook and Instagram DMs in one inbox", logo: { k: "messenger", color: "#0866ff" }, brings: ["Every DM in one inbox", "Replies kept on the client"] },
   { k: "linkedin-ads", name: "LinkedIn Ads", what: "Campaigns and lead-gen forms", logo: { k: "linkedin", color: "#0a66c2" }, brings: ["LinkedIn Ads campaigns and results", "Lead-gen forms into Orbit"] },
@@ -94,7 +97,7 @@ const SOON: AppDef[] = [
 ];
 const APP = Object.fromEntries([...LIVE, ...SOON].map((a) => [a.k, a])) as Record<string, AppDef>;
 const WANT_KEY = "next.base.integrations.want";
-const SVC: Record<Service, string> = { mail: "Mail", calendar: "Calendar", facebook: "Facebook", instagram: "Instagram", ads: "Ads", linkedin: "Profile posts", linkedin_pages: "Company pages", mailrelay: "E-mail marketing", whatsapp: "WhatsApp", gads: "Google Ads", analytics: "Analytics" };
+const SVC: Record<Service, string> = { mail: "Mail", calendar: "Calendar", facebook: "Facebook", instagram: "Instagram", ads: "Ads", linkedin: "Profile posts", linkedin_pages: "Company pages", mailrelay: "E-mail marketing", whatsapp: "WhatsApp", gads: "Google Ads", analytics: "Analytics", lusha: "Enrichment" };
 /** Which apps of the list an account shows under. */
 const appsOf = (a: ConnectedAccount): string[] =>
   a.provider === "google" ? a.services.map((s) => (s === "mail" ? "gmail" : s === "calendar" ? "gcal" : s === "gads" ? "gads" : s === "analytics" ? "ga" : "")).filter(Boolean)
@@ -102,6 +105,7 @@ const appsOf = (a: ConnectedAccount): string[] =>
   : a.provider === "linkedin" ? ["linkedin"]
   : a.provider === "mailrelay" ? ["mailrelay"]
   : a.provider === "smtp" ? ["ionos"]
+  : a.provider === "lusha" ? ["lusha"]
   : ["outlook"];
 /** What one sign-in asks for, per app. */
 const servicesFor = (k: string): Service[] =>
@@ -173,7 +177,10 @@ export default function Integrations({ onBack, outlook }: { onBack: () => void; 
     for (const app of appsOf(a)) rows.push({ ...base, key: `${app}:${a.id}`, app, services: a.provider === "google" ? [app === "gmail" ? "mail" : app === "gads" ? "gads" : app === "ga" ? "analytics" : "calendar"] : a.services });
   }
   const rowsOf = (k: string) => rows.filter((r) => r.app === k);
-  const mine = LIVE.filter((a) => rowsOf(a.k).length > 0);
+  /** Lusha is one key for the whole company — connected by anyone in it */
+  const [lushaOn, setLushaOn] = useState(false);
+  useEffect(() => { void lushaStatus(true).then((s) => setLushaOn(!!s.connected)); }, [accounts]);
+  const mine = LIVE.filter((a) => rowsOf(a.k).length > 0 || (a.k === "lusha" && lushaOn));
 
   /* ---- a newly connected app's logo flies into the Connected list ---- */
   const fly = useRef<{ app: string; rect: DOMRect } | null>(null);
@@ -367,6 +374,7 @@ export default function Integrations({ onBack, outlook }: { onBack: () => void; 
   };
 
   function liveDetail(a: AppDef) {
+    if (a.k === "lusha") return <LushaPanel onChanged={async (msg) => { await reload(); setLushaOn((await lushaStatus(true)).connected); if (msg) setToast(msg); }} />;
     const rs = rowsOf(a.k);
     const ready = a.k === "outlook" || providerReady(a.live!.provider);
     const isBusy = busy === a.k || (a.k === "outlook" && !!outlook.busy);
@@ -493,10 +501,10 @@ export default function Integrations({ onBack, outlook }: { onBack: () => void; 
 
       <div className={`ig-cols ${squeezed ? "is-squeezed" : ""}`}>
         <section className="ig-col" ref={mineRef}>
-          <header className="ig-col-h"><h2>Connected</h2><span className="ig-n">{rows.length}</span></header>
+          <header className="ig-col-h"><h2>Connected</h2><span className="ig-n">{rows.length + (lushaOn && !rowsOf("lusha").length ? 1 : 0)}</span></header>
           {loading ? <div className="ig-skel"><i /><i /></div> : mine.length === 0 ? (
             <div className="ig-empty"><span className="ig-empty-art" aria-hidden="true"><i /><i /><i /></span><b>Nothing connected yet</b><small>Pick an app in Available.</small></div>
-          ) : list("mine", mine, (a) => { const n = rowsOf(a.k).length; return `${n} account${n === 1 ? "" : "s"}`; })}
+          ) : list("mine", mine, (a) => { if (a.k === "lusha") return "Connected for the whole company"; const n = rowsOf(a.k).length; return `${n} account${n === 1 ? "" : "s"}`; })}
         </section>
         {detail("mine")}
 
@@ -804,6 +812,97 @@ function IonosGuide() {
 }
 
 /* ---------- Mailrelay: address + API key ---------- */
+/* ---------- Lusha: one API key for the whole company (edge function "lusha", SQL 170) ---------- */
+function LushaPanel({ onChanged }: { onChanged: (toast?: string) => Promise<void> | void }) {
+  const [st, setSt] = useState<LushaStatus | null>(null);
+  const [key, setKey] = useState("");
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState<"" | "connect" | "off">("");
+  const [err, setErr] = useState<string | null>(null);
+  const [replace, setReplace] = useState(false);
+  const [sure, setSure] = useState(false);
+  const read = useCallback(async () => { setSt(await lushaStatus(true, true)); }, []);
+  useEffect(() => { void read(); }, [read]);
+  const ok = key.trim().length >= 16 && !/\s/.test(key.trim());
+  const connect = async (e: FormEvent) => {
+    e.preventDefault(); if (!ok || busy) return;
+    setBusy("connect"); setErr(null);
+    const r = await lushaConnect(key.trim());
+    setBusy("");
+    if (r.error) { setErr(r.error); return; }
+    setKey(""); setReplace(false); await read();
+    await onChanged(`Lusha connected${r.credits ? ` · ${r.credits.remaining.toLocaleString("en-GB")} credits left` : ""}`);
+  };
+  const off = async () => {
+    if (!sure) { setSure(true); window.setTimeout(() => setSure(false), 3500); return; }
+    setBusy("off"); setErr(null);
+    const r = await lushaDisconnect();
+    setBusy(""); setSure(false);
+    if (r.error) { setErr(r.error); return; }
+    await read(); await onChanged("Lusha disconnected");
+  };
+  const c = st?.credits;
+  const form = (
+    <form className="ig-key" onSubmit={connect}>
+      <label className="ig-fld">
+        <span>API key</span>
+        <span className="ig-fld-in">
+          <input type={show ? "text" : "password"} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the key" autoComplete="new-password" spellCheck={false} autoFocus={replace} />
+          <button type="button" className="ig-fld-eye" onClick={() => setShow((v) => !v)}>{show ? "Hide" : "Show"}</button>
+        </span>
+      </label>
+      <p className="ig-key-note"><Lock />The key is checked with Lusha and kept on the server — it never comes back to this page. One key serves everyone in your company.</p>
+      <div className="ig-key-act">
+        <button type="submit" className="ig-brand-btn" disabled={!ok || !!busy}>{busy === "connect" ? <span className="ig-spin" /> : <Plus />}{busy === "connect" ? "Checking the key…" : replace ? "Use this key" : "Connect Lusha"}</button>
+        {replace && <button type="button" className="ig-mini" onClick={() => { setReplace(false); setKey(""); setErr(null); }}>Cancel</button>}
+      </div>
+    </form>
+  );
+  return (
+    <>
+      <div className="ig-det-sec">
+        {!st ? <div className="ig-skel"><i /></div> : st.connected ? (
+          <div className="ig-lu">
+            <div className="ig-lu-h">
+              <span className={`ig-dot ${st.account?.status === "error" || st.error ? "is-err" : ""}`} />
+              <b>Connected for the whole company</b>
+              {st.account?.connected_at && <small>since {new Date(st.account.connected_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small>}
+            </div>
+            {c ? (
+              <div className="ig-lu-cred">
+                <span><b>{c.remaining.toLocaleString("en-GB")}</b><small>credits left</small></span>
+                <i><em style={{ width: `${c.total > 0 ? Math.min(100, (c.used / c.total) * 100) : 0}%` }} /></i>
+                <small>{c.used.toLocaleString("en-GB")} of {c.total.toLocaleString("en-GB")} used this period</small>
+              </div>
+            ) : st.error ? <p className="ig-det-err">{st.error}</p> : null}
+            <p className="ig-det-p">Open a contact or a company and press <b>Enrich with Lusha</b> in its header: you see what Lusha has next to what you have, and tick what to bring in.</p>
+            {!replace && (
+              <div className="ig-lu-act">
+                <button type="button" className="ig-mini" onClick={() => void read()}><Refresh />Check now</button>
+                <button type="button" className="ig-mini" onClick={() => setReplace(true)}>Use another key</button>
+                <button type="button" className={`ig-mini ${sure ? "is-danger" : ""}`} disabled={busy === "off"} onClick={() => void off()}>{busy === "off" ? <span className="ig-spin is-dark" /> : null}{sure ? "Sure? Disconnect" : "Disconnect"}</button>
+              </div>
+            )}
+            {replace && form}
+          </div>
+        ) : form}
+        {err && <p className="ig-det-err">{err}</p>}
+      </div>
+      <Fold key={st ? (st.connected ? "on" : "off") : "wait"} title="Where to find the API key" sub="1 min" open={!!st && !st.connected}>
+        <div className="ig-det-sec ig-guide">
+          <h4>Your Lusha API key · 1 minute</h4>
+          <ol>
+            <li><b>Open Lusha</b><span>Sign in at <i>dashboard.lusha.com</i> with an admin of your Lusha account.</span></li>
+            <li><b>Go to the API page</b><span>Left menu → <i>Settings</i> (or <i>Enrich</i>) → <i>API</i>. Copy the <i>API key</i> (create one if there's none).</span></li>
+            <li><b>Paste it here</b><span>Press <i>Connect Lusha</i>: it's checked with Lusha and your credits show above.</span></li>
+          </ol>
+          <p className="ig-guide-note">The API needs a Lusha plan with API access (V3). Every profile found uses credits — e-mails and phones count separately.</p>
+        </div>
+      </Fold>
+    </>
+  );
+}
+
 function KeyForm({ open: startOpen, more, busy, onSubmit }: { open: boolean; more: boolean; busy: boolean; onSubmit: (account: string, key: string, el: HTMLElement | null) => Promise<boolean> }) {
   const [open, setOpen] = useState(startOpen);
   const [acc, setAcc] = useState("");

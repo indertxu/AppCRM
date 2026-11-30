@@ -1723,3 +1723,93 @@
 .er-hero:has(.er-acts .mk-ask) .er-fact:not(:first-child) { display: none; }
 @media (max-width: 1500px) { .er-fact:nth-child(3) { display: none; } }
 @media (max-width: 1320px) { .er-fact:nth-child(4) { display: none; } }
+
+/* ---------- the bar, v2: four sections (Overview · E-mail · Social · Landing) and a drop-down of the section's pages ---------- */
+@media (max-width: 1760px) {
+  .mk.mk-mod .mkt .mkt-l { display: inline-block; }
+  .mk.mk-mod .mkt .mkt-tab { width: auto; padding: 0 13px; }
+}
+@media (max-width: 1500px) {
+  .mk.mk-mod .mkt .mkt-l { display: none; }
+  .mk.mk-mod .mkt .mkt-tab { width: 42px; padding: 0; justify-content: center; }
+}
+.mks-pick { position: relative; flex: none; z-index: 30; }
+.mks-pick-btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 5px; border: 0; border-radius: 999px; background: #fff; box-shadow: var(--m-shadow); color: var(--m-ink); font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; transition: box-shadow 0.2s, background 0.2s; }
+.mks-pick-btn:hover, .mks-pick.is-open .mks-pick-btn { box-shadow: var(--m-shadow), 0 0 0 2px rgba(214, 244, 108, 0.9); }
+.mks-pick-ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--m-ink, #0b241a); color: var(--m-lime, #d6f46c); }
+.mks-pick-ico svg { width: 16px; height: 16px; }
+.mks-pick-btn > b { font-weight: 700; letter-spacing: -0.01em; }
+.mks-pick-btn > em { min-width: 20px; height: 20px; display: inline-grid; place-items: center; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: var(--m-lime, #d6f46c); color: var(--m-lime-ink, #0b241a); font-style: normal; font-size: 11px; font-weight: 700; }
+.mks-pick-car { width: 14px; height: 14px; color: var(--m-mute); transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.mks-pick.is-open .mks-pick-car { transform: rotate(180deg); }
+.mks-pick-menu { position: absolute; left: 0; top: calc(100% + 8px); width: 320px; padding: 6px; box-sizing: border-box; border-radius: 20px; background: #fff; box-shadow: 0 2px 4px rgba(11, 36, 26, 0.05), 0 28px 56px -22px rgba(11, 36, 26, 0.45); animation: mks-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes mks-pop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+.mks-pick-menu > button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-radius: 14px; background: none; color: var(--m-ink); font: inherit; text-align: left; cursor: pointer; animation: mks-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
+@keyframes mks-in { from { opacity: 0; transform: translateY(-4px); } }
+.mks-pick-menu > button:hover { background: var(--m-soft, #f1f4f2); }
+.mks-pick-menu > button.is-on { background: var(--m-lime-soft, #f4fbdc); }
+.mks-pick-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--m-soft, #f1f4f2); color: var(--m-ink); }
+.mks-pick-menu > button.is-on .mks-pick-tile { background: var(--m-ink, #0b241a); color: var(--m-lime, #d6f46c); }
+.mks-pick-tile svg { width: 17px; height: 17px; }
+.mks-pick-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.mks-pick-t b { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; }
+.mks-pick-t b em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--m-mute); }
+.mks-pick-t i { font-style: normal; font-size: 11.5px; line-height: 1.35; color: var(--m-mute); }
+.mks-pick-ok { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--m-lime, #d6f46c); color: var(--m-lime-ink, #0b241a); }
+.mks-pick-ok svg { width: 12px; height: 12px; }
+@media (max-width: 1360px) { .mks-pick-btn > em { display: none; } }
+
+/* ---------- the bar, v3: one white card like Clients, Deals and Companies ----------
+   title · the page (drop-down) · its tools … the four sections · actions */
+.mk.mk-mod > .mkh-bar { margin-top: 24px; min-height: 76px; box-sizing: border-box; padding: 14px 14px 14px 28px; gap: 10px; border-radius: 26px; background: #fff; box-shadow: var(--m-shadow); }
+.mk.mk-mod > .mkh-bar .mkh-bar-id h1 { margin-right: 4px; font: 700 28px/1.15 "Space Grotesk", "Inter", system-ui, sans-serif; letter-spacing: -0.035em; color: #111815; }
+.mk.mk-mod > .mkh-bar .mkh-bar-id h1::after { display: none; }
+/* the sections: a grey track with a white pill, as Deals' List / Board */
+.mk.mk-mod > .mkh-bar .mkt { flex: none; height: 46px; padding: 5px; gap: 0; background: #f3f4f3; box-shadow: none; }
+.mk.mk-mod > .mkh-bar .mkt-ink { top: 5px; bottom: 5px; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 6px 14px -10px rgba(17, 24, 21, 0.35); }
+.mk.mk-mod > .mkh-bar .mkt-tab { height: 36px; color: var(--m-mute); font-size: 13px; font-weight: 600; }
+.mk.mk-mod > .mkh-bar .mkt-tab:hover:not(.is-on) { color: var(--m-ink); }
+.mk.mk-mod > .mkh-bar .mkt-tab.is-on { color: #111815; }
+.mk.mk-mod > .mkh-bar .mkt-tab.is-on > svg { color: var(--m-green); }
+.mk.mk-mod > .mkh-bar .mkt-tab > svg { width: 16px; height: 16px; }
+/* everything else in the card sits on grey, flat — like the search and Filters of the other pages */
+.mk.mk-mod > .mkh-bar :is(.em-search, .em-lay, .mkc-date, .msc-ico, .mkh-live, .mkh-wf) { height: 46px; background: #f3f4f3 !important; box-shadow: none !important; }
+.mk.mk-mod > .mkh-bar .msc-ico { width: 46px; }
+.mk.mk-mod > .mkh-bar .em-search { max-width: 400px; }
+.mk.mk-mod > .mkh-bar .em-search:focus-within { box-shadow: 0 0 0 2px var(--m-lime) !important; background: #fff !important; }
+.mk.mk-mod > .mkh-bar :is(.em-status, .msc-sel) .sel-trigger { height: 46px !important; background: #f3f4f3 !important; box-shadow: none !important; }
+.mk.mk-mod > .mkh-bar .mkh-tools .mk-seg { height: 46px; padding: 5px; background: #f3f4f3 !important; box-shadow: none !important; }
+.mk.mk-mod > .mkh-bar .mkh-tools .mk-seg button { height: 36px; }
+.mk.mk-mod > .mkh-bar .mkh-tools .mk-seg .mk-seg-ink { top: 5px; bottom: 5px; }
+.mk.mk-mod > .mkh-bar .em-lay button { height: 36px; }
+.mk.mk-mod > .mkh-bar :is(.em-new, .msc-ai, .mkc-today, .mkh-due) { height: 46px; }
+.mk.mk-mod > .mkh-bar .am-wrap .am-btn { height: 46px; min-width: 46px; }
+.mk.mk-mod > .mkh-bar > .mkh-tools.is-on { padding-left: 2px; }
+/* the page: a grey pill with its name and a caret, like Filters / Views */
+.mk.mk-mod .mks-pick-btn { height: 46px; gap: 8px; padding: 0 14px 0 16px; background: #f3f4f3; box-shadow: none; font-size: 13px; font-weight: 600; color: #101a15; }
+.mk.mk-mod .mks-pick-btn:hover, .mk.mk-mod .mks-pick.is-open .mks-pick-btn { background: #eceeed; box-shadow: none; }
+.mk.mk-mod .mks-pick-ico { width: auto; height: auto; border-radius: 0; background: none; color: var(--m-green); }
+.mk.mk-mod .mks-pick-ico svg { width: 16px; height: 16px; }
+.mk.mk-mod .mks-pick-btn > b { font-weight: 650; }
+.mk.mk-mod .mks-pick-btn > em { background: #fff; color: var(--m-mute); }
+.mk.mk-mod .mks-pick-car { margin-left: 2px; }
+.mk.mk-mod .mks-pick-menu { top: calc(100% + 10px); width: 300px; padding: 8px; border-radius: 22px; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), 0 24px 48px -20px rgba(16, 26, 21, 0.35); }
+.mk.mk-mod .mks-pick-menu > button { gap: 12px; padding: 8px 10px 8px 8px; border-radius: 16px; }
+.mk.mk-mod .mks-pick-menu > button:hover { background: #f6f7f6; }
+.mk.mk-mod .mks-pick-menu > button.is-on { background: #f3f4f3; }
+.mk.mk-mod .mks-pick-tile { width: 36px; height: 36px; border-radius: 50%; background: #f3f4f3; color: var(--m-green); }
+.mk.mk-mod .mks-pick-menu > button.is-on .mks-pick-tile { background: #fff; color: var(--m-green); box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08); }
+.mk.mk-mod .mks-pick-tile svg { width: 16px; height: 16px; }
+.mk.mk-mod .mks-pick-t b { font-size: 13.5px; font-weight: 650; }
+.mk.mk-mod .mks-pick-ok { width: 20px; height: 20px; background: var(--m-green); color: #fff; }
+.mk.mk-mod .mks-pick-ok svg { width: 11px; height: 11px; }
+@media (max-width: 1500px) { .mk.mk-mod > .mkh-bar .mkh-bar-id h1 { font-size: 26px; } }
+/* the switches inside the card: grey track, white pill (as the sections and Deals' views) */
+.mk.mk-mod > .mkh-bar :is(.mfx-seg, .mfx-view, .em-lay) { height: 46px; padding: 5px; background: #f3f4f3 !important; box-shadow: none !important; }
+.mk.mk-mod > .mkh-bar :is(.mfx-seg, .mfx-view, .em-lay) button { height: 36px; }
+.mk.mk-mod > .mkh-bar :is(.mfx-seg, .mfx-view, .em-lay) button.is-on,
+.mk.mk-mod > .mkh-bar .mkh-tools .mk-seg .mk-seg-ink { background: #fff !important; color: #111815 !important; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.08), 0 6px 14px -10px rgba(17, 24, 21, 0.35) !important; }
+.mk.mk-mod > .mkh-bar .mkh-tools .mk-seg button.is-on { color: #111815 !important; }
+.mk.mk-mod > .mkh-bar :is(.mfx-seg, .mfx-view, .em-lay, .mkh-tools .mk-seg) button.is-on svg { color: var(--m-green); }
+.mk.mk-mod > .mkh-bar :is(.mfx-seg, .mkh-tools .mk-seg) button.is-on em { background: var(--m-lime) !important; color: var(--m-lime-ink) !important; }
+.mk.mk-mod > .mkh-bar .ads-pfm-b { height: 46px; background: #f3f4f3 !important; box-shadow: none !important; }

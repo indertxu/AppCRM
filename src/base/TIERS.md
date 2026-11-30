@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **170** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base)  ← update this line when you claim one (and say which file in the log).
+Next free number: **171** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -216,6 +216,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 08:55 · Enterprise · Lusha integration: Settings › Integrations › Lusha, "Enrich with Lusha" in the Contact and Company panels
+- files: supabase/functions/lusha/index.ts (new, deployed), sql/170_lusha_provider.sql (new, applied), src/components/api/lusha.ts (new), src/components/pages/companies/LushaEnrich.tsx + .css (new), src/components/api/connectedAccounts.ts, src/components/pages/settings/integrations/Integrations.tsx + IntegrationsModern.css, src/components/pages/companies/CompaniesPage.tsx, src/components/pages/contacts/ContactsPage.tsx
+- DB (170, applied): connected_accounts.provider may be 'lusha'. One Lusha API key per tenant (connected_accounts + connected_account_tokens; the function keeps only the newest), never returned to the browser.
+- Edge function "lusha" (deployed by Enterprise, verify_jwt on): status {credits?} · connect {apiKey} (checked with GET /v3/account/usage) · disconnect · contact {email | linkedinUrl | first+last+company} (POST /v3/contacts/search-and-enrich) · company {domain | name} (POST /v3/companies/search-and-enrich). Answers are normalised (emails, phones, job title, LinkedIn, location; company domain, LinkedIn, location, size, industry, revenue, founded, description).
+- Integrations: Lusha in Available/Connected ("Connected for the whole company" — connected by anyone), its panel: key form, credits left (bar), Check now / Use another key / Disconnect, a 3-step guide. connectedAccounts.ts: Provider/Service gain "lusha" (additive; providerReady true; addAccount refuses it).
+- Contact and Company panels: when Lusha is connected, an "Enrich with Lusha" tile in the header opens LushaReview: Lusha's values next to yours, empty fields ticked, several e-mails/phones to pick from; "Bring in" fills the form (saved with the panel's Save as usual). Company extras (industry, size, revenue, founded, description) can be added under the notes.
+- tags: DB · KERNEL? no (connectedAccounts.ts is shared, additive only) · PORT? (Base's contacts/companies panels could reuse src/components/api/lusha.ts + LushaEnrich.tsx)
+- deploy: SQL applied · function deployed · written to the Mac · user to commit · user to paste the Lusha API key in Settings › Integrations › Lusha
+
 ### 2026-11-30 08:50 · Base · Improve with AI: two invoices AND two e-mails, "what it takes into account" can be switched off, plain rail button
 - files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, flowsApi.ts}, supabase/functions/ai-gateway/index.ts, src/components/framework/i18n/{en,es,de,nl}.json (15 more Spanish texts)
 - Rail button under the steps: just "Improve with AI" (pill with the gradient ring), no description.
@@ -225,6 +234,14 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - ai-gateway brief: each proposal is an invoice and its e-mail, designed to match; `Their set-up` + `Left out (choose freely)` lines; pay_style sent.
 - deploy: written to the Mac · **user deploys ai-gateway via CLI** (and billing-flows if not yet).
 
+### 2026-11-30 03:35 · Enterprise · Marketing header in the Clients / Deals look; Actions menu emptied; Actions highlight fixed everywhere
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css, src/components/framework/ActionsMenu.tsx
+- Marketing's bar is now one white card like Clients, Deals and Companies: "Marketing" (28px Space Grotesk) · the page drop-down (a grey pill like Filters / Views, menu with icon circles) · the page's tools on grey, flat · the four sections as a grey track with a white pill (as Deals' List / Board), on the right · the dark Actions button. Every switch in the card (lists, forms, layouts, month/week) uses the white-pill look.
+- Actions in Marketing: the nine "create" entries and Quick create are gone (each page has its own New … button); only the page's own action is left (Customize the overview / the wallet, Columns of the campaign list) — no button where there's none.
+- ActionsMenu (shared — Base imports it too): the sliding highlight now sums offsetTop up to the menu; sections after the first are positioned, so the highlight sat on the wrong item for anything below the first section (Deals, Clients, Contacts… all affected). No API change.
+- tags: PORT? (ActionsMenu fix applies to Base's pages that import it, nothing to port)
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-30 03:15 · Base · Blueprints v3: the finer look in the PDF, a "How to pay" box, formatted breakdowns, Sonnet for the agent, new layout styles, AI pop-up redone
 - files: supabase/functions/billing-flows/{index.ts, fonts.ts (new: Poppins Regular/Bold, OFL)}, supabase/functions/ai-gateway/index.ts, src/base/api/ai.ts, src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, flowsApi.ts, flowsUi.tsx}, src/components/framework/i18n/{en,es,de,nl}.json (Base's blueprint / AI strings appended: 116 Spanish texts, de/nl null — fixes "Cierre to yours" & co. that the "Close {0}" pattern made)
 - PdfDesign gains: `dark` (deep second colour), `accent2` (highlight), `band_fill` accent|dark, `summary` auto|none|strip|cards, `table_head` auto|line|tint|solid, `total_style` text|pill, `decor` none|circle, `pay_style` box|text, `font` + "geometric" (Poppins embedded with @pdf-lib/fontkit, subset). Defaults draw exactly as before except: the band shows "number · date", the band's logo sits on a white card, and **How to pay is a box beside the totals** (pay_style "text" = the old line).
@@ -233,6 +250,14 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Improve with AI: header button and rail card with a turning gradient ring + sheen; the pop-up has a dark hero header; files show "Your invoice · its style" (a PDF page) or "Picture · can go on it"; proposals are taller and open large (lightbox with the real PDF, facts, e-mail, Use this one).
 - ai-gateway: model for blueprints → **Sonnet 5.5** (user's call; `AI_MODEL_BLUEPRINT` secret still overrides). Brief: the new tokens and how to read them off an attached invoice (dark header → band_fill dark…, cards, solid head, pill, geometric), "the request comes first" (keep logo / header, "like my invoice" → both copy it), variables in every text, the pay box and the notes format. Attachments go labelled `document` (a PDF page) or `picture W×H`; a document or a portrait picture can never be the banner/logo (checked on the server and in the app) — that was the broken proposal (their invoice used as the banner).
 - deploy: written to the Mac · **user deploys billing-flows (index.ts + gallery.ts + fonts.ts) and ai-gateway via CLI**. No SQL.
+
+### 2026-11-30 03:15 · Enterprise · Marketing bar: four sections with a drop-down each (E-mail · Social · Landing)
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- The bar's 8 tabs became 4: Overview · E-mail · Social · Landing. Beside them a drop-down (MkSubPick) picks the section's page: E-mail › Campaigns / Templates / Audiences; Social › Posts / Calendar / Wallet; Landing › Forms / Website. A section's tab returns to the page last used in it (sessionStorage mk-last-<section>). Internal tab keys are unchanged (email, audiences, social, calendar, ads, forms, website), so home links, Actions and deep links keep working.
+- E-mail's Campaigns|Templates switch moved from the tools into the drop-down (EmailTab gets `view`). Social lost its own two-week board: its Calendar is the Marketing calendar (e-mails + posts, month/week, drag to move).
+- Tab labels show from 1500 px wide (icons below), so the bar fits at 1280.
+- tags: PORT? (Base has its own growth pages — likely n/a)
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-30 02:55 · Base · ai-gateway: the invoice design agent (a fixed, cached brief) + cache tokens metered at their price
 - files: supabase/functions/ai-gateway/index.ts

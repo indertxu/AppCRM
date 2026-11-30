@@ -76,8 +76,13 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
   // move the sliding highlight to the active item
   useLayoutEffect(() => {
     // offsetTop is relative to the menu (sections aren't positioned) and ignores the opening scale
+    // (summed up to the menu: a section after the first is positioned, so an item's own offsetTop was off by the sections above)
     const el = itemRefs.current[active];
-    if (open && el) setHi({ top: el.offsetTop, height: el.offsetHeight });
+    if (open && el) {
+      let top = 0, n: HTMLElement | null = el;
+      while (n && n !== menuRef.current) { top += n.offsetTop; n = n.offsetParent as HTMLElement | null; }
+      setHi({ top, height: el.offsetHeight });
+    }
   }, [active, open, pos, items.length]);
 
   useEffect(() => {

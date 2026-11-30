@@ -28,6 +28,7 @@ import {
   ConfirmX, DealRows, MultiChoice, CustomChips, isChoiceType, RequiredFieldsEditor, InheritedTags, TypeChips, typeSortKey, NewDealButton, newDealUrl,
   MergeModal, type MergeField,
 } from "../companies/CompaniesPage";
+import { LushaReview, useLushaOn } from "../companies/LushaEnrich";
 import "../clients/ClientsPage.css";
 import "../companies/CompaniesPage.css";
 import ContactImport from "./ContactImport";
@@ -873,6 +874,9 @@ function ContactEditor({ contact, companies, employees, fields, canAssign, assig
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (patch: Partial<Contact>) => setC((x) => ({ ...x, ...patch }));
+  /** Lusha: connected for the company → a tile in the header that fills the form from Lusha */
+  const lushaOn = useLushaOn();
+  const [lusha, setLusha] = useState(false);
 
   const { closing, close } = useDrawerClose(onClose);
   useEffect(() => {
@@ -1037,7 +1041,7 @@ function ContactEditor({ contact, companies, employees, fields, canAssign, assig
           }))} onGo={goTo} />
           <button className="dw-x" onClick={() => close()} aria-label="Close">×</button>
           {/* the details as labelled tiles, under the name */}
-          {(c.email || c.phone || c.landline || isLinkedIn(li) || c.city || c.country || c.language) && (
+          {(c.email || c.phone || c.landline || isLinkedIn(li) || c.city || c.country || c.language || lushaOn) && (
             <div className="dw-facts">
               {c.email && <DwFact icon="mail" k="Email" v={c.email} href={outlookHref(c.email)} ext title={`Write to ${c.email} in Outlook`} />}
               {c.phone && <DwFact icon="phone" k="Mobile" v={phoneText(c.phone, c.phone_ext)} href={teamsCallHref(c.phone)} ext title={`Call ${c.phone} from Teams`} />}
@@ -1046,8 +1050,13 @@ function ContactEditor({ contact, companies, employees, fields, canAssign, assig
                 href={mapsHref([[c.street, c.addr_number].filter(Boolean).join(" "), c.postal_code, c.city, c.province, c.country ? countryLabel(c.country) : ""])} ext title="Open in Google Maps" />}
               {c.language && <DwFact icon="globe" k="Language" v={languageName(c.language)} />}
               {isLinkedIn(li) && <DwFact icon="link" k="LinkedIn" v="Open profile" href={li} ext />}
+              {lushaOn && <button type="button" className="dw-fact is-lusha" onClick={() => setLusha(true)} title="Look this person up in Lusha: e-mails, phones, job title, LinkedIn">
+                <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg></i><span><small>Lusha</small><b>Enrich with Lusha</b></span></button>}
             </div>
           )}
+          {lusha && <LushaReview kind="contact" record={c} companyName={c.companyIds[0] ? companyName(c.companyIds[0]) : null}
+            companyWebsite={companies.find((x) => x.id === c.companyIds[0])?.website ?? null}
+            onApply={(p) => set(p as Partial<Contact>)} onClose={() => setLusha(false)} />}
         </header>
 
         <div className="dw-layout">
