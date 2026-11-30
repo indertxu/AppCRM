@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 
 let pdfjsP: Promise<any> | null = null;
-function pdfjs(): Promise<any> {
+export function pdfjs(): Promise<any> {
   if (!pdfjsP) pdfjsP = (async () => {
     const lib: any = await import("pdfjs-dist");
     if (!lib.GlobalWorkerOptions.workerSrc) {

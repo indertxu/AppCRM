@@ -10,6 +10,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
    POST { action: "status" }                 → { allowance, has_key, model }      anyone signed in
    POST { action: "test" }                   → { ok, model, ms, error? }          superadmin: a tiny call to check the key
+   POST { action: "blueprint_improve", current, company, instructions, files[] }
+                                             → { observations, faithful, fresh, model }   Billing › blueprint "Improve with AI"
    More actions (the features) are added here, each with its own prompt built on the server.
 
    Secrets: ANTHROPIC_API_KEY (required), AI_MODEL (optional, else ai_platform.default_model).
@@ -59,6 +61,102 @@ async function claude(meter: Spend[], body: Record<string, unknown>): Promise<an
   throw new Error(last || "Claude did not answer.");
 }
 
+/* ---------------------------------------------------------------------
+   Feature: invoice_blueprint — Billing › Workflows › blueprint editor › "Improve with AI".
+   In: what the company has set up (layout, look, texts, e-mail), what it asks for, and optionally
+   pictures / a PDF of an invoice of its own. Out: two blueprints the app's PDF can draw —
+   "faithful" (keeps what they chose, improves it) and "fresh" (free).
+   --------------------------------------------------------------------- */
+// Cost (asked by the user: as cheap as it can be): Haiku 5.5 by default ($0.10 / $0.50 per M tokens, ~20× cheaper than Sonnet);
+// a short fixed brief; the company's set-up sent compact (only the fields that matter, no empties); attachments arrive as
+// small JPEGs (the app shrinks pictures to ≤1200 px and turns a PDF into a picture of its first page); output capped.
+// A try costs ≈ 5k tokens in + 1.5k out ≈ $0.001–0.002.
+const BP_MODEL = Deno.env.get("AI_MODEL_BLUEPRINT") || "claude-haiku-5-5";
+const VARS_DOC = "Variables ({{key}}, filled per invoice): invoice_number invoice_total issue_date due_date period client first_name issuer iban issuer_email issuer_phone issuer_website hours_total services work_days work_breakdown(list: service — hours · days) units_total products shipped_dates delivered_dates products_breakdown(list: product — sent · delivered) breakdown(both lists)";
+const BP_PROPS = {
+  name: { type: "string", description: "≤40 chars" },
+  why: { type: "string", description: "1-2 sentences for the user, their language" },
+  layout: { type: "string", enum: ["classic", "band", "minimal"], description: "classic: details on top, coloured rule at foot · band: accent band across the top · minimal: black on white" },
+  accent: { type: "string", description: "#rrggbb" },
+  font: { type: "string", enum: ["sans", "serif"] },
+  lang: { type: "string", enum: ["es", "en"] },
+  title: { type: "string", description: "heading; '' = Factura/Invoice" },
+  show_logo: { type: "boolean" }, show_due: { type: "boolean" }, show_contact: { type: "boolean" },
+  notes: { type: "string", description: "under the totals, ≤400 chars" },
+  pay_text: { type: "string", description: "how to pay; '' = standard" },
+  footer: { type: "string", description: "legal, ≤3 short lines, [brackets] for data to fill" },
+  email_subject: { type: "string" },
+  mail_style: { type: "string", enum: ["plain", "styled"] },
+  mail_summary: { type: "boolean", description: "styled: box with number/due/total" },
+  mail_text: { type: "string", description: "plain text, blank line between paragraphs, ≤700 chars" },
+};
+const BP_REQ = Object.keys(BP_PROPS);
+const BP_TOOL = {
+  name: "blueprints",
+  description: "Two invoice blueprints.",
+  input_schema: {
+    type: "object",
+    properties: {
+      observations: { type: "string", description: "≤2 sentences: what you took from the attachments/request; '' if nothing" },
+      faithful: { type: "object", description: "Keeps their layout, colour, font, language unless asked; better wording; follows the attachments' style", properties: BP_PROPS, required: BP_REQ },
+      fresh: { type: "object", description: "Independent fresh take, still professional", properties: BP_PROPS, required: BP_REQ },
+    },
+    required: ["observations", "faithful", "fresh"],
+  },
+};
+const HEX = /^#[0-9a-f]{6}$/i;
+const clean = (x: any, cur: any) => {
+  const s = (v: unknown, max = 2000) => String(v ?? "").slice(0, max);
+  return {
+    name: s(x?.name, 60), why: s(x?.why, 400),
+    layout: ["classic", "band", "minimal"].includes(x?.layout) ? x.layout : cur?.layout ?? "classic",
+    accent: HEX.test(String(x?.accent ?? "")) ? String(x.accent).toLowerCase() : cur?.accent ?? "#0a6f4d",
+    font: x?.font === "serif" ? "serif" : "sans", lang: x?.lang === "en" ? "en" : "es",
+    title: s(x?.title, 40), show_logo: x?.show_logo !== false, show_due: x?.show_due !== false, show_contact: x?.show_contact !== false,
+    notes: s(x?.notes, 900), pay_text: s(x?.pay_text, 400), footer: s(x?.footer, 400),
+    email_subject: s(x?.email_subject, 160), mail_style: x?.mail_style === "styled" ? "styled" : "plain", mail_summary: x?.mail_summary !== false, mail_text: s(x?.mail_text, 3000),
+  };
+};
+/** Only what matters, no empties (fewer tokens). */
+const compact = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== "" && v !== null && v !== undefined).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 900) : v]));
+interface InFile { name?: string; type?: string; data?: string }
+async function blueprintImprove(b: any, meter: Spend[]) {
+  const cur = b?.current ?? {};
+  const d = cur.design ?? {};
+  const setup = compact({
+    layout: d.layout, accent: d.accent, font: d.font, lang: d.lang, title: d.title, show_logo: d.show_logo, show_due: d.show_due, show_contact: d.show_contact,
+    notes: d.notes, pay_text: d.pay_text, footer: d.footer, email_subject: cur.email_subject, mail_style: d.mail_style, mail_text: cur.mail_text,
+  });
+  const files: InFile[] = (Array.isArray(b?.files) ? b.files : []).slice(0, 3);
+  const content: any[] = [];
+  for (const f of files) {
+    const data = String(f?.data ?? "");
+    if (!data || data.length > 3_000_000) continue;
+    if (/^image\/(png|jpeg|webp)$/.test(String(f.type))) content.push({ type: "image", source: { type: "base64", media_type: f.type, data } });
+  }
+  const ent = b?.company ?? {};
+  const ask = String(b?.instructions ?? "").trim().slice(0, 1500);
+  content.push({ type: "text", text: [
+    `Company: ${[ent.name, ent.legal_name].filter(Boolean).join(" / ").slice(0, 120) || "-"}`,
+    `Current blueprint: ${JSON.stringify(setup)}`,
+    content.length ? "Images: their own invoice(s)/brand. Take style, colours, tone and wording; never copy names, IBAN, tax IDs, registry data (use variables or [brackets])." : "",
+    `Request: ${ask || "make it look and read better"}`,
+    VARS_DOC,
+    "Write in the blueprint's language. Real, trustworthy, concise. No invented facts. Return both with the tool.",
+  ].filter(Boolean).join("\n") });
+  const out = await claude(meter, {
+    model: BP_MODEL, max_tokens: 2500,
+    system: "You set an invoice template app's settings (only the fields of the tool: the app draws the PDF and e-mail itself).",
+    tools: [BP_TOOL], tool_choice: { type: "tool", name: BP_TOOL.name },
+    messages: [{ role: "user", content }],
+  });
+  const use = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === BP_TOOL.name)?.input;
+  if (!use?.faithful || !use?.fresh) throw new Error("Claude gave no blueprints — try again.");
+  const u = out?.usage ?? {};
+  return { observations: String(use.observations ?? "").slice(0, 400), faithful: clean(use.faithful, d), fresh: clean(use.fresh, d), model: out?.model ?? BP_MODEL,
+    tokens: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0 } };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -104,7 +202,10 @@ Deno.serve(async (req) => {
       const lim = allow?.reason === "limit";
       return json({ error: lim ? "Your company has used this month's AI allowance. It starts again next month." : "AI isn't switched on for your company.", code: lim ? "ai_limit" : "ai_off", allowance: allow ?? null }, 402);
     }
-    void model;
+    if (action === "blueprint_improve") {
+      feature = "invoice_blueprint";
+      return json(await blueprintImprove(b, meter));
+    }
     return json({ error: `Unknown action "${action}".` }, 400);
   } catch (e) {
     return json({ error: String((e as Error)?.message ?? e) }, 502);

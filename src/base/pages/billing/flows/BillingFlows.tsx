@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { myConnections, type MailAcct } from "../../../../components/api/marketingHub";
 import ClientLogo from "../ClientLogo";
 import PdfPaper from "./PdfPaper";
+import { aiCall, aiFileOf, aiStatus, aiWhyNot, type AiFile, type AiStatus } from "../../../api/ai";
 import { money, type BClient, type Invoice } from "../billingApi";
 import {
   DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, MAIL_VARS, QUICK_LEGAL, QUICK_PAY, QUICK_TEXTS, VAR_GROUPS, fillSample, sampleVars, styledMailHtml, flowEmpty, loadFlowsAll, loadMkTemplates, makeDefault, needsSql, pdfOf,
@@ -377,6 +378,166 @@ function Activity({ sends, flows, invoices }: { sends: FlowSend[]; flows: BillFl
 
 /* ============================ the workflow editor ============================ */
 /* ============================ blueprints ============================ */
+/* ============================ Improve with AI (BASE 2026-11-30) ============================
+   What to change + optional pictures / a PDF of their own invoice → two proposals from Claude
+   (ai-gateway "blueprint_improve", Haiku: cheap): one close to what they set up, one fresh.
+   Each drawn as the real PDF; "Use this one" puts it in the editor (nothing is saved until Save). */
+export interface AiBp {
+  name: string; why: string; layout: PdfDesign["layout"]; accent: string; font: "sans" | "serif"; lang: "en" | "es"; title: string;
+  show_logo: boolean; show_due: boolean; show_contact: boolean; notes: string; pay_text: string; footer: string;
+  email_subject: string; mail_style: "plain" | "styled"; mail_summary: boolean; mail_text: string;
+}
+const AI_HINTS: Record<"en" | "es", string[]> = {
+  es: ["Más moderna y limpia", "Más formal", "Explica las horas y los días trabajados", "Explica los productos enviados", "Como mi factura adjunta", "Un correo más cercano"],
+  en: ["More modern and clean", "More formal", "Explain the hours and days worked", "Explain the products shipped", "Like my attached invoice", "A warmer e-mail"],
+};
+function AiProposal({ p, kind, ent, onUse }: { p: AiBp; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void }) {
+  const [pdf, setPdf] = useState<Uint8Array | null>(null);
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const design: PdfDesign = { ...DESIGN_DEFAULT, layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact, notes: p.notes, pay_text: p.pay_text, footer: p.footer };
+    void pdfOf({ design, entity: ent ?? undefined }).then((r) => { if (!alive) return; if ("error" in r) setBad(true); else { setPdf(r.bytes); URL.revokeObjectURL(r.url); } });
+    return () => { alive = false; };
+  }, [p, ent]);
+  const lay = p.layout === "band" ? "Colour band" : p.layout === "minimal" ? "Minimal" : "Classic";
+  const sv = useMemo(() => sampleVars(p.lang, ent), [p.lang, ent]);
+  return (
+    <article className={`bpai-card is-${kind}`}>
+      <header>
+        <span className="bpai-badge">{kind === "faithful" ? <><Ico d={I.check} s={12} />Close to yours</> : <><Ico d={I.spark} s={12} />A fresh take</>}</span>
+        <h4>{p.name || (kind === "faithful" ? "Your blueprint, improved" : "A new direction")}</h4>
+        <p>{p.why}</p>
+      </header>
+      <div className="bpai-pdf">{bad ? <p className="bpai-pdf-err">The preview couldn't be drawn.</p> : <PdfPaper bytes={pdf} busy={!pdf} />}</div>
+      <ul className="bpai-facts">
+        <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
+        <li>{lay}</li><li>{p.font === "serif" ? "Serif" : "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
+      </ul>
+      <div className="bpai-mail"><small>E-mail</small><b>{fillSample(p.email_subject, sv, false)}</b><span>{fillSample(p.mail_text.split(/\n{2,}/).slice(0, 2).join(" "), sv, false)}</span></div>
+      <button className="bf-btn is-primary bpai-use" onClick={onUse}><Ico d={I.check} s={14} />Use this one</button>
+    </article>
+  );
+}
+
+function AiImprove({ ent, current, onUse, onClose }: {
+  ent: Entity | null; current: { design: PdfDesign; email_subject: string; mail_text: string }; onUse: (p: AiBp) => void; onClose: () => void;
+}) {
+  const lang: "en" | "es" = current.design.lang === "en" ? "en" : "es";
+  const [st, setSt] = useState<AiStatus | null>(null);
+  const [ask, setAsk] = useState("");
+  const [files, setFiles] = useState<AiFile[]>([]);
+  const [fileErr, setFileErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<{ observations: string; faithful: AiBp; fresh: AiBp } | null>(null);
+  const [drag, setDrag] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { void aiStatus().then(setSt); }, []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [onClose]);
+  const add = async (list: FileList | File[]) => {
+    setFileErr(null);
+    for (const f of Array.from(list)) {
+      if (files.length >= 3) { setFileErr("Three files at most."); break; }
+      try { const a = await aiFileOf(f); setFiles((xs) => (xs.length >= 3 ? xs : [...xs, a])); } catch (e) { setFileErr(String((e as Error).message)); }
+    }
+  };
+  const allowed = !!st?.allowance?.allowed && st.has_key;
+  const run = async () => {
+    setBusy(true); setErr(null); setRes(null);
+    const r = await aiCall<{ observations: string; faithful: AiBp; fresh: AiBp }>("blueprint_improve", {
+      current: { design: current.design, email_subject: current.email_subject, mail_text: current.mail_text },
+      company: ent ? { name: ent.name, legal_name: ent.legal_name, website: ent.website } : null,
+      instructions: ask, files: files.map((f) => ({ name: f.name, type: f.type, data: f.data })),
+    });
+    setBusy(false);
+    if ("error" in r) { setErr(r.error); return; }
+    setRes(r);
+    void aiStatus().then(setSt);
+  };
+  const a = st?.allowance;
+  const chips = [
+    `Layout: ${current.design.layout === "band" ? "Colour band" : current.design.layout === "minimal" ? "Minimal" : "Classic"}`,
+    `Colour ${current.design.accent.toUpperCase()}`, current.design.font === "serif" ? "Serif" : "Sans", lang === "es" ? "Spanish" : "English",
+    current.design.notes || current.design.footer || current.design.pay_text ? "Your texts" : "Standard texts", current.design.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail",
+  ];
+  return createPortal(
+    <div className="bf-back bpai-back" onMouseDown={onClose}>
+      <div className={`bpai ${res ? "has-res" : ""}`} role="dialog" aria-modal="true" aria-label="Improve with AI" onMouseDown={(e) => e.stopPropagation()}>
+        <header className="bpai-h">
+          <span className="bpai-ico"><Ico d={I.spark} s={20} /></span>
+          <div><small>Invoice blueprint</small><h3>Improve with AI</h3></div>
+          <span className="bf-sp" />
+          {a && <span className={`bpai-left ${a.allowed ? "" : "is-out"}`}>{a.allowed ? `${(a.left_eur ?? 0).toLocaleString("es-ES", { maximumFractionDigits: 2 })} € left this month` : a.reason === "limit" ? "Monthly limit reached" : "AI off"}</span>}
+          <button className="bf-x" onClick={onClose} aria-label="Close"><Ico d={I.x} s={18} /></button>
+        </header>
+
+        {!res && (
+          <div className="bpai-ask">
+            <section className="bpai-col">
+              <label className="bf-f"><span>What should it change? <em>optional</em></span>
+                <textarea rows={5} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={lang === "es" ? "Ej.: más moderna, que explique las horas por servicio y un pie legal correcto para una S.L." : "e.g. more modern, explain the hours by service, a proper legal footer"} autoFocus />
+              </label>
+              <div className="bf-quick">{AI_HINTS[lang].map((h) => <button key={h} onClick={() => setAsk((x) => (x.trim() ? `${x.trim()}. ${h}` : h))}><Ico d={I.plus} s={12} />{h}</button>)}</div>
+              <div className="bpai-uses"><small>It takes into account</small>{chips.map((c) => <span key={c}>{c}</span>)}</div>
+            </section>
+            <section className="bpai-col">
+              <div className={`bpai-drop ${drag ? "is-drag" : ""}`} onClick={() => input.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+                onDrop={(e) => { e.preventDefault(); setDrag(false); void add(e.dataTransfer.files); }}>
+                <Ico d={I.up} s={20} />
+                <b>Add an invoice of yours, your logo or brand pictures</b>
+                <small>PNG, JPG or PDF · up to 3 · only the first page of a PDF is read</small>
+                <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ""; }} />
+              </div>
+              {fileErr && <p className="bpai-err">{fileErr}</p>}
+              {files.length > 0 && (
+                <div className="bpai-files">
+                  {files.map((f, i) => (
+                    <figure key={i}><img src={f.preview} alt="" /><figcaption>{f.name}</figcaption><button onClick={() => setFiles((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Ico d={I.x} s={12} /></button></figure>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {busy && (
+          <div className="bpai-busy"><span className="bpai-orb"><i /><i /><i /></span><b>Designing two proposals…</b><small>{files.length ? "Reading your files, then writing the texts" : "Writing the texts and picking the look"} · about 10–20 seconds</small></div>
+        )}
+
+        {res && !busy && (
+          <div className="bpai-res">
+            {res.observations && <p className="bpai-obs"><Ico d={I.eye} s={14} />{res.observations}</p>}
+            <div className="bpai-two">
+              <AiProposal p={res.faithful} kind="faithful" ent={ent} onUse={() => onUse(res.faithful)} />
+              <AiProposal p={res.fresh} kind="fresh" ent={ent} onUse={() => onUse(res.fresh)} />
+            </div>
+          </div>
+        )}
+
+        <footer className="bpai-f">
+          {err && <span className="bf-msg is-err">{err}</span>}
+          {st && !allowed && <span className="bpai-why"><Ico d={I.alert} s={14} />{!st.has_key ? "AI isn't connected on this platform yet." : aiWhyNot(st.allowance)}</span>}
+          {allowed && !res && <span className="bpai-cost">Each try costs about 0,01 € of your company's AI allowance.</span>}
+          <span className="bf-sp" />
+          {res ? <>
+            <button className="bf-btn" onClick={() => setRes(null)}><Ico d={I.left} s={14} />Change the request</button>
+            <button className="bf-btn" onClick={() => void run()} disabled={busy || !allowed}><Ico d={I.spark} s={14} />Two more</button>
+          </> : (
+            <button className="bf-btn is-primary bpai-go" onClick={() => void run()} disabled={busy || !allowed}><Ico d={I.spark} s={15} />{busy ? "Designing…" : "Make two proposals"}</button>
+          )}
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /* BASE 2026-11-30: the blueprint editor, redone — the whole screen: the steps on the left, the form in the middle (with the
    variables to insert and ready-made sentences), and what the client gets on the right, always (the real PDF, or the e-mail
    with a sample invoice's values). The e-mail can be plain text or a styled, branded card. */
@@ -506,6 +667,15 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
 
   const steps: WStep[] = PARTS.map((x, i) => ({ key: x.k, label: x.t, icon: x.ic, q: x.q, hint: x.help, summary: x.sum, done: i < pi || !!b.id }));
   const [pvMode, setPvMode] = useState<"pdf" | "mail" | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
+  const applyAi = (p: AiBp) => {
+    setB((x) => ({ ...x, name: (x.name ?? "").trim() || p.name, email_subject: p.email_subject,
+      design: { ...x.design!, layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact,
+        notes: p.notes, pay_text: p.pay_text, footer: p.footer, mail_style: p.mail_style, mail_summary: p.mail_summary } }));
+    setMailText(p.mail_text);
+    setAiOpen(false);
+    toast("Proposal in place — look it over and Save");
+  };
   // the invoice: the whole page in view (default), or as wide as the panel
   const [pdfFit, setPdfFit] = useState<"page" | "width">("page");
   const showMail = (pvMode ?? (part === "email" ? "mail" : "pdf")) === "mail";
@@ -517,6 +687,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
     <Wizard className="is-bp" icon={I.doc} eyebrow={b.id ? "Invoice blueprint" : "New invoice blueprint"} onClose={onClose} steps={steps} at={pi} onAt={(n) => setPart(PARTS[n].k)} canNext
       title={<input className="bf-title-in" value={b.name ?? ""} placeholder={`${layoutName(d.layout)} · ${lang === "es" ? "ES" : "EN"}`} onChange={(e) => setB({ ...b, name: e.target.value })} aria-label="Blueprint name" title="Blueprint name" />}
       head={<>
+        <button className="bpai-open" onClick={() => setAiOpen(true)}><Ico d={I.spark} s={15} />Improve with AI</button>
         {usedBy ? <span className="bf-state">Used by {usedBy}</span> : null}
         <button className={`bf-check ${def ? "is-on" : ""}`} onClick={() => setDef(!def)} disabled={!!init.is_default}><i><Ico d={I.check} s={12} /></i>Default</button>
         {b.id && <button className="bf-btn is-danger" onClick={() => void del()} disabled={busy} title="Delete blueprint"><Ico d={I.trash} s={14} /></button>}
@@ -565,6 +736,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
           )}
         </div>
       }>
+      {aiOpen && <AiImprove ent={ent} current={{ design: d, email_subject: b.email_subject ?? "", mail_text: mailText }} onUse={applyAi} onClose={() => setAiOpen(false)} />}
       <div className="bp-form" key={part}>
             {part === "layout" && (
               <div className="bf-layouts is-big">
