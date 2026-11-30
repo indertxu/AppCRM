@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **168** (164–165 Base, 166–167 Enterprise)  ← update this line when you claim one (and say which file in the log).
+Next free number: **170** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -215,6 +215,18 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-11-30 02:30 · Base · Billing › blueprints with pictures (banner library + own banner + own logo), 7 example blueprints for Brazo, "Improve with AI" also under the steps, no credit info for the client
+- files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, flowsApi.ts, flowsUi.tsx, Guided.tsx, gallery.ts (new), gallery/*.jpg (new, 7)}, supabase/functions/billing-flows/{index.ts, gallery.ts (new)}, supabase/functions/ai-gateway/index.ts
+- PdfDesign gains `header_image` ("g:<key>" from the library, a data: URL of their own, or https), `header_h` (pt), `header_tone` (dark → white heading / light → dark heading), `header_key`, `logo_image` (this blueprint's own logo, else the company's). No new tables — it lives in `base_billing_blueprints.design`.
+- Banner library: 7 original abstract banners made for Next (Aurora, Hills, Contour, Prism, Sunset, Linen, Gold), JPEG 1200×300. The same pictures live in the app (`flows/gallery/`) and in the function (`billing-flows/gallery.ts`, base64) — keep both in step if one changes.
+- billing-flows (PDF): the banner is drawn cover-cropped across the top (clipped, never stretched); "Colour band" puts the heading on the picture; Classic / Minimal start under it and put the logo on a white rounded card across its lower edge. `imgOf()` reads g:/data:/https. `{{period}}` now prints "noviembre de 2026" / "November 2026" (PDF and e-mail).
+- Editor › Look: Banner (None · the 7 · Your own upload), Height (Slim 90 / Medium 130 / Tall 180), Heading on it (White / Dark, band only), Logo (Upload / Replace / Use the company's). Picking a library banner also sets its matching colour. Uploads are shrunk in the browser (banner ≤1600 px JPEG, logo ≤640 px PNG keeping transparency). Blueprint cards / thumbnails show the banner and logo.
+- "Improve with AI": also as a card under the E-mail step in the rail (the header pill stays). The client sees nothing about credits or cost any more (no "€ left", no "≈0,01 €"); over the limit / off → "AI isn't available right now." ai-gateway: proposals can pick `banner` (keep / none / a library key / imgN = an attached photo), `banner_h` and `logo` (keep / company / imgN = an attached logo); attachments are labelled img1..3 for it. The app turns an attachment into the banner or the logo.
+- **DB data (asked by the user)**: 7 example blueprints for Brazo (tenant 076c824d…): Aurora · Consultoría, Colinas · Clásica, Topográfica · Proyectos, Prism · Tech (EN), Oro · Ejecutiva, Atardecer · Creativa, Lino · Minimal (EN) — each with a banner, a sample Brazo logo (own logo_image), texts with the breakdown variables and a plain or styled e-mail. Not default (Classic · ES still is).
+- e-mail: pictures go on the PDF only (data: images don't show reliably in mail clients).
+- deploy: written to the Mac. **The user deploys `billing-flows` (now index.ts + gallery.ts) and `ai-gateway` via CLI** — until then the PDF ignores the pictures and the AI doesn't pick banners. No SQL.
+- SQL numbering note: there are two 168s (Base `src/base/sql/168_base_invoice_expected.sql`, Enterprise `sql/168_mk_campaign_template_close.sql`) and 169 is Base's (`169_base_ai_access.sql`) → next free is **170**.
 
 ### 2026-11-30 — Base Billing › blueprint editor: "Improve with AI" (two proposals), the first feature through ai-gateway
 - **Edge function `ai-gateway` v3 (DEPLOYED by Base)**: action `blueprint_improve` { current: { design, email_subject, mail_text }, company, instructions, files[] } → { observations, faithful, fresh, model, tokens }. Feature `invoice_blueprint` in `platform_ai_usage`. Built to cost as little as possible (asked by the user): **Haiku 5.5** by default (`AI_MODEL_BLUEPRINT` secret to change), a short fixed system line + compact brief (only the set-up fields that matter, no empties, texts capped), the tool schema terse, `max_tokens` 2500, ≤3 pictures. Both proposals are cleaned on the server (enums, #hex, lengths) so the app's PDF can always draw them. ≈ $0.001–0.002 a try.

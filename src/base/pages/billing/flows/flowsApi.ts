@@ -25,6 +25,13 @@ export interface PdfDesign {
   mail_text?: string;
   /** Styled: a box with the invoice number, total and due date under the message. */
   mail_summary?: boolean;
+  /** BASE 2026-11-30 · pictures. A banner across the top (data: URL, or https), its height in pt, whether it's dark (white text
+   *  on it) or light, and which library banner it is ("custom" = their own). A logo of this blueprint's own (else the company's). */
+  header_image?: string;
+  header_h?: number;
+  header_tone?: "dark" | "light";
+  header_key?: string;
+  logo_image?: string;
 }
 export interface Blueprint { id: string; name: string; design: PdfDesign; email_subject: string; email_body: string; is_default: boolean; updated_at: string }
 export interface Entity {
@@ -137,7 +144,7 @@ export function sampleVars(lang: "en" | "es", ent: Partial<Entity> | null): Reco
   const issuer = ent?.name || ent?.legal_name || (es ? "Tu empresa" : "Your company");
   return {
     invoice_number: `${y}-0042`, number: `${y}-0042`, invoice_total: es ? "6.234,53 €" : "€6,234.53", total: es ? "6.234,53 €" : "€6,234.53",
-    issue_date: day(0), due_date: day(30), period: new Date().toISOString().slice(0, 7),
+    issue_date: day(0), due_date: day(30), period: new Date().toLocaleDateString(es ? "es-ES" : "en-GB", { month: "long", year: "numeric" }),
     client: "Sample Client S.L.", first_name: "Ana", company: issuer,
     issuer, iban: ent?.iban || "ES12 3456 7890 1234 5678 9012", issuer_email: ent?.email || "billing@yourcompany.com",
     issuer_phone: ent?.phone || "+34 910 000 000", issuer_website: ent?.website || "yourcompany.com",

@@ -23,6 +23,7 @@ import {
 } from "./flowsApi";
 import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, ago } from "./flowsUi";
 import { EntityWizard, FlowWizard, Wizard, type WStep } from "./Guided";
+import { BANNERS, BANNER_H, bannerFromFile, bannerOf, logoFromFile, picSrc } from "./gallery";
 import "./BillingFlows.css";
 
 type Tab = "flows" | "blueprints" | "companies";
@@ -386,20 +387,42 @@ export interface AiBp {
   name: string; why: string; layout: PdfDesign["layout"]; accent: string; font: "sans" | "serif"; lang: "en" | "es"; title: string;
   show_logo: boolean; show_due: boolean; show_contact: boolean; notes: string; pay_text: string; footer: string;
   email_subject: string; mail_style: "plain" | "styled"; mail_summary: boolean; mail_text: string;
+  /** Pictures: "keep" | "none" | a library banner's key | "img1".."img3" (an attachment); the logo: "keep" | "company" | "imgN". */
+  banner?: string; banner_h?: number; logo?: string;
+}
+type Pics = Pick<PdfDesign, "header_image" | "header_h" | "header_tone" | "header_key" | "logo_image">;
+type AiIn = AiFile & { raw: File };
+/** The pictures a proposal asks for, made ready for the blueprint (an attachment as the banner or the logo). */
+async function picsOf(p: AiBp, cur: PdfDesign, files: AiIn[]): Promise<Pics> {
+  const out: Pics = { header_image: cur.header_image, header_h: cur.header_h, header_tone: cur.header_tone, header_key: cur.header_key, logo_image: cur.logo_image };
+  const att = (k?: string) => { const m = /^img([1-3])$/.exec(k ?? ""); return m ? files[Number(m[1]) - 1] ?? null : null; };
+  try {
+    const b = p.banner ?? "keep";
+    if (b === "none") Object.assign(out, { header_image: undefined, header_key: undefined, header_tone: undefined });
+    else if (att(b)) { const f = att(b)!; const r = await bannerFromFile(`data:${f.type};base64,${f.data}`); Object.assign(out, { header_image: r.data, header_tone: r.tone, header_key: "custom" }); }
+    else if (b !== "keep") { const r = bannerOf(b); if (r) Object.assign(out, { header_image: r.data, header_tone: r.tone, header_key: b }); }
+    if (out.header_image && p.banner_h) out.header_h = Math.max(80, Math.min(200, Math.round(p.banner_h)));
+    if (out.header_image && !out.header_h) out.header_h = BANNER_H.medium;
+    const l = p.logo ?? "keep";
+    if (l === "company") out.logo_image = undefined;
+    else if (att(l)) { const f = att(l)!; out.logo_image = /^image\/(png|jpeg|webp)$/.test(f.raw.type) ? await logoFromFile(f.raw) : `data:${f.type};base64,${f.data}`; }
+  } catch { /* a picture that can't be read: the rest still works */ }
+  return out;
 }
 const AI_HINTS: Record<"en" | "es", string[]> = {
   es: ["Más moderna y limpia", "Más formal", "Explica las horas y los días trabajados", "Explica los productos enviados", "Como mi factura adjunta", "Un correo más cercano"],
   en: ["More modern and clean", "More formal", "Explain the hours and days worked", "Explain the products shipped", "Like my attached invoice", "A warmer e-mail"],
 };
-function AiProposal({ p, kind, ent, onUse }: { p: AiBp; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void }) {
+function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void }) {
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [bad, setBad] = useState(false);
   useEffect(() => {
     let alive = true;
-    const design: PdfDesign = { ...DESIGN_DEFAULT, layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact, notes: p.notes, pay_text: p.pay_text, footer: p.footer };
+    if (!pics) return;
+    const design: PdfDesign = { ...DESIGN_DEFAULT, layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact, notes: p.notes, pay_text: p.pay_text, footer: p.footer, ...pics };
     void pdfOf({ design, entity: ent ?? undefined }).then((r) => { if (!alive) return; if ("error" in r) setBad(true); else { setPdf(r.bytes); URL.revokeObjectURL(r.url); } });
     return () => { alive = false; };
-  }, [p, ent]);
+  }, [p, pics, ent]);
   const lay = p.layout === "band" ? "Colour band" : p.layout === "minimal" ? "Minimal" : "Classic";
   const sv = useMemo(() => sampleVars(p.lang, ent), [p.lang, ent]);
   return (
@@ -413,24 +436,26 @@ function AiProposal({ p, kind, ent, onUse }: { p: AiBp; kind: "faithful" | "fres
       <ul className="bpai-facts">
         <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
         <li>{lay}</li><li>{p.font === "serif" ? "Serif" : "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
+        {pics?.header_image && <li><i className="bpai-sw is-pic" style={{ backgroundImage: `url("${picSrc(pics.header_image)}")` }} />{BANNERS.find((x) => x.key === pics.header_key)?.label ?? "Your picture"}</li>}
       </ul>
       <div className="bpai-mail"><small>E-mail</small><b>{fillSample(p.email_subject, sv, false)}</b><span>{fillSample(p.mail_text.split(/\n{2,}/).slice(0, 2).join(" "), sv, false)}</span></div>
-      <button className="bf-btn is-primary bpai-use" onClick={onUse}><Ico d={I.check} s={14} />Use this one</button>
+      <button className="bf-btn is-primary bpai-use" onClick={onUse} disabled={!pics}><Ico d={I.check} s={14} />Use this one</button>
     </article>
   );
 }
 
 function AiImprove({ ent, current, onUse, onClose }: {
-  ent: Entity | null; current: { design: PdfDesign; email_subject: string; mail_text: string }; onUse: (p: AiBp) => void; onClose: () => void;
+  ent: Entity | null; current: { design: PdfDesign; email_subject: string; mail_text: string }; onUse: (p: AiBp, pics: Pics) => void; onClose: () => void;
 }) {
   const lang: "en" | "es" = current.design.lang === "en" ? "en" : "es";
   const [st, setSt] = useState<AiStatus | null>(null);
   const [ask, setAsk] = useState("");
-  const [files, setFiles] = useState<AiFile[]>([]);
+  const [files, setFiles] = useState<AiIn[]>([]);
   const [fileErr, setFileErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<{ observations: string; faithful: AiBp; fresh: AiBp } | null>(null);
+  const [pics, setPics] = useState<{ faithful: Pics; fresh: Pics } | null>(null);
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { void aiStatus().then(setSt); }, []);
@@ -443,23 +468,24 @@ function AiImprove({ ent, current, onUse, onClose }: {
     setFileErr(null);
     for (const f of Array.from(list)) {
       if (files.length >= 3) { setFileErr("Three files at most."); break; }
-      try { const a = await aiFileOf(f); setFiles((xs) => (xs.length >= 3 ? xs : [...xs, a])); } catch (e) { setFileErr(String((e as Error).message)); }
+      try { const a = await aiFileOf(f); setFiles((xs) => (xs.length >= 3 ? xs : [...xs, { ...a, raw: f }])); } catch (e) { setFileErr(String((e as Error).message)); }
     }
   };
   const allowed = !!st?.allowance?.allowed && st.has_key;
   const run = async () => {
-    setBusy(true); setErr(null); setRes(null);
+    setBusy(true); setErr(null); setRes(null); setPics(null);
+    // the pictures travel as names, not as data (the attachments go once, below)
+    const { header_image, logo_image, ...plain } = current.design;
     const r = await aiCall<{ observations: string; faithful: AiBp; fresh: AiBp }>("blueprint_improve", {
-      current: { design: current.design, email_subject: current.email_subject, mail_text: current.mail_text },
+      current: { design: { ...plain, banner: header_image ? current.design.header_key || "custom" : "none", logo: logo_image ? "own" : "company" }, email_subject: current.email_subject, mail_text: current.mail_text },
       company: ent ? { name: ent.name, legal_name: ent.legal_name, website: ent.website } : null,
       instructions: ask, files: files.map((f) => ({ name: f.name, type: f.type, data: f.data })),
     });
+    if ("error" in r) { setBusy(false); setErr(r.code === "ai_limit" || r.code === "ai_off" ? "AI isn't available right now." : r.error); void aiStatus().then(setSt); return; }
+    const [pf, pr] = await Promise.all([picsOf(r.faithful, current.design, files), picsOf(r.fresh, current.design, files)]);
     setBusy(false);
-    if ("error" in r) { setErr(r.error); return; }
-    setRes(r);
-    void aiStatus().then(setSt);
+    setRes(r); setPics({ faithful: pf, fresh: pr });
   };
-  const a = st?.allowance;
   const chips = [
     `Layout: ${current.design.layout === "band" ? "Colour band" : current.design.layout === "minimal" ? "Minimal" : "Classic"}`,
     `Colour ${current.design.accent.toUpperCase()}`, current.design.font === "serif" ? "Serif" : "Sans", lang === "es" ? "Spanish" : "English",
@@ -472,7 +498,6 @@ function AiImprove({ ent, current, onUse, onClose }: {
           <span className="bpai-ico"><Ico d={I.spark} s={20} /></span>
           <div><small>Invoice blueprint</small><h3>Improve with AI</h3></div>
           <span className="bf-sp" />
-          {a && <span className={`bpai-left ${a.allowed ? "" : "is-out"}`}>{a.allowed ? `${(a.left_eur ?? 0).toLocaleString("es-ES", { maximumFractionDigits: 2 })} € left this month` : a.reason === "limit" ? "Monthly limit reached" : "AI off"}</span>}
           <button className="bf-x" onClick={onClose} aria-label="Close"><Ico d={I.x} s={18} /></button>
         </header>
 
@@ -489,9 +514,9 @@ function AiImprove({ ent, current, onUse, onClose }: {
               <div className={`bpai-drop ${drag ? "is-drag" : ""}`} onClick={() => input.current?.click()}
                 onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
                 onDrop={(e) => { e.preventDefault(); setDrag(false); void add(e.dataTransfer.files); }}>
-                <Ico d={I.up} s={20} />
+                <Ico d={I.upload} s={20} />
                 <b>Add an invoice of yours, your logo or brand pictures</b>
-                <small>PNG, JPG or PDF · up to 3 · only the first page of a PDF is read</small>
+                <small>PNG, JPG or PDF · up to 3 · a logo or a photo can go on the invoice itself</small>
                 <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ""; }} />
               </div>
               {fileErr && <p className="bpai-err">{fileErr}</p>}
@@ -514,16 +539,15 @@ function AiImprove({ ent, current, onUse, onClose }: {
           <div className="bpai-res">
             {res.observations && <p className="bpai-obs"><Ico d={I.eye} s={14} />{res.observations}</p>}
             <div className="bpai-two">
-              <AiProposal p={res.faithful} kind="faithful" ent={ent} onUse={() => onUse(res.faithful)} />
-              <AiProposal p={res.fresh} kind="fresh" ent={ent} onUse={() => onUse(res.fresh)} />
+              <AiProposal p={res.faithful} pics={pics?.faithful ?? null} kind="faithful" ent={ent} onUse={() => pics && onUse(res.faithful, pics.faithful)} />
+              <AiProposal p={res.fresh} pics={pics?.fresh ?? null} kind="fresh" ent={ent} onUse={() => pics && onUse(res.fresh, pics.fresh)} />
             </div>
           </div>
         )}
 
         <footer className="bpai-f">
           {err && <span className="bf-msg is-err">{err}</span>}
-          {st && !allowed && <span className="bpai-why"><Ico d={I.alert} s={14} />{!st.has_key ? "AI isn't connected on this platform yet." : aiWhyNot(st.allowance)}</span>}
-          {allowed && !res && <span className="bpai-cost">Each try costs about 0,01 € of your company's AI allowance.</span>}
+          {st && !allowed && !err && <span className="bpai-why"><Ico d={I.alert} s={14} />{!st.has_key || st.allowance?.reason === "limit" ? "AI isn't available right now." : aiWhyNot(st.allowance)}</span>}
           <span className="bf-sp" />
           {res ? <>
             <button className="bf-btn" onClick={() => setRes(null)}><Ico d={I.left} s={14} />Change the request</button>
@@ -647,7 +671,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   const from = ent ? (ent.name || ent.legal_name) : null;
   const PARTS: { k: Part; t: string; q: string; help: string; ic: string; sum: string }[] = [
     { k: "layout", t: "Layout", q: "How the page is arranged", help: "Pick a layout — the preview on the right is the real PDF your clients get.", ic: I.layout, sum: layoutName(d.layout) },
-    { k: "look", t: "Look", q: "Colour, typeface and language", help: "The colour runs through the headings and the totals; the language sets every printed word.", ic: I.brush, sum: `${d.font === "serif" ? "Serif" : "Sans"} · ${lang === "es" ? "Spanish" : "English"}` },
+    { k: "look", t: "Look", q: "Pictures, colour, typeface and language", help: "A banner and your logo make it yours; the colour runs through the headings and the totals; the language sets every printed word.", ic: I.brush, sum: `${d.header_image ? `${BANNERS.find((x) => x.key === d.header_key)?.label ?? "Picture"} · ` : ""}${d.font === "serif" ? "Serif" : "Sans"} · ${lang === "es" ? "Spanish" : "English"}` },
     { k: "texts", t: "Texts", q: "What the invoice says", help: "Explain what it's for: insert the hours by service and the days, or the products and when they arrived — filled in from the Calendar.", ic: I.text, sum: [d.notes && "Note", d.pay_text && "How to pay", d.footer && "Footer"].filter(Boolean).join(" · ") || "Standard" },
     { k: "email", t: "E-mail", q: "The e-mail that carries it", help: "Used when a workflow doesn't pick a Marketing template. Reminders before and after the due date bring their own short text.", ic: I.mail, sum: styled ? "Styled" : "Plain text" },
   ];
@@ -668,10 +692,30 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   const steps: WStep[] = PARTS.map((x, i) => ({ key: x.k, label: x.t, icon: x.ic, q: x.q, hint: x.help, summary: x.sum, done: i < pi || !!b.id }));
   const [pvMode, setPvMode] = useState<"pdf" | "mail" | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
-  const applyAi = (p: AiBp) => {
+  // pictures: a banner (library or their own) and a logo of the blueprint's own
+  const bnIn = useRef<HTMLInputElement>(null), lgIn = useRef<HTMLInputElement>(null);
+  const [picErr, setPicErr] = useState<string | null>(null);
+  const pickBanner = (key: string) => {
+    setPicErr(null);
+    const r = bannerOf(key);
+    if (!r) { setPicErr("That picture couldn't be loaded."); return; }
+    setD({ header_image: r.data, header_tone: r.tone, header_key: key, header_h: d.header_h || BANNER_H.medium, accent: r.accent });
+  };
+  const ownBanner = async (f?: File) => {
+    if (!f) return; setPicErr(null);
+    try { const r = await bannerFromFile(f); setD({ header_image: r.data, header_tone: r.tone, header_key: "custom", header_h: d.header_h || BANNER_H.medium }); } catch (e) { setPicErr(String((e as Error).message)); }
+  };
+  const ownLogo = async (f?: File) => {
+    if (!f) return; setPicErr(null);
+    try { setD({ logo_image: await logoFromFile(f), show_logo: true }); } catch (e) { setPicErr(String((e as Error).message)); }
+  };
+  const logoShown = d.logo_image || ent?.logo_url || "";
+  // the closest of the three heights (a blueprint may have its own)
+  const hKey = (Object.keys(BANNER_H) as (keyof typeof BANNER_H)[]).reduce((a, k) => (Math.abs(BANNER_H[k] - (d.header_h || BANNER_H.medium)) < Math.abs(BANNER_H[a] - (d.header_h || BANNER_H.medium)) ? k : a), "medium");
+  const applyAi = (p: AiBp, pics: Pics) => {
     setB((x) => ({ ...x, name: (x.name ?? "").trim() || p.name, email_subject: p.email_subject,
       design: { ...x.design!, layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact,
-        notes: p.notes, pay_text: p.pay_text, footer: p.footer, mail_style: p.mail_style, mail_summary: p.mail_summary } }));
+        notes: p.notes, pay_text: p.pay_text, footer: p.footer, mail_style: p.mail_style, mail_summary: p.mail_summary, ...pics } }));
     setMailText(p.mail_text);
     setAiOpen(false);
     toast("Proposal in place — look it over and Save");
@@ -692,6 +736,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
         <button className={`bf-check ${def ? "is-on" : ""}`} onClick={() => setDef(!def)} disabled={!!init.is_default}><i><Ico d={I.check} s={12} /></i>Default</button>
         {b.id && <button className="bf-btn is-danger" onClick={() => void del()} disabled={busy} title="Delete blueprint"><Ico d={I.trash} s={14} /></button>}
       </>}
+      railFoot={<button className="bpai-rail" onClick={() => setAiOpen(true)}><span><Ico d={I.spark} s={16} /></span><b>Improve with AI</b><small>Two proposals from what you ask, your pictures or an invoice of yours</small></button>}
       below={(part === "texts" || part === "email") ? <VarPalette onPick={pick} target={FIELD_NAME[tgt]} sample={sample} /> : null}
       foot={<>
         {err && <span className="bf-msg is-err">{err}</span>}
@@ -749,6 +794,54 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               </div>
             )}
             {part === "look" && <>
+              <section className="bf-sec">
+                <h5 className="bf-h5row">Banner<small>A picture across the top — pick one or use your own</small></h5>
+                <div className="bp-banners">
+                  <button className={!d.header_image ? "is-on" : ""} onClick={() => setD({ header_image: undefined, header_key: undefined, header_tone: undefined })}>
+                    <span className="bp-bn-pic is-none"><Ico d={I.x} s={16} /></span><small>None</small>
+                  </button>
+                  {BANNERS.map((x) => (
+                    <button key={x.key} className={d.header_key === x.key ? "is-on" : ""} onClick={() => pickBanner(x.key)}>
+                      <span className="bp-bn-pic" style={{ backgroundImage: `url("${x.url}")` }} /><small>{x.label}</small>
+                    </button>
+                  ))}
+                  <button className={d.header_key === "custom" ? "is-on" : ""} onClick={() => bnIn.current?.click()}>
+                    <span className={`bp-bn-pic ${d.header_key === "custom" ? "" : "is-up"}`} style={d.header_key === "custom" ? { backgroundImage: `url("${d.header_image}")` } : undefined}>{d.header_key !== "custom" && <Ico d={I.upload} s={16} />}</span>
+                    <small>{d.header_key === "custom" ? "Yours · replace" : "Your own"}</small>
+                  </button>
+                  <input ref={bnIn} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { void ownBanner(e.target.files?.[0]); e.target.value = ""; }} />
+                </div>
+                {d.header_image && (
+                  <div className="bp-bn-opts">
+                    <span><small>Height</small>
+                      <span className="bf-mini-seg">{(Object.keys(BANNER_H) as (keyof typeof BANNER_H)[]).map((k) => (
+                        <button key={k} className={hKey === k ? "is-on" : ""} onClick={() => setD({ header_h: BANNER_H[k] })}>{k === "slim" ? "Slim" : k === "medium" ? "Medium" : "Tall"}</button>
+                      ))}</span>
+                    </span>
+                    {d.layout === "band" && <span><small>Heading on it</small>
+                      <span className="bf-mini-seg">
+                        <button className={d.header_tone !== "light" ? "is-on" : ""} onClick={() => setD({ header_tone: "dark" })}>White</button>
+                        <button className={d.header_tone === "light" ? "is-on" : ""} onClick={() => setD({ header_tone: "light" })}>Dark</button>
+                      </span>
+                    </span>}
+                  </div>
+                )}
+              </section>
+              <section className="bf-sec">
+                <h5>Logo</h5>
+                <div className="bp-logo">
+                  <span className="bp-logo-pv">{logoShown ? <img src={logoShown} alt="" /> : <Ico d={I.image} s={18} />}</span>
+                  <span className="bp-logo-t">
+                    <b>{d.logo_image ? "This blueprint's own logo" : ent?.logo_url ? "The issuing company's logo" : "No logo yet"}</b>
+                    <small>{d.logo_image ? "Printed instead of the company's." : "Upload one for this blueprint — a PNG with a transparent background looks best."}</small>
+                  </span>
+                  <button className="bf-btn is-sm" onClick={() => lgIn.current?.click()}><Ico d={I.upload} s={13} />{d.logo_image ? "Replace" : "Upload"}</button>
+                  {d.logo_image && <button className="bf-btn is-sm" onClick={() => setD({ logo_image: undefined })}>Use the company's</button>}
+                  <input ref={lgIn} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => { void ownLogo(e.target.files?.[0]); e.target.value = ""; }} />
+                </div>
+                {d.show_logo === false && logoShown && <p className="bf-help">The logo is switched off in Texts › Heading — uploading one switches it back on.</p>}
+                {picErr && <p className="bf-msg is-err">{picErr}</p>}
+              </section>
               <section className="bf-sec">
                 <h5 className="bf-h5row">Colour<code className="bf-hex">{d.accent.toUpperCase()}</code></h5>
                 <div className="bf-swatches is-big">

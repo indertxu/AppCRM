@@ -25,12 +25,14 @@ import "./Guided.css";
 /* ============================ the shell ============================ */
 export interface WStep { key: string; label: string; icon: string; q: string; hint: string; summary?: ReactNode; done?: boolean; optional?: boolean }
 
-export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, children, side, foot, nextLabel, canNext, why, onFinishStep, className, below }: {
+export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, children, side, foot, nextLabel, canNext, why, onFinishStep, className, below, railFoot }: {
   icon: string; eyebrow: string; title: ReactNode; head?: ReactNode;
   /** A modifier on the card (e.g. "is-bp": the blueprint editor, a wider preview). */
   className?: string;
   /** Under the question's scroll, fixed (the blueprint editor's variables). */
   below?: ReactNode;
+  /** Under the steps in the rail (the blueprint editor's "Improve with AI"). */
+  railFoot?: ReactNode;
   steps: WStep[]; at: number; onAt: (i: number) => void; onClose: () => void;
   children: ReactNode; side?: ReactNode; foot?: ReactNode;
   /** The Next button's text on this step ("Next: Which clients"). */
@@ -68,6 +70,7 @@ export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, c
                 <span><b>{x.label}{x.optional && <em>optional</em>}</b><small>{x.summary ?? (x.done ? "Done" : "Not yet")}</small></span>
               </button>
             ))}
+            {railFoot}
           </nav>
           <div className="gw-body">
             <div className="gw-scroll" key={s.key}>

@@ -7,6 +7,7 @@ import type { MailAcct } from "../../../../components/api/marketingHub";
 import ClientLogo from "../ClientLogo";
 import { fmtDate } from "../billingApi";
 import { MAIL_VARS, type Entity, type FlowTrigger, type PdfDesign } from "./flowsApi";
+import { picSrc } from "./gallery";
 
 export const Ico = ({ d, s = 16 }: { d: string; s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -32,6 +33,7 @@ export const I = {
   spark: "M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z", info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01",
   globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z",
   text: "M4 6h16M4 12h10M4 18h7", layout: "M3 3h18v18H3zM3 9h18M9 21V9",
+  upload: "M12 16V4M7 9l5-5 5 5M4 20h16", image: "M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21",
 };
 export const TRIG_ICON: Record<FlowTrigger, string> = { billing_day: I.cal, issued: I.send, before_due: I.bell, overdue: I.alert };
 export const TRIG_HINT: Record<FlowTrigger, string> = {
@@ -64,9 +66,11 @@ export function Vars({ t }: { t: string }) {
 
 export function BpThumb({ d, ent }: { d: PdfDesign; ent: Entity | null }) {
   return (
-    <span className={`bf-thumb is-${d.layout}`} style={{ ["--ac" as string]: d.accent || "#0a6f4d" }}>
+    <span className={`bf-thumb is-${d.layout} ${d.header_image ? `has-hero is-${d.header_tone ?? "dark"}` : ""}`} style={{ ["--ac" as string]: d.accent || "#0a6f4d" }}>
       <span className="bf-thumb-pg">
-        {d.layout === "band" ? <span className="bf-th-band"><i />{ent?.logo_url ? <img src={ent.logo_url} alt="" /> : <u />}</span> : <span className="bf-th-top"><i /><u /></span>}
+        {d.header_image && <span className="bf-th-hero" style={{ backgroundImage: `url("${picSrc(d.header_image)}")` }}>{(d.logo_image || ent?.logo_url) && d.show_logo !== false ? <img src={d.logo_image || ent?.logo_url} alt="" /> : null}</span>}
+        {d.header_image ? <span className="bf-th-top"><i /><u /></span>
+          : d.layout === "band" ? <span className="bf-th-band"><i />{d.logo_image || ent?.logo_url ? <img src={d.logo_image || ent?.logo_url} alt="" /> : <u />}</span> : <span className="bf-th-top"><i /><u /></span>}
         <span className="bf-th-lines"><s /><s /><s /><s /></span>
         <span className="bf-th-tot"><s /><b /></span>
       </span>

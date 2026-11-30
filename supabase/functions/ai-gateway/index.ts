@@ -89,6 +89,10 @@ const BP_PROPS = {
   mail_style: { type: "string", enum: ["plain", "styled"] },
   mail_summary: { type: "boolean", description: "styled: box with number/due/total" },
   mail_text: { type: "string", description: "plain text, blank line between paragraphs, ≤700 chars" },
+  banner: { type: "string", enum: ["keep", "none", "aurora", "waves", "contour", "prism", "sunset", "linen", "gold", "img1", "img2", "img3"],
+    description: "picture across the top. Library: aurora dark green glow · waves light mint-to-forest hills · contour dark green topographic lines · prism dark indigo-cyan low-poly · sunset dark coral-amber · linen pale paper · gold charcoal + gold lines. imgN = attached image N (only a photo/brand picture, never an invoice or a logo)" },
+  banner_h: { type: "number", description: "banner height 80-200 (pt)" },
+  logo: { type: "string", enum: ["keep", "company", "img1", "img2", "img3"], description: "imgN only if attached image N is a logo" },
 };
 const BP_REQ = Object.keys(BP_PROPS);
 const BP_TOOL = {
@@ -105,6 +109,7 @@ const BP_TOOL = {
   },
 };
 const HEX = /^#[0-9a-f]{6}$/i;
+const BANNERS = ["keep", "none", "aurora", "waves", "contour", "prism", "sunset", "linen", "gold"];
 const clean = (x: any, cur: any) => {
   const s = (v: unknown, max = 2000) => String(v ?? "").slice(0, max);
   return {
@@ -115,6 +120,9 @@ const clean = (x: any, cur: any) => {
     title: s(x?.title, 40), show_logo: x?.show_logo !== false, show_due: x?.show_due !== false, show_contact: x?.show_contact !== false,
     notes: s(x?.notes, 900), pay_text: s(x?.pay_text, 400), footer: s(x?.footer, 400),
     email_subject: s(x?.email_subject, 160), mail_style: x?.mail_style === "styled" ? "styled" : "plain", mail_summary: x?.mail_summary !== false, mail_text: s(x?.mail_text, 3000),
+    banner: BANNERS.includes(x?.banner) || /^img[1-3]$/.test(String(x?.banner)) ? x.banner : "keep",
+    banner_h: Math.max(80, Math.min(200, Number(x?.banner_h) || 130)),
+    logo: ["keep", "company"].includes(x?.logo) || /^img[1-3]$/.test(String(x?.logo)) ? x.logo : "keep",
   };
 };
 /** Only what matters, no empties (fewer tokens). */
@@ -126,20 +134,22 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   const setup = compact({
     layout: d.layout, accent: d.accent, font: d.font, lang: d.lang, title: d.title, show_logo: d.show_logo, show_due: d.show_due, show_contact: d.show_contact,
     notes: d.notes, pay_text: d.pay_text, footer: d.footer, email_subject: cur.email_subject, mail_style: d.mail_style, mail_text: cur.mail_text,
+    banner: typeof d.banner === "string" ? d.banner.slice(0, 20) : undefined, banner_h: d.banner && d.banner !== "none" ? d.header_h : undefined, logo: typeof d.logo === "string" ? d.logo.slice(0, 10) : undefined,
   });
   const files: InFile[] = (Array.isArray(b?.files) ? b.files : []).slice(0, 3);
   const content: any[] = [];
-  for (const f of files) {
+  for (const [i, f] of files.entries()) {
     const data = String(f?.data ?? "");
     if (!data || data.length > 3_000_000) continue;
-    if (/^image\/(png|jpeg|webp)$/.test(String(f.type))) content.push({ type: "image", source: { type: "base64", media_type: f.type, data } });
+    if (/^image\/(png|jpeg|webp)$/.test(String(f.type))) { content.push({ type: "text", text: `img${i + 1}:` }); content.push({ type: "image", source: { type: "base64", media_type: f.type, data } }); }
   }
   const ent = b?.company ?? {};
   const ask = String(b?.instructions ?? "").trim().slice(0, 1500);
   content.push({ type: "text", text: [
     `Company: ${[ent.name, ent.legal_name].filter(Boolean).join(" / ").slice(0, 120) || "-"}`,
     `Current blueprint: ${JSON.stringify(setup)}`,
-    content.length ? "Images: their own invoice(s)/brand. Take style, colours, tone and wording; never copy names, IBAN, tax IDs, registry data (use variables or [brackets])." : "",
+    content.length ? "Images: their own invoice(s)/brand. Take style, colours, tone and wording; never copy names, IBAN, tax IDs, registry data (use variables or [brackets]). A logo among them → logo imgN; a brand photo → may be the banner." : "",
+    "Pictures make it feel designed: give at least the fresh one a banner that suits the brand and accent (dark banner: band or classic; light: any).",
     `Request: ${ask || "make it look and read better"}`,
     VARS_DOC,
     "Write in the blueprint's language. Real, trustworthy, concise. No invented facts. Return both with the tool.",

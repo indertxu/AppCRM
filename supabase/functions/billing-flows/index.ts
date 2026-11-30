@@ -28,7 +28,8 @@
 // with the secrets the other functions already use: GOOGLE_CLIENT_ID / _SECRET, MS_CLIENT_ID / _SECRET.
 // =====================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
+import { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } from "https://esm.sh/pdf-lib@1.17.1";
+import { GALLERY } from "./gallery.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -236,6 +237,12 @@ interface PdfDesign {
   notes?: string;
   pay_text?: string;
   footer?: string;
+  /** BASE 2026-11-30 · pictures: a banner across the top ("g:<key>" from the library, a data: URL or https), how tall (pt), whether it's dark (white text on it)
+   *  or light, and a logo of the blueprint's own (else the issuing company's). */
+  header_image?: string;
+  header_h?: number;
+  header_tone?: "dark" | "light";
+  logo_image?: string;
 }
 interface PdfEntity {
   name?: string; legal_name?: string; tax_id?: string; street?: string; postal_code?: string; city?: string; province?: string;
@@ -261,6 +268,14 @@ const pdfDate = (s: string | null | undefined, lang: "en" | "es") => {
   if (!s) return "—";
   const [y, m, d] = s.slice(0, 10).split("-").map(Number);
   return lang === "es" ? `${d} ${MON_ES[m - 1]} ${y}` : `${d} ${MON_EN[m - 1]} ${y}`;
+};
+/** "2026-11" → "noviembre de 2026" / "November 2026" (anything else as it is). */
+const MON_LONG = { es: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"], en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] };
+const periodTxt = (p: string | null | undefined, lang: "en" | "es") => {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(p ?? "").trim());
+  if (!m) return String(p ?? "");
+  const mo = MON_LONG[lang][Number(m[2]) - 1] ?? m[2];
+  return lang === "es" ? `${mo} de ${m[1]}` : `${mo} ${m[1]}`;
 };
 const pdfMoney = (n: number, lang: "en" | "es") => {
   const v = Math.round((Number(n) || 0) * 100) / 100;
@@ -370,7 +385,8 @@ const WIN_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™�
 const safe = (s: unknown) => String(s ?? "").replace(/\r/g, "").replace(/[^\n\x20-\x7e\xa0-\xff]/g, (c) => (WIN_EXTRA.includes(c) ? c : c === "→" ? "->" : c === "≈" ? "~" : "?"));
 const pdfVars = (s: string, v: Record<string, string>) => String(s ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => v[k.toLowerCase()] ?? "");
 
-async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, logo?: { bytes: Uint8Array; type: "png" | "jpg" } | null, extra: Record<string, string> = {}): Promise<Uint8Array> {
+type PdfImg = { bytes: Uint8Array; type: "png" | "jpg" };
+async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, logo?: PdfImg | null, extra: Record<string, string> = {}, hero?: PdfImg | null): Promise<Uint8Array> {
   const lang = d.lang === "es" ? "es" : "en";
   const T = PDF_TXT[lang];
   const layout = d.layout ?? "classic";
@@ -394,7 +410,7 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     // the same names as in the e-mail (BASE 2026-11-30)
     issuer: ent.name || ent.legal_name || "", issuer_email: ent.email || "", issuer_phone: ent.phone || "", issuer_website: ent.website || "",
     invoice_number: inv.number, invoice_total: pdfMoney(total, lang), first_name: String(inv.bill_to.contact ?? "").trim().split(/\s+/)[0] || "",
-    period: inv.issue_date.slice(0, 7),
+    period: periodTxt(inv.issue_date.slice(0, 7), lang),
     ...extra,
   };
 
@@ -447,16 +463,43 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     page.drawImage(img, { x: right ? x - w : x, y: yTop - h, width: w, height: h });
     return h;
   };
+  /** A rounded white card (the logo sits on it over a picture). */
+  const card = (x: number, yTop: number, w: number, h: number, r = 10) => {
+    page.drawSvgPath(`M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} H${r} A${r},${r} 0 0 1 0,${h - r} V${r} A${r},${r} 0 0 1 ${r},0 Z`, { x, y: yTop, color: white, opacity: 0.96 });
+  };
+  /** The logo on its card, right-aligned at x, centred on yMid; returns the card's height. */
+  const logoCard = (x: number, yMid: number, maxW: number, maxH: number) => {
+    if (!img) return 0;
+    const s = Math.min(maxW / img.width, maxH / img.height, 1);
+    const w = img.width * s, h = img.height * s, px = 14, py = 10;
+    card(x - w - 2 * px, yMid + h / 2 + py, w + 2 * px, h + 2 * py);
+    page.drawImage(img, { x: x - w - px, y: yMid - h / 2, width: w, height: h });
+    return h + 2 * py;
+  };
+  // the banner: the picture covers the box (cropped, never stretched)
+  let heroImg: any = null;
+  if (hero) { try { heroImg = hero.type === "png" ? await doc.embedPng(hero.bytes) : await doc.embedJpg(hero.bytes); } catch { heroImg = null; } }
+  const hh = heroImg ? Math.max(70, Math.min(240, Number(d.header_h) || 130)) : 0;
+  const heroDark = d.header_tone !== "light";
+  if (heroImg) {
+    const k = Math.max(W / heroImg.width, hh / heroImg.height);
+    const iw = heroImg.width * k, ih = heroImg.height * k;
+    page.pushOperators(pushGraphicsState(), rectangle(0, H - hh, W, hh), clip(), endPath());
+    page.drawImage(heroImg, { x: (W - iw) / 2, y: H - hh - (ih - hh) / 2, width: iw, height: ih });
+    page.pushOperators(popGraphicsState());
+  }
   const title = d.title || T.invoice;
   let y = H - M;
 
   if (layout === "band") {
-    const bandH = 118;
-    page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: accent });
-    text(title, M, H - 62, { f: B, size: 30, color: white });
-    text(inv.number, M, H - 84, { size: 11, color: white });
-    if (img) drawLogo(W - M, H - 26, 150, 54, true);
-    else text(ent.name || ent.legal_name || "", W - M, H - 62, { f: B, size: 15, color: white, right: true });
+    const bandH = heroImg ? Math.max(hh, 110) : 118;
+    if (!heroImg) page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: accent });
+    const on = !heroImg || heroDark ? white : ink;
+    const ty = H - bandH / 2;
+    text(title, M, ty + 2, { f: B, size: 30, color: on });
+    text(inv.number, M, ty - 20, { size: 11, color: on, f: heroImg ? B : F });
+    if (img) { if (heroImg) logoCard(W - M, ty, 150, 46); else drawLogo(W - M, H - 26, 150, 54, true); }
+    else text(ent.name || ent.legal_name || "", W - M, ty + 2, { f: B, size: 15, color: on, right: true });
     y = H - bandH - 30;
     const colW = (W - 2 * M - 30) / 2;
     text(T.from.toUpperCase(), M, y, { f: B, size: 7.5, color: soft });
@@ -473,14 +516,16 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     y -= 62;
   } else {
     const minimal = layout === "minimal";
-    let yr = H - M;
-    const lh = drawLogo(W - M, yr, 160, 56, true);
-    if (lh) yr -= lh + 12;
+    // with a banner everything starts under it, and the logo sits on a card across its lower edge
+    const top = heroImg ? H - hh + M - 22 : H;
+    let yr = top - M;
+    if (heroImg && img) { const ch = logoCard(W - M, H - hh, 160, 44); yr = H - hh - ch / 2 - 16; }
+    else { const lh = drawLogo(W - M, yr, 160, 56, true); if (lh) yr -= lh + 12; }
     issuer.forEach((s, i) => { text(s, W - M, yr - 9, { f: i ? F : B, size: i ? 9 : 10.5, color: i ? soft : ink, right: true }); yr -= i ? 12.5 : 15; });
-    text(minimal ? title.toUpperCase() : title, M, H - M - 26, { f: B, size: minimal ? 15 : 30, color: minimal ? ink : accent });
-    if (minimal) page.drawRectangle({ x: M, y: H - M - 36, width: 26, height: 2, color: accent });
-    text(inv.number, M, H - M - (minimal ? 52 : 46), { size: 11, color: soft });
-    y = Math.min(yr, H - M - 70) - 22;
+    text(minimal ? title.toUpperCase() : title, M, top - M - 26, { f: B, size: minimal ? 15 : 30, color: minimal ? ink : accent });
+    if (minimal) page.drawRectangle({ x: M, y: top - M - 36, width: 26, height: 2, color: accent });
+    text(inv.number, M, top - M - (minimal ? 52 : 46), { size: 11, color: soft });
+    y = Math.min(yr, top - M - 70) - 22;
     text(T.billTo.toUpperCase(), M, y, { f: B, size: 7.5, color: soft });
     let yl = y - 15;
     const bt = [inv.bill_to.legal_name || inv.bill_to.name || "", inv.bill_to.vat ? `${T.vat} ${inv.bill_to.vat}` : "", inv.bill_to.address || "", inv.bill_to.email || ""].filter(Boolean);
@@ -631,9 +676,30 @@ const SAMPLE: PdfInvoice = {
     { description: "Annual licence", quantity: 1, unit: "year", unit_price: 1200 },
   ],
 };
+/** A picture of the blueprint: "g:<key>" (the banner library), a data: URL (their own upload) or an https link. */
+function imgOf(src: string | undefined | null): Promise<PdfImg | null> | PdfImg | null {
+  let s = String(src ?? "").trim();
+  if (!s) return null;
+  if (s.startsWith("g:")) { const g = GALLERY[s.slice(2)]; if (!g) return null; s = `data:image/jpeg;base64,${g}`; }
+  const m = /^data:image\/(png|jpe?g);base64,([a-z0-9+/=\s]+)$/i.exec(s);
+  if (m) {
+    try {
+      const bin = atob(m[2].replace(/\s+/g, ""));
+      if (bin.length > 3_000_000) return null;
+      const b = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+      if (b[0] === 0x89 && b[1] === 0x50) return { bytes: b, type: "png" };
+      if (b[0] === 0xff && b[1] === 0xd8) return { bytes: b, type: "jpg" };
+    } catch { /* not a picture */ }
+    return null;
+  }
+  return logoOf(s);
+}
 async function pdfFor(inv: PdfInvoice, ent: any, design: PdfDesign, extra: Record<string, string> = {}) {
-  const logo = design.show_logo === false ? null : await logoOf(ent?.logo_url ?? "");
-  return await renderInvoicePdf(inv, ent ?? {}, design ?? {}, logo, extra);
+  const d = design ?? {};
+  const logo = d.show_logo === false ? null : (d.logo_image ? await imgOf(d.logo_image) : null) ?? await logoOf(ent?.logo_url ?? "");
+  const hero = d.header_image ? await imgOf(d.header_image) : null;
+  return await renderInvoicePdf(inv, ent ?? {}, d, logo, extra, hero);
 }
 const fileName = (inv: { number: string }, ent: any, lang: string) =>
   `${lang === "es" ? "Factura" : "Invoice"} ${inv.number}${ent?.name ? ` - ${ent.name}` : ""}.pdf`.replace(/[\\/:*?"<>|]+/g, "-");
@@ -668,7 +734,7 @@ function varsOf(inv: Inv | PdfInvoice, ent: any, lang: "en" | "es", c?: Ctx, ext
     first_name: first || "", last_name: rest.join(" "), full_name: contact, company: client, client, email: bt.email ?? "",
     invoice_number: inv.number, number: inv.number, invoice_total: pdfMoney(total, lang), total: pdfMoney(total, lang),
     issue_date: pdfDate(inv.issue_date, lang), due_date: pdfDate(inv.due_date ?? null, lang),
-    period: (inv as Inv).period ?? inv.issue_date.slice(0, 7), issuer: ent?.name || ent?.legal_name || "", iban: ent?.iban ?? "",
+    period: periodTxt((inv as Inv).period ?? inv.issue_date.slice(0, 7), lang), issuer: ent?.name || ent?.legal_name || "", iban: ent?.iban ?? "",
     issuer_email: ent?.email ?? "", issuer_phone: ent?.phone ?? "", issuer_website: ent?.website ?? "",
     ...extra,
   };

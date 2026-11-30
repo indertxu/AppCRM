@@ -174,6 +174,10 @@
 .bf-th-band i { width: 40%; height: 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.9); }
 .bf-th-band u { width: 18%; height: 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.5); }
 .bf-th-band img { max-width: 30%; max-height: 14px; object-fit: contain; filter: brightness(0) invert(1); }
+/* BASE 2026-11-30 · a blueprint with a banner: the picture on top, the logo on a white card across its edge */
+.bf-th-hero { position: relative; display: block; flex: none; height: 26%; margin: -10px -10px 2px; background: center / cover no-repeat; }
+.bf-th-hero img { position: absolute; right: 8%; bottom: -7px; max-width: 34%; height: 15px; object-fit: contain; padding: 3px 5px; border-radius: 4px; background: #fff; box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.3); filter: none; }
+.bf-thumb.has-hero .bf-th-top u { visibility: hidden; }
 .bf-th-lines { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
 .bf-th-lines s { display: block; height: 4px; border-radius: 2px; background: #edf0ee; }
 .bf-th-lines s:first-child { height: 2px; background: var(--ac); }
@@ -589,6 +593,36 @@
   background: linear-gradient(120deg, #0f5039, #0a3527 60%, #072419); color: var(--f-lime); box-shadow: 0 12px 24px -14px rgba(7, 36, 25, 0.9), inset 0 0 0 1px rgba(214, 244, 108, 0.25); transition: transform 0.15s, box-shadow 0.2s; }
 .bpai-open:hover { transform: translateY(-1px); box-shadow: 0 16px 28px -14px rgba(7, 36, 25, 0.95), inset 0 0 0 1px rgba(214, 244, 108, 0.5); }
 .bpai-open svg { animation: bpai-twinkle 2.4s ease-in-out infinite; }
+/* the same, under the steps (the rail) */
+.bpai-rail { display: grid; grid-template-columns: 34px 1fr; gap: 2px 10px; align-items: center; margin: 12px 2px 0; padding: 12px; border: 0; border-radius: 18px; text-align: left; font: inherit; cursor: pointer;
+  background: linear-gradient(140deg, #0f5039, #0a3527 62%, #072419); color: #fff; box-shadow: 0 14px 26px -16px rgba(7, 36, 25, 0.9), inset 0 0 0 1px rgba(214, 244, 108, 0.22); transition: transform 0.15s, box-shadow 0.2s; }
+.bpai-rail:hover { transform: translateY(-1px); box-shadow: 0 18px 30px -16px rgba(7, 36, 25, 0.95), inset 0 0 0 1px rgba(214, 244, 108, 0.5); }
+.bpai-rail > span { grid-row: span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; background: rgba(214, 244, 108, 0.14); color: var(--f-lime); }
+.bpai-rail > span svg { animation: bpai-twinkle 2.4s ease-in-out infinite; }
+.bpai-rail b { font-size: 13px; color: var(--f-lime); }
+.bpai-rail small { font-size: 11.5px; line-height: 1.35; color: rgba(255, 255, 255, 0.72); }
+.bpai-sw.is-pic { background: center / cover no-repeat; border-radius: 4px; width: 22px; }
+
+/* ---------- pictures: the banner library and the logo (BASE 2026-11-30) ---------- */
+.bf-h5row small { font-weight: 500; font-size: 12px; color: var(--f-mute); text-transform: none; letter-spacing: 0; }
+.bp-banners { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.bp-banners button { display: flex; flex-direction: column; gap: 6px; padding: 5px; border: 0; border-radius: 14px; background: transparent; font: inherit; cursor: pointer; box-shadow: inset 0 0 0 1px var(--f-line); transition: box-shadow 0.15s, transform 0.15s; }
+.bp-banners button:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--f-mint-ink); }
+.bp-banners button.is-on { box-shadow: inset 0 0 0 2px var(--f-mint-ink), 0 8px 18px -12px rgba(10, 106, 74, 0.7); }
+.bp-banners small { padding: 0 4px 2px; font-size: 12px; font-weight: 600; color: var(--f-ink, #17241e); text-align: left; }
+.bp-bn-pic { display: grid; place-items: center; aspect-ratio: 4 / 1.35; border-radius: 10px; background: center / cover no-repeat; color: var(--f-mute); }
+.bp-bn-pic.is-none { background: repeating-linear-gradient(135deg, var(--f-soft) 0 8px, #fff 8px 16px); }
+.bp-bn-pic.is-up { background: var(--f-soft); border: 1.5px dashed var(--f-line); }
+.bp-bn-opts { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 12px; }
+.bp-bn-opts > span { display: inline-flex; align-items: center; gap: 10px; }
+.bp-bn-opts > span > small { font-size: 12px; font-weight: 600; color: var(--f-mute); }
+.bp-logo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--f-line); }
+.bp-logo-pv { display: grid; place-items: center; width: 120px; height: 56px; flex: none; border-radius: 10px; background: repeating-conic-gradient(#f3f5f4 0 25%, #fff 0 50%) 0 0 / 14px 14px; color: var(--f-mute); }
+.bp-logo-pv img { max-width: 104px; max-height: 44px; object-fit: contain; }
+.bp-logo-t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 180px; }
+.bp-logo-t b { font-size: 13px; }
+.bp-logo-t small { font-size: 12px; color: var(--f-mute); }
+
 @keyframes bpai-twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.18) rotate(12deg); } }
 
 .bf-back.bpai-back { z-index: 1300; justify-content: center; align-items: center; padding: 24px; background: rgba(8, 16, 12, 0.5); backdrop-filter: blur(6px); }
@@ -598,8 +632,6 @@
 .bpai-ico { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 15px; background: linear-gradient(140deg, #0f5039, #0a3527 55%, #072419); color: var(--f-lime); box-shadow: 0 10px 22px -14px rgba(7, 36, 25, 0.9); }
 .bpai-h small { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--f-green); }
 .bpai-h h3 { margin: 1px 0 0; font-size: 20px; letter-spacing: -0.02em; }
-.bpai-left { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--f-mint); color: var(--f-mint-ink); font-size: 12px; font-weight: 700; }
-.bpai-left.is-out { background: #fdecea; color: #b2382d; }
 
 .bpai-ask { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; padding: 0 14px 14px; }
 .bpai-col { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 22px; background: #fff; box-shadow: var(--f-shadow); }
@@ -653,6 +685,5 @@
 
 .bpai-f { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 18px; background: #fff; box-shadow: 0 -1px 0 var(--f-line); }
 .bpai-why { display: inline-flex; align-items: center; gap: 6px; color: #8a4b08; font-size: 12.5px; font-weight: 600; }
-.bpai-cost { color: var(--f-mute); font-size: 12px; }
 .bpai-go { height: 44px; padding: 0 20px; }
 @media (max-width: 900px) { .bpai-ask, .bpai-two { grid-template-columns: 1fr; } }
