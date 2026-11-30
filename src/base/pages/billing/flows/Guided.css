@@ -367,11 +367,12 @@ footer.gw-f .bf-msg { max-width: 440px; }
 .gx-noatt { display: block; margin: 6px 16px 14px; font-size: 12px; font-weight: 600; color: var(--f-mute); }
 
 /* the review: one sentence + checks */
-.gw-sentence { margin: 0; font-size: 21px; line-height: 2.1; letter-spacing: -0.015em; font-weight: 600; color: var(--f-ink); }
-.gw-sentence > span { color: #55635d; }
-.gw-sentence button { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border: 0; border-radius: 13px; background: var(--f-mint); color: var(--f-mint-ink); font: inherit; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; vertical-align: middle; cursor: pointer; transition: background 0.15s, transform 0.15s, box-shadow 0.15s; }
-.gw-sentence button:hover { transform: translateY(-1px); box-shadow: 0 8px 18px -12px rgba(12, 135, 95, 0.8); }
-.gw-sentence button.is-warn { background: #fff4e5; color: #8a4b08; }
+.gw-sentence { margin: 0; max-width: 640px; font-size: 22px; line-height: 1.55; letter-spacing: -0.02em; font-weight: 600; color: var(--f-ink); }
+.gw-sentence > span { color: inherit; }
+/* plain text like the rest: each part still opens its step (underline on hover) */
+.gw-sentence button { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; text-decoration-thickness: 2px; transition: text-decoration-color 0.15s; }
+.gw-sentence button:hover { text-decoration-color: var(--f-green-2); }
+.gw-sentence button.is-warn { color: var(--f-warn); text-decoration-color: currentColor; text-decoration-style: dotted; }
 .gw-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .gw-ck { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 12px 14px; border-radius: 16px; background: var(--f-soft); }
 .gw-ck > i { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--f-green-2); color: #fff; }
@@ -392,6 +393,5 @@ footer.gw-f .bf-msg { max-width: 440px; }
 @media (max-width: 760px) {
   .gw-tp { padding: 0 10px 0 6px; font-size: 12px; }
   .gw-checks { grid-template-columns: 1fr; }
-  .gw-sentence { font-size: 17px; }
-  .gw-sentence button { font-size: 14.5px; height: 34px; }
+  .gw-sentence { font-size: 18px; }
 }

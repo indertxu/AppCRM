@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 17:15 · Base · Workflow review as plain text · AI pop-up: attached files fill their column
+- files: src/base/pages/billing/flows/{Guided.tsx, Guided.css, BillingFlows.tsx, BillingFlows.css}, i18n {en,es}.json
+- Workflow editor › Review: the sentence is plain text (no green chips or icons); each part still opens its step, underlined on hover; a missing mailbox shows in the warning colour.
+- Improve with AI: once something is attached the drop zone goes away and the files fill the column (1: whole; 2: side by side; 3: the first tall + two stacked), each shown whole (contain) with its kind and name; the column still takes a drop. A small "Add your logo or a photo too" link while under 3.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 16:55 · Base · Billing › Workflows editor: the e-mail preview reads like the real e-mail
 - files: src/base/pages/billing/flows/{Guided.tsx, Guided.css}, i18n {en,es}.json
 - The live preview's e-mail no longer shows the fields as pills (asked by the user: they broke the text): subject and body are filled with the sample values (`sampleVars` + the first client's name via `fillSample`), plain text, `.notranslate`. The pills stay in the blueprint editor.

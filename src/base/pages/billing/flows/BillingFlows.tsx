@@ -727,22 +727,32 @@ function AiImprove({ ent, current, onUse, onClose }: {
               </div>
             </section>
             <section className="bpai-col">
-              <div className={`bpai-drop ${drag ? "is-drag" : ""}`} onClick={() => input.current?.click()}
-                onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-                onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(false); void add(e.dataTransfer.files); }}>
-                <Ico d={I.upload} s={20} />
-                <b>Add an invoice of yours, your logo or brand pictures</b>
-                <small>PNG, JPG or PDF · up to 3 · a logo or a photo can go on the invoice itself</small>
-                <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ""; }} />
-              </div>
-              {fileErr && <p className="bpai-err">{fileErr}</p>}
-              {files.length > 0 && (
-                <div className="bpai-files">
+              <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ""; }} />
+              {/* empty: the drop zone fills the column; with files: they fill it (the whole pop-up still takes a drop) */}
+              {files.length === 0 ? (
+                <div className={`bpai-drop ${drag ? "is-drag" : ""}`} onClick={() => input.current?.click()}
+                  onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(false); void add(e.dataTransfer.files); }}>
+                  <Ico d={I.upload} s={20} />
+                  <b>Add an invoice of yours, your logo or brand pictures</b>
+                  <small>PNG, JPG or PDF · up to 3 · a logo or a photo can go on the invoice itself</small>
+                </div>
+              ) : (
+                <div className={`bpai-files is-big n-${files.length} ${drag ? "is-drag" : ""}`}
+                  onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+                  onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(false); void add(e.dataTransfer.files); }}>
                   {files.map((f, i) => (
-                    <figure key={i}><img src={f.preview} alt="" /><em className={`bpai-kind is-${f.kind}`}>{f.kind === "document" ? "Your invoice · its style" : "Picture · can go on it"}</em><figcaption>{f.name}</figcaption><button onClick={() => setFiles((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Ico d={I.x} s={12} /></button></figure>
+                    <figure key={i}>
+                      <span className="bpai-pic"><img src={f.preview} alt="" /></span>
+                      <em className={`bpai-kind is-${f.kind}`}>{f.kind === "document" ? "Your invoice · its style" : "Picture · can go on it"}</em>
+                      <figcaption>{f.name}</figcaption>
+                      <button onClick={() => setFiles((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Ico d={I.x} s={12} /></button>
+                    </figure>
                   ))}
                 </div>
               )}
+              {fileErr && <p className="bpai-err">{fileErr}</p>}
+              {files.length > 0 && files.length < 3 && <button className="bf-link bpai-more" onClick={() => input.current?.click()}><Ico d={I.plus} s={13} />Add your logo or a photo too</button>}
             </section>
           </div>
         )}

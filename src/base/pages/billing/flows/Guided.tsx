@@ -476,13 +476,13 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
 
       {at === 3 && <>
         <p className="gw-sentence">
-          <button onClick={() => go(0)}><Ico d={TRIG_ICON[trig]} s={15} />{trigLong}</button>
+          <button onClick={() => go(0)}>{trigLong}</button>
           {trig === "billing_day" && !f.send_drafts ? <span>, once reviewed,</span> : <span>,</span>} <span>e-mail</span>{" "}
-          <button onClick={() => go(0)}><Ico d={I.users} s={15} />{whoLong}</button>{" "}
-          <span>from</span> <button onClick={() => go(1)}><Ico d={I.building} s={15} />{entName}</button>{" "}
-          <span>through</span> <button className={f.sender_account ? "" : "is-warn"} onClick={() => go(1)}><Ico d={I.mail} s={15} />{box?.email ?? "a mailbox"}</button>
-          {f.attach_pdf ? <>{" "}<span>with the</span> <button onClick={() => go(2)}><Ico d={I.doc} s={15} />{bp?.name ?? "Standard"}</button> <span>PDF attached.</span></>
-            : <>{" "}<button onClick={() => go(2)}><Ico d={I.doc} s={15} />without a PDF</button>.</>}
+          <button onClick={() => go(0)}>{whoLong}</button>{" "}
+          <span>from</span> <button onClick={() => go(1)}>{entName}</button>{" "}
+          <span>through</span> <button className={f.sender_account ? "" : "is-warn"} onClick={() => go(1)}>{box?.email ?? "a mailbox"}</button>
+          {f.attach_pdf ? <>{" "}<span>with the</span> <button onClick={() => go(2)}>{bp?.name ?? "Standard"}</button> <span>PDF attached.</span></>
+            : <>{" "}<button onClick={() => go(2)}>without a PDF</button>.</>}
         </p>
         <div className="gw-checks">
           {checks.map((c) => (
