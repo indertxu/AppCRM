@@ -10,7 +10,7 @@
    the calendar (the client's team says who may), and this is where they
    turn into invoices.
    ===================================================================== */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { phaseOf, type Phase } from "../../api/shipmentsApi";
@@ -725,37 +725,50 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
   const grid = [colW?.name ?? "minmax(240px, 2.2fr)", ...shownCols.map((k) => colW?.[k] ?? COL_W[k] ?? "minmax(110px, 0.8fr)"), ...(action ? ["150px"] : [])].join(" ");
   const al = (k: string) => (center ? "is-c" : RIGHT.has(k) ? "is-r" : "");
   const style = { gridTemplateColumns: grid } as CSSProperties;
-  // lefty: measure each column's widest value (and its head) and give every one of them that width, left-aligned
+  // lefty: in each column the head and the values share one left edge, the block centred in the track. No extra elements:
+  // the widest content of the head and the first 16 rows is read once (a Range over each cell, one read pass), then one
+  // <style> sets each column's left padding to (track − widest) / 2. Only the first rows are read: the rows use
+  // content-visibility, and reading rows off screen would force them all to lay out (that made Invoiced slow to open).
   const box = useRef<HTMLDivElement>(null);
+  const css = useRef<HTMLStyleElement>(null);
+  const uid = useId().replace(/[^a-z0-9]/gi, "");
   const lay = !!(center && lefty);
+  const colsKey = shownCols.join(",");
   useLayoutEffect(() => {
-    const root = box.current; if (!root || !lay) return;
+    const root = box.current, st = css.current; if (!root || !st || !lay) return;
+    let alive = true;
     const fit = () => {
-      for (const k of shownCols) {
-        root.style.setProperty(`--cw-${k}`, "0px");
-        let w = 0;
-        root.querySelectorAll<HTMLElement>(`.bz-cc[data-k="${k}"]`).forEach((el) => { w = Math.max(w, Math.ceil(el.getBoundingClientRect().width)); });
-        root.style.setProperty(`--cw-${k}`, `${w}px`);
+      if (!alive) return;
+      const rowsEls = [root.querySelector(".bz-lhead"), ...Array.from(root.querySelectorAll(".bz-lrow")).slice(0, 16)].filter(Boolean) as Element[];
+      const w = shownCols.map(() => 0);
+      const r = document.createRange();
+      for (const row of rowsEls) {
+        shownCols.forEach((_, i) => {
+          const c = row.children[i + 1]; if (!c) return;
+          r.selectNodeContents(c);
+          const x = r.getBoundingClientRect().width;
+          if (x > w[i]) w[i] = x;
+        });
       }
+      st.textContent = w.map((x, i) => x ? `.bz-scroll[data-lefty="${uid}"] :is(.bz-lhead, .bz-lrow) > :nth-child(${i + 2}) { justify-content: flex-start !important; text-align: left !important; padding-left: max(0px, calc((100% - ${Math.ceil(x)}px) / 2)) !important; }` : "").join("\n");
     };
+    st.textContent = "";
     fit();
-    const ro = new ResizeObserver(() => fit());
-    ro.observe(root);
     void document.fonts?.ready.then(fit);
-    return () => ro.disconnect();
-  });
-  const cc = (k: string, node: ReactNode) => (lay ? <span className="bz-cc" data-k={k} style={{ minWidth: `var(--cw-${k})` }}>{node}</span> : node);
+    return () => { alive = false; };
+  }, [lay, rows, colsKey, ready, uid]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ready) return <div className="bz-loading"><span /><span /><span /><span /></div>;
   if (!all.length) return <>{empty}</>;
   return (
-    <div ref={box} className={`bz-scroll ${center ? "is-centred" : ""} ${lay ? "is-lefty" : ""} ${check ? "has-check" : ""} ${check && (check.some || check.all) ? "is-picking" : ""}`}>
+    <div ref={box} data-lefty={lay ? uid : undefined} className={`bz-scroll ${center ? "is-centred" : ""} ${lay ? "is-lefty" : ""} ${check ? "has-check" : ""} ${check && (check.some || check.all) ? "is-picking" : ""}`}>
+      {lay && <style ref={css} />}
       <div className="bz-lhead" style={style}>
         <span className="bz-cl ch-cell">
           {check && <Check on={check.all} some={check.some} onChange={(on) => check.toggleAll(on)} label="Select all shown" />}
           <ColumnHead label={nameLabel} view={view} onView={onView} rows={all} fields={[byKey.get(nameKey)]} sortKey={nameKey} />
         </span>
         {shownCols.map((k) => (
-          <span key={k} className={`ch-cell ${al(k)}`}>{cc(k, <ColumnHead label={byKey.get(k)!.label} view={view} onView={onView} rows={all} fields={[byKey.get(k)]} sortKey={k} />)}</span>
+          <span key={k} className={`ch-cell ${al(k)}`}><ColumnHead label={byKey.get(k)!.label} view={view} onView={onView} rows={all} fields={[byKey.get(k)]} sortKey={k} /></span>
         ))}
         {action && <span />}
       </div>
@@ -766,7 +779,7 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
               onMouseDown={(e) => { if (check && e.shiftKey) e.preventDefault(); }}
               onClick={(e) => { if (check && (e.shiftKey || e.metaKey || e.ctrlKey)) check.pick(r, e); else onOpen(r); }} onKeyDown={(e) => { if (e.key === "Enter") onOpen(r); }}>
               <span className="bz-cl">{check && <Check on={check.on(r)} onChange={(_, e) => check.pick(r, e)} label="Select" />}{name(r)}</span>
-              {shownCols.map((c) => <span key={c} className={al(c)}>{cc(c, cell(c, r))}</span>)}
+              {shownCols.map((c) => <span key={c} className={al(c)}>{cell(c, r)}</span>)}
               {action && <span className="bz-lact">{action(r)}</span>}
             </div>
           ))}

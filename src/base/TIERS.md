@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 15:55 · Base · Billing › Invoiced opened slowly: the left-aligned columns redone without the cost
+- files: src/base/pages/billing/BillingPage.tsx, src/base/pages/billing/BillingModern.css
+- Cause: the first version of `lefty` (15:40) wrapped every cell in two spans and measured every row on every render, column by column (write / read / write), with a ResizeObserver remade each time — and the rows use `content-visibility: auto`, so reading rows off screen forced them all to lay out. With ~160 invoices: ~1 s of main thread to open Invoiced (measured in the harness) vs ~0.16 s without.
+- Now: no extra elements; after the rows change, one read pass (a Range over each cell of the head and the first 16 rows) and one write: a `<style>` scoped to the list (`data-lefty`, useId) giving each column `padding-left: (track − widest) / 2` and `justify-content: flex-start`. Same look (head and values share one left edge, measured equal), cost ≈ the list without it (~0.17 s for 160 rows in the dev harness).
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 15:40 · Base · Billing › Invoiced / To invoice: columns centred as a block, values sharing one left edge
 - files: src/base/pages/billing/BillingPage.tsx, src/base/pages/billing/BillingModern.css
 - `BzList` gains `lefty` (with `center`): each column's head and values are wrapped in `.bz-cc`, measured after render (and on resize / fonts loaded) and given the widest one's width (`--cw-<key>`), so the block sits in the middle of its track and Number, dates, Total, Status… all start at the same x as their header. On for Invoiced and To invoice; Logged unchanged.

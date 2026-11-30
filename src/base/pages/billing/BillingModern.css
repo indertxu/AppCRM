@@ -566,7 +566,6 @@
 .bz-logo-wrap > .bz-logo.has-logo img { border-radius: 6px; }
 .bz.bm .bz-lrow > .bz-cl > .bz-logo-wrap { box-shadow: 0 8px 18px -12px rgba(10, 60, 40, 0.5); }
 
-/* BASE 2026-11-30 · Invoiced / To invoice: each column a block in the middle of its track, head and values sharing its left edge */
-.bz.bm .bz-scroll.is-lefty .bz-cc { display: inline-flex; align-items: center; justify-content: flex-start; text-align: left; box-sizing: border-box; }
-.bz.bm .bz-scroll.is-lefty .ch-cell.is-c .bz-cc .fx-sort { margin: -2px -4px; }
-.bz.bm .bz-scroll.is-lefty .bz-lrow > .is-c > .bz-cc { white-space: nowrap; }
+/* BASE 2026-11-30 · Invoiced / To invoice: head and values of a column share one left edge (BzList "lefty" writes the paddings) */
+.bz.bm .bz-scroll.is-lefty .ch-cell.is-c .fx-sort { margin: -2px -4px; }
+.bz.bm .bz-scroll.is-lefty .bz-lrow > .is-c { white-space: nowrap; }
