@@ -9,7 +9,8 @@ import { pdfjs } from "../pages/billing/flows/PdfPaper";
 
 export interface AiAllowance { allowed: boolean; reason: "off" | "limit" | "no_company" | null; limit_eur?: number; used_eur?: number; left_eur?: number }
 export interface AiStatus { allowance: AiAllowance | null; has_key: boolean }
-export interface AiFile { name: string; type: string; data: string; preview: string }
+/** kind "document": a page of a PDF (their invoice) — read for its style, never put on the invoice as a picture. */
+export interface AiFile { name: string; type: string; data: string; preview: string; kind: "document" | "image"; w: number; h: number }
 
 export async function aiStatus(): Promise<AiStatus> {
   const { data, error } = await supabase.functions.invoke("ai-gateway", { body: { action: "status" } });
@@ -34,7 +35,7 @@ const fit = (w: number, h: number, max = 1200) => { const k = Math.min(1, max / 
 /** A picture or a PDF, ready to send: a small JPEG (base64) and a preview URL. */
 export async function aiFileOf(f: File): Promise<AiFile> {
   if (f.size > 15 * 1024 * 1024) throw new Error(`${f.name} is too big (15 MB at most).`);
-  let url = "";
+  let url = "", kind: AiFile["kind"] = "image", W = 0, H = 0;
   if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
     const lib = await pdfjs();
     const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
@@ -45,7 +46,7 @@ export async function aiFileOf(f: File): Promise<AiFile> {
     const cv = document.createElement("canvas"); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
     const ctx = cv.getContext("2d")!; ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    url = canvasJpeg(cv);
+    url = canvasJpeg(cv); kind = "document"; W = cv.width; H = cv.height;
   } else if (/^image\//.test(f.type)) {
     const src = URL.createObjectURL(f);
     try {
@@ -53,8 +54,8 @@ export async function aiFileOf(f: File): Promise<AiFile> {
       const [w, h] = fit(img.naturalWidth, img.naturalHeight);
       const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
       const ctx = cv.getContext("2d")!; ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
-      url = canvasJpeg(cv);
+      url = canvasJpeg(cv); W = img.naturalWidth; H = img.naturalHeight;
     } finally { URL.revokeObjectURL(src); }
   } else throw new Error(`${f.name}: pictures (PNG, JPG) or a PDF only.`);
-  return { name: f.name, type: "image/jpeg", data: url.split(",")[1] ?? "", preview: url };
+  return { name: f.name, type: "image/jpeg", data: url.split(",")[1] ?? "", preview: url, kind, w: W, h: H };
 }

@@ -2,7 +2,7 @@
    BASE · Billing › Workflows — small shared pieces (icons, marks, chips,
    the blueprint thumbnail) used by the page and its guided editors.
    ===================================================================== */
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import type { MailAcct } from "../../../../components/api/marketingHub";
 import ClientLogo from "../ClientLogo";
 import { fmtDate } from "../billingApi";
@@ -64,15 +64,79 @@ export function Vars({ t }: { t: string }) {
   return <>{parts.map((p, i) => { const k = /^\{\{\s*([a-z_]+)\s*\}\}$/i.exec(p)?.[1]?.toLowerCase(); const v = k && MAIL_VARS.find((m) => m.key === k); return v ? <span key={i} className="bf-var">{v.label}</span> : p.split("\n").map((x, j) => <span key={`${i}.${j}`}>{j > 0 && <br />}{x}</span>); })}</>;
 }
 
+/** A colour darker (k < 0) or lighter (k > 0): the deep tone when a blueprint sets none. */
+export const shadeHex = (hex: string, k: number) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return hex;
+  const n = parseInt(m[1], 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k));
+  return `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+};
+/** Light enough for dark text on it. */
+export const lightHex = (hex: string) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return false;
+  const n = parseInt(m[1], 16); return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 >= 0.58;
+};
+/** BASE 2026-11-30 · a blueprint in miniature, drawn from its settings (layout, banner, band, key figures, table head, total). */
 export function BpThumb({ d, ent }: { d: PdfDesign; ent: Entity | null }) {
+  const ac = d.accent || "#0a6f4d", deep = d.dark || shadeHex(ac, -0.62), hi = d.accent2 || "", ink = "#14201b";
+  const lay = d.layout, hero = picSrc(d.header_image), logo = d.show_logo !== false ? d.logo_image || ent?.logo_url || "" : "";
+  const band = lay === "band", fill = d.band_fill === "dark" ? deep : ac;
+  const sum = d.summary && d.summary !== "auto" ? d.summary : band ? "strip" : "dates";
+  const th = d.table_head && d.table_head !== "auto" ? d.table_head : band ? "tint" : "line";
+  const hh = hero ? (band ? 30 : 18) : band ? 28 : 0;
+  const top = band ? hh + 7 : hero ? hh + 7 : 9;
+  const logoBox = (x: number, y: number, w: number, h: number, card: boolean) => (
+    <g>{card && <rect x={x - 2} y={y - 1.5} width={w + 4} height={h + 3} rx="2" fill="#fff" />}{logo ? <image href={logo} x={x} y={y} width={w} height={h} preserveAspectRatio="xMaxYMid meet" /> : <rect x={x + w - 14} y={y + h / 2 - 2} width="14" height="4" rx="1" fill={card ? "#d9dfdc" : "#e3e8e5"} />}</g>
+  );
+  let y = top + (band ? 0 : 15);
+  const rows: ReactElement[] = [];
+  // the parties
+  rows.push(<g key="p"><rect x="8" y={y} width="24" height="2" rx="1" fill="#c9d1cd" /><rect x="8" y={y + 4} width="30" height="1.6" rx=".8" fill="#e6ebe8" /><rect x="8" y={y + 7} width="22" height="1.6" rx=".8" fill="#e6ebe8" />
+    <rect x={band ? 54 : 70} y={y} width="20" height="2" rx="1" fill="#c9d1cd" /><rect x={band ? 54 : 70} y={y + 4} width="22" height="1.6" rx=".8" fill="#e6ebe8" /></g>);
+  y += 13;
+  if (sum === "strip") { rows.push(<rect key="s" x="8" y={y} width="84" height="7" rx="1" fill="#f1f4f2" />); y += 11; }
+  if (sum === "cards") {
+    const n = 4, g = 2, w = (84 - g * (n - 1)) / n;
+    rows.push(<g key="c">{Array.from({ length: n }, (_, i) => <rect key={i} x={8 + i * (w + g)} y={y} width={w} height="9" rx="2" fill={i === n - 1 ? hi || ac : shadeHex(ac, 0.93)} />)}</g>);
+    y += 13;
+  }
+  // the table
+  if (th === "solid") rows.push(<rect key="h" x="8" y={y} width="84" height="5" rx="1.6" fill={deep} />);
+  else if (th === "tint") rows.push(<rect key="h" x="8" y={y} width="84" height="5" fill={ac} opacity=".13" />);
+  else rows.push(<rect key="h" x="8" y={y + 4} width="84" height={lay === "minimal" ? 0.5 : 0.9} fill={lay === "minimal" ? ink : ac} />);
+  y += 8;
+  for (let i = 0; i < 3; i++) { rows.push(<g key={`r${i}`}><rect x="8" y={y} width={[40, 28, 34][i]} height="1.8" rx=".9" fill="#dfe4e1" /><rect x="80" y={y} width="12" height="1.8" rx=".9" fill="#cdd4d0" /></g>); y += 5; }
+  y += 3;
+  rows.push(<g key="t"><rect x="62" y={y} width="16" height="1.5" rx=".75" fill="#e3e8e5" /><rect x="62" y={y + 3.5} width="12" height="1.5" rx=".75" fill="#e3e8e5" /></g>);
+  if (d.pay_style !== "text") rows.push(<g key="pay"><rect x="8" y={y - 1} width="40" height="15" rx="2.5" fill={shadeHex(ac, 0.92)} /><rect x="8" y={y + 1} width="1" height="11" fill={ac} /><rect x="12" y={y + 2.5} width="12" height="1.4" rx=".7" fill={ac} /><rect x="12" y={y + 6} width="28" height="1.8" rx=".9" fill="#9aa6a0" /><rect x="12" y={y + 9.5} width="20" height="1.6" rx=".8" fill="#cdd4d0" /></g>);
+  y += 8;
+  rows.push(d.total_style === "pill"
+    ? <g key="T"><rect x="58" y={y} width="34" height="7" rx="2.2" fill={deep} /><rect x="76" y={y + 2.4} width="13" height="2.2" rx="1.1" fill={hi || "#fff"} /></g>
+    : <rect key="T" x="70" y={y} width="22" height="3.2" rx="1" fill={lay === "minimal" ? ink : ac} />);
   return (
-    <span className={`bf-thumb is-${d.layout} ${d.header_image ? `has-hero is-${d.header_tone ?? "dark"}` : ""}`} style={{ ["--ac" as string]: d.accent || "#0a6f4d" }}>
-      <span className="bf-thumb-pg">
-        {d.header_image && <span className="bf-th-hero" style={{ backgroundImage: `url("${picSrc(d.header_image)}")` }}>{(d.logo_image || ent?.logo_url) && d.show_logo !== false ? <img src={d.logo_image || ent?.logo_url} alt="" /> : null}</span>}
-        {d.header_image ? <span className="bf-th-top"><i /><u /></span>
-          : d.layout === "band" ? <span className="bf-th-band"><i />{d.logo_image || ent?.logo_url ? <img src={d.logo_image || ent?.logo_url} alt="" /> : <u />}</span> : <span className="bf-th-top"><i /><u /></span>}
-        <span className="bf-th-lines"><s /><s /><s /><s /></span>
-        <span className="bf-th-tot"><s /><b /></span>
+    <span className={`bf-thumb is-${lay}`} style={{ ["--ac" as string]: ac }}>
+      <span className="bf-thumb-pg is-svg">
+        <svg viewBox="0 0 100 141" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+          <rect width="100" height="141" fill="#fff" />
+          {hero && <image href={hero} x="0" y="0" width="100" height={hh} preserveAspectRatio="xMidYMid slice" />}
+          {!hero && band && <rect x="0" y="0" width="100" height={hh} fill={fill} />}
+          {!hero && band && d.decor === "circle" && <><circle cx="90" cy="2" r="27" fill="#fff" opacity=".08" />{hi && <circle cx="93" cy={hh - 4} r="1.6" fill={hi} />}</>}
+          {band ? <>
+            <rect x="8" y={hh / 2 - 4} width="30" height="5" rx="1" fill={(hero ? d.header_tone === "light" : lightHex(fill)) ? ink : "#fff"} opacity=".95" />
+            <rect x="8" y={hh / 2 + 3} width="18" height="2" rx="1" fill={hi && !hero ? hi : "#fff"} opacity=".8" />
+            {logoBox(66, hh / 2 - 4.5, 26, 9, true)}
+          </> : <>
+            {hero && logoBox(66, hh - 4.5, 26, 9, true)}
+            {lay === "minimal"
+              ? <><rect x="8" y={top} width="18" height="3" rx=".8" fill={ink} /><rect x="8" y={top + 5} width="6" height=".8" fill={ac} /></>
+              : <rect x="8" y={top} width="30" height="5.5" rx="1" fill={ac} />}
+            <rect x="8" y={top + (lay === "minimal" ? 8 : 8)} width="14" height="1.8" rx=".9" fill="#cdd4d0" />
+            {!hero && logoBox(66, top - 1, 26, 9, false)}
+            {sum === "dates" && <><rect x="70" y={top + 15} width="12" height="1.6" rx=".8" fill="#cdd4d0" /><rect x="70" y={top + 19} width="16" height="2" rx="1" fill="#9aa6a0" /></>}
+          </>}
+          {rows}
+          {lay === "classic" && <rect x="0" y="139" width="100" height="2" fill={hi || ac} />}
+          {band && hi && <rect x="0" y="139.5" width="100" height="1.5" fill={hi} />}
+        </svg>
       </span>
     </span>
   );

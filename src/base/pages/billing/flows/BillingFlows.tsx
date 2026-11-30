@@ -21,7 +21,7 @@ import {
   removeRow, reorderFlows, saveBlueprint, saveFlow, triggerText,
   type BillFlow, type Blueprint, type Entity, type FlowSend, type MkTpl, type PdfDesign,
 } from "./flowsApi";
-import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, ago } from "./flowsUi";
+import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, ago, shadeHex } from "./flowsUi";
 import { EntityWizard, FlowWizard, Wizard, type WStep } from "./Guided";
 import { BANNERS, BANNER_H, bannerFromFile, bannerOf, logoFromFile, picSrc } from "./gallery";
 import "./BillingFlows.css";
@@ -384,18 +384,27 @@ function Activity({ sends, flows, invoices }: { sends: FlowSend[]; flows: BillFl
    (ai-gateway "blueprint_improve", Haiku: cheap): one close to what they set up, one fresh.
    Each drawn as the real PDF; "Use this one" puts it in the editor (nothing is saved until Save). */
 export interface AiBp {
-  name: string; why: string; layout: PdfDesign["layout"]; accent: string; font: "sans" | "serif"; lang: "en" | "es"; title: string;
+  name: string; why: string; layout: PdfDesign["layout"]; accent: string; font: PdfDesign["font"]; lang: "en" | "es"; title: string;
+  dark?: string; accent2?: string; band_fill?: PdfDesign["band_fill"]; summary?: PdfDesign["summary"]; table_head?: PdfDesign["table_head"];
+  total_style?: PdfDesign["total_style"]; decor?: PdfDesign["decor"]; pay_style?: PdfDesign["pay_style"];
   show_logo: boolean; show_due: boolean; show_contact: boolean; notes: string; pay_text: string; footer: string;
   email_subject: string; mail_style: "plain" | "styled"; mail_summary: boolean; mail_text: string;
   /** Pictures: "keep" | "none" | a library banner's key | "img1".."img3" (an attachment); the logo: "keep" | "company" | "imgN". */
   banner?: string; banner_h?: number; logo?: string;
 }
+/** A proposal's look and texts as blueprint settings (pictures apart). */
+const designOfAi = (p: AiBp): Partial<PdfDesign> => ({
+  layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact,
+  notes: p.notes, pay_text: p.pay_text, footer: p.footer,
+  dark: p.dark || undefined, accent2: p.accent2 || undefined, band_fill: p.band_fill, summary: p.summary, table_head: p.table_head, total_style: p.total_style, decor: p.decor, pay_style: p.pay_style,
+});
 type Pics = Pick<PdfDesign, "header_image" | "header_h" | "header_tone" | "header_key" | "logo_image">;
 type AiIn = AiFile & { raw: File };
 /** The pictures a proposal asks for, made ready for the blueprint (an attachment as the banner or the logo). */
 async function picsOf(p: AiBp, cur: PdfDesign, files: AiIn[]): Promise<Pics> {
   const out: Pics = { header_image: cur.header_image, header_h: cur.header_h, header_tone: cur.header_tone, header_key: cur.header_key, logo_image: cur.logo_image };
-  const att = (k?: string) => { const m = /^img([1-3])$/.exec(k ?? ""); return m ? files[Number(m[1]) - 1] ?? null : null; };
+  // an attachment may go on the invoice only when it's a picture (a page of their invoice never is)
+  const att = (k?: string) => { const m = /^img([1-3])$/.exec(k ?? ""); const f = m ? files[Number(m[1]) - 1] ?? null : null; return f && f.kind !== "document" ? f : null; };
   try {
     const b = p.banner ?? "keep";
     if (b === "none") Object.assign(out, { header_image: undefined, header_key: undefined, header_tone: undefined });
@@ -416,10 +425,17 @@ const AI_HINTS: Record<"en" | "es", string[]> = {
 function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void }) {
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [bad, setBad] = useState(false);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!big) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setBig(false); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [big]);
   useEffect(() => {
     let alive = true;
     if (!pics) return;
-    const design: PdfDesign = { ...DESIGN_DEFAULT, layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact, notes: p.notes, pay_text: p.pay_text, footer: p.footer, ...pics };
+    const design: PdfDesign = { ...DESIGN_DEFAULT, ...designOfAi(p), ...pics };
     void pdfOf({ design, entity: ent ?? undefined }).then((r) => { if (!alive) return; if ("error" in r) setBad(true); else { setPdf(r.bytes); URL.revokeObjectURL(r.url); } });
     return () => { alive = false; };
   }, [p, pics, ent]);
@@ -432,10 +448,36 @@ function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null;
         <h4>{p.name || (kind === "faithful" ? "Your blueprint, improved" : "A new direction")}</h4>
         <p>{p.why}</p>
       </header>
-      <div className="bpai-pdf">{bad ? <p className="bpai-pdf-err">The preview couldn't be drawn.</p> : <PdfPaper bytes={pdf} busy={!pdf} />}</div>
+      <div className="bpai-pdf" onClick={() => pdf && setBig(true)} role="button" tabIndex={0} title="See it large">
+        {bad ? <p className="bpai-pdf-err">The preview couldn't be drawn.</p> : <PdfPaper bytes={pdf} busy={!pdf} />}
+        {pdf && <span className="bpai-zoom"><Ico d={I.eye} s={14} />See it large</span>}
+      </div>
+      {big && pdf && createPortal(
+        <div className="bf-back bpai-lb" onMouseDown={() => setBig(false)}>
+          <div className="bpai-lb-in" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="bpai-lb-paper"><PdfPaper bytes={pdf} /></div>
+            <aside className="bpai-lb-side">
+              <span className="bpai-badge">{kind === "faithful" ? <><Ico d={I.check} s={12} />Close to yours</> : <><Ico d={I.spark} s={12} />A fresh take</>}</span>
+              <h4>{p.name}</h4>
+              <p>{p.why}</p>
+              <ul className="bpai-facts">
+        <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
+        <li>{lay}</li><li>{FONT_NAME[p.font] ?? "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
+        {pics?.header_image && <li><i className="bpai-sw is-pic" style={{ backgroundImage: `url("${picSrc(pics.header_image)}")` }} />{BANNERS.find((x) => x.key === pics.header_key)?.label ?? "Your picture"}</li>}
+      </ul>
+              <div className="bpai-mail"><small>E-mail</small><b>{fillSample(p.email_subject, sv, false)}</b><span>{fillSample(p.mail_text.split(/\n{2,}/).slice(0, 2).join(" "), sv, false)}</span></div>
+              <span className="bf-sp" />
+              <button className="bf-btn is-primary bpai-use" onClick={() => { setBig(false); onUse(); }} disabled={!pics}><Ico d={I.check} s={14} />Use this one</button>
+              <button className="bf-btn" onClick={() => setBig(false)}><Ico d={I.left} s={14} />Back to both</button>
+            </aside>
+            <button className="bf-x bpai-lb-x" onClick={() => setBig(false)} aria-label="Close"><Ico d={I.x} s={18} /></button>
+          </div>
+        </div>,
+        document.body,
+      )}
       <ul className="bpai-facts">
         <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
-        <li>{lay}</li><li>{p.font === "serif" ? "Serif" : "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
+        <li>{lay}</li><li>{FONT_NAME[p.font] ?? "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
         {pics?.header_image && <li><i className="bpai-sw is-pic" style={{ backgroundImage: `url("${picSrc(pics.header_image)}")` }} />{BANNERS.find((x) => x.key === pics.header_key)?.label ?? "Your picture"}</li>}
       </ul>
       <div className="bpai-mail"><small>E-mail</small><b>{fillSample(p.email_subject, sv, false)}</b><span>{fillSample(p.mail_text.split(/\n{2,}/).slice(0, 2).join(" "), sv, false)}</span></div>
@@ -460,7 +502,7 @@ function AiImprove({ ent, current, onUse, onClose }: {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { void aiStatus().then(setSt); }, []);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".bpai-lb")) { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [onClose]);
@@ -479,7 +521,7 @@ function AiImprove({ ent, current, onUse, onClose }: {
     const r = await aiCall<{ observations: string; faithful: AiBp; fresh: AiBp }>("blueprint_improve", {
       current: { design: { ...plain, banner: header_image ? current.design.header_key || "custom" : "none", logo: logo_image ? "own" : "company" }, email_subject: current.email_subject, mail_text: current.mail_text },
       company: ent ? { name: ent.name, legal_name: ent.legal_name, website: ent.website } : null,
-      instructions: ask, files: files.map((f) => ({ name: f.name, type: f.type, data: f.data })),
+      instructions: ask, files: files.map((f) => ({ name: f.name, type: f.type, data: f.data, kind: f.kind, w: f.w, h: f.h })),
     });
     if ("error" in r) { setBusy(false); setErr(r.code === "ai_limit" || r.code === "ai_off" ? "AI isn't available right now." : r.error); void aiStatus().then(setSt); return; }
     const [pf, pr] = await Promise.all([picsOf(r.faithful, current.design, files), picsOf(r.fresh, current.design, files)]);
@@ -495,8 +537,8 @@ function AiImprove({ ent, current, onUse, onClose }: {
     <div className="bf-back bpai-back" onMouseDown={onClose}>
       <div className={`bpai ${res ? "has-res" : ""}`} role="dialog" aria-modal="true" aria-label="Improve with AI" onMouseDown={(e) => e.stopPropagation()}>
         <header className="bpai-h">
-          <span className="bpai-ico"><Ico d={I.spark} s={20} /></span>
-          <div><small>Invoice blueprint</small><h3>Improve with AI</h3></div>
+          <span className="bpai-ico"><Ico d={I.spark} s={22} /></span>
+          <div className="bpai-h-t"><small>Invoice blueprint</small><h3>Improve with AI</h3><p>Say what you want, add an invoice of yours, your logo or brand pictures — it designs two blueprints from them.</p></div>
           <span className="bf-sp" />
           <button className="bf-x" onClick={onClose} aria-label="Close"><Ico d={I.x} s={18} /></button>
         </header>
@@ -523,7 +565,7 @@ function AiImprove({ ent, current, onUse, onClose }: {
               {files.length > 0 && (
                 <div className="bpai-files">
                   {files.map((f, i) => (
-                    <figure key={i}><img src={f.preview} alt="" /><figcaption>{f.name}</figcaption><button onClick={() => setFiles((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Ico d={I.x} s={12} /></button></figure>
+                    <figure key={i}><img src={f.preview} alt="" /><em className={`bpai-kind is-${f.kind}`}>{f.kind === "document" ? "Your invoice · its style" : "Picture · can go on it"}</em><figcaption>{f.name}</figcaption><button onClick={() => setFiles((xs) => xs.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}><Ico d={I.x} s={12} /></button></figure>
                   ))}
                 </div>
               )}
@@ -562,10 +604,46 @@ function AiImprove({ ent, current, onUse, onClose }: {
   );
 }
 
+/** A segmented choice. */
+function Seg<T extends string>({ v, set, opts }: { v: T; set: (v: T) => void; opts: [T, string][] }) {
+  return <span className="bf-mini-seg">{opts.map(([k, t]) => <button key={k} className={v === k ? "is-on" : ""} onClick={() => set(k)}>{t}</button>)}</span>;
+}
+/** One of the blueprint's colours: swatches, any colour, and "Auto" / "None" when it may be unset. */
+function ColorRow({ label, hint, value, set, list, auto, none }: { label: string; hint: string; value: string; set: (c: string | null) => void; list: string[]; auto?: string; none?: boolean }) {
+  const v = (value || "").toLowerCase();
+  return (
+    <div className="bp-color">
+      <span className="bp-color-t"><b>{label}</b><small>{hint}</small></span>
+      <span className="bf-swatches">
+        {auto !== undefined && <button className={`bp-sw-auto ${!v ? "is-on" : ""}`} style={{ background: auto }} onClick={() => set(null)} title="Auto: a deep shade of the main colour">A</button>}
+        {none && <button className={`bp-sw-none ${!v ? "is-on" : ""}`} onClick={() => set(null)} title="None" aria-label="None" />}
+        {list.map((c) => <button key={c} className={v === c ? "is-on" : ""} style={{ background: c }} onClick={() => set(c)} aria-label={c} />)}
+        <label className={`bf-swatch-in ${v && !list.includes(v) ? "is-on" : ""}`} title="Another colour"><input type="color" value={/^#[0-9a-f]{6}$/i.test(v) ? v : auto ?? "#0a6f4d"} onChange={(e) => set(e.target.value)} aria-label="Another colour" /></label>
+      </span>
+      <code className="bf-hex">{(v || (auto ? "auto" : "none")).toUpperCase()}</code>
+    </div>
+  );
+}
+
 /* BASE 2026-11-30: the blueprint editor, redone — the whole screen: the steps on the left, the form in the middle (with the
    variables to insert and ready-made sentences), and what the client gets on the right, always (the real PDF, or the e-mail
    with a sample invoice's values). The e-mail can be plain text or a styled, branded card. */
 type Part = "layout" | "look" | "texts" | "email";
+/** BASE 2026-11-30 · ready-made page structures (layout + the finer look); colours, typeface and pictures stay as they are. */
+type Struct = Pick<PdfDesign, "layout" | "band_fill" | "summary" | "table_head" | "total_style" | "decor">;
+const STYLES: { k: string; t: string; s: string; v: Struct }[] = [
+  { k: "classic", t: "Classic", s: "Logo and details on top, a coloured rule at the foot", v: { layout: "classic", summary: "auto", table_head: "auto", total_style: "text", decor: "none" } },
+  { k: "band", t: "Colour band", s: "Your colour across the top, figures in a strip", v: { layout: "band", band_fill: "accent", summary: "auto", table_head: "auto", total_style: "text", decor: "none" } },
+  { k: "bold", t: "Bold dark", s: "A deep header, figures in cards, the total in a pill", v: { layout: "band", band_fill: "dark", summary: "cards", table_head: "solid", total_style: "pill", decor: "circle" } },
+  { k: "cards", t: "Cards", s: "A clean top and the key figures in cards", v: { layout: "classic", summary: "cards", table_head: "tint", total_style: "pill", decor: "none" } },
+  { k: "minimal", t: "Minimal", s: "Black on white, nothing else", v: { layout: "minimal", summary: "auto", table_head: "auto", total_style: "text", decor: "none" } },
+  { k: "editorial", t: "Editorial", s: "Quiet type with a strip of figures", v: { layout: "minimal", summary: "strip", table_head: "line", total_style: "text", decor: "none" } },
+];
+const sameStruct = (d: PdfDesign, v: Struct) => d.layout === v.layout && (d.summary ?? "auto") === v.summary && (d.table_head ?? "auto") === v.table_head
+  && (d.total_style ?? "text") === v.total_style && (d.decor ?? "none") === v.decor && (v.layout !== "band" || (d.band_fill ?? "accent") === v.band_fill);
+const DEEPS = ["#0e1630", "#14201b", "#1f2937", "#2b1d3a", "#3b1f1a", "#0b3b2c"];
+const HIGHLIGHTS = ["#c6f432", "#ffd23f", "#ff7a59", "#5eead4", "#f472b6", "#a78bfa"];
+const FONT_NAME: Record<string, string> = { sans: "Sans", serif: "Serif", geometric: "Geometric" };
 type FieldK = "notes" | "pay_text" | "footer" | "subject" | "body";
 function VarPalette({ onPick, target, sample }: { onPick: (k: string) => void; target: string; sample: Record<string, string> }) {
   const [g, setG] = useState(VAR_GROUPS[0].k);
@@ -670,8 +748,8 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   );
   const from = ent ? (ent.name || ent.legal_name) : null;
   const PARTS: { k: Part; t: string; q: string; help: string; ic: string; sum: string }[] = [
-    { k: "layout", t: "Layout", q: "How the page is arranged", help: "Pick a layout — the preview on the right is the real PDF your clients get.", ic: I.layout, sum: layoutName(d.layout) },
-    { k: "look", t: "Look", q: "Pictures, colour, typeface and language", help: "A banner and your logo make it yours; the colour runs through the headings and the totals; the language sets every printed word.", ic: I.brush, sum: `${d.header_image ? `${BANNERS.find((x) => x.key === d.header_key)?.label ?? "Picture"} · ` : ""}${d.font === "serif" ? "Serif" : "Sans"} · ${lang === "es" ? "Spanish" : "English"}` },
+    { k: "layout", t: "Layout", q: "How the page is arranged", help: "Start from a style, then fine-tune it — the preview on the right is the real PDF your clients get.", ic: I.layout, sum: STYLES.find((x) => sameStruct(d, x.v))?.t ?? `${layoutName(d.layout)} · custom` },
+    { k: "look", t: "Look", q: "Pictures, colour, typeface and language", help: "A banner and your logo make it yours; the colour runs through the headings and the totals; the language sets every printed word.", ic: I.brush, sum: `${d.header_image ? `${BANNERS.find((x) => x.key === d.header_key)?.label ?? "Picture"} · ` : ""}${FONT_NAME[d.font] ?? "Sans"} · ${lang === "es" ? "Spanish" : "English"}` },
     { k: "texts", t: "Texts", q: "What the invoice says", help: "Explain what it's for: insert the hours by service and the days, or the products and when they arrived — filled in from the Calendar.", ic: I.text, sum: [d.notes && "Note", d.pay_text && "How to pay", d.footer && "Footer"].filter(Boolean).join(" · ") || "Standard" },
     { k: "email", t: "E-mail", q: "The e-mail that carries it", help: "Used when a workflow doesn't pick a Marketing template. Reminders before and after the due date bring their own short text.", ic: I.mail, sum: styled ? "Styled" : "Plain text" },
   ];
@@ -714,8 +792,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   const hKey = (Object.keys(BANNER_H) as (keyof typeof BANNER_H)[]).reduce((a, k) => (Math.abs(BANNER_H[k] - (d.header_h || BANNER_H.medium)) < Math.abs(BANNER_H[a] - (d.header_h || BANNER_H.medium)) ? k : a), "medium");
   const applyAi = (p: AiBp, pics: Pics) => {
     setB((x) => ({ ...x, name: (x.name ?? "").trim() || p.name, email_subject: p.email_subject,
-      design: { ...x.design!, layout: p.layout, accent: p.accent, font: p.font, lang: p.lang, title: p.title, show_logo: p.show_logo, show_due: p.show_due, show_contact: p.show_contact,
-        notes: p.notes, pay_text: p.pay_text, footer: p.footer, mail_style: p.mail_style, mail_summary: p.mail_summary, ...pics } }));
+      design: { ...x.design!, ...designOfAi(p), mail_style: p.mail_style, mail_summary: p.mail_summary, ...pics } }));
     setMailText(p.mail_text);
     setAiOpen(false);
     toast("Proposal in place — look it over and Save");
@@ -731,12 +808,12 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
     <Wizard className="is-bp" icon={I.doc} eyebrow={b.id ? "Invoice blueprint" : "New invoice blueprint"} onClose={onClose} steps={steps} at={pi} onAt={(n) => setPart(PARTS[n].k)} canNext
       title={<input className="bf-title-in" value={b.name ?? ""} placeholder={`${layoutName(d.layout)} · ${lang === "es" ? "ES" : "EN"}`} onChange={(e) => setB({ ...b, name: e.target.value })} aria-label="Blueprint name" title="Blueprint name" />}
       head={<>
-        <button className="bpai-open" onClick={() => setAiOpen(true)}><Ico d={I.spark} s={15} />Improve with AI</button>
+        <button className="bpai-open" onClick={() => setAiOpen(true)}><span className="bpai-open-in"><Ico d={I.spark} s={16} /><b>Improve with AI</b></span></button>
         {usedBy ? <span className="bf-state">Used by {usedBy}</span> : null}
         <button className={`bf-check ${def ? "is-on" : ""}`} onClick={() => setDef(!def)} disabled={!!init.is_default}><i><Ico d={I.check} s={12} /></i>Default</button>
         {b.id && <button className="bf-btn is-danger" onClick={() => void del()} disabled={busy} title="Delete blueprint"><Ico d={I.trash} s={14} /></button>}
       </>}
-      railFoot={<button className="bpai-rail" onClick={() => setAiOpen(true)}><span><Ico d={I.spark} s={16} /></span><b>Improve with AI</b><small>Two proposals from what you ask, your pictures or an invoice of yours</small></button>}
+      railFoot={<button className="bpai-rail" onClick={() => setAiOpen(true)}><span className="bpai-rail-in"><span className="bpai-rail-ico"><Ico d={I.spark} s={18} /></span><b>Improve with AI</b><small>Two designs from what you ask, your logo or an invoice of yours</small><em>Try it <Ico d={I.right} s={12} /></em></span></button>}
       below={(part === "texts" || part === "email") ? <VarPalette onPick={pick} target={FIELD_NAME[tgt]} sample={sample} /> : null}
       foot={<>
         {err && <span className="bf-msg is-err">{err}</span>}
@@ -783,16 +860,31 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
       }>
       {aiOpen && <AiImprove ent={ent} current={{ design: d, email_subject: b.email_subject ?? "", mail_text: mailText }} onUse={applyAi} onClose={() => setAiOpen(false)} />}
       <div className="bp-form" key={part}>
-            {part === "layout" && (
-              <div className="bf-layouts is-big">
-                {(["classic", "band", "minimal"] as const).map((l) => (
-                  <button key={l} className={d.layout === l ? "is-on" : ""} onClick={() => setD({ layout: l })}>
-                    <BpThumb d={{ ...d, layout: l }} ent={ent} /><b>{layoutName(l)}</b>
-                    <small>{l === "classic" ? "Logo and details on top, a coloured rule at the foot" : l === "band" ? "A band of your colour across the top" : "Black on white, nothing else"}</small>
-                  </button>
-                ))}
+            {part === "layout" && <>
+              <div className="bp-styles">
+                {STYLES.map((x) => {
+                  const on = sameStruct(d, x.v);
+                  return (
+                    <button key={x.k} className={on ? "is-on" : ""} onClick={() => setD(x.v)}>
+                      <span className="bp-style-pic"><BpThumb d={{ ...d, ...x.v }} ent={ent} /></span>
+                      <span className="bp-style-t"><b>{x.t}</b><small>{x.s}</small></span>
+                      <i className="bp-style-dot"><Ico d={I.check} s={12} /></i>
+                    </button>
+                  );
+                })}
               </div>
-            )}
+              <section className="bf-sec bp-tune">
+                <h5 className="bf-h5row">Fine-tune<small>Each part of the page on its own</small></h5>
+                <div className="bp-tune-grid">
+                  <span><small>Top of the page</small><Seg v={d.layout} set={(v) => setD({ layout: v })} opts={[["classic", "Classic"], ["band", "Band"], ["minimal", "Minimal"]]} /></span>
+                  {d.layout === "band" && !d.header_image && <span><small>Band colour</small><Seg v={d.band_fill ?? "accent"} set={(v) => setD({ band_fill: v })} opts={[["accent", "Main colour"], ["dark", "Deep colour"]]} /></span>}
+                  {d.layout === "band" && !d.header_image && <span><small>Circle on the band</small><Seg v={d.decor ?? "none"} set={(v) => setD({ decor: v })} opts={[["none", "No"], ["circle", "Yes"]]} /></span>}
+                  <span><small>Key figures</small><Seg v={d.summary ?? "auto"} set={(v) => setD({ summary: v })} opts={[["auto", "Auto"], ["none", "None"], ["strip", "Strip"], ["cards", "Cards"]]} /></span>
+                  <span><small>Table head</small><Seg v={d.table_head ?? "auto"} set={(v) => setD({ table_head: v })} opts={[["auto", "Auto"], ["line", "Line"], ["tint", "Tint"], ["solid", "Solid"]]} /></span>
+                  <span><small>Total</small><Seg v={d.total_style ?? "text"} set={(v) => setD({ total_style: v })} opts={[["text", "Text"], ["pill", "Pill"]]} /></span>
+                </div>
+              </section>
+            </>}
             {part === "look" && <>
               <section className="bf-sec">
                 <h5 className="bf-h5row">Banner<small>A picture across the top — pick one or use your own</small></h5>
@@ -843,16 +935,18 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
                 {picErr && <p className="bf-msg is-err">{picErr}</p>}
               </section>
               <section className="bf-sec">
-                <h5 className="bf-h5row">Colour<code className="bf-hex">{d.accent.toUpperCase()}</code></h5>
-                <div className="bf-swatches is-big">
-                  {ACCENTS.map((c) => <button key={c} className={d.accent.toLowerCase() === c ? "is-on" : ""} style={{ background: c }} onClick={() => setD({ accent: c })} aria-label={c} />)}
-                  <label className={`bf-swatch-in ${ACCENTS.includes(d.accent.toLowerCase()) ? "" : "is-on"}`} title="Another colour"><input type="color" value={/^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent : "#0a6f4d"} onChange={(e) => setD({ accent: e.target.value })} aria-label="Another colour" /></label>
+                <h5 className="bf-h5row">Colours<small>Main · deep · highlight</small></h5>
+                <div className="bp-colors">
+                  <ColorRow label="Main" hint="Titles, rules and the total" value={d.accent} set={(c) => setD({ accent: c ?? "#0a6f4d" })} list={ACCENTS} />
+                  <ColorRow label="Deep" hint="Dark band, solid table head, total pill" value={d.dark ?? ""} auto={shadeHex(d.accent, -0.62)} set={(c) => setD({ dark: c ?? undefined })} list={DEEPS} />
+                  <ColorRow label="Highlight" hint="The total's card, the number on a dark band" value={d.accent2 ?? ""} set={(c) => setD({ accent2: c ?? undefined })} list={HIGHLIGHTS} none />
                 </div>
               </section>
               <section className="bf-sec">
                 <h5>Typeface</h5>
-                <div className="bf-fonts">
-                  <button className={d.font !== "serif" ? "is-on" : ""} onClick={() => setD({ font: "sans" })}><b style={{ fontFamily: "Helvetica, Arial, sans-serif" }}>Aa</b><small>Sans · modern</small></button>
+                <div className="bf-fonts is-three">
+                  <button className={d.font === "sans" || !d.font ? "is-on" : ""} onClick={() => setD({ font: "sans" })}><b style={{ fontFamily: "Helvetica, Arial, sans-serif" }}>Aa</b><small>Sans · neutral</small></button>
+                  <button className={d.font === "geometric" ? "is-on" : ""} onClick={() => setD({ font: "geometric" })}><b style={{ fontFamily: "Poppins, 'Avenir Next', 'Century Gothic', sans-serif" }}>Aa</b><small>Geometric · modern</small></button>
                   <button className={d.font === "serif" ? "is-on" : ""} onClick={() => setD({ font: "serif" })}><b style={{ fontFamily: "'Times New Roman', Times, serif" }}>Aa</b><small>Serif · classic</small></button>
                 </div>
               </section>
@@ -878,8 +972,9 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
                   <textarea rows={4} value={d.notes} placeholder={lang === "es" ? "Gracias por confiar en nosotros." : "Thank you for your business."} onChange={(e) => setD({ notes: e.target.value })} {...focusProps("notes")} />
                 </label>
                 <div className="bf-quick"><small>Ready-made</small>{QUICK_TEXTS[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("notes", q.text)}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
-                <label className={`bf-f ${tgt === "pay_text" ? "is-target" : ""}`}><span>How to pay <em>empty = “Pay to IBAN …”</em></span>
-                  <textarea rows={2} value={d.pay_text} placeholder={lang === "es" ? "Pagar a IBAN {{iban}}" : "Pay to IBAN {{iban}}"} onChange={(e) => setD({ pay_text: e.target.value })} {...focusProps("pay_text")} />
+                <div className="bp-pay-where"><small>How to pay goes</small><Seg v={d.pay_style ?? "box"} set={(v) => setD({ pay_style: v })} opts={[["box", "In a box beside the totals"], ["text", "As a line under the note"]]} /></div>
+                <label className={`bf-f ${tgt === "pay_text" ? "is-target" : ""}`}><span>How to pay <em>empty = IBAN and the invoice number as reference</em></span>
+                  <textarea rows={2} value={d.pay_text} placeholder={lang === "es" ? "IBAN {{iban}}\nReferencia: {{invoice_number}}" : "IBAN {{iban}}\nReference: {{invoice_number}}"} onChange={(e) => setD({ pay_text: e.target.value })} {...focusProps("pay_text")} />
                 </label>
                 <div className="bf-quick"><small>Ready-made</small>{QUICK_PAY[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("pay_text", q.text, "\n")}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
               </section>

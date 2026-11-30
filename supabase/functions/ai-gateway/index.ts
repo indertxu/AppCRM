@@ -71,7 +71,7 @@ async function claude(meter: Spend[], body: Record<string, unknown>): Promise<an
 // Cost (asked by the user: as cheap as it can be): Haiku 5.5 by default ($0.10 / $0.50 per M tokens, ~20× cheaper than Sonnet);
 // a short fixed brief; the company's set-up sent compact (only the fields that matter, no empties); attachments arrive as
 // small JPEGs (the app shrinks pictures to ≤1200 px and turns a PDF into a picture of its first page); output capped.
-// A try costs ≈ 5k tokens in + 1.5k out ≈ $0.001–0.002.
+// (Was Haiku: a try ≈ 5k tokens in + 1.5k out ≈ $0.001–0.002. Now Sonnet 5.5 by default, see BP_MODEL.)
 // BASE 2026-11-30 · a dedicated agent: a long fixed brief (AGENT: what the app can draw, the banner library, the variables,
 // Spanish invoice practice, how to read their files, the two proposals) cached with the tool (Haiku 5.5 caches from 512
 // tokens; a repeat within 5 min reads it at 0.1×), so it knows the job without the per-call text growing.
@@ -79,7 +79,7 @@ async function claude(meter: Spend[], body: Record<string, unknown>): Promise<an
 const AGENT = `You are Next's invoice design agent. Next is a Spanish billing app: companies design an invoice "blueprint" (how the PDF looks and the e-mail that carries it) and the app fills it per invoice. You never draw anything yourself: you choose the settings of the \`blueprints\` tool and the app renders them. Always answer with exactly one call to that tool, holding two blueprints.
 
 ## What the app draws (A4 PDF, standard fonts only)
-- Fonts: "sans" = Helvetica (modern, clean), "serif" = Times (classic, formal, law/finance/architecture). Nothing else exists.
+- Fonts: "sans" = Helvetica (neutral, clean), "serif" = Times (classic, formal: law, finance, architecture), "geometric" = Poppins (rounded geometric sans like Poppins, Montserrat, Gilroy, Circular, Futura: startups, tech, creative, modern brands). Nothing else exists.
 - Layouts:
   - classic: big title in the accent colour at top-left with the number under it; logo and the issuer's details right-aligned at top-right; "Bill to" + issue/due dates; lines table with an accent rule; totals right with the total in accent; a 4pt accent strip at the foot of every page.
   - band: a full-width block across the top (the accent colour, or the banner picture) with the title and number in it and the logo on the right; then two columns "From" / "Bill to"; a grey strip with number, date, due date and total; table header tinted with the accent.
@@ -96,10 +96,18 @@ const AGENT = `You are Next's invoice design agent. Next is a Spanish billing ap
   - imgN: an attached picture used as the banner — only a photo or brand image, never a scanned invoice, a screenshot or a logo.
   - keep: leave what they have. none: no picture.
 - Logo: "keep" (what they have), "company" (the issuing company's logo), or imgN when attachment N is clearly a logo (a mark/wordmark on a plain or transparent background).
+- The finer look (use these to match an invoice they attach):
+  - dark (#rrggbb): a deep second colour (navy, charcoal, forest, burgundy). Fills the band when band_fill is "dark", the table head when table_head is "solid" and the total box when total_style is "pill". If their brand has no deep colour, a very dark shade of the accent.
+  - accent2 (#rrggbb, or '' for none): a highlight colour (lime, coral, gold…). Colours the number line on a dark band, the total's card, the amount in the total pill and the strip at the foot.
+  - band_fill: "accent" | "dark" — the band's colour (band layout, no banner picture).
+  - summary: "auto" (band → strip; classic/minimal → issue and due dates beside the client) | "none" | "strip" (a grey row: number, date, due date, total) | "cards" (rounded cards: due date, the period's hours and/or units, and the total in a card filled with accent2 or the accent).
+  - table_head: "auto" | "line" (a coloured rule) | "tint" (a light accent bar) | "solid" (a rounded bar in the dark colour with white labels).
+  - total_style: "text" (total in the accent under a rule) | "pill" (the total in a rounded dark box, the amount in accent2).
+  - decor: "none" | "circle" (a big soft circle on the band, top right — a modern touch for dark bands).
 - Colour (accent): titles, rules, the total, the table header tint and the e-mail header. Use a confident, readable colour: dark enough for white text (band without picture) and never pale yellow, light grey or neon on white. Give a #rrggbb.
 - Texts printed by the app, never repeat them in notes: issuer and client names, tax IDs, address, invoice number, dates, lines, net, VAT and total, page numbers.
-- notes: under the totals, about 9 pt, wraps; keep it to ≤ 8 short lines. Typical: what the invoice is for + a breakdown variable on its own line.
-- pay_text: one or two lines on how to pay. Empty = the app prints "Pay to IBAN …".
+- notes: under the totals, full width, about 9 pt; ≤ 10 short lines. The app formats it: a line ending in ":" prints as a small bold heading, a line starting with "• " (and every line of the list variables) as a bullet, other lines as soft text. So structure it: an optional one-line intro, then for each breakdown a heading line ("Trabajo realizado en {{period}}:") followed by the variable on its own line ({{work_breakdown}}), then e.g. "Total de horas: {{hours_total}}".
+- pay_text: printed in a "How to pay" box beside the totals (pay_style "box", the default): 1–3 short lines, the first one bold — e.g. "IBAN {{iban}}\nReferencia: {{invoice_number}}" or "Transferencia a {{iban}}\nIndica la referencia {{invoice_number}}". The due date is added by the app unless the text says it. Empty = "IBAN {{iban}} / Reference {{invoice_number}}". pay_style "text" puts it as a plain line under the notes instead (only if asked).
 - footer: at the foot of every page, 7.5 pt, at most 3 lines (~110 characters per line). Legal mentions go here.
 - title: '' prints Factura / Invoice; set it only when it adds something ("Factura de servicios", "Factura proforma" only if asked).
 
@@ -122,26 +130,55 @@ English invoices (lang "en"): footer with company registration "[Registered in �
 - Spanish tone: tú for friendly/modern brands, usted for formal ones (be consistent across invoice notes and e-mail). No emojis in subjects.
 
 ## Reading attachments (img1..img3)
-- An invoice of theirs: copy its spirit, not its data. Accent = its dominant brand colour (estimate the hex). Coloured block across the top → band; logo + details at top with white background → classic; type-only, lots of white → minimal. Serif headings → serif. Copy which sections it has (thank-you line, payment line, legal footer) and its tone. If it has a picture header, give the faithful proposal a banner (an attached photo if there is one, else the closest library banner).
+Each attachment is labelled: "document" = a page of an invoice or a PDF (NEVER a banner or a logo), or "picture W×H".
+- An invoice of theirs: reproduce its look with the tokens, not its data:
+  - a coloured or dark block across the top → layout "band"; its colour: the brand colour → band_fill "accent"; navy/black/charcoal → band_fill "dark" and dark = that colour; a big circle or shape on it → decor "circle".
+  - logo + details on white at the top → "classic"; type only, lots of white, thin rules → "minimal".
+  - boxes/cards with figures (due date, units, hours, amount due) → summary "cards"; a grey row with number/date/total → "strip".
+  - a dark filled table header → table_head "solid"; a light tinted one → "tint"; a rule → "line".
+  - the total in a dark box → total_style "pill"; a second bright colour (lime, coral…) → accent2.
+  - rounded geometric type → font "geometric"; serif headings → "serif"; else "sans".
+  - accent = its brand colour; estimate every hex from the picture.
+  - Copy which sections it has (thank-you line, details of the period, payment line, legal footer) and its tone, rewritten with variables.
+  - A photo header on their invoice → banner: an attached picture if there is one, else the closest library banner. Never the invoice itself.
 - A logo: set logo to that imgN in both proposals and take the accent from it.
 - A photo or brand picture: candidate banner (imgN).
-- Never copy names, tax IDs, IBANs, addresses or registry data from attachments; never mention the attached company's name in texts — use {{issuer}}.
+- Never copy names, tax IDs, IBANs, invoice numbers, amounts, addresses or registry data from attachments; never mention the attached company's name in texts — use {{issuer}}.
 - observations: ≤ 2 sentences in the blueprint's language on what you took from them (colour, layout, tone); '' when nothing was attached and nothing was asked.
+
+## The request comes first
+Do literally what they ask; when it conflicts with anything in this guide, the request wins.
+- "keep / mantén" the logo → logo "keep"; the header picture / cabecera → banner "keep" (or, if they have none and an invoice is attached, its header look via band_fill/decor) in BOTH proposals.
+- "like my invoice / como mi factura (adjunta)" with an invoice attached → BOTH proposals copy that invoice's structure and colours (layout, band_fill, dark, accent2, summary, table_head, total_style, font, decor); faithful is as exact as the tokens allow, fresh is the same structure with one different idea (another palette, a banner, or another typeface).
+- "explain the hours / days worked" → notes with {{work_breakdown}} (and {{hours_total}}); "explain the products shipped" → {{products_breakdown}} (and {{units_total}}); both → both lists, each with its own lead-in.
+- Their language: write every text in the blueprint's language unless they ask for another.
+
+## Variables in every text
+Wherever a text names the client, the contact, the invoice number, a total, a date, the period, the IBAN, the hours, the services or the products, write the variable, never a value: "Hola {{first_name}}", "factura {{invoice_number}} por {{invoice_total}}", "vence el {{due_date}}", "Transferencia a {{iban}} · ref. {{invoice_number}}", "trabajo de {{period}}". pay_text always has {{iban}} (and usually {{invoice_number}} as the reference). The e-mail subject always has {{invoice_number}}.
 
 ## The two proposals
 - faithful: keeps their layout, accent, font and language unless the request or attachments say otherwise; improves wording, adds the right breakdown, a proper footer and a better e-mail. If they attached an invoice, faithful = as close to that invoice as the app allows.
-- fresh: a clearly different, still professional direction (another layout and banner, possibly another font/accent) that suits the same business. Give it a banner unless the request is to keep things plain.
-- Both: name ≤ 40 characters ("Banda aurora · ES" style), why = 1–2 sentences for the user in their language on what changed and why. Follow the user's request above everything else in this guide.
+- fresh: a clearly different, still professional direction (another layout, look tokens and banner, possibly another font/accent) that suits the same business — unless the request says to copy an attached invoice (see above).
+- Both: name ≤ 40 characters ("Banda oscura · ES" style), why = 1–2 sentences for the user in their language on what you did with their request.
 
 ## Before answering, check
-accent is #rrggbb and readable · banner fits the layout and tone (dark banners carry white headings; light ones dark headings) · no invented data · variables spelled exactly · notes ≤ 8 lines, footer ≤ 3 lines · e-mail in the blueprint's language · both proposals complete.`;
-const BP_MODEL = Deno.env.get("AI_MODEL_BLUEPRINT") || "claude-haiku-5-5";
+the request is done, point by point · accent / dark / accent2 are #rrggbb (accent2 may be '') and readable · no "document" attachment used as banner or logo · banner fits the layout and tone · no invented or copied data, variables everywhere a value would go, spelled exactly · notes ≤ 8 lines, footer ≤ 3 lines · e-mail in the blueprint's language · both proposals complete.`;
+// Sonnet 5.5 (asked by the user 2026-11-30: the invoice must come out right; ≈ $0.02–0.04 a try instead of ≈ $0.002 on Haiku)
+const BP_MODEL = Deno.env.get("AI_MODEL_BLUEPRINT") || "claude-sonnet-5-5";
 const BP_PROPS = {
   name: { type: "string", description: "≤40 chars" },
   why: { type: "string", description: "1-2 sentences for the user, their language" },
   layout: { type: "string", enum: ["classic", "band", "minimal"], description: "classic: details on top, coloured rule at foot · band: accent band across the top · minimal: black on white" },
   accent: { type: "string", description: "#rrggbb" },
-  font: { type: "string", enum: ["sans", "serif"] },
+  font: { type: "string", enum: ["sans", "serif", "geometric"] },
+  dark: { type: "string", description: "#rrggbb deep colour" },
+  accent2: { type: "string", description: "#rrggbb highlight, or ''" },
+  band_fill: { type: "string", enum: ["accent", "dark"] },
+  summary: { type: "string", enum: ["auto", "none", "strip", "cards"] },
+  table_head: { type: "string", enum: ["auto", "line", "tint", "solid"] },
+  total_style: { type: "string", enum: ["text", "pill"] },
+  decor: { type: "string", enum: ["none", "circle"] },
+  pay_style: { type: "string", enum: ["box", "text"] },
   lang: { type: "string", enum: ["es", "en"] },
   title: { type: "string", description: "heading; '' = Factura/Invoice" },
   show_logo: { type: "boolean" }, show_due: { type: "boolean" }, show_contact: { type: "boolean" },
@@ -165,38 +202,57 @@ const BP_TOOL = {
     type: "object",
     properties: {
       observations: { type: "string", description: "≤2 sentences: what you took from the attachments/request; '' if nothing" },
-      faithful: { type: "object", description: "Keeps their layout, colour, font, language unless asked; better wording; follows the attachments' style", properties: BP_PROPS, required: BP_REQ },
-      fresh: { type: "object", description: "Independent fresh take, still professional", properties: BP_PROPS, required: BP_REQ },
+      faithful: { type: "object", description: "See the brief", properties: BP_PROPS, required: BP_REQ },
+      fresh: { type: "object", description: "See the brief", properties: BP_PROPS, required: BP_REQ },
     },
     required: ["observations", "faithful", "fresh"],
   },
 };
 const HEX = /^#[0-9a-f]{6}$/i;
 const BANNERS = ["keep", "none", "aurora", "waves", "contour", "prism", "sunset", "linen", "gold"];
-const clean = (x: any, cur: any) => {
+const pick = <T extends string>(v: unknown, list: readonly T[], fb: T): T => (list.includes(v as T) ? (v as T) : fb);
+/** The attachments a proposal may put on the invoice: pictures (not a page of an invoice / a PDF, not portrait like a page). */
+const usable = (files: InFile[]) => (k: unknown, asBanner: boolean) => {
+  const m = /^img([1-3])$/.exec(String(k ?? ""));
+  if (!m) return false;
+  const f = files[Number(m[1]) - 1];
+  if (!f || f.kind === "document") return false;
+  if (asBanner && Number(f.h) > 0 && Number(f.w) > 0 && Number(f.h) > Number(f.w) * 0.9) return false;
+  return true;
+};
+const clean = (x: any, cur: any, ok: (k: unknown, asBanner: boolean) => boolean = () => false) => {
   const s = (v: unknown, max = 2000) => String(v ?? "").slice(0, max);
+  const hex = (v: unknown) => (HEX.test(String(v ?? "")) ? String(v).toLowerCase() : "");
   return {
     name: s(x?.name, 60), why: s(x?.why, 400),
     layout: ["classic", "band", "minimal"].includes(x?.layout) ? x.layout : cur?.layout ?? "classic",
     accent: HEX.test(String(x?.accent ?? "")) ? String(x.accent).toLowerCase() : cur?.accent ?? "#0a6f4d",
-    font: x?.font === "serif" ? "serif" : "sans", lang: x?.lang === "en" ? "en" : "es",
+    font: pick(x?.font, ["sans", "serif", "geometric"] as const, "sans"), lang: x?.lang === "en" ? "en" : "es",
+    dark: hex(x?.dark), accent2: hex(x?.accent2),
+    band_fill: pick(x?.band_fill, ["accent", "dark"] as const, "accent"),
+    summary: pick(x?.summary, ["auto", "none", "strip", "cards"] as const, "auto"),
+    table_head: pick(x?.table_head, ["auto", "line", "tint", "solid"] as const, "auto"),
+    total_style: pick(x?.total_style, ["text", "pill"] as const, "text"),
+    decor: pick(x?.decor, ["none", "circle"] as const, "none"),
+    pay_style: pick(x?.pay_style, ["box", "text"] as const, "box"),
     title: s(x?.title, 40), show_logo: x?.show_logo !== false, show_due: x?.show_due !== false, show_contact: x?.show_contact !== false,
     notes: s(x?.notes, 900), pay_text: s(x?.pay_text, 400), footer: s(x?.footer, 400),
     email_subject: s(x?.email_subject, 160), mail_style: x?.mail_style === "styled" ? "styled" : "plain", mail_summary: x?.mail_summary !== false, mail_text: s(x?.mail_text, 3000),
-    banner: BANNERS.includes(x?.banner) || /^img[1-3]$/.test(String(x?.banner)) ? x.banner : "keep",
+    banner: BANNERS.includes(x?.banner) || ok(x?.banner, true) ? x.banner : "keep",
     banner_h: Math.max(80, Math.min(200, Number(x?.banner_h) || 130)),
-    logo: ["keep", "company"].includes(x?.logo) || /^img[1-3]$/.test(String(x?.logo)) ? x.logo : "keep",
+    logo: ["keep", "company"].includes(x?.logo) || ok(x?.logo, false) ? x.logo : "keep",
   };
 };
 /** Only what matters, no empties (fewer tokens). */
 const compact = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== "" && v !== null && v !== undefined).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 900) : v]));
-interface InFile { name?: string; type?: string; data?: string }
+interface InFile { name?: string; type?: string; data?: string; kind?: "document" | "image"; w?: number; h?: number }
 async function blueprintImprove(b: any, meter: Spend[]) {
   const cur = b?.current ?? {};
   const d = cur.design ?? {};
   const setup = compact({
     layout: d.layout, accent: d.accent, font: d.font, lang: d.lang, title: d.title, show_logo: d.show_logo, show_due: d.show_due, show_contact: d.show_contact,
     notes: d.notes, pay_text: d.pay_text, footer: d.footer, email_subject: cur.email_subject, mail_style: d.mail_style, mail_text: cur.mail_text,
+    dark: d.dark, accent2: d.accent2, band_fill: d.band_fill, summary: d.summary, table_head: d.table_head, total_style: d.total_style, decor: d.decor,
     banner: typeof d.banner === "string" ? d.banner.slice(0, 20) : undefined, banner_h: d.banner && d.banner !== "none" ? d.header_h : undefined, logo: typeof d.logo === "string" ? d.logo.slice(0, 10) : undefined,
   });
   const files: InFile[] = (Array.isArray(b?.files) ? b.files : []).slice(0, 3);
@@ -204,7 +260,7 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   for (const [i, f] of files.entries()) {
     const data = String(f?.data ?? "");
     if (!data || data.length > 3_000_000) continue;
-    if (/^image\/(png|jpeg|webp)$/.test(String(f.type))) { content.push({ type: "text", text: `img${i + 1}:` }); content.push({ type: "image", source: { type: "base64", media_type: f.type, data } }); }
+    if (/^image\/(png|jpeg|webp)$/.test(String(f.type))) { content.push({ type: "text", text: `img${i + 1} (${f.kind === "document" ? "document" : `picture ${Number(f.w) || "?"}×${Number(f.h) || "?"}`}):` }); content.push({ type: "image", source: { type: "base64", media_type: f.type, data } }); }
   }
   const ent = b?.company ?? {};
   const ask = String(b?.instructions ?? "").trim().slice(0, 1500);
@@ -215,7 +271,7 @@ async function blueprintImprove(b: any, meter: Spend[]) {
     `Request: ${ask || "make it look and read better"}`,
   ].filter(Boolean).join("\n") });
   const out = await claude(meter, {
-    model: BP_MODEL, max_tokens: 2500,
+    model: BP_MODEL, max_tokens: 3500,
     // the agent's brief is fixed and long: it's cached (with the tool) so a repeat try within 5 min reads it at 0.1×
     system: [{ type: "text", text: AGENT, cache_control: { type: "ephemeral" } }],
     tools: [BP_TOOL], tool_choice: { type: "tool", name: BP_TOOL.name },
@@ -224,7 +280,7 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   const use = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === BP_TOOL.name)?.input;
   if (!use?.faithful || !use?.fresh) throw new Error("Claude gave no blueprints — try again.");
   const u = out?.usage ?? {};
-  return { observations: String(use.observations ?? "").slice(0, 400), faithful: clean(use.faithful, d), fresh: clean(use.fresh, d), model: out?.model ?? BP_MODEL,
+  return { observations: String(use.observations ?? "").slice(0, 400), faithful: clean(use.faithful, d, usable(files)), fresh: clean(use.fresh, d, usable(files)), model: out?.model ?? BP_MODEL,
     tokens: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0 } };
 }
 

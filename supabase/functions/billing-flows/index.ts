@@ -29,7 +29,9 @@
 // =====================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } from "https://esm.sh/pdf-lib@1.17.1";
+import fontkit from "https://esm.sh/@pdf-lib/fontkit@1.1.1";
 import { GALLERY } from "./gallery.ts";
+import { FONTS } from "./fonts.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -230,7 +232,7 @@ interface PdfDesign {
   accent?: string;
   lang?: "en" | "es";
   title?: string;
-  font?: "sans" | "serif";
+  font?: "sans" | "serif" | "geometric";
   show_logo?: boolean;
   show_due?: boolean;
   show_contact?: boolean;
@@ -243,6 +245,18 @@ interface PdfDesign {
   header_h?: number;
   header_tone?: "dark" | "light";
   logo_image?: string;
+  /** BASE 2026-11-30 · the finer look (so a blueprint can follow an invoice of theirs): a deep second colour (band, solid table
+   *  head, total pill), a highlight colour (number on the band, the total's card / pill, the foot strip), the band's fill, the
+   *  key figures (none / a strip / cards), the table head (line / tint / solid), the total (text / pill), a circle on the band. */
+  dark?: string;
+  accent2?: string;
+  band_fill?: "accent" | "dark";
+  summary?: "auto" | "none" | "strip" | "cards";
+  table_head?: "auto" | "line" | "tint" | "solid";
+  total_style?: "text" | "pill";
+  decor?: "none" | "circle";
+  /** "box" (default): how to pay in a box beside the totals; "text": a line under the notes. */
+  pay_style?: "box" | "text";
 }
 interface PdfEntity {
   name?: string; legal_name?: string; tax_id?: string; street?: string; postal_code?: string; city?: string; province?: string;
@@ -255,8 +269,8 @@ interface PdfInvoice {
   lines: PdfLine[];
 }
 const PDF_TXT = {
-  en: { invoice: "Invoice", billTo: "Bill to", from: "From", issued: "Issued", due: "Due", number: "Number", desc: "Description", qty: "Quantity", price: "Price", amount: "Amount", net: "Subtotal", tax: "Tax", total: "Total", vat: "VAT", page: "Page", of: "of", payTo: "Pay to" },
-  es: { invoice: "Factura", billTo: "Facturar a", from: "Emisor", issued: "Fecha", due: "Vencimiento", number: "Número", desc: "Concepto", qty: "Cantidad", price: "Precio", amount: "Importe", net: "Base imponible", tax: "IVA", total: "Total", vat: "NIF", page: "Página", of: "de", payTo: "Pagar a" },
+  en: { invoice: "Invoice", billTo: "Bill to", from: "From", issued: "Issued", due: "Due", number: "Number", desc: "Description", qty: "Quantity", price: "Price", amount: "Amount", net: "Subtotal", tax: "Tax", total: "Total", vat: "VAT", page: "Page", of: "of", payTo: "Pay to", howToPay: "How to pay", ref: "Reference", hours: "Hours", units: "Units", amountDue: "Amount due" },
+  es: { invoice: "Factura", billTo: "Facturar a", from: "Emisor", issued: "Fecha", due: "Vencimiento", number: "Número", desc: "Concepto", qty: "Cantidad", price: "Precio", amount: "Importe", net: "Base imponible", tax: "IVA", total: "Total", vat: "NIF", page: "Página", of: "de", payTo: "Pagar a", howToPay: "Cómo pagar", ref: "Referencia", hours: "Horas", units: "Unidades", amountDue: "Total a pagar" },
 };
 const UNIT_TXT: Record<string, { en: [string, string]; es: [string, string] }> = {
   h: { en: ["h", "h"], es: ["h", "h"] }, day: { en: ["day", "days"], es: ["día", "días"] }, unit: { en: ["unit", "units"], es: ["ud.", "uds."] },
@@ -380,6 +394,11 @@ const hexRgb = (h: string, fb = "#0a6f4d") => {
   const n = parseInt(m[1], 16);
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
+const shade = (c: any, k: number) => (k < 0
+  ? rgb(c.red * (1 + k), c.green * (1 + k), c.blue * (1 + k))
+  : rgb(c.red + (1 - c.red) * k, c.green + (1 - c.green) * k, c.blue + (1 - c.blue) * k));
+const lum = (c: any) => 0.299 * c.red + 0.587 * c.green + 0.114 * c.blue;
+const fromB64 = (b64: string) => { const bin = atob(b64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
 /** Standard PDF fonts only know Latin-1 + a few: anything else becomes "?" instead of breaking the file. */
 const WIN_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
 const safe = (s: unknown) => String(s ?? "").replace(/\r/g, "").replace(/[^\n\x20-\x7e\xa0-\xff]/g, (c) => (WIN_EXTRA.includes(c) ? c : c === "→" ? "->" : c === "≈" ? "~" : "?"));
@@ -392,10 +411,24 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
   const layout = d.layout ?? "classic";
   const accent = hexRgb(d.accent ?? "", "#0a6f4d");
   const ink = rgb(0.06, 0.12, 0.1), soft = rgb(0.38, 0.45, 0.42), line = rgb(0.88, 0.91, 0.9), white = rgb(1, 1, 1);
+  const isHex = (v?: string) => /^#?[0-9a-f]{6}$/i.test(String(v ?? "").trim());
+  const deep = isHex(d.dark) ? hexRgb(d.dark!) : shade(accent, -0.62); // the deep tone: band, solid table head, total pill
+  const hi = isHex(d.accent2) ? hexRgb(d.accent2!) : null;              // the highlight
+  const onColor = (c: any) => (lum(c) < 0.58 ? white : ink);
+  const summary = d.summary && d.summary !== "auto" ? d.summary : layout === "band" ? "strip" : "dates";
+  const tableHead = d.table_head && d.table_head !== "auto" ? d.table_head : layout === "band" ? "tint" : "line";
+  const pill = d.total_style === "pill";
   const doc = await PDFDocument.create();
   const serif = d.font === "serif";
-  const F = await doc.embedFont(serif ? StandardFonts.TimesRoman : StandardFonts.Helvetica);
-  const B = await doc.embedFont(serif ? StandardFonts.TimesRomanBold : StandardFonts.HelveticaBold);
+  let F: any = null, B: any = null;
+  if (d.font === "geometric") {
+    // Poppins (OFL), carried by the function and subset into the PDF
+    try { doc.registerFontkit(fontkit); F = await doc.embedFont(fromB64(FONTS.regular), { subset: true }); B = await doc.embedFont(fromB64(FONTS.bold), { subset: true }); } catch { F = B = null; }
+  }
+  if (!F || !B) {
+    F = await doc.embedFont(serif ? StandardFonts.TimesRoman : StandardFonts.Helvetica);
+    B = await doc.embedFont(serif ? StandardFonts.TimesRomanBold : StandardFonts.HelveticaBold);
+  }
   doc.setTitle(safe(`${d.title || T.invoice} ${inv.number}`));
   doc.setAuthor(safe(ent.legal_name || ent.name || ""));
   doc.setCreator("Next");
@@ -464,9 +497,12 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     return h;
   };
   /** A rounded white card (the logo sits on it over a picture). */
-  const card = (x: number, yTop: number, w: number, h: number, r = 10) => {
-    page.drawSvgPath(`M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} H${r} A${r},${r} 0 0 1 0,${h - r} V${r} A${r},${r} 0 0 1 ${r},0 Z`, { x, y: yTop, color: white, opacity: 0.96 });
+  /** A rounded box (top-left at x, yTop). */
+  const rr = (x: number, yTop: number, w: number, h: number, r: number, color: any, opacity = 1) => {
+    r = Math.min(r, h / 2, w / 2);
+    page.drawSvgPath(`M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} H${r} A${r},${r} 0 0 1 0,${h - r} V${r} A${r},${r} 0 0 1 ${r},0 Z`, { x, y: yTop, color, opacity });
   };
+  const card = (x: number, yTop: number, w: number, h: number, r = 10) => rr(x, yTop, w, h, r, white, 0.96);
   /** The logo on its card, right-aligned at x, centred on yMid; returns the card's height. */
   const logoCard = (x: number, yMid: number, maxW: number, maxH: number) => {
     if (!img) return 0;
@@ -490,15 +526,55 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
   }
   const title = d.title || T.invoice;
   let y = H - M;
+  /** The key figures under the parties: a strip, or cards (the total's card in the highlight). Returns the y under them. */
+  const keyFigures = (yTop: number) => {
+    if (summary === "none" || summary === "dates") return yTop;
+    const due: [string, string] | null = d.show_due !== false && inv.due_date ? [T.due, pdfDate(inv.due_date, lang)] : null;
+    if (summary === "strip") {
+      page.drawRectangle({ x: M, y: yTop - 34, width: W - 2 * M, height: 40, color: rgb(0.965, 0.975, 0.97) });
+      const cells: [string, string][] = [[T.number, inv.number], [T.issued, pdfDate(inv.issue_date, lang)], ...(due ? [due] : []), [T.total, pdfMoney(total, lang)]];
+      const cw = (W - 2 * M) / cells.length;
+      cells.forEach(([k, v], i) => { text(k.toUpperCase(), M + 12 + i * cw, yTop - 8, { f: B, size: 7, color: soft }); text(v, M + 12 + i * cw, yTop - 24, { f: B, size: 10.5 }); });
+      return yTop - 62;
+    }
+    // cards: the due date, the hours / units of the period when there are any, the total
+    const cells: [string, string][] = [];
+    cells.push(due ?? [T.issued, pdfDate(inv.issue_date, lang)]);
+    if (vars.hours_total) cells.push([T.hours, vars.hours_total]);
+    if (vars.units_total) cells.push([T.units, vars.units_total]);
+    if (cells.length < 3) cells.unshift([T.number, inv.number]);
+    if (cells.length < 3 && due) cells.splice(1, 0, [T.issued, pdfDate(inv.issue_date, lang)]);
+    cells.push([T.amountDue, pdfMoney(total, lang)]);
+    const gap = 7, cw = (W - 2 * M - gap * (cells.length - 1)) / cells.length, ch = 50;
+    const tint = shade(accent, 0.93);
+    cells.forEach(([k, v], i) => {
+      const last = i === cells.length - 1, x = M + i * (cw + gap);
+      const bg = last ? hi ?? accent : tint;
+      rr(x, yTop + 4, cw, ch, 10, bg);
+      const fg = last ? onColor(bg) : ink;
+      text(k.toUpperCase(), x + 12, yTop - 10, { f: B, size: 7, color: last ? fg : soft });
+      text(v, x + 12, yTop - 30, { f: B, size: 12.5, color: fg });
+    });
+    return yTop - ch - 22;
+  };
 
   if (layout === "band") {
-    const bandH = heroImg ? Math.max(hh, 110) : 118;
-    if (!heroImg) page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: accent });
-    const on = !heroImg || heroDark ? white : ink;
+    const fill = d.band_fill === "dark" ? deep : accent;
+    const bandH = heroImg ? Math.max(hh, 110) : Math.max(110, Math.min(200, Number(d.header_h) || 130));
+    if (!heroImg) {
+      page.drawRectangle({ x: 0, y: H - bandH, width: W, height: bandH, color: fill });
+      if (d.decor === "circle") {
+        page.pushOperators(pushGraphicsState(), rectangle(0, H - bandH, W, bandH), clip(), endPath());
+        page.drawCircle({ x: W - 70, y: H - 18, size: bandH * 1.05, color: shade(fill, lum(fill) < 0.5 ? 0.09 : -0.07) });
+        if (hi) page.drawCircle({ x: W - 46, y: H - bandH + 16, size: 6, color: hi });
+        page.pushOperators(popGraphicsState());
+      }
+    }
+    const on = heroImg ? (heroDark ? white : ink) : onColor(fill);
     const ty = H - bandH / 2;
     text(title, M, ty + 2, { f: B, size: 30, color: on });
-    text(inv.number, M, ty - 20, { size: 11, color: on, f: heroImg ? B : F });
-    if (img) { if (heroImg) logoCard(W - M, ty, 150, 46); else drawLogo(W - M, H - 26, 150, 54, true); }
+    text(`${inv.number}  ·  ${pdfDate(inv.issue_date, lang)}`, M, ty - 20, { size: 11, color: hi && !heroImg && lum(fill) < 0.5 ? hi : on, f: B });
+    if (img) logoCard(W - M, ty, 150, 46);
     else text(ent.name || ent.legal_name || "", W - M, ty + 2, { f: B, size: 15, color: on, right: true });
     y = H - bandH - 30;
     const colW = (W - 2 * M - 30) / 2;
@@ -509,11 +585,7 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     const bt = [inv.bill_to.legal_name || inv.bill_to.name || "", inv.bill_to.vat ? `${T.vat} ${inv.bill_to.vat}` : "", inv.bill_to.address || "", inv.bill_to.email || ""].filter(Boolean);
     bt.forEach((s, i) => { wrap(s, colW, i ? F : B, i ? 9 : 10).forEach((l) => { text(l, M + colW + 30, yr, { f: i ? F : B, size: i ? 9 : 10, color: i ? soft : ink }); yr -= 13; }); });
     y = Math.min(yl, yr) - 14;
-    page.drawRectangle({ x: M, y: y - 34, width: W - 2 * M, height: 40, color: rgb(0.965, 0.975, 0.97) });
-    const cells: [string, string][] = [[T.number, inv.number], [T.issued, pdfDate(inv.issue_date, lang)], ...(d.show_due !== false && inv.due_date ? [[T.due, pdfDate(inv.due_date, lang)] as [string, string]] : []), [T.total, pdfMoney(total, lang)]];
-    const cw = (W - 2 * M) / cells.length;
-    cells.forEach(([k, v], i) => { text(k.toUpperCase(), M + 12 + i * cw, y - 8, { f: B, size: 7, color: soft }); text(v, M + 12 + i * cw, y - 24, { f: B, size: 10.5 }); });
-    y -= 62;
+    y = keyFigures(y);
   } else {
     const minimal = layout === "minimal";
     // with a banner everything starts under it, and the logo sits on a card across its lower edge
@@ -530,27 +602,32 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     let yl = y - 15;
     const bt = [inv.bill_to.legal_name || inv.bill_to.name || "", inv.bill_to.vat ? `${T.vat} ${inv.bill_to.vat}` : "", inv.bill_to.address || "", inv.bill_to.email || ""].filter(Boolean);
     bt.forEach((s, i) => { wrap(s, 260, i ? F : B, i ? 9.5 : 11).forEach((l) => { text(l, M, yl, { f: i ? F : B, size: i ? 9.5 : 11, color: i ? soft : ink }); yl -= i ? 13 : 15; }); });
-    const cells: [string, string][] = [[T.issued, pdfDate(inv.issue_date, lang)], ...(d.show_due !== false && inv.due_date ? [[T.due, pdfDate(inv.due_date, lang)] as [string, string]] : [])];
     let yd = y;
-    cells.forEach(([k, v]) => { text(k.toUpperCase(), W - M - 150, yd, { f: B, size: 7.5, color: soft }); text(v, W - M - 150, yd - 15, { f: B, size: 11 }); yd -= 36; });
+    if (summary === "dates") {
+      const cells: [string, string][] = [[T.issued, pdfDate(inv.issue_date, lang)], ...(d.show_due !== false && inv.due_date ? [[T.due, pdfDate(inv.due_date, lang)] as [string, string]] : [])];
+      cells.forEach(([k, v]) => { text(k.toUpperCase(), W - M - 150, yd, { f: B, size: 7.5, color: soft }); text(v, W - M - 150, yd - 15, { f: B, size: 11 }); yd -= 36; });
+    }
     y = Math.min(yl, yd + 6) - 20;
+    if (summary !== "dates") y = keyFigures(y + 6);
   }
 
   /* --- the lines --- */
   const cx = { desc: M, qty: W - M - 200, price: W - M - 100, amt: W - M };
+  const boxed = tableHead === "tint" || tableHead === "solid";
+  const pad = boxed ? 10 : 0;
   const head = () => {
-    if (layout === "band") page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 22, color: accent, opacity: 0.1 });
-    const c = layout === "minimal" ? soft : layout === "band" ? accent : soft;
-    text(T.desc.toUpperCase(), cx.desc + (layout === "band" ? 8 : 0), y, { f: B, size: 7.5, color: c });
+    if (tableHead === "tint") page.drawRectangle({ x: M, y: y - 7, width: W - 2 * M, height: 23, color: accent, opacity: 0.1 });
+    if (tableHead === "solid") rr(M, y + 16, W - 2 * M, 25, 8, deep);
+    const c = tableHead === "solid" ? onColor(deep) : tableHead === "tint" ? accent : soft;
+    text(T.desc.toUpperCase(), cx.desc + pad, y, { f: B, size: 7.5, color: c });
     text(T.qty.toUpperCase(), cx.qty, y, { f: B, size: 7.5, color: c, right: true });
     text(T.price.toUpperCase(), cx.price, y, { f: B, size: 7.5, color: c, right: true });
-    text(T.amount.toUpperCase(), cx.amt - (layout === "band" ? 8 : 0), y, { f: B, size: 7.5, color: c, right: true });
-    if (layout !== "band") page.drawLine({ start: { x: M, y: y - 7 }, end: { x: W - M, y: y - 7 }, thickness: layout === "minimal" ? 0.6 : 1.6, color: layout === "minimal" ? ink : accent });
-    y -= 24;
+    text(T.amount.toUpperCase(), cx.amt - pad, y, { f: B, size: 7.5, color: c, right: true });
+    if (!boxed) page.drawLine({ start: { x: M, y: y - 7 }, end: { x: W - M, y: y - 7 }, thickness: layout === "minimal" ? 0.6 : 1.6, color: layout === "minimal" ? ink : accent });
+    y -= boxed ? 28 : 24;
   };
   const newPage = () => { page = doc.addPage([W, H]); pages.push(page); y = H - M - 10; head(); };
   head();
-  const pad = layout === "band" ? 8 : 0;
   inv.lines.forEach((l) => {
     const desc = wrap(l.description || "—", cx.qty - 70 - cx.desc - pad, F, 9.5);
     const h = (desc.length - 1) * 12.5 + 9;
@@ -565,10 +642,25 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     y -= 16;
   });
 
-  /* --- totals --- */
+  /* --- totals, and how to pay beside them --- */
   if (y < M + 170) newPage();
   y -= 8;
   const tx = W - M - 220;
+  // "How to pay" as a box to the left of the totals (pay_style "text": the old line under the notes)
+  const payRaw = pdfVars(d.pay_text || (ent.iban ? `IBAN {{iban}}\n${T.ref} {{invoice_number}}` : ""), vars).trim();
+  const payBox = d.pay_style !== "text" && !!payRaw;
+  const yTop = y;
+  if (payBox) {
+    const bw = tx - M - 28, ls = wrap(payRaw, bw - 28, F, 9.5);
+    const extra = d.show_due !== false && inv.due_date && !/\{\{\s*due_date|due|vence/i.test(d.pay_text || "") ? 1 : 0;
+    const bh = 30 + (ls.length + extra) * 13.5 + 8;
+    rr(M, yTop + 12, bw, bh, 12, shade(accent, 0.93));
+    page.drawRectangle({ x: M, y: yTop + 12 - bh + 12, width: 3, height: bh - 24, color: accent });
+    text(T.howToPay.toUpperCase(), M + 16, yTop - 4, { f: B, size: 7.5, color: layout === "minimal" ? ink : accent });
+    let yy = yTop - 20;
+    ls.forEach((l, i) => { text(l, M + 16, yy, { f: i === 0 ? B : F, size: 9.5, color: ink }); yy -= 13.5; });
+    if (extra) text(`${T.due}: ${pdfDate(inv.due_date, lang)}`, M + 16, yy, { size: 9.5, color: soft });
+  }
   const row = (k: string, v: string, big = false) => {
     text(k, tx, y, { f: big ? B : F, size: big ? 12 : 9.5, color: big ? ink : soft });
     text(v, W - M, y, { f: B, size: big ? 13 : 9.5, right: true, color: big && layout !== "minimal" ? accent : ink });
@@ -576,17 +668,44 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
   };
   row(T.net, pdfMoney(net, lang));
   row(`${T.tax} ${pdfQty(inv.tax_rate, lang)}%`, pdfMoney(tax, lang));
-  page.drawLine({ start: { x: tx, y: y + 9 }, end: { x: W - M, y: y + 9 }, thickness: 1.2, color: layout === "minimal" ? ink : accent });
-  y -= 6;
-  row(T.total, pdfMoney(total, lang), true);
+  if (pill) {
+    y -= 8;
+    rr(tx - 12, y + 19, W - M - tx + 12, 32, 10, deep);
+    text(T.total, tx, y, { f: B, size: 11.5, color: onColor(deep) });
+    text(pdfMoney(total, lang), W - M - 12, y - 1, { f: B, size: 13.5, right: true, color: hi ?? onColor(deep) });
+    y -= 30;
+  } else {
+    page.drawLine({ start: { x: tx, y: y + 9 }, end: { x: W - M, y: y + 9 }, thickness: 1.2, color: layout === "minimal" ? ink : accent });
+    y -= 6;
+    row(T.total, pdfMoney(total, lang), true);
+  }
+  if (payBox) {
+    const ls = wrap(payRaw, tx - M - 56, F, 9.5).length + (d.show_due !== false && inv.due_date && !/\{\{\s*due_date|due|vence/i.test(d.pay_text || "") ? 1 : 0);
+    y = Math.min(y, yTop + 12 - (30 + ls * 13.5 + 8) - 10);
+  }
 
-  /* --- notes, how to pay --- */
-  const blocks = [inv.notes || "", pdfVars(d.notes || "", vars), pdfVars(d.pay_text || (ent.iban ? `${T.payTo} IBAN {{iban}}` : ""), vars)].map((s) => s.trim()).filter(Boolean);
-  y -= 12;
-  blocks.forEach((b, bi) => {
-    const ls = wrap(b, W - 2 * M - 230, F, 9);
-    if (y - ls.length * 12 < M + 40) { page = doc.addPage([W, H]); pages.push(page); y = H - M; }
-    ls.forEach((s) => { text(s, M, y, { size: 9, color: bi === blocks.length - 1 && d.pay_text !== "" ? ink : soft }); y -= 12; });
+  /* --- notes: a line ending in ":" is a small heading, a "• " line a bullet (the breakdowns) --- */
+  const blocks = [inv.notes || "", pdfVars(d.notes || "", vars), payBox ? "" : payRaw].map((s) => s.trim()).filter(Boolean);
+  y -= 14;
+  const roomFor = (h: number) => { if (y - h < M + 40) { page = doc.addPage([W, H]); pages.push(page); y = H - M; } };
+  blocks.forEach((b) => {
+    safe(b).split("\n").forEach((raw) => {
+      const ln = raw.trim();
+      if (!ln) { y -= 6; return; }
+      if (/^[•·\-–]\s*/.test(ln)) {
+        const ls = wrap(ln.replace(/^[•·\-–]\s*/, ""), W - 2 * M - 70, F, 9);
+        roomFor(ls.length * 12.5);
+        page.drawCircle({ x: M + 4, y: y + 3, size: 1.7, color: layout === "minimal" ? ink : accent });
+        ls.forEach((s) => { text(s, M + 13, y, { size: 9, color: ink }); y -= 12.5; });
+      } else if (/:$/.test(ln) && ln.length <= 70) {
+        roomFor(30); y -= 3;
+        text(ln.replace(/:$/, ""), M, y, { f: B, size: 9.5, color: ink }); y -= 15;
+      } else {
+        const ls = wrap(ln, W - 2 * M - 60, F, 9);
+        roomFor(ls.length * 12.5);
+        ls.forEach((s) => { text(s, M, y, { size: 9, color: soft }); y -= 12.5; });
+      }
+    });
     y -= 8;
   });
 
@@ -596,7 +715,8 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     page = p;
     if (foot) wrap(foot, W - 2 * M - 80, F, 7.5).slice(0, 3).forEach((s, k) => text(s, M, 30 - k * 10 + 10, { size: 7.5, color: soft }));
     if (pages.length > 1) text(`${T.page} ${i + 1} ${T.of} ${pages.length}`, W - M, 30, { size: 7.5, color: soft, right: true });
-    if (layout === "classic") p.drawRectangle({ x: 0, y: 0, width: W, height: 4, color: accent });
+    if (layout === "classic") p.drawRectangle({ x: 0, y: 0, width: W, height: 4, color: hi ?? accent });
+    else if (layout === "band" && hi) p.drawRectangle({ x: 0, y: 0, width: W, height: 5, color: hi });
   });
   return await doc.save();
 }

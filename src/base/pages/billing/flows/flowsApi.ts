@@ -17,7 +17,7 @@ export interface BillFlow {
   created_at: string; updated_at: string;
 }
 export interface PdfDesign {
-  layout: "classic" | "band" | "minimal"; accent: string; lang: "en" | "es"; title: string; font: "sans" | "serif";
+  layout: "classic" | "band" | "minimal"; accent: string; lang: "en" | "es"; title: string; font: "sans" | "serif" | "geometric";
   show_logo: boolean; show_due: boolean; show_contact: boolean; notes: string; pay_text: string; footer: string;
   /** BASE 2026-11-30 · the e-mail: plain text, or "styled" (a branded card built from `mail_text`; the HTML goes in email_body). */
   mail_style?: "plain" | "styled";
@@ -32,6 +32,17 @@ export interface PdfDesign {
   header_tone?: "dark" | "light";
   header_key?: string;
   logo_image?: string;
+  /** BASE 2026-11-30 · the finer look (billing-flows draws it): a deep second colour (band / solid table head / total pill), a
+   *  highlight colour, the band's fill, the key figures (strip or cards), the table head, the total, a circle on the band. */
+  dark?: string;
+  accent2?: string;
+  band_fill?: "accent" | "dark";
+  summary?: "auto" | "none" | "strip" | "cards";
+  table_head?: "auto" | "line" | "tint" | "solid";
+  total_style?: "text" | "pill";
+  decor?: "none" | "circle";
+  /** How to pay: "box" (default) beside the totals, or "text", a line under the notes. */
+  pay_style?: "box" | "text";
 }
 export interface Blueprint { id: string; name: string; design: PdfDesign; email_subject: string; email_body: string; is_default: boolean; updated_at: string }
 export interface Entity {
