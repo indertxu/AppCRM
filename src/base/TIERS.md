@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 16:55 · Base · Billing › Workflows editor: the e-mail preview reads like the real e-mail
+- files: src/base/pages/billing/flows/{Guided.tsx, Guided.css}, i18n {en,es}.json
+- The live preview's e-mail no longer shows the fields as pills (asked by the user: they broke the text): subject and body are filled with the sample values (`sampleVars` + the first client's name via `fillSample`), plain text, `.notranslate`. The pills stay in the blueprint editor.
+- Texts that came out half in English in Spanish: "101 clients" / "n without a billing e-mail" now one text each (were split JSX nodes); "To" → "To:" (was translated as "Hasta"); added "Save & switch on", "once reviewed".
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 16:20 · Base · Billing › Workflows: the workflow editor redone — simpler, 4 steps, a live flow
 - files: src/base/pages/billing/flows/{Guided.tsx, Guided.css}, i18n {en,es}.json (new texts)
 - `Wizard` gains `top`: the steps as pills in the header instead of the left rail (only the workflow editor uses it; the company and blueprint editors are unchanged).

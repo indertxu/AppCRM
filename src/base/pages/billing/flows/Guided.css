@@ -361,7 +361,7 @@ footer.gw-f .bf-msg { max-width: 440px; }
 .gx-mail-h small { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--f-mute); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gx-mail-h b { font-size: 14px; line-height: 1.45; }
 .gx-mail-b { position: relative; max-height: 132px; overflow: hidden; padding: 12px 16px 0; font-size: 12.5px; line-height: 1.55; color: #2b3732; }
-.gx-mail-b::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 44px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); }
+.gx-mail-b::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); }
 .gx-mail-b p { margin: 0 0 8px; }
 .gx-mail .gw-att { margin: 6px 12px 12px; }
 .gx-noatt { display: block; margin: 6px 16px 14px; font-size: 12px; font-weight: 600; color: var(--f-mute); }

@@ -14,10 +14,10 @@ import type { MailAcct } from "../../../../components/api/marketingHub";
 import ClientLogo from "../ClientLogo";
 import type { BClient } from "../billingApi";
 import {
-  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, TRIGGER_LABEL, flowEmpty, pdfOf, removeRow, runFlow, saveEntity, saveFlow, testFlow, triggerText,
+  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, TRIGGER_LABEL, fillSample, flowEmpty, sampleVars, pdfOf, removeRow, runFlow, saveEntity, saveFlow, testFlow, triggerText,
   type AudMode, type BillFlow, type Blueprint, type Entity, type FlowTrigger, type MkTpl,
 } from "./flowsApi";
-import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_HINT, TRIG_ICON, Vars, acctLabel } from "./flowsUi";
+import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_HINT, TRIG_ICON, acctLabel } from "./flowsUi";
 import { AddressFields, type AddrValue } from "../../companies/CompaniesPage";
 import { splitStreetNumber } from "../../contacts/importCore";
 import "./Guided.css";
@@ -247,6 +247,9 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
 
   /* the live preview: the workflow drawn as a little flow, the e-mail at the end */
   const hl = (k: string) => (steps[at]?.key === k ? " is-hl" : "");
+  // the preview reads like the real e-mail: the fields filled with sample values (the pills belong in the editor)
+  const sv = useMemo(() => ({ ...sampleVars(lang, ent), ...(sample ? { client: sample.name } : {}) }), [lang, ent, sample]);
+  const fill = (t: string) => fillSample(t, sv, false);
   const reach = aud.mode === "only" ? picked : aud.mode === "except" ? clients.filter((c) => !aud.client_ids.includes(c.id)) : clients;
   const side = (
     <div className="gx">
@@ -257,7 +260,7 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
       </div>
       <div className={`gx-n${hl("when")}`}>
         <span className="gx-ico"><Ico d={I.users} s={16} /></span>
-        <span className="gx-t"><small>Who</small><b>{covered} client{covered === 1 ? "" : "s"}</b>{noMail > 0 && <em className="is-warn">{noMail} without a billing e-mail</em>}</span>
+        <span className="gx-t"><small>Who</small><b>{`${covered} client${covered === 1 ? "" : "s"}`}</b>{noMail > 0 && <em className="is-warn">{`${noMail} without a billing e-mail`}</em>}</span>
         {reach.length > 0 && <span className="gx-avs">{reach.slice(0, 4).map((c) => <ClientLogo key={c.id} name={c.name} website={siteOf(c.id, c.email)} size={24} />)}</span>}
       </div>
       <div className={`gx-n${hl("from")}`}>
@@ -266,11 +269,12 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
       </div>
       <div className={`gx-mail${hl("msg")}`}>
         <div className="gx-mail-h">
-          <small>To {sample ? <><ClientLogo name={sample.name} website={siteOf(sample.id, sample.email)} size={16} />{sample.email || sample.name}</> : "the client's billing e-mail"}{cc.trim() ? ` · cc ${cc}` : ""}</small>
-          <b><Vars t={mailSubject} /></b>
+          <small><span>To:</span> {sample ? <><ClientLogo name={sample.name} website={siteOf(sample.id, sample.email)} size={16} />{sample.email || sample.name}</> : "the client's billing e-mail"}{cc.trim() ? ` · cc ${cc}` : ""}</small>
+          <b className="notranslate">{fill(mailSubject)}</b>
         </div>
         <div className="gx-mail-b">
-          {tpl ? <p className="gw-mute">Your Marketing template <b>“{tpl.name}”</b> (without its unsubscribe footer).</p> : mailBody.split(/\n{2,}/).map((p, i) => <p key={i}><Vars t={p} /></p>)}
+          {tpl ? <p className="gw-mute">Your Marketing template <b>“{tpl.name}”</b> (without its unsubscribe footer).</p>
+            : fill(mailBody).trim().split(/\n{2,}/).map((p, i) => <p key={i} className="notranslate">{p.split("\n").map((x, j) => <span key={j}>{j > 0 && <br />}{x}</span>)}</p>)}
         </div>
         {f.attach_pdf ? (
           <span className="gw-att"><BpThumb d={bp?.design ?? DESIGN_DEFAULT} ent={ent} /><span><b>{lang === "es" ? "Factura" : "Invoice"} 2026-0042{ent?.name ? ` - ${ent.name}` : ""}.pdf</b><small>PDF · {bp?.name ?? "standard"}</small></span></span>
@@ -366,7 +370,7 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
               </div>
             </div>
           )}
-          {noMail > 0 && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />{noMail} client{noMail === 1 ? "" : "s"} without a billing e-mail — their invoices can't be e-mailed.</p>}
+          {noMail > 0 && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />{`${noMail} client${noMail === 1 ? "" : "s"} without a billing e-mail — their invoices can't be e-mailed.`}</p>}
           {shadow && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />“{shadow.name}” is above this one and already takes every client for this step — move this one up, or narrow that one.</p>}
         </Sec>
       </>}
