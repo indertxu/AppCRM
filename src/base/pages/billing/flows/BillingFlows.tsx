@@ -9,7 +9,7 @@
      Companies   who issues the invoices (legal name, tax ID, address, IBAN, logo).
    Data: SQL 156 · sending + PDF: edge function "billing-flows".
    ===================================================================== */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as RDragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { myConnections, type MailAcct } from "../../../../components/api/marketingHub";
 import ClientLogo from "../ClientLogo";
@@ -23,6 +23,7 @@ import {
 } from "./flowsApi";
 import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, ago, shadeHex } from "./flowsUi";
 import { EntityWizard, FlowWizard, Wizard, type WStep } from "./Guided";
+import { PillField, type PillHandle } from "./PillField";
 import { BANNERS, BANNER_H, bannerFromFile, bannerOf, logoFromFile, picSrc } from "./gallery";
 import "./BillingFlows.css";
 
@@ -591,7 +592,9 @@ function AiImprove({ ent, current, onUse, onClose }: {
   ];
   return createPortal(
     <div className="bf-back bpai-back" onMouseDown={onClose}>
-      <div className={`bpai ${res ? "has-res" : ""}`} role="dialog" aria-modal="true" aria-label="Improve with AI" onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`bpai ${res ? "has-res" : ""}`} role="dialog" aria-modal="true" aria-label="Improve with AI" onMouseDown={(e) => e.stopPropagation()}
+        onDragOver={(e) => { if (!res && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }}
+        onDrop={(e) => { if (res || !e.dataTransfer.files.length) return; e.preventDefault(); setDrag(false); void add(e.dataTransfer.files); }}>
         <header className="bpai-h">
           <span className="bpai-ico"><Ico d={I.spark} s={22} /></span>
           <div className="bpai-h-t"><small>Invoice blueprint</small><h3>Improve with AI</h3><p>Say what you want, add an invoice of yours, your logo or brand pictures — it designs two blueprints from them.</p></div>
@@ -620,7 +623,7 @@ function AiImprove({ ent, current, onUse, onClose }: {
             <section className="bpai-col">
               <div className={`bpai-drop ${drag ? "is-drag" : ""}`} onClick={() => input.current?.click()}
                 onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-                onDrop={(e) => { e.preventDefault(); setDrag(false); void add(e.dataTransfer.files); }}>
+                onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDrag(false); void add(e.dataTransfer.files); }}>
                 <Ico d={I.upload} s={20} />
                 <b>Add an invoice of yours, your logo or brand pictures</b>
                 <small>PNG, JPG or PDF · up to 3 · a logo or a photo can go on the invoice itself</small>
@@ -709,7 +712,7 @@ const sameStruct = (d: PdfDesign, v: Struct) => d.layout === v.layout && (d.summ
 const DEEPS = ["#0e1630", "#14201b", "#1f2937", "#2b1d3a", "#3b1f1a", "#0b3b2c"];
 const HIGHLIGHTS = ["#c6f432", "#ffd23f", "#ff7a59", "#5eead4", "#f472b6", "#a78bfa"];
 const FONT_NAME: Record<string, string> = { sans: "Sans", serif: "Serif", geometric: "Geometric" };
-type FieldK = "notes" | "pay_text" | "footer" | "subject" | "body";
+type FieldK = "title" | "notes" | "pay_text" | "footer" | "subject" | "body";
 function VarPalette({ onPick, target, sample }: { onPick: (k: string) => void; target: string; sample: Record<string, string> }) {
   const [g, setG] = useState(VAR_GROUPS[0].k);
   const grp = VAR_GROUPS.find((x) => x.k === g) ?? VAR_GROUPS[0];
@@ -749,9 +752,10 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   // the message as written: when styled, email_body holds the HTML made from it
   const [mailText, setMailText] = useState<string>(() => (init.design?.mail_style === "styled" ? init.design?.mail_text ?? "" : init.email_body ?? ""));
   const sample = useMemo(() => sampleVars(lang, ent), [lang, ent]);
-  const refs = { notes: useRef<HTMLTextAreaElement>(null), pay_text: useRef<HTMLTextAreaElement>(null), footer: useRef<HTMLTextAreaElement>(null), subject: useRef<HTMLInputElement>(null), body: useRef<HTMLTextAreaElement>(null) };
+  const refs = { title: useRef<PillHandle>(null), notes: useRef<PillHandle>(null), pay_text: useRef<PillHandle>(null), footer: useRef<PillHandle>(null), subject: useRef<PillHandle>(null), body: useRef<PillHandle>(null) };
+  const varLabel = (k: string) => MAIL_VARS.find((x) => x.key === k)?.label ?? k;
   const [field, setField] = useState<FieldK>("notes");
-  const FIELD_NAME: Record<FieldK, string> = { notes: "the note", pay_text: "how to pay", footer: "the footer", subject: "the subject", body: "the message" };
+  const FIELD_NAME: Record<FieldK, string> = { title: "the title", notes: "the note", pay_text: "how to pay", footer: "the footer", subject: "the subject", body: "the message" };
 
   // the live PDF: the same one the client gets (debounced); the last one stays up while the next is made
   const key = JSON.stringify({ ...d, mail_text: undefined, mail_style: undefined, mail_summary: undefined });
@@ -771,6 +775,10 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   useEffect(() => () => { if (pdfRef.current) URL.revokeObjectURL(pdfRef.current.url); }, []);
 
   const valueOf = (k: FieldK): string => k === "subject" ? b.email_subject || "" : k === "body" ? mailText : String(d[k] ?? "");
+  /** A text field of this step, with its variables as pills. */
+  const pf = (k: FieldK, placeholder: string, multiline = true, rows = 3) => (
+    <PillField ref={refs[k]} value={valueOf(k)} onChange={(v) => write(k, v)} label={varLabel} placeholder={placeholder} multiline={multiline} rows={rows} onFocus={() => setField(k)} />
+  );
   const write = (k: FieldK, v: string) => { if (k === "subject") setB((x) => ({ ...x, email_subject: v })); else if (k === "body") setMailText(v); else setD({ [k]: v } as Partial<PdfDesign>); };
   const insertAt = (k: FieldK, tag: string, whole = false, gap = "\n\n") => {
     const el = refs[k].current;
@@ -780,13 +788,12 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
     const next = cur.slice(0, s0) + sep + tag + cur.slice(e0);
     write(k, next);
     const at = s0 + sep.length + tag.length;
-    window.setTimeout(() => { el?.focus(); el?.setSelectionRange(at, at); }, 0);
+    window.setTimeout(() => { el?.setSelectionRange(at, at); el?.focus(); }, 0);
   };
   // where a variable goes: the last field used in this step (else its first one)
-  const tgt: FieldK = part === "email" ? (field === "subject" || field === "body" ? field : "body") : field === "notes" || field === "pay_text" || field === "footer" ? field : "notes";
+  const tgt: FieldK = part === "email" ? (field === "subject" || field === "body" ? field : "body") : field === "title" || field === "notes" || field === "pay_text" || field === "footer" ? field : "notes";
   const pick = (v: string) => insertAt(tgt, `{{${v}}}`);
   const quick = (k: FieldK, text: string, gap?: string) => insertAt(k, text, true, gap);
-  const focusProps = (k: FieldK) => ({ ref: refs[k] as any, onFocus: () => setField(k) });
 
   const layoutName = (l: PdfDesign["layout"]) => (l === "band" ? "Colour band" : l === "minimal" ? "Minimal" : "Classic");
   const save = async () => {
@@ -853,6 +860,18 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
     try { setD({ logo_image: await logoFromFile(f), show_logo: true }); } catch (e) { setPicErr(String((e as Error).message)); }
   };
   const logoShown = d.logo_image || ent?.logo_url || "";
+  // drag a file from the desktop / downloads onto the logo or the banners (and never let the browser open it instead)
+  const [dropOn, setDropOn] = useState<"logo" | "banner" | null>(null);
+  useEffect(() => {
+    const stop = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
+    window.addEventListener("dragover", stop); window.addEventListener("drop", stop);
+    return () => { window.removeEventListener("dragover", stop); window.removeEventListener("drop", stop); };
+  }, []);
+  const dropProps = (k: "logo" | "banner", take: (f?: File) => void) => ({
+    onDragOver: (e: RDragEvent) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDropOn(k); },
+    onDragLeave: (e: RDragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropOn(null); },
+    onDrop: (e: RDragEvent) => { e.preventDefault(); setDropOn(null); const f = Array.from(e.dataTransfer.files).find((x) => x.type.startsWith("image/")); if (f) take(f); else setPicErr("Drop a picture (PNG, JPG or WebP)."); },
+  });
   // the closest of the three heights (a blueprint may have its own)
   const hKey = (Object.keys(BANNER_H) as (keyof typeof BANNER_H)[]).reduce((a, k) => (Math.abs(BANNER_H[k] - (d.header_h || BANNER_H.medium)) < Math.abs(BANNER_H[a] - (d.header_h || BANNER_H.medium)) ? k : a), "medium");
   const applyAi = (p: AiBp, pics: Pics) => {
@@ -952,8 +971,8 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
             </>}
             {part === "look" && <>
               <section className="bf-sec">
-                <h5 className="bf-h5row">Banner<small>A picture across the top — pick one or use your own</small></h5>
-                <div className="bp-banners">
+                <h5 className="bf-h5row">Banner<small>A picture across the top — pick one, or drop / upload your own</small></h5>
+                <div className={`bp-banners ${dropOn === "banner" ? "is-drag" : ""}`} {...dropProps("banner", (f) => void ownBanner(f))}>
                   <button className={!d.header_image ? "is-on" : ""} onClick={() => setD({ header_image: undefined, header_key: undefined, header_tone: undefined })}>
                     <span className="bp-bn-pic is-none"><Ico d={I.x} s={16} /></span><small>None</small>
                   </button>
@@ -986,11 +1005,11 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               </section>
               <section className="bf-sec">
                 <h5>Logo</h5>
-                <div className="bp-logo">
+                <div className={`bp-logo ${dropOn === "logo" ? "is-drag" : ""}`} {...dropProps("logo", (f) => void ownLogo(f))}>
                   <span className="bp-logo-pv">{logoShown ? <img src={logoShown} alt="" /> : <Ico d={I.image} s={18} />}</span>
                   <span className="bp-logo-t">
                     <b>{d.logo_image ? "This blueprint's own logo" : ent?.logo_url ? "The issuing company's logo" : "No logo yet"}</b>
-                    <small>{d.logo_image ? "Printed instead of the company's." : "Upload one for this blueprint — a PNG with a transparent background looks best."}</small>
+                    <small>{dropOn === "logo" ? "Drop it here" : d.logo_image ? "Printed instead of the company's. Drop another one here to replace it." : "Drop a picture here or upload one — a PNG with a transparent background looks best."}</small>
                   </span>
                   <button className="bf-btn is-sm" onClick={() => lgIn.current?.click()}><Ico d={I.upload} s={13} />{d.logo_image ? "Replace" : "Upload"}</button>
                   {d.logo_image && <button className="bf-btn is-sm" onClick={() => setD({ logo_image: undefined })}>Use the company's</button>}
@@ -1024,7 +1043,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
             {part === "texts" && <>
               <section className="bf-sec">
                 <h5>Heading</h5>
-                <label className="bf-f"><span>Title</span><input value={d.title} placeholder={lang === "es" ? "Factura" : "Invoice"} onChange={(e) => setD({ title: e.target.value })} /></label>
+                <label className={`bf-f ${tgt === "title" ? "is-target" : ""}`}><span>Title <em>a variable can go in it — e.g. Factura · Client</em></span>{pf("title", lang === "es" ? "Factura" : "Invoice", false)}</label>
                 <div className="bf-tgs">
                   <Toggle on={d.show_logo} set={(v) => setD({ show_logo: v })} label="Company logo" sub="From the issuing company" />
                   <Toggle on={d.show_due} set={(v) => setD({ show_due: v })} label="Due date" sub="Next to the issue date" />
@@ -1034,19 +1053,19 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               <section className="bf-sec">
                 <h5>Under the totals</h5>
                 <label className={`bf-f ${tgt === "notes" ? "is-target" : ""}`}><span>What it's for <em>optional · the breakdown goes here</em></span>
-                  <textarea rows={4} value={d.notes} placeholder={lang === "es" ? "Gracias por confiar en nosotros." : "Thank you for your business."} onChange={(e) => setD({ notes: e.target.value })} {...focusProps("notes")} />
+                  {pf("notes", lang === "es" ? "Gracias por confiar en nosotros." : "Thank you for your business.", true, 4)}
                 </label>
                 <div className="bf-quick"><small>Ready-made</small>{QUICK_TEXTS[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("notes", q.text)}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
                 <div className="bp-pay-where"><small>How to pay goes</small><Seg v={d.pay_style ?? "box"} set={(v) => setD({ pay_style: v })} opts={[["box", "In a box beside the totals"], ["text", "As a line under the note"]]} /></div>
                 <label className={`bf-f ${tgt === "pay_text" ? "is-target" : ""}`}><span>How to pay <em>empty = IBAN and the invoice number as reference</em></span>
-                  <textarea rows={2} value={d.pay_text} placeholder={lang === "es" ? "IBAN {{iban}}\nReferencia: {{invoice_number}}" : "IBAN {{iban}}\nReference: {{invoice_number}}"} onChange={(e) => setD({ pay_text: e.target.value })} {...focusProps("pay_text")} />
+                  {pf("pay_text", lang === "es" ? "IBAN · Referencia: nº de factura" : "IBAN · Reference: invoice no.", true, 2)}
                 </label>
                 <div className="bf-quick"><small>Ready-made</small>{QUICK_PAY[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("pay_text", q.text, "\n")}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
               </section>
               <section className="bf-sec">
                 <h5>Footer</h5>
                 <label className={`bf-f ${tgt === "footer" ? "is-target" : ""}`}><span>Legal text <em>registry, conditions…</em></span>
-                  <textarea rows={3} value={d.footer} placeholder="{{issuer}} · Registro Mercantil de Madrid, Tomo …" onChange={(e) => setD({ footer: e.target.value })} {...focusProps("footer")} />
+                  {pf("footer", lang === "es" ? "Tu empresa · Registro Mercantil de Madrid, Tomo …" : "Your company · Registered in …", true, 3)}
                 </label>
                 <div className="bf-quick"><small>Ready-made</small>{QUICK_LEGAL[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => quick("footer", q.text, " ")}><Ico d={I.plus} s={12} />{q.label}</button>)}</div>
                 <p className="bf-help">The footer prints up to three lines at the foot of every page — edit the [bracketed] bits.</p>
@@ -1064,8 +1083,8 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
               </section>
               <section className="bf-sec">
                 <h5>Message</h5>
-                <label className={`bf-f ${tgt === "subject" ? "is-target" : ""}`}><span>Subject</span><input value={b.email_subject || ""} placeholder={DEFAULT_MAIL[lang].subject} onChange={(e) => setB({ ...b, email_subject: e.target.value })} {...focusProps("subject")} /></label>
-                <label className={`bf-f ${tgt === "body" ? "is-target" : ""}`}><span>Message</span><textarea rows={10} value={mailText} placeholder={DEFAULT_MAIL[lang].body} onChange={(e) => setMailText(e.target.value)} {...focusProps("body")} /></label>
+                <label className={`bf-f ${tgt === "subject" ? "is-target" : ""}`}><span>Subject</span>{pf("subject", DEFAULT_MAIL[lang].subject.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => varLabel(k.toLowerCase())), false)}</label>
+                <label className={`bf-f ${tgt === "body" ? "is-target" : ""}`}><span>Message</span>{pf("body", DEFAULT_MAIL[lang].body.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => varLabel(k.toLowerCase())), true, 10)}</label>
                 <div className="bf-quick"><small>Ready-made</small>{QUICK_TEXTS[lang].map((q) => <button key={q.k} onMouseDown={(e) => e.preventDefault()} onClick={() => setMailText((cur) => {
                   // the sentence goes before the sign-off ("Thank you, …"), the standard message when it's still empty
                   const ps = (cur.trim() || DEFAULT_MAIL[lang].body).split(/\n{2,}/);

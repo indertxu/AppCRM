@@ -524,7 +524,9 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     page.drawImage(heroImg, { x: (W - iw) / 2, y: H - hh - (ih - hh) / 2, width: iw, height: ih });
     page.pushOperators(popGraphicsState());
   }
-  const title = d.title || T.invoice;
+  // the title may carry variables ("Factura · {{client}}"); a long one shrinks to fit its room
+  const title = pdfVars(d.title || "", vars).trim() || T.invoice;
+  const fitSize = (t: string, size: number, room: number, min = 14) => { let z = size; while (z > min && B.widthOfTextAtSize(safe(t), z) > room) z -= 1; return z; };
   let y = H - M;
   /** The key figures under the parties: a strip, or cards (the total's card in the highlight). Returns the y under them. */
   const keyFigures = (yTop: number) => {
@@ -572,7 +574,7 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     }
     const on = heroImg ? (heroDark ? white : ink) : onColor(fill);
     const ty = H - bandH / 2;
-    text(title, M, ty + 2, { f: B, size: 30, color: on });
+    text(title, M, ty + 2, { f: B, size: fitSize(title, 30, W - 2 * M - 190), color: on });
     text(`${inv.number}  ·  ${pdfDate(inv.issue_date, lang)}`, M, ty - 20, { size: 11, color: hi && !heroImg && lum(fill) < 0.5 ? hi : on, f: B });
     if (img) logoCard(W - M, ty, 150, 46);
     else text(ent.name || ent.legal_name || "", W - M, ty + 2, { f: B, size: 15, color: on, right: true });
@@ -594,7 +596,7 @@ async function renderInvoicePdf(inv: PdfInvoice, ent: PdfEntity, d: PdfDesign, l
     if (heroImg && img) { const ch = logoCard(W - M, H - hh, 160, 44); yr = H - hh - ch / 2 - 16; }
     else { const lh = drawLogo(W - M, yr, 160, 56, true); if (lh) yr -= lh + 12; }
     issuer.forEach((s, i) => { text(s, W - M, yr - 9, { f: i ? F : B, size: i ? 9 : 10.5, color: i ? soft : ink, right: true }); yr -= i ? 12.5 : 15; });
-    text(minimal ? title.toUpperCase() : title, M, top - M - 26, { f: B, size: minimal ? 15 : 30, color: minimal ? ink : accent });
+    text(minimal ? title.toUpperCase() : title, M, top - M - 26, { f: B, size: minimal ? fitSize(title.toUpperCase(), 15, W - 2 * M - 200, 10) : fitSize(title, 30, W - 2 * M - 200), color: minimal ? ink : accent });
     if (minimal) page.drawRectangle({ x: M, y: top - M - 36, width: 26, height: 2, color: accent });
     text(inv.number, M, top - M - (minimal ? 52 : 46), { size: 11, color: soft });
     y = Math.min(yr, top - M - 70) - 22;

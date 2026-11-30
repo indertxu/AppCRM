@@ -216,6 +216,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 09:10 · Base · Blueprint texts with variable pills (title too), drag & drop of logo / banner, AI fix for Sonnet ("tool_choice not supported")
+- files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PillField.tsx (new)}, supabase/functions/billing-flows/index.ts, supabase/functions/ai-gateway/index.ts, i18n {en,es,de,nl}.json (6 texts)
+- `PillField`: a contentEditable text field that shows each {{key}} as a green pill with its name (value still plain text with {{key}}; typing "{{client}}" or pasting text with variables makes pills; Enter = new line in multi-line fields; the handle mimics an input so "insert a variable / ready-made text at the cursor" is unchanged). Used for Title, the note, How to pay, Legal text, the e-mail Subject and Message. CSS classes `.bpf` / `.bpf-v` (`.pf` is taken elsewhere in the app).
+- Title takes variables ("Factura · {{client}}"): billing-flows fills them (`pdfVars`) and shrinks a long title to fit (`fitSize`).
+- Look: drop a picture on the Logo row or on the banners; the editor stops the browser from opening a file dropped anywhere else; the AI pop-up takes a drop anywhere in it.
+- ai-gateway: Sonnet 5.5 rejects a forced `tool_choice` ("type tool and any are not supported for this model") → `auto` for non-Haiku models, max_tokens 6000, and one follow-up asking for the tool call if the first answer has none.
+- deploy: written to the Mac · **user redeploys billing-flows and ai-gateway via CLI**.
+
 ### 2026-11-30 08:55 · Enterprise · Lusha integration: Settings › Integrations › Lusha, "Enrich with Lusha" in the Contact and Company panels
 - files: supabase/functions/lusha/index.ts (new, deployed), sql/170_lusha_provider.sql (new, applied), src/components/api/lusha.ts (new), src/components/pages/companies/LushaEnrich.tsx + .css (new), src/components/api/connectedAccounts.ts, src/components/pages/settings/integrations/Integrations.tsx + IntegrationsModern.css, src/components/pages/companies/CompaniesPage.tsx, src/components/pages/contacts/ContactsPage.tsx
 - DB (170, applied): connected_accounts.provider may be 'lusha'. One Lusha API key per tenant (connected_accounts + connected_account_tokens; the function keeps only the newest), never returned to the browser.

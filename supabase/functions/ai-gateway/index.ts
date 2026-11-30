@@ -275,14 +275,21 @@ async function blueprintImprove(b: any, meter: Spend[]) {
     content.length ? `Attached: ${files.length} picture(s), labelled img1..img${files.length} above.` : "No attachments.",
     `Request: ${ask || "make it look and read better"}`,
   ].filter(Boolean).join("\n") });
-  const out = await claude(meter, {
-    model: BP_MODEL, max_tokens: 3500,
+  const req = {
+    model: BP_MODEL, max_tokens: 6000,
     // the agent's brief is fixed and long: it's cached (with the tool) so a repeat try within 5 min reads it at 0.1×
     system: [{ type: "text", text: AGENT, cache_control: { type: "ephemeral" } }],
-    tools: [BP_TOOL], tool_choice: { type: "tool", name: BP_TOOL.name },
-    messages: [{ role: "user", content }],
-  });
-  const use = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === BP_TOOL.name)?.input;
+    // some models (Sonnet 5.5) refuse a forced tool_choice ("tool"/"any"): let it choose, the brief says to call the tool
+    tools: [BP_TOOL], tool_choice: /haiku/i.test(BP_MODEL) ? { type: "tool", name: BP_TOOL.name } : { type: "auto" },
+    messages: [{ role: "user", content }] as any[],
+  };
+  let out = await claude(meter, req);
+  const toolOf = (o: any) => (o?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === BP_TOOL.name)?.input;
+  if (!toolOf(out)) {
+    // without a forced tool_choice it may answer in words first: ask once more for the call itself
+    out = await claude(meter, { ...req, messages: [...req.messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: "Now answer with exactly one call to the blueprints tool." }] });
+  }
+  const use = toolOf(out);
   if (!use?.faithful || !use?.fresh) throw new Error("Claude gave no blueprints — try again.");
   const u = out?.usage ?? {};
   return { observations: String(use.observations ?? "").slice(0, 400), faithful: clean(use.faithful, d, usable(files)), fresh: clean(use.fresh, d, usable(files)), model: out?.model ?? BP_MODEL,
