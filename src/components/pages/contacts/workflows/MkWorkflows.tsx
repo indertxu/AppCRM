@@ -26,6 +26,8 @@ export interface WfNode {
   template_id?: string; wait_days?: number;
   /** e-mail: goes as a reply to the e-mail before it — same thread, "RE: <first subject>", the earlier ones quoted below */
   thread?: boolean;
+  /** e-mail: never on a Saturday or Sunday — it moves to the Monday after */
+  weekdays?: boolean;
   days?: number; paths?: Partial<Record<WfLane, WfNode[]>>;
   title?: string; notes?: string; assign?: string; due_days?: number;
 }
@@ -113,6 +115,7 @@ const P: Record<string, string> = {
   eyeoff: "M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.4-1.6M9.9 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1",
   send: "M22 2 11 13M22 2l-7 20-4-9-9-4z", users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   warn: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", check: "M5 12.5l4.5 4.5L19 7.5",
+  copy: "M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9",
 };
 const Ico = ({ n, s = 16 }: { n: keyof typeof P; s?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
@@ -325,6 +328,19 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
     setD(nx); saved.current = JSON.stringify(nx);
     return nx.id;
   };
+  /** A copy to build another workflow from: a draft, off, with nobody in it. */
+  const duplicate = async () => {
+    setBusy("dup");
+    const row = { name: `${(d.name || "").trim() || autoName(d, w)} (copy)`, trigger: d.trigger, flow: d.flow, sender_account: d.sender_account || null, from_address: d.from_address || null,
+      owner_id: d.owner_id || null, status: "draft", updated_at: new Date().toISOString() };
+    const res = await supabase.from("mk_workflows").insert(row).select("*").single();
+    setBusy(null);
+    if (res.error) { setMsg({ tone: "err", text: res.error.message }); return; }
+    const nx = { ...(res.data as any), trigger: (res.data as any).trigger ?? {}, flow: (res.data as any).flow ?? [] } as MkWorkflow;
+    setD(nx); saved.current = JSON.stringify(nx);
+    setMsg({ tone: "ok", text: "Copy made — a draft, switched off" });
+    await onSaved(nx.id);
+  };
   const doSave = async () => { setBusy("save"); const id = await save(); setBusy(null); if (id) { setMsg({ tone: "ok", text: "Saved" }); await onSaved(id); } };
   const runNow = async (id: string) => {
     const { data, error } = await supabase.functions.invoke("marketing-hub", { body: { action: "wf_run", id } });
@@ -407,6 +423,7 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
         {askDel ? (
           <span className="mkw-ask">Delete it?<button type="button" className="is-danger" onClick={() => void del()} disabled={!!busy}>Delete</button><button type="button" onClick={() => setAskDel(false)}>Keep</button></span>
         ) : <button type="button" className="mkw-ghost is-ico" onClick={() => setAskDel(true)} aria-label="Delete this workflow" title="Delete"><Ico n="trash" s={15} /></button>}
+        {d.id && <button type="button" className="mkw-ghost is-ico" onClick={() => void duplicate()} disabled={!!busy} aria-label="Duplicate this workflow" title="Duplicate — a copy to build another one from"><Ico n="copy" s={15} /></button>}
         {d.status === "active" && d.id && <button type="button" className="mkw-ghost" onClick={async () => { setBusy("run"); if (dirty) await save(); await runNow(d.id); setBusy(null); }} disabled={!!busy}><Ico n="bolt" s={14} />Run now</button>}
         <button type="button" className="mkw-ghost" onClick={() => void doSave()} disabled={!!busy || (!dirty && !!d.id)}>{busy === "save" ? "Saving…" : dirty || !d.id ? "Save" : "Saved"}</button>
         <button type="button" className={`mkw-switch ${d.status === "active" ? "is-on" : ""}`} onClick={() => void toggle()} disabled={!!busy}
@@ -714,6 +731,9 @@ function FlowEditor({ nodes, onChange, tpls, people, stats, onTemplates }: {
                     </div>
                     {waitIn(n, lp, i, "Sent", from)}
                     <Select value={n.template_id ?? ""} onChange={(v) => (v === "__new" ? onTemplates() : setNode(lp, i, { template_id: v }))} placeholder="Pick a template…" searchable options={tplOpts} />
+                    <div className={`mkw-thread ${n.weekdays ? "is-on" : ""}`}>
+                      <Check on={!!n.weekdays} onChange={(v) => setNode(lp, i, { weekdays: v || undefined })} label="Not on weekends — if it falls on a Saturday or Sunday, send it the Monday after" />
+                    </div>
                     {!(top && i === 0) && (
                       <div className={`mkw-thread ${n.thread ? "is-on" : ""}`}>
                         <Check on={!!n.thread} onChange={(v) => setNode(lp, i, { thread: v || undefined })} label="Send as a reply to the previous e-mail" />

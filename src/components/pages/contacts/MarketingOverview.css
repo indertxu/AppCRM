@@ -1692,3 +1692,34 @@
 .msc-post-f .msc-pub { height: 32px; }
 .msc-feed { align-items: start; }
 @media (max-width: 1640px) { .msc-mode button { width: 40px; padding: 0; justify-content: center; } .msc-mode button span { display: none; } }
+
+/* ---------- the report, v3: a one-line hero (title + status), the template as a fact, closing ---------- */
+.er-hero { padding-top: 10px; padding-bottom: 10px; }
+.er-ico { width: 42px; height: 42px; box-shadow: 0 0 0 4px rgba(214, 244, 108, 0.14); }
+.er-ico svg { width: 18px; height: 18px; }
+.er-back { width: 36px; height: 36px; }
+.er-id.is-one { flex-direction: row; align-items: center; gap: 10px; }
+.er-id.is-one > :first-child { min-width: 0; }
+.er-id.is-one h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.er-id.is-one .er-st { flex: none; }
+.er-st.is-closed::before { background: #b9c4bf; }
+.er-fact.is-btn { border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
+.er-fact.is-btn:hover { background: rgba(255, 255, 255, 0.14); box-shadow: 0 0 0 1px rgba(214, 244, 108, 0.45); }
+.er-fact.is-btn b { text-decoration: underline; text-decoration-color: rgba(214, 244, 108, 0.45); text-underline-offset: 3px; }
+/* recipients: the name opens the contact, the last button the e-mail they got */
+.mk.mk-mod .er .mkh-rcp-row, .mkh-rcp-row { grid-template-columns: 38px minmax(180px, 1fr) minmax(0, 1.6fr) 110px auto; }
+.mkh-rcp-name { display: block; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 650; color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.mkh-rcp-name:hover { color: var(--m-green, #0a6f4d); text-decoration: underline; text-underline-offset: 3px; }
+.mkh-rcp-mail { display: inline-flex; align-items: center; gap: 6px; height: 30px; max-width: 190px; padding: 0 12px 0 10px; border: 0; border-radius: 999px; background: #fff; font: inherit; font-size: 12px; font-weight: 600; color: var(--m-ink, #0b241a); cursor: pointer; box-shadow: 0 0 0 1px rgba(11, 36, 26, 0.08); transition: background 0.15s, box-shadow 0.15s; }
+.mkh-rcp-mail svg { flex: none; width: 13px; height: 13px; }
+.mkh-rcp-mail span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkh-rcp-mail:hover { background: var(--m-lime, #d6f46c); box-shadow: none; }
+.mkh-modal.er-mail .mkh-modal-body { padding-top: 6px; }
+.mkh-modal.er-mail .mst-pv { min-height: min(640px, calc(100vh - 220px)); }
+@media (max-width: 1180px) { .mkh-rcp-mail span { display: none; } }
+/* the title keeps its room: "From" goes first, then the date; the close question reads on the dark hero */
+.er-hero { grid-template-columns: auto auto minmax(220px, 1fr) auto auto; }
+.er-acts .mk-ask { display: inline-flex; align-items: center; gap: 6px; color: var(--m-lime, #d6f46c); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.er-hero:has(.er-acts .mk-ask) .er-fact:not(:first-child) { display: none; }
+@media (max-width: 1500px) { .er-fact:nth-child(3) { display: none; } }
+@media (max-width: 1320px) { .er-fact:nth-child(4) { display: none; } }

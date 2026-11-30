@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Select from "../../framework/Select";
 import type { Product } from "./catalogApi";
@@ -68,7 +68,7 @@ export function ContractTemplateCards({ templates, onOpen, onNew }: { templates:
             <span className="ctc-foot">
               <span className="ctc-fact"><Ico d={IC.inv} /><b>{c.prepayDays ? `${c.prepayDays}d ahead` : "On the day"}</b><em>net {c.paymentTermsDays}d</em></span>
               <span className="ctc-fact"><Ico d={IC.inc} /><b>{inc ? `+${c.increments.value}${c.increments.mode === "pct" ? "%" : "€"}/yr` : "Flat"}</b>{inc && c.increments.waivedIfUpfront ? <em>not upfront</em> : null}</span>
-              <span className="ctc-fact"><Ico d={IC.renew} /><b>{c.autoRenew ? `Renews ${termLabel(c.renew ?? { value: 1, unit: "years" })}` : "Ends"}</b></span>
+              <span className="ctc-fact"><Ico d={IC.renew} /><b>{c.autoRenew ? (c.renewWithTerm !== false ? "Renews" : `Renews ${termLabel(c.renew ?? { value: 1, unit: "years" })}`) : "Ends"}</b>{c.autoRenew && c.renewWithTerm !== false ? <em>for its length</em> : null}</span>
               {Number(c.fee) > 0 && <span className="ctc-fact"><Ico d={IC.pay} /><b>{money(c.fee)}</b><em>fee a year</em></span>}
               {c.discounts.length > 0 && <span className="ctc-fact"><Ico d={IC.disc} /><b>{c.discounts.length}</b><em>named</em></span>}
               <span className="ctc-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
@@ -110,7 +110,10 @@ export function ContractTemplateEditor({ template, products, onClose, onSaved, o
   const byId = new Map(products.map((p) => [p.id!, p]));
   const setC = (cfg: typeof c) => setT({ ...t, config: cfg });
 
+  const nameRef = useRef<HTMLInputElement>(null);
   const save = async () => {
+    // a dead button said nothing: say what is missing and go to it
+    if (!t.name.trim()) { setErr("Give the contract a name first — the field at the top."); setAsk(null); nameRef.current?.focus(); return; }
     setBusy(true); setErr(null);
     const r = await saveContractTemplate(t);
     setBusy(false);
@@ -133,7 +136,7 @@ export function ContractTemplateEditor({ template, products, onClose, onSaved, o
           <span className="ctm-ico" aria-hidden="true"><Ico d={DOC} /></span>
           <div className="ctm-h-t">
             <em>{t.id ? "Contract template" : "New contract template"}</em>
-            <input className="ctm-name" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} placeholder="Name it — e.g. Licence agreement" aria-label="Name" autoFocus={!t.id} />
+            <input ref={nameRef} className="ctm-name" value={t.name} onChange={(e) => { setT({ ...t, name: e.target.value }); if (err) setErr(null); }} placeholder="Name it — e.g. Licence agreement" aria-label="Name" autoFocus={!t.id} />
           </div>
           <button type="button" className={`ctf-sw ${t.active ? "is-on" : ""}`} role="switch" aria-checked={t.active} onClick={() => setT({ ...t, active: !t.active })} title={t.active ? "Sales can pick it on a deal" : "Hidden from deals"}>
             <span className="ctf-sw-k" aria-hidden="true"><i /></span>{t.active ? "Active" : "Inactive"}
@@ -185,12 +188,12 @@ export function ContractTemplateEditor({ template, products, onClose, onSaved, o
           <span className="ctm-f-sp" />
           <span className="ctm-f-sum">Preview: <b>{termLabel(pvTerm)}</b> · <b>{PAY_LABEL[pvPay]}</b> · {money(f.total)}</span>
           <button type="button" className="ctm-btn" onClick={close}>Cancel</button>
-          <button type="button" className="ctm-btn is-main" onClick={save} disabled={busy || !t.name.trim() || (!dirty && !!t.id)}>{busy ? "Saving…" : t.id ? "Save" : "Create contract"}</button>
+          <button type="button" className="ctm-btn is-main" onClick={save} disabled={busy || (!dirty && !!t.id)}>{busy ? "Saving…" : t.id ? "Save" : "Create contract"}</button>
         </footer>
         {ask === "close" && (
           <ContractConfirm title="Save the contract before closing?" body={t.id ? "You changed this contract template; the changes aren't saved yet." : "This contract template hasn't been created yet."}
             onCancel={() => setAsk(null)}
-            actions={[{ label: "Discard", tone: "danger", onClick: onClose }, { label: busy ? "Saving…" : t.id ? "Save and close" : "Create contract", tone: "main", onClick: () => void save(), disabled: busy || !t.name.trim() }]} />
+            actions={[{ label: "Discard", tone: "danger", onClick: onClose }, { label: busy ? "Saving…" : t.id ? "Save and close" : "Create contract", tone: "main", onClick: () => void save(), disabled: busy }]} />
         )}
         {ask === "delete" && (
           <ContractConfirm icon="trash" title={`Delete “${t.name || "this contract"}”?`} body="Deals that already use it keep their own copy of its terms."

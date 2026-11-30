@@ -4,6 +4,7 @@ import { useSecuritySection } from "../settings/PageAccessModal";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import Select from "../../framework/Select";
+import { useUrlPanel, urlParam } from "../../framework/urlPanel";
 import DatePicker from "../../framework/DatePicker";
 import {
   listContacts, saveContact, deleteContact, listCompanies,
@@ -177,6 +178,18 @@ export default function ContactsPage() {
     if (!keep) navigate(location.pathname, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state, contacts, server]);
+  /** The contact in the address (…?contact=<id>): a reload, or Back from a deal / a company, opens it again. */
+  useUrlPanel("contact", editing?.id);
+  const askedCt = useRef<string | null>(urlParam("contact"));
+  useEffect(() => {
+    const id = askedCt.current;
+    if (!id || server === null) return;
+    if (server) { askedCt.current = null; contactsRows([id]).then((r) => { if (r[0]) setEditing((cur) => cur ?? structuredClone(r[0])); }).catch(() => {}); return; }
+    if (!contacts.length) return;
+    askedCt.current = null;
+    const c = contacts.find((x) => x.id === id);
+    if (c) setEditing((cur) => cur ?? structuredClone(c));
+  }, [contacts, server]);
   /** The contact closes: back to the company panel it was opened from, else just closed. */
   const closeEditor = () => {
     setEditing(null);
@@ -796,7 +809,7 @@ export default function ContactsPage() {
           onSaved={(saved, isNew) => refreshRow(saved, isNew)}
           onDeleted={async () => { const back = backTo; closeEditor(); if (!back) await reload(); }}
           onOpenCompany={(id) => {
-            if (editing.id) navigate(location.pathname, { replace: true, state: { panelContactId: editing.id, backTo } });
+            if (editing.id) navigate(location.pathname + window.location.search, { replace: true, state: { panelContactId: editing.id, backTo } });
             navigate("/companies", { state: { focusCompanyId: id, backTo: true } });
           }}
         />

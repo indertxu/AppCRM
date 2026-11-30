@@ -818,7 +818,7 @@ async function buildAgreements(d: CrmData): Promise<any[]> {
         deal_name: t.deal_name ?? null, deal_status: t.status ?? null, owner_id: t.owner_id ?? null,
         name: r.name || "Contract", template_id: r.template_id ?? null,
         signDate: data.signed ? f.signed : null, contractStart: f.start, termYears: Math.round(f.termYears * 100) / 100,
-        autoRenew: !!data.autoRenew, renewYears: data.renew ? capi.termYears(data.renew) : null, noticeDays: data.noticeDays ?? null,
+        autoRenew: !!data.autoRenew, renewYears: data.autoRenew ? capi.termYears(capi.renewTermOf(data)) : null, noticeDays: data.noticeDays ?? null,
         total: f.total, schedule: f.years.map((y, i) => ({ total: y.net, license: x.yearVals[i] ?? 0, services: 0 })), billingFrequency: data.payment, paymentTermsDays: data.paymentTermsDays ?? null,
         graceDays: f.graceDays, nextInvoice: nx, notes: data.notes ?? null,
         lines: data.items.map((it: any) => ({ kind: "product", name: prodName.get(str(it.product_id)) ?? "" })),

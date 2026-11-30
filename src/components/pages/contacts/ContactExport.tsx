@@ -28,6 +28,7 @@ import { MentionArea, PostRich } from "./PostMentions";
 import { loadDealPhaseIndex, type PhaseHit } from "../../api/dealPhaseIndex";
 import { BRANDS } from "../settings/integrations/brandIcons";
 import { useNavigate } from "react-router-dom";
+import { useUrlPanel, urlParam } from "../../framework/urlPanel";
 import ActionsMenu, { type ActionItem } from "../../framework/ActionsMenu";
 import { useHomeLink } from "../../framework/homeLink";
 import "./ContactExport.css";
@@ -597,6 +598,10 @@ interface MkCampaign {
   preheader?: string | null; track_opens?: boolean; track_clicks?: boolean; ai_brief?: string | null; tags?: string[];
   /** the Gmail / Outlook account (Settings › Integrations) it's sent from; null = your own Outlook connection (SQL 144) */
   sender_account?: string | null;
+  /** the saved template it was started from, and its name then (168_mk_campaign_template_close.sql) */
+  template_id?: string | null; template_name?: string | null;
+  /** closed by hand: off the active lists, nothing more sent or tracked (SQL 168) */
+  closed_at?: string | null;
 }
 /** One e-mail: through the connected account the campaign names, else your Outlook connection. */
 const sendMailVia = (account: string | null | undefined, m: OutlookMail): Promise<OutlookMailResult & { pace?: number }> => (account ? sendFromAccount(account, m) : sendOutlookMail(m));
@@ -753,7 +758,7 @@ function buildMail(c: Pick<MkCampaign, "subject" | "body_html"> & Partial<Pick<M
   return { subject: mergeText(c.subject, vals, false).replace(/\s+/g, " ").trim(), html: emailHtml(cleanMailHtml(pre + mergeText(tpl, vals, true) + pixel)) };
 }
 /** Saves a campaign; before 64_marketing_hub.sql the newer columns are left out. */
-const NEW_CAMPAIGN_COLS = ["preheader", "track_opens", "track_clicks", "ai_brief", "tags"];
+const NEW_CAMPAIGN_COLS = ["preheader", "track_opens", "track_clicks", "ai_brief", "tags", "template_id", "template_name", "closed_at"];
 async function saveCampaignRow(row: Record<string, unknown>, id?: string | null): Promise<{ id: string | null; error: string | null }> {
   const go = async (r: Record<string, unknown>) => (id
     ? supabase.from("marketing_campaigns").update(r).eq("id", id).select("id").maybeSingle()
@@ -1214,7 +1219,7 @@ async function loadSendAgg(): Promise<{ by: Map<string, CampAgg>; tracked: boole
 export function MarketingPage() {
   const [w, setW] = useState<MkWorld | null>(null);
   const eng = useMkEngine(w);
-  const [tab, setTabRaw] = useState<MhTab>(() => { try { const t = sessionStorage.getItem("mk-tab"); return (["overview", "email", "social", "calendar", "audiences", "forms", "website", "ads"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
+  const [tab, setTabRaw] = useState<MhTab>(() => { if (urlParam("campaign")) return "email"; try { const t = sessionStorage.getItem("mk-tab"); return (["overview", "email", "social", "calendar", "audiences", "forms", "website", "ads"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
   const setTab = (t: MhTab) => { setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); } catch { /* private mode */ } };
   const [missing, setMissing] = useState(false);
   const [hubMissing, setHubMissing] = useState(false);
@@ -1235,7 +1240,9 @@ export function MarketingPage() {
   const navigate = useNavigate();
   const [me, setMe] = useState<{ id: string | null; email: string; company: string }>({ id: null, email: "", company: "" });
   // what is open: a campaign (id or "new"), a post (editor), a dialog
-  const [camp, setCamp] = useState<{ id: string | "new"; brief?: string } | null>(null);
+  // the open campaign is kept in the address (…?campaign=<id>): Back from a contact returns to it, a reload keeps it
+  const [camp, setCamp] = useState<{ id: string | "new"; brief?: string } | null>(() => { const id = urlParam("campaign"); return id ? { id } : null; });
+  useUrlPanel("campaign", camp && camp.id !== "new" ? camp.id : null);
   const [post, setPost] = useState<MkPost | null>(null);
   const [dialog, setDialog] = useState<null | { k: "ai"; brief?: string } | { k: "import" } | { k: "publish"; p: MkPost }>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -2117,7 +2124,7 @@ function MoLibrary({ onBoard, onAdd, onRemove, onClose }: { onBoard: Set<string>
 const fmtDay = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—");
 
 /* ═══════════════════════════ E-mail ═══════════════════════════ */
-type EmGroup = "all" | "active" | "draft" | "done";
+type EmGroup = "all" | "active" | "draft" | "done" | "closed";
 type EmCol = "audience" | "status" | "sent" | "opened" | "clicked" | "replies" | "bounced" | "unsub" | "failed" | "when" | "created" | "from" | "progress";
 type EmRow = { c: MkCampaign; g: CampAgg; sent: number; list: MkList | undefined };
 const EM_COLS: Record<EmCol, { label: string; hint: string; w: string; num?: boolean; key: (r: EmRow) => number | string }> = {
@@ -2260,8 +2267,9 @@ function EmailTab({ x }: { x: HubCtx }) {
     }).catch(() => {});
   }, []);
   const setCols = (next: EmCol[]) => { const clean = next.filter((k, i, a) => k in EM_COLS && a.indexOf(k) === i); setColsRaw(clean); savePref(EM_COL_PREF, clean).catch(() => {}); };
-  const group = (c: MkCampaign): EmGroup => (c.status === "sending" || c.status === "paused" || c.status === "scheduled" ? "active" : c.status === "draft" ? "draft" : "done");
-  const nBy = (g: EmGroup) => (g === "all" ? x.campaigns.length : x.campaigns.filter((c) => group(c) === g).length);
+  const group = (c: MkCampaign): EmGroup => (c.closed_at ? "closed" : c.status === "sending" || c.status === "paused" || c.status === "scheduled" ? "active" : c.status === "draft" ? "draft" : "done");
+  // "All" is every open one; closed campaigns have their own choice
+  const nBy = (g: EmGroup) => (g === "all" ? x.campaigns.filter((c) => !c.closed_at).length : x.campaigns.filter((c) => group(c) === g).length);
   const nq = norm(q);
 
   // the tools sit in the page's bar, next to the tabs
@@ -2272,7 +2280,7 @@ function EmailTab({ x }: { x: HubCtx }) {
       {view === "campaigns" && (
         <div className="em-status">
           <Select size="sm" value={st} onChange={(v) => setSt((v || "all") as EmGroup)}
-            options={([["all", "All"], ["active", "In progress"], ["draft", "Drafts"], ["done", "Sent"]] as [EmGroup, string][]).map(([v, l]) => ({ value: v, label: `${l} · ${nBy(v)}` }))} />
+            options={([["all", "All"], ["active", "In progress"], ["draft", "Drafts"], ["done", "Sent"], ["closed", "Closed"]] as [EmGroup, string][]).map(([v, l]) => ({ value: v, label: `${l} · ${nBy(v)}` }))} />
         </div>
       )}
       <label className={`em-search ${q ? "has-q" : ""}`}>{MkIco.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder={view === "templates" ? "Find a template" : "Find a campaign"} />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{MhIco.x}</button>}</label>
@@ -2293,7 +2301,7 @@ function EmailTab({ x }: { x: HubCtx }) {
   }
   if (view === "templates") return <div className="mkx-page em">{portal}<TemplatesView x={x} tpls={tpls} setTpls={setTpls} missing={tplMiss} seg={null} q={q} lay={lay} onEdit={setTplEdit} /></div>;
   const rows: EmRow[] = x.campaigns.map((c) => { const g = x.agg.by.get(c.id) ?? blankAgg(); return { c, g, sent: g.sent || c.stats.sent || 0, list: x.lists.find((y) => y.id === c.list_id) }; });
-  const shown = rows.filter((r) => (st === "all" || group(r.c) === st) && (!nq || norm(`${r.c.name} ${r.c.subject}`).includes(nq)));
+  const shown = rows.filter((r) => (st === "all" ? !r.c.closed_at : group(r.c) === st) && (!nq || norm(`${r.c.name} ${r.c.subject}`).includes(nq)));
   if (sort) {
     const key = sort.k === "name" ? (r: EmRow) => r.c.name.toLowerCase() : EM_COLS[sort.k].key;
     shown.sort((a, b) => { const p = key(a), q2 = key(b); return (p < q2 ? -1 : p > q2 ? 1 : 0) * sort.dir; });
@@ -2697,6 +2705,9 @@ function Composer({ x, campaign, brief, onBack, onSaved, tplEdit, onTplSaved }: 
   const [otherFrom, setOtherFrom] = useState(!!campaign?.from_mailbox);
   const [replyTo, setReplyTo] = useState(campaign?.reply_to ?? "");
   const [subject, setSubject] = useState(campaign?.subject ?? tpl0?.subject ?? "");
+  /** the saved template this e-mail started from (shown on the campaign's report) */
+  const [fromTpl, setFromTpl] = useState<{ id: string | null; name: string } | null>(() =>
+    campaign ? (campaign.template_name ? { id: campaign.template_id ?? null, name: campaign.template_name } : null) : tpl0 && !isTpl ? { id: tpl0.id || null, name: tpl0.name } : null);
   const [preheader, setPreheader] = useState(campaign?.preheader ?? tpl0?.preheader ?? "");
   /* templates: start from one, or keep this e-mail as one */
   const [tpls, setTpls] = useState<MkTemplate[]>([]);
@@ -2756,6 +2767,7 @@ function Composer({ x, campaign, brief, onBack, onSaved, tplEdit, onTplSaved }: 
   const row = () => ({
     name: name.trim() || subject.trim() || "Untitled campaign", list_id: listId || null, from_mailbox: otherFrom ? from.trim() || null : null, sender_account: sender || null, reply_to: replyTo.trim() || null,
     subject, preheader: preheader.trim() || null, body_html: fullBody, track_opens: trackOpens, track_clicks: trackClicks, ai_brief: ai.brief.trim() || null,
+    ...(isTpl ? {} : { template_id: fromTpl?.id ?? null, template_name: fromTpl?.name ?? null }),
     updated_at: new Date().toISOString(),
   });
   const persist = async (patch: Record<string, unknown> = {}): Promise<string | null> => {
@@ -2823,6 +2835,7 @@ function Composer({ x, campaign, brief, onBack, onSaved, tplEdit, onTplSaved }: 
     setSubject(t.subject); setPreheader(t.preheader ?? ""); setBody(sb.body); setFooter(sb.footer);
     setHtmlMode(false); setEditorKey((k) => k + 1);
     if (!name.trim()) setName(t.name);
+    setFromTpl({ id: t.id, name: t.name });
     void supabase.from("mk_templates").update({ used_count: (t.used_count ?? 0) + 1 }).eq("id", t.id);
     x.toast(`Started from “${t.name}”`);
   };
@@ -3258,6 +3271,9 @@ function MkRename({ name, onSave, tag = "h2" }: { name: string; onSave: (name: s
 
 function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; onBack: () => void; onOpen: (id: string) => void }) {
   const { runner } = x;
+  const navigate = useNavigate();
+  /** the e-mail itself — as sent (its template), or the copy one person got (their name, company… filled in) */
+  const [mailOf, setMailOf] = useState<MkSend | "campaign" | null>(null);
   const [sends, setSends] = useState<MkSend[]>([]);
   const [events, setEvents] = useState<{ kind: string; url: string | null; created_at: string; send_id: string }[]>([]);
   const [filter, setFilter] = useState<RFilter>("all");
@@ -3272,10 +3288,12 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
     return s.rows;
   };
   useEffect(() => {
-    void load().then(async (rows) => { if (x.agg.tracked && c.status !== "sending") { const n = await detectRepliesAndBounces(c, rows); if (n) { await load(); await x.reload(); } } });
+    // a closed campaign is read once: nothing more is looked for (replies, bounces) or refreshed
+    void load().then(async (rows) => { if (x.agg.tracked && c.status !== "sending" && !c.closed_at) { const n = await detectRepliesAndBounces(c, rows); if (n) { await load(); await x.reload(); } } });
+    if (c.closed_at) return;
     const t = window.setInterval(() => { void load(); }, c.status === "sending" ? 5000 : 30000);
     return () => window.clearInterval(t);
-  }, [c.id, c.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c.id, c.status, c.closed_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const real = sends.filter((s) => s.status !== "skipped");
   const sent = sends.filter((s) => s.status === "sent");
@@ -3321,6 +3339,22 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
     await supabase.from("marketing_campaigns").update({ status: "cancelled", finished_at: new Date().toISOString() }).eq("id", c.id);
     await refreshStats(c.id); await x.reload(); await load();
   };
+  /** Close it: nothing still queued goes out, it leaves the active lists, its figures stay. Reopen clears it. */
+  const setClosed = async (on: boolean) => {
+    setBusy("close");
+    if (on && (c.status === "sending" || c.status === "paused" || c.status === "scheduled")) {
+      await supabase.from("marketing_sends").update({ status: "skipped", error: "Closed" }).eq("campaign_id", c.id).eq("status", "queued");
+      await supabase.from("marketing_campaigns").update({ status: "cancelled", finished_at: new Date().toISOString() }).eq("id", c.id);
+      await refreshStats(c.id);
+    }
+    const { error } = await supabase.from("marketing_campaigns").update({ closed_at: on ? new Date().toISOString() : null }).eq("id", c.id);
+    setBusy(null);
+    if (error) { x.toast(/closed_at|column|schema cache/i.test(error.message) ? "Run 168_mk_campaign_template_close.sql in Supabase first." : error.message); return; }
+    await x.reload();
+    x.toast(on ? "Campaign closed — it's under “Closed” in the list" : "Campaign reopened");
+  };
+  const fromAddr = c.from_mailbox || x.me.email || "you@company.com";
+  const openContact = (s: MkSend) => { if (s.contact_id) navigate("/contacts", { state: { focusContactId: s.contact_id, backTo: true } }); };
   const duplicate = async (followUp: boolean) => {
     setBusy(followUp ? "follow" : "dup");
     let listId = c.list_id;
@@ -3350,15 +3384,14 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
       <header className="er-hero">
         <button className="er-back" onClick={onBack} aria-label="Back to campaigns" title="Back to campaigns">{MkIco.back}</button>
         <span className="er-ico">{MkIco.mail}</span>
-        <div className="er-id">
-          <span className="er-eyebrow">
-            <span className={`er-st is-${c.status}`}>{STATUS_LABEL[c.status]}</span>
-            <span>E-mail campaign</span>
-          </span>
+        <div className="er-id is-one">
           <MkRename name={c.name} onSave={async (nm) => { const r = await saveCampaignRow({ name: nm }, c.id); if (r.error) { x.toast(r.error); return false; } await x.reload(); x.toast("Renamed"); return true; }} />
-          <p className="er-subj"><ChipText text={c.subject} empty="No subject" /></p>
+          <span className={`er-st is-${c.closed_at ? "closed" : c.status}`} title={c.closed_at ? `Closed ${fmtWhen(c.closed_at)} · was ${STATUS_LABEL[c.status].toLowerCase()}` : "E-mail campaign"}>{c.closed_at ? "Closed" : STATUS_LABEL[c.status]}</span>
         </div>
         <div className="er-facts">
+          <button type="button" className="er-fact is-btn" onClick={() => setMailOf("campaign")} title={`See the e-mail · subject: ${c.subject || "none"}`}>
+            <i>{MhIco.tpl}</i><span><small>Template</small><b>{c.template_name || "Written here"}</b></span>
+          </button>
           <span className="er-fact" title="Audience"><i>{l?.entity === "companies" ? MkIco.building : MkIco.people}</i><span><small>Audience</small><b>{l?.name ?? "No list"}</b></span></span>
           <span className="er-fact" title="From"><i>{MkIco.user}</i><span><small>From</small><b>{c.from_mailbox || "Default mailbox"}</b></span></span>
           <span className="er-fact" title={c.finished_at ? `Sent ${fmtWhen(c.started_at)} → ${fmtWhen(c.finished_at)}` : `Started ${fmtWhen(c.started_at)}`}><i>{MkIco.clock}</i><span><small>{c.finished_at ? "Sent" : "Started"}</small><b>{fmtWhen(c.started_at)}</b></span></span>
@@ -3368,7 +3401,10 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
           {c.status === "paused" && <button className="er-btn is-lime" onClick={() => void runner.resume(c)}>{MkIco.play}<span>Resume</span></button>}
           {n.failed > 0 && c.status !== "sending" && <button className="er-btn is-ico" onClick={() => void retry()} title={`Retry ${fmtN(n.failed)} failed`}>{MhIco.upload}<span>Retry {fmtN(n.failed)} failed</span></button>}
           {(c.status === "sending" || c.status === "paused") && <MkConfirm className="er-btn is-ico" label={<>{MkIco.stop}<span>Cancel</span></>} ask="Stop for good?" yes="Cancel campaign" onYes={() => void cancel()} />}
-          {c.status === "sent" && x.agg.tracked && n.sent - n.opened > 0 && <button className="er-btn is-ico is-lime" disabled={!!busy} onClick={() => void duplicate(true)} title="A fixed list of who didn't open, and a copy of this e-mail to send them">{MhIco.reply}<span>{busy === "follow" ? "…" : `Follow up ${fmtN(n.sent - n.opened)} who didn't open`}</span></button>}
+          {c.closed_at
+            ? <button className="er-btn is-ico" disabled={!!busy} onClick={() => void setClosed(false)} title="Reopen — back in the active list">{MkIco.play}<span>Reopen</span></button>
+            : c.status !== "sending" && <MkConfirm className="er-btn is-ico" label={<>{MkIco.check}<span>Close</span></>} ask={c.status === "paused" ? "Close? What's still queued won't go out." : "Close this campaign?"} yes="Close it" onYes={() => void setClosed(true)} />}
+          {!c.closed_at && c.status === "sent" && x.agg.tracked && n.sent - n.opened > 0 && <button className="er-btn is-ico is-lime" disabled={!!busy} onClick={() => void duplicate(true)} title="A fixed list of who didn't open, and a copy of this e-mail to send them">{MhIco.reply}<span>{busy === "follow" ? "…" : `Follow up ${fmtN(n.sent - n.opened)} who didn't open`}</span></button>}
           <button className="er-btn is-ico" disabled={!!busy} onClick={() => void duplicate(false)} title="Duplicate">{MkIco.copy}<span>Duplicate</span></button>
         </div>
         {(c.status === "sending" || c.status === "paused") && (
@@ -3419,7 +3455,12 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
           {shown.slice(0, 500).map((s) => (
             <div key={s.id} className={`mkh-rcp-row is-${s.status}`}>
               <i className="mkh-av" style={{ ["--h" as string]: hue(s.name ?? s.email) } as CSSProperties}>{initials(s.name ?? s.email)}</i>
-              <span className="mkh-rcp-who"><b>{s.name || s.email}</b><em>{s.email.startsWith("(none") ? "no e-mail" : s.email}</em></span>
+              <span className="mkh-rcp-who">
+                {s.contact_id
+                  ? <button type="button" className="mkh-rcp-name" onClick={() => openContact(s)} title="Open the contact">{s.name || s.email}</button>
+                  : <b>{s.name || s.email}</b>}
+                <em>{s.email.startsWith("(none") ? "no e-mail" : s.email}</em>
+              </span>
               <span className="mkh-rcp-tags">
                 {s.status === "sent" && !s.bounced_at && <span className="mkh-tag is-sent">Delivered</span>}
                 {s.opened_at && <span className="mkh-tag is-open" title={`First ${fmtWhen(s.opened_at)}`}>{MhIco.eye}Opened{(s.open_count ?? 0) > 1 ? ` ×${s.open_count}` : ""}</span>}
@@ -3432,12 +3473,24 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
                 {s.status === "skipped" && <span className="mkh-tag is-skip">{s.error ?? "Left out"}</span>}
               </span>
               <span className="mkh-rcp-when">{fmtWhen(s.replied_at ?? s.clicked_at ?? s.opened_at ?? s.sent_at)}</span>
+              <button type="button" className="mkh-rcp-mail" onClick={() => setMailOf(s)} title={`The e-mail ${s.name || s.email} got${c.template_name ? ` · template “${c.template_name}”` : ""}`}>{MkIco.mail}<span>{c.template_name || "E-mail"}</span></button>
             </div>
           ))}
           {!shown.length && <div className="mk-empty-sm">{MkIco.mail}<span>{sends.length ? "Nobody here." : "No e-mails queued for this campaign."}</span></div>}
           {shown.length > 500 && <p className="mk-muted">…and {fmtN(shown.length - 500)} more.</p>}
         </div>
       </div>
+      {mailOf && (() => {
+        const one = mailOf === "campaign" ? null : mailOf;
+        const m = buildMail(c, { id: one?.id ?? "view", merge: one?.merge ?? DEMO_MERGE }, { tracking: false, from: fromAddr });
+        return (
+          <MhModal wide cls="er-mail" onClose={() => setMailOf(null)}
+            title={one ? `What ${one.name || one.email} got` : "The e-mail"}
+            sub={<>{c.template_name ? <>Template <b>{c.template_name}</b></> : "Written in the campaign (no saved template)"}{one ? ` · to ${one.email}${one.sent_at ? ` · ${fmtWhen(one.sent_at)}` : ""}` : " · with sample details"}</>}>
+            <MailPreview doc={mailDoc(m.html)} subject={m.subject} preheader={c.preheader ? mergeText(c.preheader, { ...(one?.merge ?? DEMO_MERGE) }, false) : ""} from={fromAddr} to={one ? one.email : "(each person on the list)"} />
+          </MhModal>
+        );
+      })()}
     </section>
   );
 }
@@ -4701,7 +4754,9 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [showState, setShowState] = useState<RecState | "all">("all");
   useEffect(() => { if (msg?.tone !== "ok") return; const t = window.setTimeout(() => setMsg(null), 5000); return () => clearTimeout(t); }, [msg]);
-  const isStatic = list?.kind === "static";
+  /** A fixed list being turned back into a dynamic one: its conditions show; saving switches it. */
+  const [toDynamic, setToDynamic] = useState(false);
+  const isStatic = list?.kind === "static" && !toDynamic;
   const root: Root = entity === "companies" ? "company" : "contact";
   const fields = eng.fields[root];
   const fieldBy = eng.fieldBy[root];
@@ -4736,7 +4791,8 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
     if (!nm) { setMsg({ tone: "err", text: "Give the list a name." }); return; }
     setBusy(true); setMsg(null);
     const row = { name: nm, description: desc.trim() || null, entity, kind, definition: def, member_count: records.length, updated_at: new Date().toISOString() };
-    let id = list && list.kind === kind ? list.id : null;
+    // the same list, unless a dynamic one is saved as fixed (that makes a fixed copy); a fixed one turned dynamic stays itself
+    let id = list && (list.kind === kind || (list.kind === "static" && kind === "dynamic")) ? list.id : null;
     if (id) {
       const { error } = await supabase.from("marketing_lists").update(row).eq("id", id);
       if (error) { setBusy(false); setMsg({ tone: "err", text: error.message }); return; }
@@ -4755,13 +4811,36 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
     }
     // a dynamic list: the server's own reading of it is checked against this one (any difference is kept),
     // and if it starts a workflow, whoever its new rules bring in starts it now
+    if (kind === "dynamic" && id && list?.kind === "static") {
+      // its fixed members go: from now on the conditions decide who's in
+      await supabase.from("marketing_list_members").delete().eq("list_id", id);
+    }
     if (kind === "dynamic" && id) {
       const listId = id;
       void import("./mkListSync").then((m) => { m.checkListOnServer(listId, records.map((r: any) => String(r.id))); void m.syncDynamicLists({ listId }); }).catch(() => {});
     }
     setBusy(false);
-    setMsg({ tone: "ok", text: kind === "static" ? `Saved as a fixed list of ${fmtN(records.length)} ${entity}.` : "Saved. The list updates itself as your data changes." });
+    setMsg({ tone: "ok", text: kind === "static" ? `Saved as a fixed list of ${fmtN(records.length)} ${entity}.` : list?.kind === "static" ? "It's dynamic again: it updates itself as your data changes." : "Saved. The list updates itself as your data changes." });
     await onSaved(id!);
+  };
+  /** A copy to start another list from: same conditions (and, for a fixed one, the same people). */
+  const duplicate = async () => {
+    if (!list) return;
+    setBusy(true); setMsg(null);
+    const { data, error } = await supabase.from("marketing_lists").insert({ name: `${(name.trim() || list.name)} (copy)`, description: desc.trim() || null, entity, kind: list.kind, definition: def,
+      member_count: records.length, updated_at: new Date().toISOString() }).select("id").single();
+    if (error || !data) { setBusy(false); setMsg({ tone: "err", text: error?.message ?? "Could not copy it." }); return; }
+    const nid = (data as any).id as string;
+    if (list.kind === "static") {
+      const ids = members.get(list.id) ?? [];
+      const rows = ids.map((rid) => (entity === "companies" ? { list_id: nid, company_id: rid } : { list_id: nid, contact_id: rid }));
+      for (let i = 0; i < rows.length; i += 500) {
+        const r = await supabase.from("marketing_list_members").insert(rows.slice(i, i + 500));
+        if (r.error) { setBusy(false); setMsg({ tone: "err", text: r.error.message }); return; }
+      }
+    }
+    setBusy(false);
+    await onSaved(nid);
   };
   const removeMember = async (rid: string) => {
     if (!list) return;
@@ -4793,13 +4872,17 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
           {msg && <span className={`mk-msg is-${msg.tone}`} key={msg.text}>{msg.text}</span>}
         </div>
         <div className="mk-ed-kind">
-          {list ? <span className={`mk-chip is-${list.kind}`} title={list.kind === "dynamic" ? "Updates itself as your data changes" : "Keeps the same people, even if their data changes"}>{list.kind === "dynamic" ? "Dynamic" : "Fixed"}</span> : <span className="mk-chip is-new">New</span>}
+          {list ? (toDynamic ? <span className="mk-chip is-dynamic" title="Fixed now — save to make it dynamic">To dynamic</span>
+            : <span className={`mk-chip is-${list.kind}`} title={list.kind === "dynamic" ? "Updates itself as your data changes" : "Keeps the same people, even if their data changes"}>{list.kind === "dynamic" ? "Dynamic" : "Fixed"}</span>) : <span className="mk-chip is-new">New</span>}
         </div>
         <div className="mk-ed-actions">
           {list && <span className="mka-del" title="Delete list"><MkConfirm label={<>{MhIco.trash}<span className="mka-sr">Delete list</span></>} className="is-ghost is-danger-text" ask="Delete this list?" yes="Delete" onYes={() => void del()} /></span>}
           <button className="mk-btn is-ghost mka-ico" onClick={exportCsv} disabled={!recs.length} title="Export CSV" aria-label="Export CSV">{MkIco.dl}</button>
-          {!isStatic && <button className="mk-btn is-ghost" disabled={busy || missing} onClick={() => void save("static")} title="Keep exactly these people, even if their data changes">Save as fixed</button>}
-          <button className="mk-btn is-primary" disabled={busy || missing} onClick={() => void save(isStatic ? "static" : "dynamic")}>{busy ? "Saving…" : list ? "Save changes" : "Save list"}</button>
+          {list && <button className="mk-btn is-ghost mka-ico" onClick={() => void duplicate()} disabled={busy || missing} title="Duplicate — a copy to start another list from" aria-label="Duplicate list">{MkIco.copy}</button>}
+          {list?.kind === "static" && !toDynamic && <button className="mk-btn is-ghost" disabled={busy || missing} onClick={() => setToDynamic(true)} title="Let its conditions decide who's in again, as your data changes">Make dynamic</button>}
+          {toDynamic && <button className="mk-btn is-ghost" disabled={busy} onClick={() => setToDynamic(false)}>Keep it fixed</button>}
+          {!isStatic && !toDynamic && <button className="mk-btn is-ghost" disabled={busy || missing} onClick={() => void save("static")} title="Keep exactly these people, even if their data changes">Save as fixed</button>}
+          <button className="mk-btn is-primary" disabled={busy || missing} onClick={() => void save(isStatic ? "static" : "dynamic")}>{busy ? "Saving…" : toDynamic ? "Save as dynamic" : list ? "Save changes" : "Save list"}</button>
         </div>
       </div>
 
@@ -4821,6 +4904,14 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
             </div>
           ) : (
             <>
+              {toDynamic && (
+                <div className="mk-card mk-todyn">
+                  <b>Back to dynamic</b>
+                  <em>{def.groups.some((g) => g.conds.length)
+                    ? <>These are its conditions. Once you save, they decide who's in: <strong>{counting ? "…" : fmtN(records.length)}</strong> {entity} now (the fixed list has {fmtN(list ? listRecords(eng, w, list, members, list.id).length : 0)}).</>
+                    : <>It has no conditions yet, so it would take every {entity === "companies" ? "company" : "contact"}. Add who's in below, then save.</>}</em>
+                </div>
+              )}
               {def.groups.map((g, gi) => (
                 <div key={g.id}>
                   {gi > 0 && (

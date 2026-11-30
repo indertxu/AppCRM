@@ -20,6 +20,7 @@ import {
 import SalesMultiFilter from "../sales/sales/SalesMultiFilter";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useUrlPanel, urlParam } from "../../framework/urlPanel";
 import ContractsBoard from "./ContractsBoard";
 import { listEmployees, type Employee } from "../companies/companiesApi";
 import { loadProducts, loadServices, type Product as CatProduct, type Service as CatService } from "../settings/catalogApi";
@@ -40,7 +41,6 @@ import "../projects/ProjectsPage.css";
 import "../projects/ProjectsModern.css";
 import "./CsModern.css";
 import { useNavSection, useClientEdit } from "../../framework/pageAccess";
-import { useInactiveIds } from "../../framework/peopleStatus";
 import LinkPopover, { captureLinkTarget, placeLink, type LinkTarget } from "../../framework/LinkPopover";
 import { CsCampaignBoard } from "./CsCampaigns";
 import { CsAudiencesView, csAudienceApply, loadCsAudiences, type CsAudienceRec } from "./CsAudiences";
@@ -103,23 +103,17 @@ const KPI_ICONS: Record<string, string> = {
 const sum = (rs: ClientRow[], f: (r: ClientRow) => number) => rs.reduce((t, r) => t + f(r), 0);
 const eurN = (n: number) => Math.round(n).toLocaleString();
 const KPIS: Kpi[] = [
-  { key: "clients", label: "Clients", icon: "users", tone: "mint", calc: (rs) => ({ v: String(rs.length), sub: `${sum(rs, (r) => r.projects)} projects` }) },
-  { key: "openValue", label: "Open projects", icon: "briefcase", tone: "jade", calc: (rs) => { const t = sum(rs, (r) => r.projectsValue), o = sum(rs, (r) => r.openValue); return { v: eurN(o), unit: "€", sub: `${sum(rs, (r) => r.openProjects)} open of ${sum(rs, (r) => r.projects)}`, bar: t > 0 ? (o / t) * 100 : 0 }; } },
-  { key: "projectsValue", label: "Projects value", icon: "euro", calc: (rs) => ({ v: eurN(sum(rs, (r) => r.projectsValue)), unit: "€", sub: "all service projects" }) },
+  { key: "clients", label: "Clients", icon: "users", tone: "mint", calc: (rs) => ({ v: String(rs.length), sub: `${rs.filter((r) => r.activeProducts > 0).length} with running products` }) },
   { key: "recurring", label: "Recurring", icon: "repeat", tone: "teal", calc: (rs) => ({ v: eurN(sum(rs, (r) => r.recurring)), unit: "€ / yr", sub: `${rs.filter((r) => r.recurring > 0).length} clients subscribed` }) },
   { key: "contract", label: "Sales contracts", icon: "contract", tone: "gold", calc: (rs) => ({ v: eurN(sum(rs, (r) => r.contract)), unit: "€", sub: `${sum(rs, (r) => r.activeProducts)} signed products` }) },
-  { key: "total", label: "Total signed", icon: "euro", calc: (rs) => ({ v: eurN(sum(rs, (r) => r.projectsValue + r.contract)), unit: "€", sub: "projects + products" }) },
   { key: "oneTime", label: "One-time fees", icon: "euro", calc: (rs) => ({ v: eurN(sum(rs, (r) => r.oneTime)), unit: "€", sub: "one-offs and set-up" }) },
-  { key: "signed", label: "Signed days", icon: "cal", calc: (rs) => ({ v: eurN(sum(rs, (r) => r.signed)), unit: "d", sub: "committed to deliver" }) },
-  { key: "delivered", label: "Delivered", icon: "check", calc: (rs) => { const s = sum(rs, (r) => r.signed), u = sum(rs, (r) => r.used); return { v: String(s > 0 ? Math.round((u / s) * 100) : 0), unit: "%", sub: `${eurN(u)} of ${eurN(s)} days`, bar: s > 0 ? (u / s) * 100 : 0 }; } },
-  { key: "dayRate", label: "Avg. day rate", icon: "euro", calc: (rs) => { const s = sum(rs, (r) => r.signed); return { v: s > 0 ? eurN(sum(rs, (r) => r.projectsValue) / s) : "—", unit: s > 0 ? "€" : "", sub: "project value per signed day" }; } },
   { key: "products", label: "Active products", icon: "box", calc: (rs) => ({ v: String(sum(rs, (r) => r.activeProducts)), sub: `${rs.filter((r) => r.activeProducts > 0).length} clients` }) },
   { key: "renewals", label: "Renewals · 90 days", icon: "cal", calc: (rs) => { const lim = nowMs() + 90 * 864e5; const xs = rs.filter((r) => r.nextRenewal && new Date(r.nextRenewal).getTime() <= lim); return { v: String(xs.length), sub: xs.length ? xs.slice(0, 2).map((r) => r.name).join(", ") + (xs.length > 2 ? "…" : "") : "nothing due" }; } },
   { key: "quiet", label: "No contact 60+ days", icon: "pulse", tone: "coral", calc: (rs) => { const xs = rs.filter((r) => r.daysSince == null || r.daysSince > 60); return { v: String(xs.length), sub: `of ${rs.length} clients`, bar: rs.length ? (xs.length / rs.length) * 100 : 0 }; } },
   { key: "tasks", label: "Open tasks", icon: "tasks", tone: "gold", calc: (rs) => ({ v: String(sum(rs, (r) => r.openTasks)), sub: `${sum(rs, (r) => r.lateTasks)} late` }) },
 ];
-const KPI_DEFAULT = ["clients", "openValue", "recurring", "contract"];
-const COL_DEFAULT = ["services", "projectsValue", "openProjects", "delivered", "recurring", "contract", "lastContact"];
+const KPI_DEFAULT = ["clients", "recurring", "contract", "renewals"];
+const COL_DEFAULT = ["products", "recurring", "contract", "nextRenewal", "lastContact", "openTasks"];
 const MONEY_COLS = new Set(["projectsValue", "openValue", "recurring", "contract", "oneTime"]);
 /** Column names short enough for a narrow list (the full name stays in the header's tooltip). */
 const HEAD_SHORT: Record<string, string> = {
@@ -205,7 +199,6 @@ export function ClientList({
 
 
   // Resolve team member ids → names for the consultant filter (laid-off people aren't offered).
-  const inactive = useInactiveIds();
   const [people, setPeople] = useState<Record<string, string>>({});
   useEffect(() => {
     supabase.functions.invoke("manage-users", { body: { action: "list" } }).then(({ data }: any) => {
@@ -372,15 +365,6 @@ export function ClientList({
     { key: "sector", label: "Sector", group: "Client", type: "select", get: (r) => r.sector, options: opts(rows.map((r) => r.sector)) },
     { key: "firstSigned", label: "Client since", group: "Client", type: "date", get: (r) => r.firstSigned },
     { key: "deal_phase", label: "Entered a deal phase", group: "Client", type: "phase", get: (r) => phaseIdx?.company.get(extra?.co[r.c.id]?.id ?? "") ?? [], options: () => phaseOpts },
-    { key: "services", label: "Services", group: "Projects", type: "multi", get: (r) => r.services, options: opts(rows.flatMap((r) => r.services)) },
-    { key: "consultants", label: "Consultants", group: "Projects", type: "multi", get: (r) => r.consultants,
-      options: () => [...new Set(rows.flatMap((r) => r.consultants))].filter((id) => !inactive.has(id)).map((id) => ({ value: id, label: personName(id) })).sort((a, b) => a.label.localeCompare(b.label)) },
-    { key: "projects", label: "Projects", group: "Projects", type: "number", get: (r) => r.projects },
-    { key: "openProjects", label: "Open projects", group: "Projects", type: "number", get: (r) => r.openProjects },
-    { key: "projectsValue", label: "Projects value (€)", group: "Projects", type: "number", get: (r) => Math.round(r.projectsValue) },
-    { key: "openValue", label: "Open projects value (€)", group: "Projects", type: "number", get: (r) => Math.round(r.openValue) },
-    { key: "signed", label: "Signed days", group: "Projects", type: "number", get: (r) => r.signed },
-    { key: "delivered", label: "Delivered (%)", group: "Projects", type: "number", get: (r) => r.delivered },
     { key: "products", label: "Products", group: "Contract", type: "multi", get: (r) => r.products, options: opts(rows.flatMap((r) => r.products)) },
     { key: "activeProducts", label: "Active products", group: "Contract", type: "number", get: (r) => r.activeProducts },
     { key: "recurring", label: "Recurring (€ / year)", group: "Contract", type: "number", get: (r) => Math.round(r.recurring) },
@@ -500,22 +484,15 @@ export function ClientList({
   }
 
   const money = (n: number) => `${Math.round(n).toLocaleString()} €`;
-  const ring = (pct: number) => {
-    const r = 17, c = 2 * Math.PI * r;
-    return (
-      <svg className="cx-ring" viewBox="0 0 44 44" aria-hidden="true">
-        <circle cx="22" cy="22" r={r} className="cx-ring-bg" />
-        <circle cx="22" cy="22" r={r} className="cx-ring-fg" style={{ strokeDasharray: `${(pct / 100) * c} ${c}` }} />
-      </svg>
-    );
-  };
   const kIco = (n: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={KPI_ICONS[n] ?? KPI_ICONS.euro} /></svg>;
   const spot = (e: RPointerEvent<HTMLElement>) => {
     const el = e.currentTarget, b = el.getBoundingClientRect();
     el.style.setProperty("--mx", `${e.clientX - b.left}px`); el.style.setProperty("--my", `${e.clientY - b.top}px`);
   };
   const byKey = new Map(fields.map((f) => [f.key, f]));
-  const colFields = cols.map((k) => byKey.get(k)).filter((f): f is FField<ClientRow> => !!f && f.key !== "name");
+  // saved columns that no longer exist (the project ones) drop out; none left → the default ones
+  const colKeys = cols.some((k) => byKey.has(k) && k !== "name") ? cols : COL_DEFAULT;
+  const colFields = colKeys.map((k) => byKey.get(k)).filter((f): f is FField<ClientRow> => !!f && f.key !== "name");
   const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
   const cell = (f: FField<ClientRow>, r: ClientRow): ReactNode => {
     const v = f.get(r);
@@ -538,7 +515,7 @@ export function ClientList({
     <div className="cx-tools">
       <label className="cx-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a client, city, service or product…" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a client, city or product…" />
         {q && <button onClick={() => setQ("")} aria-label="Clear">×</button>}
       </label>
       <FilterBar fields={fields} view={view} onView={setView} total={rows.length} shown={shown.length} noun={["client", "clients"]}
@@ -637,7 +614,7 @@ export function ClientList({
         {toolsSlot ? createPortal(tools, toolsSlot) : tools}
         <FilterChips fields={fields} view={view} onView={setView} onEdit={() => setFiltersOpenTick((x) => x + 1)} shown={shown.length} total={rows.length} noun={["client", "clients"]} />
         {q.trim() && searchInfo.by === "other" && shown.length > 0 && (
-          <p className="cx-search-note">No client is called “{q.trim()}” — showing clients where it appears in their service, products, city or contacts.</p>
+          <p className="cx-search-note">No client is called “{q.trim()}” — showing clients where it appears in their products, city or contacts.</p>
         )}
 
         <div className="cl-scroll">
@@ -704,9 +681,8 @@ export function ClientList({
                     </div>
                     <div className="cx-tags">
                       {onSetStatus && <span className="cx-st" onClick={(e) => e.stopPropagation()}><ClientStatusPicker size="sm" status={c.status} churnedAt={c.churnedAt} reason={c.churnReason} canEdit={canEdit("company")} running={r.activeProducts} onSave={(st, o) => setStatusHere(c, st, o)} /></span>}
-                      {r.services.map((t) => <span key={`s${t}`}>{t}</span>)}
                       {r.products.map((t) => <span key={`p${t}`} className="is-prod">{t}</span>)}
-                      {!r.services.length && !r.products.length && <span className="is-soft">Nothing signed yet</span>}
+                      {!r.products.length && <span className="is-soft">No products running</span>}
                     </div>
                     {c.status === "churned" && (
                       <div className="cx-churned" title={c.churnReason ?? undefined}>
@@ -715,9 +691,9 @@ export function ClientList({
                       </div>
                     )}
                     <div className="cx-card-foot">
-                      <span className="cx-prog" title={`${r.delivered}% of signed days delivered`}>{ring(r.delivered)}<i>{r.delivered}%</i></span>
-                      <span className="cx-stat"><b>{r.projectsValue > 0 ? money(r.projectsValue) : "—"}</b><small>{r.openProjects}/{r.projects} projects open</small></span>
-                      <span className="cx-stat is-r"><b>{r.recurring > 0 ? <>{money(r.recurring)}<em> /yr</em></> : r.contract > 0 ? money(r.contract) : "—"}</b><small>{r.activeProducts ? `${r.activeProducts} product${r.activeProducts === 1 ? "" : "s"}` : "no products"}</small></span>
+                      <span className="cx-stat" title="What its running products bring a year"><b>{r.recurring > 0 ? <>{money(r.recurring)}<em> /yr</em></> : "—"}</b><small>{r.activeProducts ? `${r.activeProducts} product${r.activeProducts === 1 ? "" : "s"}` : "no products"}</small></span>
+                      <span className="cx-stat" title="The running contracts, whole term"><b>{r.contract > 0 ? money(r.contract) : "—"}</b><small>contract</small></span>
+                      <span className="cx-stat is-r" title={r.nextRenewal ? `Next renewal: ${r.nextRenewal}` : "Nothing to renew"}><b>{r.nextRenewal ? new Date(`${r.nextRenewal}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "—"}</b><small>{r.nextRenewal ? "renews" : "no renewal"}</small></span>
                       <svg className="cx-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
                     </div>
                   </div>
@@ -875,6 +851,8 @@ export default function ClientsPage() {
     setDetailClient(c);
   }, [loaded, clients, projects, setDetailClient]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** The open client in the address (…?client=<id>): Back from a deal, a company or a ticket opens it again. */
+  useUrlPanel("client", detailClient?.id, true, ["contract", "products", "project"]);
   /** One row per project (a client without projects gets one row) — the same columns the importer reads. */
   const exportClients = () => {
     const svc = (id: string) => projectTypes.find((t) => t.id === id)?.name ?? "";
@@ -4453,7 +4431,9 @@ export function CustomerSuccessPage() {
   const saveCols = (next: CsColKey[]) => { setCols(next); savePref("csColumns", next).catch(() => {}); };
   const saveKpis = (next: string[]) => { const xs = next.filter(Boolean).slice(0, 6); if (!xs.length) return; setKpiSlots(xs); savePref("csKpiSlots", xs).catch(() => {}); };
   const [q, setQ] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => urlParam("account"));
+  /** The account open beside the list, in the address (…?account=<id>): Back from a deal or a company opens it again. */
+  useUrlPanel("account", tab === "accounts" ? openId : null);
   const [flash, setFlash] = useState<string | null>(null);
   const [upView, setUpView] = useState<"pipeline" | "matrix">("pipeline");
   const [edit, setEdit] = useState<(Partial<CsUpsell> & { client_id: string }) | null>(null);

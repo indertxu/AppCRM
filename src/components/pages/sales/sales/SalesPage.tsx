@@ -3,6 +3,7 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo
 import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
+import { useUrlPanel } from "../../../framework/urlPanel";
 import { EMPTY_RANGES, activeRangeCount, type SalesRanges } from "./SalesRangeFilter";
 import { ColumnHead, type ColumnHeadProps } from "../../../framework/ColumnHead";
 import SalesForecast, { type ForecastKpis } from "./SalesForecast";
@@ -566,9 +567,11 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
       const co = q.get("company"), ct = q.get("contact");
       setNewPreset({ company: co ? { id: co, name: q.get("coname") ?? "" } : null, contacts: ct ? [{ id: ct, name: q.get("ctname") ?? "" }] : [] });
       setCreating(true);
-      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.hash);
     }
   }, []);
+  /** The open deal in the address (…?tracking=<id>): Back from a company, a contact or a client opens it again. */
+  useUrlPanel("tracking", openId);
   const [creating, setCreating] = useState(false);
   const [newPreset, setNewPreset] = useState<{ company: { id: string; name: string } | null; contacts: { id: string; name: string }[] } | undefined>(undefined);
   const [exporting, setExporting] = useState(false);

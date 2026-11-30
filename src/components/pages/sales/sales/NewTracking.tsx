@@ -277,9 +277,36 @@ export default function NewTracking({ companies, contacts, pipelines, fields = [
     : contacts).filter((c) => !contactIds.includes(c.id!));
   // With a company picked, its own contacts come first (highlighted), then everyone else.
   const company = companies.find((c) => c.id === companyId) ?? (pickedCo?.id === companyId ? pickedCo : null);
+  // The company field finds people too: picking one adds them and takes their company.
   const findCompanies = useMemo(() => (lean
-    ? (q: string) => globalSearch(q, ["company"], 30).then((r) => (r ?? []).map((h) => ({ value: h.id, label: h.label, hint: h.sub ?? undefined, group: "All companies" })))
-    : undefined), [lean]);
+    ? (q: string) => globalSearch(q, ["company", "contact"], 30).then((r) => {
+      const hits = r ?? [];
+      return [
+        ...hits.filter((h) => h.kind === "company").map((h) => ({ value: h.id, label: h.label, hint: h.sub ?? undefined, group: "All companies" })),
+        ...hits.filter((h) => h.kind === "contact").map((h) => ({ value: `ct:${h.id}`, label: h.label, hint: h.sub ?? undefined, group: "Contacts · adds them with their company" })),
+      ];
+    })
+    : (q: string) => {
+      const n = norm(q);
+      const coName = (c: Contact) => companies.find((x) => (c.companyIds ?? []).includes(x.id!))?.name;
+      return Promise.resolve(contacts.filter((c) => norm(fullName(c)).includes(n) || norm(c.email ?? "").includes(n)).slice(0, 20)
+        .map((c) => ({ value: `ct:${c.id}`, label: fullName(c), hint: [c.position, coName(c)].filter(Boolean).join(" · ") || undefined, group: "Contacts · adds them with their company" })));
+    }), [lean, contacts, companies]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** A person picked in the company field: on the deal, and their company (the first one) as the deal's. */
+  const pickPersonAsCompany = async (contactId: string, label: string) => {
+    setContactIds((xs) => (xs.includes(contactId) ? xs : [...xs, contactId]));
+    const known = contacts.find((c) => c.id === contactId);
+    if (!pool.some((c) => c.id === contactId)) setPickedPeople((cur) => [...cur, (known ?? { id: contactId, first_name: label, last_name: "" }) as Contact]);
+    let co: { id: string; name: string } | null = null;
+    const ownCo = companies.find((x) => (known?.companyIds ?? []).includes(x.id!));
+    if (ownCo) co = { id: ownCo.id!, name: ownCo.name };
+    else {
+      const { data } = await supabase.from("company_contacts").select("company_id, companies(name)").eq("contact_id", contactId).limit(1);
+      const row = (data ?? [])[0] as any;
+      if (row?.company_id) co = { id: row.company_id, name: (Array.isArray(row.companies) ? row.companies[0]?.name : row.companies?.name) ?? "Company" };
+    }
+    if (co && !companyId) { setPickedCo({ id: co.id, name: co.name, relationship: [] } as unknown as Company); setCompanyId(co.id); }
+  };
   const findContacts = useMemo(() => (lean
     ? (q: string) => searchContacts(q, 30).then((r) => {
       setPickedPeople((cur) => [...cur, ...r.filter((c) => !cur.some((x) => x.id === c.id))]);
@@ -415,7 +442,10 @@ export default function NewTracking({ companies, contacts, pipelines, fields = [
           <div className="nt2-stage" key={step}>
             {step === 0 && <>
               {card(I.who, "Company", "The client or prospect this deal is with", (
-                <Combo value={companyId} onChange={(v, o) => { setCompanyId(v); if (lean && v && o) setPickedCo({ id: v, name: o.label } as Company); }} placeholder="Type to search companies…"
+                <Combo value={companyId} onChange={(v, o) => {
+                  if (v.startsWith("ct:")) { void pickPersonAsCompany(v.slice(3), o?.label ?? ""); return; }
+                  setCompanyId(v); if (lean && v && o) setPickedCo({ id: v, name: o.label } as Company);
+                }} placeholder="Type a company or a person…"
                   emptyText={lean ? "Type a name to search" : "No company matches"} loadOptions={findCompanies}
                   options={[{ value: "", label: "- No company -" }, ...(lean
                     ? [...(company ? [{ value: company.id!, label: company.name }] : []), ...startCos.filter((c) => c.id !== company?.id).map((c) => ({ value: c.id, label: c.name, group: "Recently added" }))]

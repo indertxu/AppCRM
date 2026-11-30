@@ -605,3 +605,19 @@ html body .sl.sl-detail.sl-dmod > .sl-head.sl-d-head { overflow: visible; }
 /* the rename pencil only while pointing at the title, so the status sits right after the name */
 html body .sl.sl-detail.sl-dmod .sl-d-tline .sl-dn-pen { display: none; }
 html body .sl.sl-detail.sl-dmod .sl-d-tline .sl-dn-title:hover .sl-dn-pen { display: inline-grid; }
+
+/* ---------- header › Potential value: the viewer's own view, picked right there; services beside it ---------- */
+.sl-d-figpick { display: flex; }
+.sl-d-figpick .sl-fig-pop { left: 0; right: auto; z-index: 60; }
+.sl-d-fig.is-open { box-shadow: 0 0 0 2px rgba(214, 244, 108, 0.55), 0 16px 28px -18px rgba(7, 36, 25, 0.95); }
+.sl-d-fig-svc { display: flex; flex-direction: column; justify-content: center; min-width: 0; height: 30px; margin-left: 2px; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.16); line-height: 1.15; }
+.sl-d-fig-svc b { font: 700 13px "Space Grotesk", "Inter", sans-serif; letter-spacing: -0.01em; white-space: nowrap; color: #c7b8ff; }
+.sl-d-fig-svc small { font-size: 9px !important; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.sl-d-fig-svc.is-in b { color: var(--lime, #d6f46c); }
+.sl-fig-foot { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding: 8px 8px 2px; border-top: 1px solid rgba(14, 26, 21, 0.07); }
+.sl-fig-foot > span { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 4px; font-size: 12px; }
+.sl-fig-foot em { font-style: normal; color: #74837d; }
+.sl-fig-foot b { font-weight: 800; font-variant-numeric: tabular-nums; color: #0e1a15; }
+.sl-fig-foot > button { align-self: flex-start; margin-top: 4px; padding: 6px 10px; border: 0; border-radius: 999px; background: #ecf7f1; color: #0a6f4d; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sl-fig-foot > button:hover { background: #d6f46c; color: #0b241a; }
+@media (max-width: 1500px) { .sl-d-fig-svc { padding-left: 10px; } .sl-d-fig-svc b { font-size: 12px; } }

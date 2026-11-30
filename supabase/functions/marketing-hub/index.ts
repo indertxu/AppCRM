@@ -522,7 +522,8 @@ async function publishLinkedIn(post: any, accountId: string): Promise<{ ok: bool
               post     { post_id | null (any), networks: [] | null, list_id | null }   once per post (and per person of a fixed list)
               form     { form_id | null (any) }                                         once per answer
               backfill: also what happened before the workflow was switched on
-     steps    email  { template_id, wait_days }   a Marketing template, as a tracked send (marketing_sends.workflow_id)
+     steps    email  { template_id, wait_days, thread?, weekdays? }   a Marketing template, as a tracked send (marketing_sends.workflow_id);
+                     weekdays: a send due on a Saturday / Sunday (Madrid) moves to the Monday after
               branch { days, paths: { replied, opened, none } }   waits for the e-mail before it
               task   { title, notes, assign: owner | creator | contact | <profile id>, due_days, wait_days }
               stop
@@ -532,7 +533,9 @@ async function publishLinkedIn(post: any, accountId: string): Promise<{ ok: bool
 type WfNode = { id?: string; type: "email" | "branch" | "task" | "stop"; template_id?: string; wait_days?: number; days?: number;
   paths?: { replied?: WfNode[]; opened?: WfNode[]; none?: WfNode[] }; title?: string; notes?: string; assign?: string; due_days?: number;
   /** e-mail: a reply to the e-mail before it in this run — same thread */
-  thread?: boolean };
+  thread?: boolean;
+  /** e-mail: never on a Saturday or Sunday (Madrid time) — it waits for the Monday after, same time */
+  weekdays?: boolean };
 const WF_DAY = 86400000;
 const WF_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const wfLc = (s: unknown) => String(s ?? "").trim().toLowerCase();
@@ -559,6 +562,11 @@ function wfLanePtr(root: WfNode[], ptr: string, lane: string): string | null {
   const n = wfNodeAt(root, ptr);
   return (n?.paths?.[lane as "replied"] ?? []).length ? `${ptr}/${lane}/0` : wfNextPtr(root, ptr);
 }
+/** If `at` falls on a weekend (Madrid time): the same time on the Monday after; else null. */
+const wfWeekendShift = (at: number): number | null => {
+  const wd = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short" }).format(new Date(at));
+  return wd === "Sat" ? at + 2 * WF_DAY : wd === "Sun" ? at + WF_DAY : null;
+};
 const wfDelay = (n: WfNode | null) => (n && (n.type === "email" || n.type === "task") ? Math.max(0, Number(n.wait_days) || 0) * WF_DAY : 0);
 const wfFill = (text: string, vars: Record<string, string>, html: boolean) =>
   String(text ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k) => { const v = vars[String(k).toLowerCase()] ?? ""; return html ? v.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!)) : v; });
@@ -866,6 +874,9 @@ async function wfAdvance(wf: any, flow: WfNode[], r: any, tpls: Map<string, any>
     if (!n || n.type === "stop") { await finish(); return; }
 
     if (n.type === "email") {
+      // "not on weekends": a Saturday or Sunday waits for Monday
+      const mon = n.weekdays ? wfWeekendShift(Date.now()) : null;
+      if (mon) { await save({ node: ptr, wait_until: null, next_at: new Date(mon).toISOString() }); return; }
       const t = n.template_id ? tpls.get(n.template_id) : null;
       const to = who.email;
       let skip: string | null = null;

@@ -25,7 +25,11 @@ export interface ContractIncrements { mode: "none" | "pct" | "amount"; value: nu
 export interface ContractConfig {
   durations: Duration[];
   autoRenew: boolean;
+  /** How long each renewal is when it isn't tied to the contract's own length. */
   renew: Term | null;
+  /** Each renewal is as long as the length the contract was signed for (a 3-year contract renews for 3 years).
+   *  Off: it renews for `renew`. Missing (older contracts): on. */
+  renewWithTerm?: boolean;
   noticeDays: number | null;
   payments: PayOption[];
   defaultPayment: PayKey;
@@ -64,6 +68,9 @@ export const PAY_KEYS: PayKey[] = ["upfront", "annually", "semiannually", "quart
 export const UNIT_LABEL: Record<TermUnit, [string, string]> = { days: ["day", "days"], months: ["month", "months"], years: ["year", "years"] };
 export const termLabel = (t: Term | null | undefined) => (t ? `${t.value} ${UNIT_LABEL[t.unit][Number(t.value) === 1 ? 0 : 1]}` : "—");
 export const uid = () => Math.random().toString(36).slice(2, 10);
+/** How long a renewal is: the contract's own length when they're tied (and a length is chosen), else the set one. */
+export const renewTermOf = (c: Pick<ContractConfig, "renew" | "renewWithTerm"> & { term?: Term | null }): Term =>
+  (c.renewWithTerm !== false && c.term ? c.term : c.renew ?? { value: 1, unit: "years" });
 
 export const defaultContractConfig = (): ContractConfig => ({
   durations: [
@@ -71,7 +78,7 @@ export const defaultContractConfig = (): ContractConfig => ({
     { id: uid(), value: 2, unit: "years", discountPct: 5 },
     { id: uid(), value: 3, unit: "years", discountPct: 10 },
   ],
-  autoRenew: true, renew: { value: 1, unit: "years" }, noticeDays: 90,
+  autoRenew: true, renew: { value: 1, unit: "years" }, renewWithTerm: true, noticeDays: 90,
   payments: [
     { key: "upfront", enabled: true, discountPct: 5 },
     { key: "annually", enabled: true, discountPct: 0 },
@@ -101,6 +108,7 @@ export function normConfig(c: any): ContractConfig {
     durations: Array.isArray(c?.durations) ? c.durations.map((x: any) => ({ id: x.id || uid(), value: Number(x.value) || 1, unit: (["days", "months", "years"].includes(x.unit) ? x.unit : "years") as TermUnit, discountPct: Number(x.discountPct) || 0 })) : d.durations,
     autoRenew: c?.autoRenew ?? d.autoRenew,
     renew: c?.renew === null ? null : c?.renew ? { value: Number(c.renew.value) || 1, unit: c.renew.unit ?? "years" } : d.renew,
+    renewWithTerm: c?.renewWithTerm !== false,
     noticeDays: c?.noticeDays ?? d.noticeDays,
     payments: pays,
     defaultPayment: PAY_KEYS.includes(c?.defaultPayment) ? c.defaultPayment : (pays.find((p) => p.enabled)?.key ?? "annually"),
@@ -249,9 +257,9 @@ export function contractFigures(d: DealContractData, products: Product[]): Contr
   const renewInv = addDays(end, -(Number(d.prepayDays) || 0));
   const renewal = d.autoRenew ? {
     date: end, invoiceDate: renewInv, due: addDays(renewInv, Number(d.paymentTermsDays) || 0),
-    noticeBy: d.noticeDays ? addDays(end, -Number(d.noticeDays)) : null, until: addTerm(end, d.renew ?? { value: 1, unit: "years" }),
+    noticeBy: d.noticeDays ? addDays(end, -Number(d.noticeDays)) : null, until: addTerm(end, renewTermOf(d)),
     // a guess: the last year's price, for as long as it renews
-    amount: lastY ? r2((lastY.net / Math.max(lastY.share, 1e-9)) * (d.payment === "upfront" ? termYears(d.renew ?? { value: 1, unit: "years" }) : 1 / per)) : 0,
+    amount: lastY ? r2((lastY.net / Math.max(lastY.share, 1e-9)) * (d.payment === "upfront" ? termYears(renewTermOf(d)) : 1 / per)) : 0,
   } : null;
   return {
     termYears: ty, years, annualList: r2(annual), oneOff: r2(oneOff), list, discount: r2(list - total), total, firstYear: years[0]?.net ?? 0,

@@ -120,7 +120,7 @@ function RollNum({ value, fmt }: { value: number; fmt: (n: number) => string }) 
 }
 
 /** A figure you click to choose what it shows: a small menu of the options, each with its own amount. */
-function FigurePick({ value, caption, options, onPick, money, className = "", title, size = "lg" }: {
+function FigurePick({ value, caption, options, onPick, money, className = "", title, size = "lg", trigger, footer }: {
   value: number;
   /** Line under / beside the figure; leave it out for a bare figure (a caret shows on hover). */
   caption?: ReactNode;
@@ -130,6 +130,10 @@ function FigurePick({ value, caption, options, onPick, money, className = "", ti
   className?: string;
   title?: string;
   size?: "lg" | "sm";
+  /** Its own button instead of the figure (gets the toggle). */
+  trigger?: (toggle: () => void, open: boolean) => ReactNode;
+  /** Extra lines under the choices (figures to read, not to pick). */
+  footer?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -144,7 +148,7 @@ function FigurePick({ value, caption, options, onPick, money, className = "", ti
   const max = Math.max(1, ...options.map((o) => Math.abs(o.amount)));
   return (
     <div ref={wrap} className={`sl-fig is-${size} ${open ? "is-open" : ""} ${className}`}>
-      <button type="button" className="sl-fig-btn" aria-haspopup="listbox" aria-expanded={open} title={title}
+      {trigger ? trigger(() => setOpen((v) => !v), open) : <button type="button" className="sl-fig-btn" aria-haspopup="listbox" aria-expanded={open} title={title}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
         <b className="sl-fig-v"><RollNum value={value} fmt={money} /></b>
         {caption != null ? (
@@ -156,7 +160,7 @@ function FigurePick({ value, caption, options, onPick, money, className = "", ti
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
           </span>
         )}
-      </button>
+      </button>}
       {open && (
         <div className="sl-fig-pop" role="listbox">
           {options.map((o, i) => (
@@ -174,6 +178,7 @@ function FigurePick({ value, caption, options, onPick, money, className = "", ti
               <span className="sl-fig-amt">{money(o.amount)}</span>
             </button>
           ))}
+          {footer && <div className="sl-fig-foot" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) setOpen(false); }}>{footer}</div>}
         </div>
       )}
     </div>
@@ -3746,6 +3751,14 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     ...activeTprods.map((p) => lineBreakdown(p, productOf(p.product_id)?.calculator as Calculator | null, productOf(p.product_id)?.tiers?.find((x) => x.id === p.tier_id)?.price).partner),
     ...activePotentials.map((p) => lineBreakdown(p, serviceOf(p.service_id)?.calculator as Calculator | null, undefined, serviceMin(p.service_id)).partner),
   ].reduce((a, b) => a + b, 0);
+  /** The views of the deal's value (the viewer's own choice, shared by the header and the calculator). */
+  const revOptions = [
+    ...REVENUE_MODES.map((m) => ({ key: m.value, label: m.label, hint: partnersTotal > 0 ? `${REV_HINT[m.value]} · for us` : REV_HINT[m.value], amount: modeAmount(m.value), on: revMode === m.value && (!revGross || partnersTotal <= 0) })),
+    ...(partnersTotal > 0 ? REVENUE_MODES.map((m) => ({ key: `${m.value}|gross`, label: `${m.label} · before partners`, hint: `${REV_HINT[m.value]} · partners' cut not taken off`, amount: modeAmount(m.value, true), on: revMode === m.value && revGross })) : []),
+  ];
+  const pickRev = (k: string) => { const [m, g] = k.split("|"); setRevMode(m as RevenueMode); setRevGross(g === "gross"); };
+  /** The view in a few words: "Year 1", "All years + services"… */
+  const revWord = `${revMode === "product_term" || revMode === "all_term" ? "All years" : "Year 1"}${servicesCounted ? " + services" : ""}`;
   /** Every line group with its versions, for building proposals: the deal's contracts first (one "version" each: the contract as it is). */
   const allProposalGroups: PropGroup[] = [
     ...dealContracts.filter((c) => !!c.id).map((c): PropGroup => ({
@@ -4293,8 +4306,8 @@ export default function TrackingDetail({ tracking, companies, contacts, products
       case "calculator": {
         const tot = productsShown + servicesShown;
         return shell(
-          money(totalPotential),
-          `${activeTprods.length} product${activeTprods.length === 1 ? "" : "s"} · ${activePotentials.length} service${activePotentials.length === 1 ? "" : "s"}`,
+          money(potentialShown),
+          `${revWord}${activeContracts.length ? ` · ${activeContracts.length} contract${activeContracts.length === 1 ? "" : "s"}` : ""} · ${activeTprods.length} product${activeTprods.length === 1 ? "" : "s"} · ${activePotentials.length} service${activePotentials.length === 1 ? "" : "s"}${activePotentials.length && !servicesCounted ? ` (${money(servicesTotal)})` : ""}`,
           <span className="dk-split"><i className="is-product" style={{ flexGrow: tot ? productsShown : 1 }} /><i className="is-service" style={{ flexGrow: tot ? servicesShown : 1 }} /></span>,
         );
       }
@@ -4691,11 +4704,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
             <div className="sl-fold-aside sl-calc-aside">
               <FigurePick className="sl-rvh-fig" value={potentialShown} money={money}
                 title={`Potential revenue · ${REVENUE_MODES.find((m) => m.value === revMode)?.label ?? ""}${partnersTotal > 0 ? (revGross ? " · before partners" : " · for us") : ""}. Click to choose what it counts.`}
-                options={[
-                  ...REVENUE_MODES.map((m) => ({ key: m.value, label: m.label, hint: partnersTotal > 0 ? `${REV_HINT[m.value]} · for us` : REV_HINT[m.value], amount: modeAmount(m.value), on: revMode === m.value && (!revGross || partnersTotal <= 0) })),
-                  ...(partnersTotal > 0 ? REVENUE_MODES.map((m) => ({ key: `${m.value}|gross`, label: `${m.label} · before partners`, hint: `${REV_HINT[m.value]} · partners' cut not taken off`, amount: modeAmount(m.value, true), on: revMode === m.value && revGross })) : []),
-                ]}
-                onPick={(k) => { const [m, g] = k.split("|"); setRevMode(m as RevenueMode); setRevGross(g === "gross"); }} />
+                options={revOptions} onPick={pickRev} />
             </div>
             <button type="button" className="dk-fold" aria-expanded={!dkFoldNow("calculator")} onClick={() => dkToggle("calculator")}
               title={dkFoldNow("calculator") ? "Expand" : "Collapse"} aria-label={dkFoldNow("calculator") ? "Expand the calculator" : "Collapse the calculator"}>
@@ -4970,7 +4979,25 @@ export default function TrackingDetail({ tracking, companies, contacts, products
           );
           return (
             <div className="sl-d-figs" aria-label="This deal at a glance">
-              {fig("is-pine", "M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", money(totalPotential), "Potential value", () => go("calculator"), "What the deal is worth (the calculator) — open it")}
+              <FigurePick className="sl-d-figpick" value={potentialShown} money={money} options={revOptions} onPick={pickRev}
+                trigger={(toggle, open) => (
+                  <button type="button" className={`sl-d-fig is-pine ${open ? "is-open" : ""}`} aria-haspopup="listbox" aria-expanded={open}
+                    onClick={(e) => { e.stopPropagation(); toggle(); }} title="What the deal is worth in your view — click to choose what it counts">
+                    <span className="sl-d-fig-ico">{dkIcon("M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6")}</span>
+                    <span className="sl-d-fig-t"><b>{money(potentialShown)}</b><small>Potential · {revWord}</small></span>
+                    {activePotentials.length > 0 && (
+                      <span className={`sl-d-fig-svc ${servicesCounted ? "is-in" : ""}`} title={servicesCounted ? "Services, counted in the figure" : "Services (a one-off fee) — not counted in this view"}>
+                        <b>{money(servicesTotal)}</b><small>{servicesCounted ? "incl. services" : "+ services"}</small>
+                      </span>
+                    )}
+                  </button>
+                )}
+                footer={<>
+                  {activeContracts.length > 0 && <span><em>Contracts · whole term</em><b>{money(contractsTotal)}</b></span>}
+                  {activePotentials.length > 0 && <span><em>Services · one-off</em><b>{money(servicesTotal)}</b></span>}
+                  <span><em>Total if won · whole contract</em><b>{money(totalPotential)}</b></span>
+                  <button type="button" onClick={() => go("calculator")}>Open the calculator</button>
+                </>} />
               {fig("is-green", FOLD_ICON.probability, chance == null ? "—" : `${chance}%`, close ? `Close by ${close}` : "Close chance", () => go("probability"), "The chance it closes and when — open the estimates")}
               {fig("", "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", days == null ? "—" : `${days} ${days === 1 ? "day" : "days"}`, curIdx >= 0 ? `In ${phases[curIdx].name}` : "In this phase", () => go("activity"), "How long it has been in this phase — open the activity")}
               {fig("", FOLD_ICON.contacts, owner ? empName(owner).split(" ")[0] : "Nobody", team.length > 1 ? `Owner · ${team.length} on it` : "Owner", () => setTeamMenu(true), team.length ? `On this deal: ${team.map(empName).join(", ")}` : "Nobody owns it yet — pick who is on this deal")}

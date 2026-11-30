@@ -175,3 +175,9 @@
 }
 /* many lists: the rows don't queue up one after another when the tab opens */
 .mk.mk-mod .mka .mk-lcard { animation-delay: calc(min(var(--i, 0), 8) * 25ms); }
+
+/* a fixed list turned back into a dynamic one */
+.mk.mk-mod .mka .mk-card.mk-todyn, .mk-todyn { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 14px 16px; border-radius: 18px; background: linear-gradient(135deg, rgba(214, 244, 108, 0.32), rgba(31, 185, 138, 0.12)); box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14); }
+.mk-todyn b { font-size: 13.5px; font-weight: 750; color: #0b241a; }
+.mk-todyn em { font-style: normal; font-size: 12.5px; line-height: 1.5; color: #3f564c; }
+.mk-todyn strong { color: #0a6f4d; }

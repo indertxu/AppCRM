@@ -27,6 +27,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { deptName, goToSection } from "../../../framework/pageAccess";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useUrlPanel } from "../../../framework/urlPanel";
 import { supabase } from "../../../api/supabase";
 import { publicOrigin } from "../../../api/appUrl";
 import DatePicker from "../../../framework/DatePicker";
@@ -1320,11 +1321,13 @@ export function loadDirectory(fresh = false): Promise<Directory> {
     // (contacts, companies and deals can be hundreds of thousands: then they are never downloaded whole —
     // only the ones in use, and what you search for)
     const remoteP = globalSearchReady().catch(() => false);
-    const [s, profs, clients, projects, former, remote] = await Promise.all([
+    const [s, profs, clients, projects, services, former, remote] = await Promise.all([
       supabase.auth.getSession().then((r: any) => r?.data).catch(() => null),
       safe(allRows(() => supabase.from("profiles").select("id, first_name, last_name, email, department, role"))),
       safe(allRows(() => supabase.from("clients").select("id, name"))),
-      safe(allRows(() => supabase.from("projects").select("id, name, client_id"))),
+      // projects have no name column: they are called by their service and kick-off (as on the Projects page)
+      safe(allRows(() => supabase.from("projects").select("id, client_id, service_id, project_type_id, kickoff_date"))),
+      safe(allRows(() => supabase.from("services").select("id, name"))),
       loadInactiveIds().catch(() => new Set<string>()),
       remoteP,
     ]);
@@ -1345,7 +1348,11 @@ export function loadDirectory(fresh = false): Promise<Directory> {
       clients: clients.map((c: any) => ({ id: c.id, name: c.name ?? "Client" })),
       companies: companies.map((c: any) => ({ id: c.id, name: c.name ?? "Company", legal: c.legal_name ?? null })),
       deals: deals.map((d: any) => ({ id: d.id, name: (d.deal_name ?? "").trim() || coName.get(d.company_id) || "Deal", companyId: d.company_id ?? null, status: d.status ?? null })),
-      projects: projects.map((p: any) => ({ id: p.id, name: p.name ?? "Project", clientId: p.client_id ?? null })),
+      projects: projects.map((p: any) => {
+        const svc = (services as any[]).find((x) => x.id === (p.service_id ?? p.project_type_id))?.name;
+        const cl = (clients as any[]).find((x) => x.id === p.client_id)?.name;
+        return { id: p.id, name: [cl, svc || "Project", p.kickoff_date ? String(p.kickoff_date).slice(0, 7) : ""].filter(Boolean).join(" · "), clientId: p.client_id ?? null };
+      }),
       contacts: contacts.map((c: any) => ({ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || "Contact", email: c.email ?? null, title: c.job_title ?? null })),
       remote,
     } as Directory;
@@ -2637,6 +2644,10 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
   useEffect(() => { if (openCat && openCat !== kind) setKind(openCat); }, [openCat]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A link (an e-mail's "Open the task") to one that isn't in the loaded list — resolved long ago, say: open it by itself. */
   const [linkOnly, setLinkOnly] = useState<string | null>(null);
+  /** The Tickets page keeps what is open in its address (…?ticket=<id>&kind=task): Back from a company, a deal or
+   *  a client returns to it, in the right list. */
+  useUrlPanel("ticket", openId ?? linkOnly, page);
+  useUrlPanel("kind", pane === "inbox" ? "inbox" : kind === "task" ? "task" : null, page);
   useEffect(() => {
     if (!page || !openFirst || !data || !freshRef.current || openId !== openFirst) return;
     if (!everything.some((t) => t.id === openFirst)) { setLinkOnly(openFirst); setOpenId(null); }

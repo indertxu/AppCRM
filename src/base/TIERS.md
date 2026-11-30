@@ -223,6 +223,14 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Metering: `platform_ai_usage.input_tokens` now counts cached tokens at what they cost (write 1.25×, read 0.1×) so the € per company stays true; the answer's `tokens` also returns cache_write / cache_read.
 - deploy: written to the Mac · **user deploys ai-gateway via CLI** (with billing-flows).
 
+### 2026-11-30 02:55 · Enterprise · Marketing: fixed lists back to dynamic, duplicate lists and workflows, "not on weekends" e-mail steps
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/AudiencesModern.css, src/components/pages/contacts/workflows/MkWorkflows.tsx, supabase/functions/marketing-hub/index.ts
+- Lists: a fixed list has "Make dynamic" — its saved conditions show with the live count (a note says how many it has fixed vs. would match; no conditions = everyone, so it asks for some); "Save as dynamic" turns the same list (same id, so campaigns/workflows keep pointing at it) dynamic and drops its fixed members; "Keep it fixed" cancels. New Duplicate button (copy icon): "<name> (copy)", same conditions, and the same members for a fixed list.
+- Workflows: Duplicate in the editor header → "<name> (copy)", a draft, switched off, same trigger/steps/sender.
+- E-mail steps: "Not on weekends — if it falls on a Saturday or Sunday, send it the Monday after" (WfNode.weekdays). marketing-hub wfAdvance: an e-mail step with weekdays that is due on a Saturday/Sunday (Europe/Madrid) waits until the same time on Monday. Test sends ignore it.
+- tags: PORT? (Base has no marketing module — likely n/a)
+- deploy: written to the Mac · user to commit and to deploy marketing-hub (`npx supabase functions deploy marketing-hub --project-ref eloadnqjcrvdnvdcoqap`)
+
 ### 2026-11-30 02:30 · Base · Billing › blueprints with pictures (banner library + own banner + own logo), 7 example blueprints for Brazo, "Improve with AI" also under the steps, no credit info for the client
 - files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, flowsApi.ts, flowsUi.tsx, Guided.tsx, gallery.ts (new), gallery/*.jpg (new, 7)}, supabase/functions/billing-flows/{index.ts, gallery.ts (new)}, supabase/functions/ai-gateway/index.ts
 - PdfDesign gains `header_image` ("g:<key>" from the library, a data: URL of their own, or https), `header_h` (pt), `header_tone` (dark → white heading / light → dark heading), `header_key`, `logo_image` (this blueprint's own logo, else the company's). No new tables — it lives in `base_billing_blueprints.design`.
@@ -235,10 +243,40 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - deploy: written to the Mac. **The user deploys `billing-flows` (now index.ts + gallery.ts) and `ai-gateway` via CLI** — until then the PDF ignores the pictures and the AI doesn't pick banners. No SQL.
 - SQL numbering note: there are two 168s (Base `src/base/sql/168_base_invoice_expected.sql`, Enterprise `sql/168_mk_campaign_template_close.sql`) and 169 is Base's (`169_base_ai_access.sql`) → next free is **170**.
 
+### 2026-11-30 02:10 · Enterprise · Clients page: no project figures any more (projects have their own page)
+- files: src/components/pages/clients/ClientsPage.tsx
+- Client cards: the project services' tags, the "delivered %" ring and "projects value · x/y projects open" are gone. A card shows the products running, then Recurring €/yr (n products) · Contract (whole term) · Next renewal.
+- Figures on top: the project ones (Open projects, Projects value, Total signed, Signed days, Delivered, Avg. day rate) left the catalogue; "Clients" says how many have running products; default = Clients · Recurring · Sales contracts · Renewals 90 days. Saved slots with removed figures fall back to the defaults.
+- List columns / filters: the "Projects" group (services, consultants, projects, open, values, signed days, delivered) is gone; default columns = Products · Recurring · Contract · Renewal · Contacted · Tasks. Saved column sets keep what still exists (none left → defaults). Search hint: "client, city or product".
+- tags: PORT? (Base has its own clients page)
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 01:55 · Enterprise · New deal: people show up in the Company drop-down
+- files: src/components/pages/sales/sales/NewTracking.tsx
+- Typing in New deal › Company now also finds contacts (global_search kinds company + contact; the full-directory mode filters the contacts it has), under "Contacts · adds them with their company". Picking a person puts them on the deal and, if no company is picked yet, takes their first company (company_contacts) as the deal's. Placeholder: "Type a company or a person…". Picking a company still lists its people first in Contacts.
+- tags: PORT? (Base has its own new-deal form, if any)
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 01:25 · Enterprise · Deal: "Potential value" follows your own view (year 1 / all years), services shown beside it; deal lists count contracts
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, src/components/pages/sales/trackings/DealModern.css, src/components/pages/sales/sales/salesApi.ts
+- Deal header › Potential value showed the whole contract (totalPotential) whatever the viewer's revenue view. It now shows the figure in the viewer's view (default "Product · first year" = contracts' and products' year 1) and clicking it opens the same view picker as the calculator (FigurePick gained `trigger` / `footer`), with contracts' whole term, services (one-off) and "Total if won" underneath. The services' value sits beside the figure ("+ services" when the view leaves them out, "incl. services" when it counts them). The folded Price Calculator card also follows the view.
+- Lists / board / home / reports: potentialTotalsFromRows now adds each deal's active contracts (tracking_contracts.first_year in the year-1 views, total in the whole-term ones) — before, a deal whose value was only a contract showed €0. New loadDealContractRows() read alongside sales_boot / loadPotentialTotals.
+- tags: PORT? (Base imports the sales modules: salesApi totals)
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-30 — Base Billing › blueprint editor: "Improve with AI" (two proposals), the first feature through ai-gateway
 - **Edge function `ai-gateway` v3 (DEPLOYED by Base)**: action `blueprint_improve` { current: { design, email_subject, mail_text }, company, instructions, files[] } → { observations, faithful, fresh, model, tokens }. Feature `invoice_blueprint` in `platform_ai_usage`. Built to cost as little as possible (asked by the user): **Haiku 5.5** by default (`AI_MODEL_BLUEPRINT` secret to change), a short fixed system line + compact brief (only the set-up fields that matter, no empties, texts capped), the tool schema terse, `max_tokens` 2500, ≤3 pictures. Both proposals are cleaned on the server (enums, #hex, lengths) so the app's PDF can always draw them. ≈ $0.001–0.002 a try.
 - `src/base/api/ai.ts` (new): `aiStatus()`, `aiCall()`, `aiWhyNot()`, `aiFileOf()` — pictures shrunk to a ≤1200 px JPEG and a PDF turned into a JPEG of its first page in the browser before they travel (`PdfPaper.tsx` now exports `pdfjs()`).
 - `pages/billing/flows/BillingFlows.tsx` + `.css` (`AiImprove`, `AiProposal`, `.bpai-*`): "Improve with AI" in the editor's header (dark pill, lime spark). The pop-up: what to change (+ ready-made asks), what it takes into account (layout, colour, font, language, texts, e-mail), drop zone for an invoice of yours / logo / brand pictures (up to 3, previews), the € left this month; "Make two proposals" → **Close to yours** and **A fresh take**, each with Claude's reason, the real PDF, colour / layout / font / language / e-mail chips and the e-mail with sample values; "Use this one" fills the editor (Save to keep), "Change the request", "Two more". Off / over the limit: the reason and the button disabled.
+
+### 2026-11-30 01:10 · Enterprise · Marketing campaign report: which template was sent, each person's e-mail, one-line header, close campaigns
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css, sql/168_mk_campaign_template_close.sql
+- DB (168, applied in Supabase): marketing_campaigns.template_id (uuid → mk_templates, on delete set null), template_name (text), closed_at (timestamptz). Old campaigns backfilled where the subject + body (or a single same-subject template) matched. Additive only.
+- Composer remembers the template a campaign was started from (template_id/template_name on save). Report: header is one line (back · icon · name + status · facts · actions); first fact "Template: <name | Written here>" opens the e-mail; "From" and the date drop out on narrower screens.
+- Recipients: the name opens that contact (/contacts with focusContactId, Back returns); a trailing button shows the e-mail that person got (their merge fields) and its template. Campaign URL param ?campaign=<id> (browser Back).
+- Close / Reopen: closing stops queued sends of a running campaign (skipped "Closed", status cancelled) and sets closed_at; closed campaigns leave "All" and live under a new "Closed" filter; tracking polling stops for them.
+- tags: DB · PORT? (Base has no marketing module — likely n/a)
+- deploy: SQL applied in Supabase · written to the Mac · user to commit
 
 ### 2026-11-30 — AI for companies: switched on per company by the superadmin, with a monthly € limit (Base chat, asked by the user — touches SuperAdmin)
 - **DB (applied)** `src/base/sql/169_base_ai_access.sql`: `ai_platform` (one row: € per $, Claude price list per model prefix — Anthropic's list prices Nov 2026, your monthly platform budget, default model), `ai_tenant_settings` (per company: `enabled` — **off by default, no row = off** — and `monthly_limit_eur`), `platform_ai_usage.cost_eur` (priced on insert by trigger `ai_usage_price` from `ai_platform`; old rows priced once), `ai_allowance()` (the signed-in user's company: allowed / reason off|limit / limit / used / left — this calendar month, Madrid time), `ai_month_spend()` (superadmin: every company with its switch, limit, € used, calls, tokens, last use), `ai_price_eur()`, `ai_month_start()`. RLS: superadmin all; a company reads its own settings row.
@@ -247,6 +285,14 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - **SuperAdmin › AI** (new tab, `src/components/pages/superadmin/SuperAdminAI.tsx` + `.css`; `SuperAdminHome.tsx`: `Tab` + NAV entry + one render line): KPIs (spent this month vs your platform budget, companies with AI, calls, Claude connected / no key), "Connect Claude" steps when the key is missing, Test the connection, Companies (switch on/off — on with no limit starts at 10 € —, monthly limit in €, used this month with a meter that turns amber at 80 % and red at 100 %, calls, last used), Latest calls (company, feature, model, tokens, €), What a call costs (platform budget, $→€, default model, editable price list).
 - Enterprise: nothing to do unless you want your AI features (proposal-ai) to show "AI isn't switched on for your company" nicely — the function already answers 402 with a readable `error`.
 - SQL numbering: Base's 164 / 164b / 165 / 165b registered; Base's 166 renamed **168** (`168_base_invoice_expected.sql`, 166 and 167 are Enterprise's).
+
+### 2026-11-30 00:55 · Enterprise · Contracts: renewal tied to the contract's length (or a set length); "Create contract" says what's missing; Tickets' Project list fixed
+- files: src/components/pages/sales/extras/contractsApi.ts, ContractTermsForm.tsx, ContractView.tsx, salesReportEngine.ts (same folder), src/components/pages/settings/ContractTemplates.tsx, src/components/pages/homepage/shared/HomeTodo.tsx
+- No SQL needed: 131_contracts.sql (contract_templates, tracking_contracts), 136 (contract_groups), 27 and 122 are all in; an insert into contract_templates as a normal user works. The "can't create" was the Create button greyed out while the name (in the window's header) is empty — it now stays on and, if the name is missing, says so and puts the cursor in the field.
+- ContractConfig.renewWithTerm (in the JSON config, no column): on (default, and for older contracts) = each renewal is as long as the length the contract was signed for; off = it renews for `renew` (a set length). `renewTermOf()` gives the renewal length; contract figures (renewal date / amount), the contract view, the template card and the reports (renewYears) use it. Settings › Catalog › Contracts and a deal's contract: Renewal › "Renews for: Its own length | A set length".
+- Tickets & Tasks: the Project picker / names were always empty — the directory asked for projects.name, a column projects doesn't have (400 on every load). Projects are now named "<client> · <service> · <kick-off month>".
+- tags: PORT?
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-30 — Base Billing › Workflows: blueprint editor wider; ready-made "How to pay" and legal texts
 - `pages/billing/flows/BillingFlows.css`: the blueprint pop-up as wide as the screen allows (up to 1860×960; rail 210px, form and preview share the rest 1:1; icons-only rail under 1440px); the invoice preview fits the whole page by default (Page / Width toggle), the e-mail card up to 680px.
@@ -257,6 +303,20 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - `pages/billing/flows/BillingFlows.tsx`: `BlueprintEditor` now uses the shared `Wizard` card (as the issuing company / workflow pop-ups): steps rail with progress, the question in the middle (variables fixed under it), the dark side panel with **What the client gets** — Invoice (the real PDF as a page thumbnail; Full size opens it, PDF downloads it) / E-mail (the mail card, Example / Variables). Back / Next / Create in the footer. The old full-screen `Drawer` is gone (no other user).
 - `pages/billing/flows/Guided.tsx`: `Wizard` takes `className` and `below` (a fixed area under the question's scroll).
 - `pages/billing/flows/BillingFlows.css`: `.gw.is-bp` (1420×900, side 340–400px), `.bp-*` preview styles; the `.bf-bp2-*` full-screen styles removed.
+
+### 2026-11-30 00:45 · Enterprise · Browser Back returns to the panel you were in (company, contact, deal, client, account, project, ticket)
+- files: src/components/framework/urlPanel.ts (new), src/components/pages/companies/CompaniesPage.tsx, src/components/pages/contacts/ContactsPage.tsx, src/components/pages/sales/sales/SalesPage.tsx, src/components/pages/clients/ClientsPage.tsx, src/components/pages/projects/ProjectsPage.tsx, src/components/pages/homepage/shared/HomeTodo.tsx
+- `useUrlPanel(param, id)` keeps what a page has open in its own address on the SAME history entry (history.replaceState, router state untouched): /companies?company=…, /contacts?contact=…, /sales?tracking=…, /clients?client=… (drops &contract/&products/&project when it closes), /success?account=…, /projects?project=…, /tickets?ticket=…&kind=task|inbox. Going on to another page leaves it there, so Back lands on that page with the panel open again; each page opens what its address asks for when it mounts (`urlParam`). Closing the panel takes it out. A reload keeps it open too. Nothing is written once the route has changed (a page still animating out never touches the next page's entry).
+- The older history-state hand-over (panelCompanyId / panelContactId) is kept and now keeps the address's query; SalesPage's "?new=1" clean-up keeps the router's history.state (it was wiped with null).
+- tags: PORT? (src/base has its own copies of these pages)
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 00:25 · Enterprise · Company panel › New contact: drop-down lists close by themselves
+- files: src/components/pages/companies/CompaniesPage.tsx
+- MultiChoice (multi-select custom fields, e.g. "Interested in") and RelPicker (the company's types): picking one now closes the list (it stayed open over the fields below — Street, Number, City — and the next click landed on an option); Tab or moving to another field closes it too; options and chip ✕ are out of the Tab order (Tab used to walk into the list, and typing then ticked options). Click or type to add another.
+- PlaceInput (street / city look-up): a look-up that fails no longer leaves "Looking…" open under the field.
+- tags: PORT? (src/base has its own companies page)
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-30 — Base Billing › Workflows: address autocomplete, the blueprint editor redone, styled e-mail, breakdown variables
 - `pages/billing/flows/Guided.tsx` (issuing company, step Address): Companies' `AddressFields` (street / town suggestions, postal code → town and province); the entity keeps one `street` line (street + number + details joined; split back with `splitStreetNumber` on open). The flow wizard's mail preview shows a styled blueprint's written message.

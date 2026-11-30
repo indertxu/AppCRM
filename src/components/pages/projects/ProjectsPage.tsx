@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import NewClientForm from "../clients/NewClientForm";
 import { useClientsData } from "../clients/useClientsData";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFloatingHero, fhMove, fhLeave } from "../clients/ClientsPage";
 import ProjectsView, { type ProjectsViewMode } from "./ProjectsView";
@@ -12,6 +12,7 @@ import "../clients/ContractsBoard.css";
 import "../clients/ClientsModern.css";
 import "./ProjectsModern.css";
 import { useNavSection } from "../../framework/pageAccess";
+import { useUrlPanel, urlParam } from "../../framework/urlPanel";
 import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
 
 /**
@@ -34,6 +35,18 @@ export default function ProjectsPage() {
   const [tabsShut, setTabsShut] = useState(false);
   const pick = (v: ProjectsViewMode) => { setView(v); try { localStorage.setItem("projects.view", v); } catch { /* private mode */ } };
   useNavSection("/projects", 0, (part) => { if (part === "list" || part === "canvas") pick(part as ProjectsViewMode); });
+
+  /** The open project in the address (…?project=<id>): Back from a client or a deal opens it again. */
+  useUrlPanel("project", editing?.project?.id);
+  const askedPj = useRef<string | null>(urlParam("project"));
+  useEffect(() => {
+    const id = askedPj.current;
+    if (!id || !loaded) return;
+    askedPj.current = null;
+    const p = projects.find((x) => x.id === id);
+    const c = p ? clients.find((x) => x.id === p.clientId) : null;
+    if (p && c && !editing) setEditing({ client: c, project: p });
+  }, [loaded, projects, clients]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Same dark floating header as Clients: sized to the title bar + figures, glow follows the pointer.
   const fhRef = useRef<HTMLDivElement>(null);

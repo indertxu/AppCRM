@@ -2,7 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import Select from "../../../framework/Select";
 import { NumInput } from "../../../framework/NumInput";
 import {
-  PAY_KEYS, PAY_LABEL, UNIT_LABEL, uid, termYears,
+  PAY_KEYS, PAY_LABEL, UNIT_LABEL, uid, termYears, renewTermOf,
   type ContractConfig, type PayKey, type Term, type TermUnit, type NamedDiscount,
 } from "./contractsApi";
 import "./ContractTerms.css";
@@ -160,7 +160,10 @@ export default function ContractTermsForm({ value, onChange, pick }: {
   const sumPays = PAY_KEYS.filter((k) => c.payments.find((x) => x.key === k)?.enabled).map((k) => `${PAY_LABEL[k]}${pctTxt(c.payments.find((x) => x.key === k)!.discountPct)}${c.defaultPayment === k ? " ★" : ""}`).join(" · ") || "None switched on";
   const sumInv = c.prepayDays ? `${c.prepayDays} days before it starts or renews · due in ${c.paymentTermsDays} days` : `On the day it starts · due in ${c.paymentTermsDays} days`;
   const sumInc = c.increments.mode === "none" || !c.increments.value ? "Flat" : `+${c.increments.value}${c.increments.mode === "pct" ? "%" : " €"} a year${c.increments.waivedIfUpfront ? " · none if paid upfront" : ""}`;
-  const sumRen = c.autoRenew ? `Renews for ${tl(c.renew ?? { value: 1, unit: "years" })}${c.noticeDays ? ` · ${c.noticeDays} days' notice` : ""}` : "Ends at the end of its length";
+  // a renewal as long as the contract's own length (tied), or a set length
+  const tied = c.renewWithTerm !== false;
+  const renLen = tied ? (pick ? `${tl(renewTermOf({ ...c, term: pick.term }))} (its length)` : "its own length") : tl(c.renew ?? { value: 1, unit: "years" });
+  const sumRen = c.autoRenew ? `Renews for ${renLen}${c.noticeDays ? ` · ${c.noticeDays} days' notice` : ""}` : "Ends at the end of its length";
   const onDiscs = c.discounts.filter((d) => d.on);
   const sumDisc = pick
     ? (onDiscs.length ? onDiscs.map((d) => `${d.name || "Discount"} −${d.value}${d.mode === "pct" ? "%" : " €/yr"}`).join(" · ") : "None applied")
@@ -277,10 +280,17 @@ export default function ContractTermsForm({ value, onChange, pick }: {
   /* ---- renewal ---- */
   const renewal = (
     <Sec id="renewal" summary={sumRen} icon={IC.renew} title="Renewal" aside={<Sw on={c.autoRenew} onChange={(v) => set({ autoRenew: v, renew: v ? c.renew ?? { value: 1, unit: "years" } : c.renew })} label={c.autoRenew ? "Renews by itself" : "Ends"} />}
-      sub={c.autoRenew ? `Renews for ${tl(c.renew ?? { value: 1, unit: "years" })} unless notice is given ${c.noticeDays ? `${c.noticeDays} days before` : ""}` : "It ends at the end of its length"}>
+      sub={c.autoRenew ? `Renews for ${renLen} unless notice is given${c.noticeDays ? ` ${c.noticeDays} days before` : ""}` : "It ends at the end of its length"}>
       {c.autoRenew && (
         <div className="ctf-line">
-          <span>Renews for</span><TermInput value={c.renew ?? { value: 1, unit: "years" }} onChange={(t) => set({ renew: t })} />
+          <span>Renews for</span>
+          <span className="ctf-seg is-sm" role="radiogroup" aria-label="Renewal length">
+            <button type="button" role="radio" aria-checked={tied} className={tied ? "is-on" : ""} onClick={() => set({ renewWithTerm: true })}
+              title="Each renewal is as long as the length the contract was signed for">{pick ? `Its length · ${tl(pick.term)}` : "Its own length"}</button>
+            <button type="button" role="radio" aria-checked={!tied} className={!tied ? "is-on" : ""} onClick={() => set({ renewWithTerm: false, renew: c.renew ?? { value: 1, unit: "years" } })}
+              title="Every renewal lasts the same set time, whatever length was signed">A set length</button>
+          </span>
+          {!tied && <TermInput value={c.renew ?? { value: 1, unit: "years" }} onChange={(t) => set({ renew: t })} />}
           <span className="ctf-sep" />
           <span>Notice</span><Pct value={c.noticeDays ?? 0} onChange={(v) => set({ noticeDays: Math.max(0, Math.round(v)) })} suffix="days before" width={150} label="Notice days" />
         </div>

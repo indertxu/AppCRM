@@ -6,7 +6,7 @@ import ContractSummary from "./ContractSummary";
 import { ContractTrack, ContractMilestones, cpDay, graceLabel } from "./ContractPlan";
 import { useEscape } from "./ContractConfirm";
 import { Ico, IC } from "./ContractTermsForm";
-import { contractFigures, itemFigure, termLabel, PAY_LABEL, type DealContract } from "./contractsApi";
+import { contractFigures, itemFigure, termLabel, renewTermOf, PAY_LABEL, type DealContract } from "./contractsApi";
 import "./ContractTerms.css";
 
 import { PicOr } from "../../../framework/avatars";
@@ -175,7 +175,7 @@ export default function ContractView({ contract, products, clientName, dealName,
     ["Invoiced", d.prepayDays ? `${d.prepayDays} days before each period` : "On the day each period starts"],
     ["Due", `${d.paymentTermsDays} days after the invoice`],
     ["Increments", inc],
-    ["Renewal", d.autoRenew ? `Renews for ${termLabel(d.renew ?? { value: 1, unit: "years" })}${d.noticeDays ? ` · ${d.noticeDays} days' notice` : ""}` : "Ends at the end of its length"],
+    ["Renewal", d.autoRenew ? `Renews for ${termLabel(renewTermOf(d))}${d.renewWithTerm !== false ? " (its length)" : ""}${d.noticeDays ? ` · ${d.noticeDays} days' notice` : ""}` : "Ends at the end of its length"],
     ["Grace period", f.graceDays ? graceLabel(f.graceDays) : "None"],
     ...on.map((x) => ["Discount", x.name || "Commercial discount", `−${x.value}${x.mode === "pct" ? "%" : " €/yr"}`] as [string, string, string]),
   ];

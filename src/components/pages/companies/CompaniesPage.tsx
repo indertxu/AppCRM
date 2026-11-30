@@ -6,6 +6,7 @@ import { SettingsAsideContext } from "../settings/settingsAside";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import Select from "../../framework/Select";
+import { useUrlPanel, urlParam } from "../../framework/urlPanel";
 import DatePicker from "../../framework/DatePicker";
 import {
   listCompanies, saveCompany, deleteCompany, companyContactCounts, listContacts, linkContactToCompany, unlinkContactFromCompany, renameCrmOption,
@@ -208,6 +209,18 @@ export default function CompaniesPage() {
     if (!keep) navigate(location.pathname, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state, companies, server]);
+  /** The company in the address (…?company=<id>): a reload, or Back from a deal / a contact, opens it again. */
+  useUrlPanel("company", editing?.id);
+  const askedCo = useRef<string | null>(urlParam("company"));
+  useEffect(() => {
+    const id = askedCo.current;
+    if (!id || server === null) return;
+    if (server) { askedCo.current = null; companiesRows([id]).then((r) => { if (r[0]) setEditing((cur) => cur ?? structuredClone(r[0])); }).catch(() => {}); return; }
+    if (!companies.length) return;
+    askedCo.current = null;
+    const c = companies.find((x) => x.id === id);
+    if (c) setEditing((cur) => cur ?? structuredClone(c));
+  }, [companies, server]);
   /** The panel closes: back to the contact it was opened from, else just closed (and not reopened by Back). */
   const closePanel = () => {
     setEditing(null);
@@ -752,7 +765,7 @@ export default function CompaniesPage() {
           onDeleted={async () => { const back = backTo; closePanel(); if (!back) await reload(); }}
           onOpenContact={(id) => {
             // this panel comes back when you return from the contact (its button, or the browser's Back)
-            if (editing.id) navigate(location.pathname, { replace: true, state: { panelCompanyId: editing.id, backTo } });
+            if (editing.id) navigate(location.pathname + window.location.search, { replace: true, state: { panelCompanyId: editing.id, backTo } });
             navigate("/contacts", { state: { focusContactId: id, backTo: true } });
           }}
         />
@@ -1808,31 +1821,38 @@ export function MultiChoice({ value, options, onChange, onCreate, placeholder = 
   const list = all.filter((o) => !q.trim() || mcNorm(o).includes(mcNorm(q)));
   const canCreate = !!onCreate && !!q.trim() && !all.some((o) => mcNorm(o) === mcNorm(q));
   const toggle = (o: string) => onChange(sel.includes(o) ? sel.filter((x) => x !== o) : [...sel, o]);
+  const close = () => { setOpen(false); setQ(""); setHi(0); };
+  /** Picking one closes the list (open, it covers the fields below); click or type to add another. */
+  const pickOne = (o: string) => { toggle(o); close(); inputRef.current?.focus(); };
   const create = async () => {
     const label = q.trim();
     if (!label || !onCreate) return;
     await onCreate(label, [...new Set([...options, ...made, label])]);
     setMade((m) => [...m, label]);
-    onChange([...sel, label]); setQ(""); setHi(0);
+    onChange([...sel, label]); close();
   };
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") { e.stopPropagation(); setOpen(false); setQ(""); return; }
+    if (e.key === "Escape") { if (open) { e.stopPropagation(); close(); } return; }
+    if (e.key === "Tab") { close(); return; }
     if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, list.length - (canCreate ? 0 : 1))); return; }
     if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); return; }
     if (e.key === "Enter") {
       e.preventDefault();
-      if (hi < list.length && list[hi]) { toggle(list[hi]); setQ(""); } else if (canCreate) void create();
+      if (!open) { setOpen(true); return; }
+      if (hi < list.length && list[hi]) pickOne(list[hi]); else if (canCreate) void create();
       return;
     }
     if (e.key === "Backspace" && !q && sel.length) onChange(sel.slice(0, -1));
   };
   return (
-    <div className={`mc ${open ? "is-open" : ""}`} ref={wrapRef}>
+    <div className={`mc ${open ? "is-open" : ""}`} ref={wrapRef}
+      // leaving it (Tab, another field) closes the list
+      onBlur={(e) => { if (!wrapRef.current?.contains(e.relatedTarget as Node | null)) close(); }}>
       <div className="mc-box" onClick={() => { setOpen(true); inputRef.current?.focus(); }}>
         {sel.map((o) => (
           <span className="mc-chip" key={o}>
             {o}
-            <button type="button" aria-label={`Remove ${o}`} onClick={(e) => { e.stopPropagation(); toggle(o); }}>
+            <button type="button" tabIndex={-1} aria-label={`Remove ${o}`} onClick={(e) => { e.stopPropagation(); toggle(o); }}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M7 7l10 10M17 7L7 17" /></svg>
             </button>
           </span>
@@ -1844,15 +1864,15 @@ export function MultiChoice({ value, options, onChange, onCreate, placeholder = 
       {open && (
         <div className="mc-list" role="listbox" aria-multiselectable="true">
           {list.map((o, i) => (
-            <button type="button" key={o} role="option" aria-selected={sel.includes(o)}
+            <button type="button" key={o} role="option" aria-selected={sel.includes(o)} tabIndex={-1}
               className={`mc-opt ${sel.includes(o) ? "is-on" : ""} ${i === hi ? "is-hi" : ""}`}
-              onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(i)} onClick={() => toggle(o)}>
+              onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(i)} onClick={() => pickOne(o)}>
               <i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></i>
               <span>{o}</span>
             </button>
           ))}
           {canCreate && (
-            <button type="button" className={`mc-opt is-new ${hi === list.length ? "is-hi" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => void create()}>
+            <button type="button" tabIndex={-1} className={`mc-opt is-new ${hi === list.length ? "is-hi" : ""}`} onMouseDown={(e) => e.preventDefault()} onClick={() => void create()}>
               <i aria-hidden="true">+</i><span>Create “{q.trim()}”</span>
             </button>
           )}
@@ -1888,16 +1908,20 @@ function RelPicker({ options, isOn, lockedWhy, onToggle, hint }: {
   const list = options.filter((o) => !q.trim() || mcNorm(o.label).includes(mcNorm(q)))
     .sort((a, b) => Number(first.has(b.key)) - Number(first.has(a.key)) || Number(!!b.system) - Number(!!a.system) || a.label.localeCompare(b.label));
   useEffect(() => { listRef.current?.querySelector<HTMLElement>(".mc-opt.is-hi")?.scrollIntoView({ block: "nearest" }); }, [hi]);
-  const pick = (k: string) => { if (!lockedWhy(k)) onToggle(k); };
+  const close = () => { setOpen(false); setQ(""); setHi(0); };
+  /** Picking one closes the list (open, it covers what is below); click or type to add another. */
+  const pick = (k: string) => { if (lockedWhy(k)) return; onToggle(k); close(); inputRef.current?.focus(); };
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") { e.stopPropagation(); setOpen(false); setQ(""); return; }
+    if (e.key === "Escape") { if (open) { e.stopPropagation(); close(); } return; }
+    if (e.key === "Tab") { close(); return; }
     if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, list.length - 1)); return; }
     if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); return; }
-    if (e.key === "Enter") { e.preventDefault(); if (list[hi]) { pick(list[hi].key); setQ(""); } return; }
+    if (e.key === "Enter") { e.preventDefault(); if (!open) setOpen(true); else if (list[hi]) pick(list[hi].key); return; }
     if (e.key === "Backspace" && !q) { const last = [...on].reverse().find((o) => !lockedWhy(o.key)); if (last) onToggle(last.key); }
   };
   return (
-    <div className={`mc dw-relpick ${open ? "is-open" : ""}`} ref={wrapRef}>
+    <div className={`mc dw-relpick ${open ? "is-open" : ""}`} ref={wrapRef}
+      onBlur={(e) => { if (!wrapRef.current?.contains(e.relatedTarget as Node | null)) close(); }}>
       <div className="mc-box" onClick={() => { setOpen(true); inputRef.current?.focus(); }}>
         {on.map((o) => {
           const why = lockedWhy(o.key);
@@ -1905,7 +1929,7 @@ function RelPicker({ options, isOn, lockedWhy, onToggle, hint }: {
             <span className={`mc-chip ${o.system ? `is-sys is-${o.key}` : ""} ${why ? "is-locked" : ""}`} key={o.key} title={why || hint(o.key) || undefined}>
               {o.label}{why && o.key !== "crm" && <em>auto</em>}
               {!why && (
-                <button type="button" aria-label={`Remove ${o.label}`} onClick={(e) => { e.stopPropagation(); onToggle(o.key); }}>
+                <button type="button" tabIndex={-1} aria-label={`Remove ${o.label}`} onClick={(e) => { e.stopPropagation(); onToggle(o.key); }}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
               )}
@@ -1922,7 +1946,7 @@ function RelPicker({ options, isOn, lockedWhy, onToggle, hint }: {
           {list.map((o, i) => {
             const sel = isOn(o.key), why = lockedWhy(o.key);
             return (
-              <button type="button" key={o.key} role="option" aria-selected={sel} disabled={!!why}
+              <button type="button" key={o.key} role="option" aria-selected={sel} disabled={!!why} tabIndex={-1}
                 className={`mc-opt ${sel ? "is-on" : ""} ${i === hi ? "is-hi" : ""} ${why ? "is-locked" : ""}`} title={why || hint(o.key) || undefined}
                 onMouseDown={(e) => e.preventDefault()} onMouseMove={() => hi !== i && setHi(i)} onClick={() => pick(o.key)}>
                 <i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></i>
@@ -3169,7 +3193,7 @@ function PlaceInput({ value, onType, onPick, kind, near, placeholder, auto, inpu
     const t = window.setTimeout(() => {
       searchPlaces(q, kind, near, ctl.signal)
         .then((h) => { setHits(h); setHi(0); setBusy(false); })
-        .catch(() => {});
+        .catch(() => { if (!ctl.signal.aborted) { setHits([]); setBusy(false); } });
     }, 260);
     return () => { window.clearTimeout(t); ctl.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

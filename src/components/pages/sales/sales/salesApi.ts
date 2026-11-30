@@ -2139,8 +2139,20 @@ export async function loadPotentialTotals(pre?: {
     allRows(() => supabase.from("tracking_potential_services").select("*").order("id"), 1000, "tracking_id"),
     Promise.resolve(pre?.products ?? loadProducts()).catch(() => [] as any[]),
     Promise.resolve(pre?.services ?? loadServices()).catch(() => [] as any[]),
+    loadDealContractRows(true),
   ]);
   return potentialTotalsFromRows(trRows as any[], tpRows, svcRows, products as any[], services as any[]);
+}
+
+/** Every deal's contracts (tracking_contracts: total = whole term, first_year), read with the totals. */
+let dealContractRows: { tracking_id: string; total: number; first_year: number; active: boolean }[] = [];
+let dealContractsRead: Promise<void> | null = null;
+export function loadDealContractRows(fresh = false): Promise<void> {
+  if (!fresh && dealContractsRead) return dealContractsRead;
+  dealContractsRead = allRows(() => supabase.from("tracking_contracts").select("id, tracking_id, total, first_year, active").order("id"), 1000, "tracking_id")
+    .then((rows) => { dealContractRows = (rows ?? []) as any[]; })
+    .catch(() => { /* before 131_contracts.sql: no contracts */ });
+  return dealContractsRead;
 }
 
 /** The rows behind the last totals, so another revenue view can be worked out without reading again. */
@@ -2281,6 +2293,13 @@ export function potentialTotalsFromRows(trRows: any[], tpRows: any[], svcRows: a
     const sv = svcById.get(l.service_id);
     const minUnit = sv?.min_unit ?? (sv?.rate_unit === "hour" ? 0.5 : 0.25);
     totals[l.tracking_id] = (totals[l.tracking_id] ?? 0) + lineRevenue("service", lineBreakdown(l, (sv?.calculator ?? null) as Calculator | null, undefined, minUnit), mode);
+  });
+  // A deal's contracts: their whole term, or their first year (like a product).
+  const termView = mode === "product_term" || mode === "all_term";
+  dealContractRows.forEach((c) => {
+    if (!c.tracking_id || c.active === false) return;
+    withLines.add(c.tracking_id);
+    totals[c.tracking_id] = (totals[c.tracking_id] ?? 0) + (Number(termView ? c.total : c.first_year) || 0);
   });
   // Very old deals with no product lines yet: keep their single legacy price.
   ((tr.data ?? []) as any[]).forEach((t) => {
@@ -2474,7 +2493,9 @@ export interface SalesBootRows {
 let salesBootAvailable: boolean | null = null;
 export async function loadSalesBoot(): Promise<SalesBootRows | null> {
   if (salesBootAvailable === false) return null;
+  const contractsRead = loadDealContractRows(true);
   const { data, error } = await supabase.rpc("sales_boot");
+  await contractsRead;
   if (error || !data || typeof data !== "object") {
     // Missing function (or not reachable): fall back for the rest of this visit.
     salesBootAvailable = false;
