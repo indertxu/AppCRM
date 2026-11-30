@@ -51,7 +51,8 @@ const V_ICON: Record<View, string> = {
 };
 const V_LABEL: Record<View, string> = { invoices: "Invoiced", toinvoice: "To invoice", time: "Logged", workflows: "Workflows" };
 /* BASE: "Logged" (was "Time") — what was logged for clients in the Calendar: hours of a service, or products shipped. */
-const viewOf = (v: string | null): View => (v === "tobill" || v === "toinvoice" ? "toinvoice" : v === "time" ? "time" : v === "workflows" ? "workflows" : "invoices");
+// BASE 2026-11-30 · "To invoice" is the first tab, so it opens by default (?view=invoices still opens Invoiced)
+const viewOf = (v: string | null): View => (v === "invoices" || v === "invoiced" ? "invoices" : v === "time" ? "time" : v === "workflows" ? "workflows" : "toinvoice");
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 const HUE = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
@@ -888,7 +889,7 @@ function BzSwitch({ on, onPick, badge }: { on: View; onPick: (v: View) => void; 
     <div className="ob-nav">
       <div ref={box} className="ob-title is-open is-fixed" role="tablist" aria-label="Billing views">
         <span ref={light} className="ob-light" aria-hidden="true" />
-        {(["invoices", "toinvoice", "time", "workflows"] as View[]).map((v) => (
+        {(["toinvoice", "invoices", "time", "workflows"] as View[]).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={v === on} aria-label={V_LABEL[v]} title={V_LABEL[v]} className={v === on ? "is-on" : ""} onClick={() => onPick(v)}>
             <Ico d={V_ICON[v]} s={18} />
             {!!badge[v] && <i className="bz-sw-n">{badge[v]}</i>}

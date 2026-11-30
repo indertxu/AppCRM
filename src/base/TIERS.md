@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 15:20 · Base · Billing: "To invoice" is the first tab (and opens by default)
+- files: src/base/pages/billing/BillingPage.tsx
+- Tabs now read To invoice · Invoiced · Logged · Workflows. With no ?view, Billing opens on To invoice; ?view=invoices (or invoiced) still opens Invoiced, the other links are unchanged.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 15:10 · Base · AI blueprints: final review fixes
 - files: supabase/functions/ai-gateway/index.ts, src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PillField.tsx}, i18n {en,es,de,nl}.json (variable names)
 - Checked live: ai-gateway v8 + billing-flows v10 deployed by the user; real tries on Sonnet 5.5 ≈ 10–11k tokens in, 2–3k out ≈ 0,04 € and 16–20 s; no errors in the logs.
