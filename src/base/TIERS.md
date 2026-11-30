@@ -216,6 +216,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 16:20 · Base · Billing › Workflows: the workflow editor redone — simpler, 4 steps, a live flow
+- files: src/base/pages/billing/flows/{Guided.tsx, Guided.css}, i18n {en,es}.json (new texts)
+- `Wizard` gains `top`: the steps as pills in the header instead of the left rail (only the workflow editor uses it; the company and blueprint editors are unchanged).
+- `FlowWizard`: 7 steps → 4 — When & who (trigger tiles + days / send-now-or-review pills, then clients as All · Only some · All except pills with the picker) · From (issuing company + mailbox as compact cards, alias/cc behind a link) · Message (blueprint's e-mail or a Marketing template as pills, PDF with an on/off switch and the blueprint thumbnails) · Review (the workflow as one sentence whose parts jump to their step, plus 4 checks: mailbox, billing e-mails, company details, a workflow above taking everyone).
+- Right panel: "Live preview" drawn as a small flow on a dotted canvas — When → Who (client logos) → From → the e-mail with its attachment; the nodes of the current step are outlined. Shown on every step, review included.
+- `Choice` (the old big radio card) removed; its `.gw-ch` styles stay (unused by the flow editor). Edit mode opens on Review (index 3).
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 15:55 · Base · Billing › Invoiced opened slowly: the left-aligned columns redone without the cost
 - files: src/base/pages/billing/BillingPage.tsx, src/base/pages/billing/BillingModern.css
 - Cause: the first version of `lefty` (15:40) wrapped every cell in two spans and measured every row on every render, column by column (write / read / write), with a ResizeObserver remade each time — and the rows use `content-visibility: auto`, so reading rows off screen forced them all to lay out. With ~160 invoices: ~1 s of main thread to open Invoiced (measured in the harness) vs ~0.16 s without.

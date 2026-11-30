@@ -25,8 +25,10 @@ import "./Guided.css";
 /* ============================ the shell ============================ */
 export interface WStep { key: string; label: string; icon: string; q: string; hint: string; summary?: ReactNode; done?: boolean; optional?: boolean }
 
-export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, children, side, foot, nextLabel, canNext, why, onFinishStep, className, below, railFoot }: {
+export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, children, side, foot, nextLabel, canNext, why, onFinishStep, className, below, railFoot, top }: {
   icon: string; eyebrow: string; title: ReactNode; head?: ReactNode;
+  /** The steps as pills in the header instead of a rail on the left (the workflow editor). */
+  top?: boolean;
   /** A modifier on the card (e.g. "is-bp": the blueprint editor, a wider preview). */
   className?: string;
   /** Under the question's scroll, fixed (the blueprint editor's variables). */
@@ -59,10 +61,19 @@ export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, c
           <span className="gw-ico"><Ico d={icon} s={20} /></span>
           <div className="gw-t"><small>{eyebrow}</small>{title}</div>
           {head}
+          {top && (
+            <nav className="gw-steps" aria-label="Steps">
+              {steps.map((x, i) => (
+                <button key={x.key} className={`gw-tp ${i === at ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => onAt(i)} aria-current={i === at ? "step" : undefined} title={typeof x.summary === "string" ? x.summary : undefined}>
+                  <i>{x.done && i !== at ? <Ico d={I.check} s={12} /> : i + 1}</i>{x.label}
+                </button>
+              ))}
+            </nav>
+          )}
           <button className="bf-x" onClick={onClose} aria-label="Close"><Ico d={I.x} s={18} /></button>
         </header>
-        <div className="gw-main">
-          <nav className="gw-rail" aria-label="Steps">
+        <div className={`gw-main ${top ? "is-top" : ""}`}>
+          {!top && <nav className="gw-rail" aria-label="Steps">
             <div className="gw-prog"><i style={{ width: `${pct}%` }} /><span>{pct}% ready</span></div>
             {steps.map((x, i) => (
               <button key={x.key} className={`gw-st ${i === at ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => onAt(i)} aria-current={i === at ? "step" : undefined}>
@@ -71,7 +82,7 @@ export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, c
               </button>
             ))}
             {railFoot}
-          </nav>
+          </nav>}
           <div className="gw-body">
             <div className="gw-scroll" key={s.key}>
               <div className="gw-q">
@@ -98,17 +109,6 @@ export function Wizard({ icon, eyebrow, title, head, steps, at, onAt, onClose, c
       </div>
     </div>,
     document.body,
-  );
-}
-
-/** A big choice card (radio). */
-function Choice({ on, onClick, icon, title, sub, tone, children, disabled }: { on: boolean; onClick: () => void; icon?: ReactNode; title: ReactNode; sub?: ReactNode; tone?: string; children?: ReactNode; disabled?: boolean }) {
-  return (
-    <button className={`gw-ch ${on ? "is-on" : ""} ${tone ? `t-${tone}` : ""}`} onClick={onClick} disabled={disabled} role="radio" aria-checked={on}>
-      {icon && <span className="gw-ch-ico">{icon}</span>}
-      <span className="gw-ch-t"><b>{title}</b>{sub && <small>{sub}</small>}{children}</span>
-      <span className="gw-ch-dot" aria-hidden="true"><Ico d={I.check} s={12} /></span>
-    </button>
   );
 }
 
@@ -141,8 +141,8 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
 }) {
   const isNew = !init.id;
   const [f, setF] = useState<Partial<BillFlow>>(() => ({ ...flowEmpty(count), ...init }));
-  const [at, setAt] = useState(isNew ? 0 : 6);
-  const [seen, setSeen] = useState<Set<number>>(() => new Set(isNew ? [0] : [0, 1, 2, 3, 4, 5, 6]));
+  const [at, setAt] = useState(isNew ? 0 : 3);
+  const [seen, setSeen] = useState<Set<number>>(() => new Set(isNew ? [0] : [0, 1, 2, 3]));
   const [busy, setBusy] = useState<"" | "save" | "test" | "run" | "pdf" | "del">("");
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [pick, setPick] = useState("");
@@ -176,28 +176,27 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
   };
 
   const audOk = aud.mode === "all" || aud.client_ids.length > 0;
+  const [mailSrc, setMailSrc] = useState<"bp" | "tpl">(init.template_id ? "tpl" : "bp");
+  const trigTxt = triggerText({ trigger: trig, trigger_days: f.trigger_days ?? 0, send_drafts: !!f.send_drafts });
+  const whoTxt = aud.mode === "all" ? `All clients · ${clients.length}` : aud.mode === "only" ? `${picked.length} client${picked.length === 1 ? "" : "s"}` : `All but ${picked.length}`;
+  const entName = ent ? (ent.name || ent.legal_name) : "Billing settings";
   const steps: WStep[] = [
-    { key: "when", label: "When", icon: I.cal, q: "When should invoices go out?", hint: "Pick the moment that wakes this workflow up. It looks every hour, so nothing waits long.",
-      summary: triggerText({ trigger: trig, trigger_days: f.trigger_days ?? 0, send_drafts: !!f.send_drafts }), done: seen.has(1) || !isNew },
-    { key: "who", label: "Which clients", icon: I.users, q: "Which clients does it cover?", hint: "Start broad and add specific workflows above it for clients who need something different.",
-      summary: aud.mode === "all" ? `All clients · ${clients.length}` : aud.mode === "only" ? `${picked.length} client${picked.length === 1 ? "" : "s"}` : `All but ${picked.length}`, done: audOk && (seen.has(2) || !isNew) },
-    { key: "issuer", label: "Issued by", icon: I.building, q: "Which company issues the invoices?", hint: "Its legal name, tax ID, address and IBAN go on the invoice. Groups can bill from different companies.",
-      summary: ent ? (ent.name || ent.legal_name) : "Billing settings", done: seen.has(3) || !isNew },
-    { key: "from", label: "Sent from", icon: I.mail, q: "Which mailbox sends them?", hint: "The e-mail leaves from one of your connected mailboxes — clients reply straight to it.",
-      summary: box ? box.email : "Not chosen", done: !!f.sender_account },
-    { key: "mail", label: "The e-mail", icon: I.text, q: "What does the e-mail say?", hint: "The blueprint's short e-mail is ready to go; or pick one of your Marketing templates. Fields like the invoice number are filled in for each invoice.",
-      summary: tpl ? tpl.name : bp ? `${bp.name}'s e-mail` : "Standard e-mail", done: seen.has(5) || !isNew },
-    { key: "pdf", label: "The PDF", icon: I.doc, q: "How does the invoice look?", hint: "The PDF is built from a blueprint with the issuing company's details, and attached to the e-mail.",
-      summary: f.attach_pdf ? (bp ? `${bp.name} · attached` : "Standard · attached") : "No PDF attached", done: seen.has(6) || !isNew },
-    { key: "review", label: "Review", icon: I.check, q: "Everything in place?", hint: "A last look. Click any line to change it — then send yourself a test, or switch it on.",
+    { key: "when", label: "When & who", icon: I.cal, q: "When does it run, and for whom?", hint: "It checks every hour, so nothing waits long.",
+      summary: `${trigTxt} · ${whoTxt}`, done: audOk && (seen.has(1) || !isNew) },
+    { key: "from", label: "From", icon: I.building, q: "Who sends it?", hint: "The company on the invoice, and the mailbox it leaves from.",
+      summary: box ? `${entName} · ${box.email}` : entName, done: !!f.sender_account },
+    { key: "msg", label: "Message", icon: I.mail, q: "What does the client get?", hint: "An e-mail, with the invoice attached as a PDF.",
+      summary: f.attach_pdf ? (bp ? `${bp.name} · PDF` : "Standard · PDF") : "No PDF", done: seen.has(3) || !isNew },
+    { key: "review", label: "Review", icon: I.check, q: "Ready to go", hint: "Click any part of the sentence to change it.",
       summary: f.status === "active" ? "On" : f.id ? (f.status === "paused" ? "Paused" : "Draft") : "Not saved yet", done: !!f.id },
   ];
-  const canNext = at === 1 ? audOk : at === 3 ? !!f.sender_account || (boxes?.length ?? 0) === 0 : true;
-  const why = at === 1 && !audOk ? "Pick at least one client, or choose All clients." : at === 3 && !f.sender_account && (boxes?.length ?? 0) > 0 ? "Pick the mailbox it sends from." : null;
+  const noBox = !f.sender_account && (boxes?.length ?? 0) > 0;
+  const canNext = at === 0 ? audOk : at === 1 ? !noBox : true;
+  const why = at === 0 && !audOk ? "Pick at least one client, or choose All clients." : at === 1 && noBox ? "Pick the mailbox it sends from." : null;
 
   const save = async (alsoOn?: boolean): Promise<BillFlow | null> => {
-    if (alsoOn && !f.sender_account) { setMsg({ ok: false, t: "Pick the mailbox it sends from (step 4)." }); return null; }
-    if (!audOk) { setMsg({ ok: false, t: "Pick at least one client (step 2)." }); return null; }
+    if (alsoOn && !f.sender_account) { setMsg({ ok: false, t: "Pick the mailbox it sends from (step 2)." }); return null; }
+    if (!audOk) { setMsg({ ok: false, t: "Pick at least one client (step 1)." }); return null; }
     setBusy("save");
     try {
       const row: Partial<BillFlow> = {
@@ -246,28 +245,36 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
   const mailBody = tpl ? "" : (bp?.design?.mail_style === "styled" ? bp.design.mail_text || DEFAULT_MAIL[lang].body : bp?.email_body || DEFAULT_MAIL[lang].body);
   const sample = (aud.mode === "only" ? picked[0] : clients.find((c) => aud.mode !== "except" || !aud.client_ids.includes(c.id))) ?? null;
 
-  /* the live preview: what the client gets */
+  /* the live preview: the workflow drawn as a little flow, the e-mail at the end */
+  const hl = (k: string) => (steps[at]?.key === k ? " is-hl" : "");
+  const reach = aud.mode === "only" ? picked : aud.mode === "except" ? clients.filter((c) => !aud.client_ids.includes(c.id)) : clients;
   const side = (
-    <div className="gw-pv">
-      <span className="gw-pv-tag"><Ico d={I.eye} s={13} />What the client gets</span>
-      <div className="gw-mail">
-        <div className="gw-mail-h">
-          <span className="gw-mail-from">{ent ? <EntMark e={ent} /> : <span className="bf-em" style={{ background: "#0a6f4d" }}>?</span>}
-            <span><b>{ent ? (ent.name || ent.legal_name) : "Your company"}</b><small>{f.from_address || box?.email || "pick a mailbox"}</small></span></span>
-          <span className="gw-mail-to"><small>To</small>{sample ? <><ClientLogo name={sample.name} website={siteOf(sample.id, sample.email)} size={18} />{sample.email || sample.name}</> : "the client's billing e-mail"}{cc.trim() ? ` · cc ${cc}` : ""}</span>
-          <b className="gw-mail-s"><Vars t={mailSubject} /></b>
-        </div>
-        <div className="gw-mail-b">
-          {tpl ? <p className="gw-mute">Your Marketing template <b>“{tpl.name}”</b> (without its unsubscribe footer).</p> : mailBody.split(/\n{2,}/).map((p, i) => <p key={i}><Vars t={p} /></p>)}
-          {f.attach_pdf && (
-            <span className={`gw-att ${at === 5 ? "is-hl" : ""}`}><BpThumb d={bp?.design ?? DESIGN_DEFAULT} ent={ent} /><span><b>{lang === "es" ? "Factura" : "Invoice"} 2026-0042{ent?.name ? ` - ${ent.name}` : ""}.pdf</b><small>PDF · {bp?.name ?? "standard"}</small></span></span>
-          )}
-        </div>
+    <div className="gx">
+      <span className="gx-tag"><i />Live preview</span>
+      <div className={`gx-n${hl("when")}`}>
+        <span className={`bf-trig is-${trig}`}><Ico d={TRIG_ICON[trig]} s={16} /></span>
+        <span className="gx-t"><small>When</small><b>{trigTxt}</b></span>
       </div>
-      <div className="gw-when">
-        <span className={`bf-trig is-${trig}`}><Ico d={TRIG_ICON[trig]} s={15} /></span>
-        <span><b>{triggerText({ trigger: trig, trigger_days: f.trigger_days ?? 0, send_drafts: !!f.send_drafts })}</b>
-          <small>{covered} client{covered === 1 ? "" : "s"}{noMail ? ` · ${noMail} without a billing e-mail` : ""}</small></span>
+      <div className={`gx-n${hl("when")}`}>
+        <span className="gx-ico"><Ico d={I.users} s={16} /></span>
+        <span className="gx-t"><small>Who</small><b>{covered} client{covered === 1 ? "" : "s"}</b>{noMail > 0 && <em className="is-warn">{noMail} without a billing e-mail</em>}</span>
+        {reach.length > 0 && <span className="gx-avs">{reach.slice(0, 4).map((c) => <ClientLogo key={c.id} name={c.name} website={siteOf(c.id, c.email)} size={24} />)}</span>}
+      </div>
+      <div className={`gx-n${hl("from")}`}>
+        {ent ? <EntMark e={ent} /> : <span className="gx-ico"><Ico d={I.building} s={16} /></span>}
+        <span className="gx-t"><small>From</small><b>{entName}</b><em className={box || f.from_address ? "" : "is-warn"}>{f.from_address || box?.email || "No mailbox yet"}</em></span>
+      </div>
+      <div className={`gx-mail${hl("msg")}`}>
+        <div className="gx-mail-h">
+          <small>To {sample ? <><ClientLogo name={sample.name} website={siteOf(sample.id, sample.email)} size={16} />{sample.email || sample.name}</> : "the client's billing e-mail"}{cc.trim() ? ` · cc ${cc}` : ""}</small>
+          <b><Vars t={mailSubject} /></b>
+        </div>
+        <div className="gx-mail-b">
+          {tpl ? <p className="gw-mute">Your Marketing template <b>“{tpl.name}”</b> (without its unsubscribe footer).</p> : mailBody.split(/\n{2,}/).map((p, i) => <p key={i}><Vars t={p} /></p>)}
+        </div>
+        {f.attach_pdf ? (
+          <span className="gw-att"><BpThumb d={bp?.design ?? DESIGN_DEFAULT} ent={ent} /><span><b>{lang === "es" ? "Factura" : "Invoice"} 2026-0042{ent?.name ? ` - ${ent.name}` : ""}.pdf</b><small>PDF · {bp?.name ?? "standard"}</small></span></span>
+        ) : <span className="gx-noatt">No PDF attached</span>}
       </div>
     </div>
   );
@@ -283,191 +290,223 @@ export function FlowWizard({ init, flows, clients, siteOf, ents, bps, tpls, boxe
     </>
   );
 
+  // the review: the workflow as one sentence, and what's left before it can run
+  const trigLong = trig === "billing_day" ? "On the billing day" : trig === "issued" ? "When an invoice is sent"
+    : trig === "before_due" ? `${f.trigger_days} day${f.trigger_days === 1 ? "" : "s"} before it's due`
+    : f.trigger_days ? `${f.trigger_days} day${f.trigger_days === 1 ? "" : "s"} after it's due` : "The day it's overdue";
+  const whoLong = aud.mode === "all" ? `all ${clients.length} clients` : aud.mode === "only" ? (picked.length === 1 ? picked[0].name : `${picked.length} chosen clients`) : `every client but ${picked.length}`;
+  const entMiss = ent ? [!ent.tax_id && "tax ID", !(ent.street && ent.city) && "address", !ent.iban && "IBAN"].filter(Boolean) as string[] : [];
+  const checks: { ok: boolean; t: string; sub?: string; go?: number }[] = [
+    { ok: !!f.sender_account, t: f.sender_account ? "Mailbox chosen" : "No mailbox yet", sub: f.sender_account ? undefined : "It can be saved as a draft, but needs one to switch on.", go: 1 },
+    { ok: noMail === 0, t: noMail ? `${noMail} client${noMail === 1 ? "" : "s"} without a billing e-mail` : "Every client has a billing e-mail", sub: noMail ? "Their invoices can't be e-mailed." : undefined },
+    { ok: !entMiss.length, t: entMiss.length ? `The company is missing: ${entMiss.join(", ")}` : "Company details complete", go: entMiss.length ? 1 : undefined },
+    { ok: !shadow, t: shadow ? `“${shadow.name}” runs first for every client` : "No other workflow gets there first", sub: shadow ? "Reorder them in the list after saving." : undefined },
+  ];
+
   return (
-    <Wizard icon={I.flow} eyebrow={isNew ? "New workflow" : "Workflow"} onClose={onClose} steps={steps} at={at} onAt={go} side={at === 6 ? undefined : side}
+    <Wizard top className="is-flow" icon={I.flow} eyebrow={isNew ? "New workflow" : "Workflow"} onClose={onClose} steps={steps} at={at} onAt={go} side={side}
       canNext={canNext} why={why} foot={finish}
       title={<input className="bf-title-in" value={f.name ?? ""} placeholder={autoName()} onChange={(e) => set({ name: e.target.value })} aria-label="Workflow name" />}
       head={f.id ? <span className={`bf-state is-${f.status}`}>{f.status === "active" ? "On" : f.status === "paused" ? "Paused" : "Draft"}</span> : null}>
 
       {at === 0 && <>
-        <div className="gw-grid2" role="radiogroup">
-          {(Object.keys(TRIGGER_LABEL) as FlowTrigger[]).map((k) => (
-            <Choice key={k} on={trig === k} onClick={() => set({ trigger: k, trigger_days: k === "overdue" ? (f.trigger_days || 7) : k === "before_due" ? (f.trigger_days || 3) : 0 })}
-              icon={<span className={`bf-trig is-${k}`}><Ico d={TRIG_ICON[k]} s={17} /></span>} title={TRIGGER_LABEL[k]} sub={TRIG_HINT[k]} />
-          ))}
-        </div>
-        {(trig === "before_due" || trig === "overdue") && (
-          <div className="gw-box">
-            <b>How many days {trig === "before_due" ? "before the due date" : "after the due date"}?</b>
-            <div className="gw-days">
-              {(trig === "before_due" ? [1, 3, 7, 14] : [0, 3, 7, 15, 30]).map((n) => (
-                <button key={n} className={f.trigger_days === n ? "is-on" : ""} onClick={() => set({ trigger_days: n })}>{n === 0 ? "Same day" : `${n} day${n === 1 ? "" : "s"}`}</button>
-              ))}
-              <span className="bf-days">
-                <button onClick={() => set({ trigger_days: Math.max(trig === "before_due" ? 1 : 0, (f.trigger_days ?? 0) - 1) })} aria-label="One day less">−</button>
-                <input type="number" min={0} max={90} value={f.trigger_days ?? 0} onChange={(e) => set({ trigger_days: Math.max(0, Math.min(90, Math.round(Number(e.target.value) || 0))) })} />
-                <button onClick={() => set({ trigger_days: Math.min(90, (f.trigger_days ?? 0) + 1) })} aria-label="One day more">+</button>
-              </span>
-            </div>
-            <Timeline trig={trig} days={f.trigger_days ?? 0} />
-            <small className="gw-mute">Only while the invoice is unpaid — once it's paid, no reminder goes out. Add one workflow per reminder (e.g. 3 days before, then 7 days overdue).</small>
-          </div>
-        )}
-        {trig === "billing_day" && (
-          <div className="gw-box">
-            <b>The billing day makes the month's invoices as drafts. Then…</b>
-            <div className="gw-grid2" role="radiogroup">
-              <Choice on={!!f.send_drafts} onClick={() => set({ send_drafts: true })} icon={<Ico d={I.send} s={17} />} title="Send them straight away" sub="Each draft goes to its client and is marked sent. Fully automatic." tone="green" />
-              <Choice on={!f.send_drafts} onClick={() => set({ send_drafts: false })} icon={<Ico d={I.eye} s={17} />} title="After someone reviews them" sub="They wait in To invoice; when someone marks one sent, it goes out." />
-            </div>
-          </div>
-        )}
-        {trig === "issued" && <p className="gw-tip"><Ico d={I.info} s={14} />Covers every invoice — made by hand or by the billing day — the moment it's marked sent.</p>}
-      </>}
-
-      {at === 1 && <>
-        <div className="gw-grid3" role="radiogroup">
-          <Choice on={aud.mode === "all"} onClick={() => set({ audience: { ...aud, mode: "all" } })} icon={<Ico d={I.users} s={17} />} title="All clients" sub={`${clients.length} today, and new ones too`} />
-          <Choice on={aud.mode === "only"} onClick={() => set({ audience: { ...aud, mode: "only" } })} icon={<Ico d={I.check} s={17} />} title="Only some" sub="Pick the clients" />
-          <Choice on={aud.mode === "except"} onClick={() => set({ audience: { ...aud, mode: "except" } })} icon={<Ico d={I.x} s={17} />} title="All except some" sub="Leave a few out" />
-        </div>
-        {aud.mode !== "all" && (
-          <div className="gw-box">
-            <b>{aud.mode === "only" ? "Which clients?" : "Which clients stay out?"}</b>
-            <div className="bf-chips">
-              {picked.map((c) => (
-                <span key={c.id} className="bf-chip"><ClientLogo name={c.name} website={siteOf(c.id, c.email)} size={20} />{c.name}
-                  <button onClick={() => set({ audience: { ...aud, client_ids: aud.client_ids.filter((x) => x !== c.id) } })} aria-label={`Remove ${c.name}`}>×</button></span>
-              ))}
-              <input value={pick} onChange={(e) => setPick(e.target.value)} placeholder={picked.length ? "Add another client…" : "Search a client…"} autoFocus />
-            </div>
-            <div className="gw-clients">
-              {pool.slice(0, 40).map((c) => (
-                <button key={c.id} onClick={() => { set({ audience: { ...aud, client_ids: [...aud.client_ids, c.id] } }); setPick(""); }}>
-                  <ClientLogo name={c.name} website={siteOf(c.id, c.email)} size={26} /><span><b>{c.name}</b><small>{c.email || <em className="is-warn">no billing e-mail</em>}</small></span><Ico d={I.plus} s={14} />
-                </button>
-              ))}
-              {!pool.length && <p className="bf-none">No client matches.</p>}
-            </div>
-          </div>
-        )}
-        <div className="gw-facts">
-          <span className="gw-fact"><b>{covered}</b><small>client{covered === 1 ? "" : "s"} covered</small></span>
-          {noMail > 0 && <span className="gw-fact is-warn"><b>{noMail}</b><small>without a billing e-mail — their invoices can't be e-mailed</small></span>}
-          {shadow && <span className="gw-fact is-warn"><Ico d={I.alert} s={15} /><small>“{shadow.name}” is above this one and already takes every client for this step — move this one up in the list, or narrow that one.</small></span>}
-        </div>
-      </>}
-
-      {at === 2 && <>
-        <div className="gw-grid2" role="radiogroup">
-          {ents.map((e) => {
-            const missing = [!e.tax_id && "tax ID", !(e.street && e.city) && "address", !e.iban && "IBAN"].filter(Boolean) as string[];
-            return (
-              <Choice key={e.id} on={(f.entity_id ?? defEnt?.id) === e.id} onClick={() => set({ entity_id: e.id === defEnt?.id ? null : e.id })}
-                icon={<EntMark e={e} big />} title={<>{e.name || e.legal_name}{e.is_default && <i className="bf-def"><Ico d={I.star} s={10} />Default</i>}</>}
-                sub={<>{e.legal_name && e.legal_name !== e.name ? `${e.legal_name} · ` : ""}{e.tax_id || "no tax ID"}</>}>
-                {missing.length > 0 && <em className="gw-miss">Missing: {missing.join(", ")}</em>}
-              </Choice>
-            );
-          })}
-          {!ents.length && (
-            <Choice on={!f.entity_id} onClick={() => set({ entity_id: null })} icon={<Ico d={I.card} s={17} />} title="Your Billing settings" sub="The seller details from Billing › Automatic invoices" />
-          )}
-          <button className="gw-ch is-add" onClick={async () => { const e = await onNewEntity(); if (e) set({ entity_id: e.id }); }}>
-            <span className="gw-ch-ico"><Ico d={I.plus} s={18} /></span><span className="gw-ch-t"><b>Add a company</b><small>A guided form — two minutes</small></span>
-          </button>
-        </div>
-        {ents.length > 0 && <button className="bf-link" onClick={() => onTab("companies")}>Edit companies</button>}
-      </>}
-
-      {at === 3 && <>
-        {boxes === null ? <span className="bf-skel-in" /> : boxes.length === 0 ? (
-          <div className="gw-empty">
-            <span><Ico d={I.mail} s={24} /></span>
-            <b>No mailbox connected yet</b>
-            <p>Connect Gmail, Outlook or an SMTP mailbox in <b>Settings › Integrations</b>, then come back — your work here is kept if you save it as a draft first.</p>
-          </div>
-        ) : (
-          <div className="gw-grid2" role="radiogroup">
-            {boxes.map((b) => (
-              <Choice key={b.id} on={f.sender_account === b.id} onClick={() => set({ sender_account: b.id })}
-                icon={<span className={`gw-prov is-${b.kind}`}>{b.kind === "gmail" ? "G" : b.kind === "ionos" ? "@" : "O"}</span>}
-                title={b.email} sub={acctLabel(b).split(" · ")[1] ?? ""}>
-                {b.status === "error" && <em className="gw-miss">Needs reconnecting</em>}
-              </Choice>
-            ))}
-          </div>
-        )}
-        <button className={`gw-more ${more ? "is-open" : ""}`} onClick={() => setMore(!more)}><Ico d={I.down} s={14} />More options: send as an alias, copy someone</button>
-        {more && (
-          <div className="bf-two">
-            <label className="bf-f"><span>Send as <em>optional</em></span><input value={f.from_address ?? ""} placeholder="billing@yourcompany.com (an alias of that mailbox)" onChange={(e) => set({ from_address: e.target.value || null })} /></label>
-            <label className="bf-f"><span>Copy to <em>optional</em></span><input value={cc} placeholder="accounts@yourcompany.com" onChange={(e) => { setCc(e.target.value); setMsg(null); }} /></label>
-          </div>
-        )}
-      </>}
-
-      {at === 4 && <>
-        <div className="gw-grid1" role="radiogroup">
-          <Choice on={!f.template_id} onClick={() => set({ template_id: null })} icon={<Ico d={I.doc} s={17} />} tone="green"
-            title={bp ? `The blueprint's e-mail · ${bp.name}` : "The standard invoice e-mail"} sub="Short and clear, in the blueprint's language — edit its words in Blueprints › E-mail." />
-        </div>
-        {tpls.length > 0 && (
-          <div className="gw-box">
-            <div className="gw-box-h"><b>Or one of your Marketing templates</b><input className="gw-search" value={tq} onChange={(e) => setTq(e.target.value)} placeholder="Search…" /></div>
-            <div className="gw-list">
-              {tpls.filter((t) => !tq.trim() || t.name.toLowerCase().includes(tq.trim().toLowerCase())).map((t) => (
-                <Choice key={t.id} on={f.template_id === t.id} onClick={() => set({ template_id: t.id })} icon={<Ico d={I.mail} s={16} />} title={t.name} sub={t.subject} />
-              ))}
-            </div>
-          </div>
-        )}
-        {f.template_id && !tpl && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />The Marketing template it used no longer exists — pick another.</p>}
-        {!tpl && <button className="bf-link" onClick={() => onTab("blueprints")}>Edit the blueprint's e-mail</button>}
-      </>}
-
-      {at === 5 && <>
-        <button className={`bf-tg is-box ${f.attach_pdf ? "is-on" : ""}`} onClick={() => set({ attach_pdf: !f.attach_pdf })} role="switch" aria-checked={!!f.attach_pdf}>
-          <span><b>Attach the invoice as a PDF</b><small>Recommended — most clients file the PDF</small></span><i />
-        </button>
-        {f.attach_pdf && <>
-          <div className="gw-bps" role="radiogroup">
-            {bps.map((b) => (
-              <button key={b.id} className={`gw-bp ${(f.blueprint_id ?? defBp?.id) === b.id ? "is-on" : ""}`} onClick={() => set({ blueprint_id: b.id === defBp?.id ? null : b.id })} role="radio" aria-checked={(f.blueprint_id ?? defBp?.id) === b.id}>
-                <BpThumb d={b.design} ent={ent} />
-                <span><b>{b.name || "Untitled"}</b><small>{b.design.layout === "band" ? "Colour band" : b.design.layout === "minimal" ? "Minimal" : "Classic"} · {b.design.lang === "es" ? "Spanish" : "English"}{b.is_default ? " · default" : ""}</small></span>
+        <Sec t="Trigger">
+          <div className="gw-trigs" role="radiogroup">
+            {(Object.keys(TRIGGER_LABEL) as FlowTrigger[]).map((k) => (
+              <button key={k} className={`gw-trig ${trig === k ? "is-on" : ""}`} role="radio" aria-checked={trig === k}
+                onClick={() => set({ trigger: k, trigger_days: k === "overdue" ? (f.trigger_days || 7) : k === "before_due" ? (f.trigger_days || 3) : 0 })}>
+                <span className={`bf-trig is-${k}`}><Ico d={TRIG_ICON[k]} s={17} /></span>
+                <b>{TRIGGER_LABEL[k]}</b><small>{TRIG_HINT[k]}</small>
                 <span className="gw-ch-dot" aria-hidden="true"><Ico d={I.check} s={12} /></span>
               </button>
             ))}
-            {!bps.length && (
-              <button className="gw-bp is-on" role="radio" aria-checked>
-                <BpThumb d={DESIGN_DEFAULT} ent={ent} /><span><b>Standard</b><small>Classic · Spanish</small></span><span className="gw-ch-dot"><Ico d={I.check} s={12} /></span>
-              </button>
-            )}
-            <button className="gw-bp is-add" onClick={() => onTab("blueprints")}><span className="bf-plus"><Ico d={I.plus} s={22} /></span><span><b>Design a blueprint</b><small>Layout, colour, texts</small></span></button>
           </div>
-          <button className="bf-btn" onClick={() => void preview()} disabled={!!busy}><Ico d={I.eye} s={14} />{busy === "pdf" ? "Making it…" : `See the PDF${ent ? ` issued by ${ent.name || ent.legal_name}` : ""}`}</button>
-        </>}
+          {(trig === "before_due" || trig === "overdue") && (
+            <div className="gw-sub">
+              <div className="gw-days">
+                {(trig === "before_due" ? [1, 3, 7, 14] : [0, 3, 7, 15, 30]).map((n) => (
+                  <button key={n} className={f.trigger_days === n ? "is-on" : ""} onClick={() => set({ trigger_days: n })}>{n === 0 ? "Same day" : `${n} day${n === 1 ? "" : "s"}`}</button>
+                ))}
+                <span className="bf-days">
+                  <button onClick={() => set({ trigger_days: Math.max(trig === "before_due" ? 1 : 0, (f.trigger_days ?? 0) - 1) })} aria-label="One day less">−</button>
+                  <input type="number" min={0} max={90} value={f.trigger_days ?? 0} onChange={(e) => set({ trigger_days: Math.max(0, Math.min(90, Math.round(Number(e.target.value) || 0))) })} />
+                  <button onClick={() => set({ trigger_days: Math.min(90, (f.trigger_days ?? 0) + 1) })} aria-label="One day more">+</button>
+                </span>
+              </div>
+              <Timeline trig={trig} days={f.trigger_days ?? 0} />
+              <small>Only while the invoice is unpaid. Add one workflow per reminder.</small>
+            </div>
+          )}
+          {trig === "billing_day" && (
+            <div className="gw-sub">
+              <Pills value={!!f.send_drafts} onChange={(v) => set({ send_drafts: v })} opts={[{ v: true, l: "Send straight away", i: I.send }, { v: false, l: "After a review", i: I.eye }]} />
+              <small>{f.send_drafts ? "Each draft goes to its client and is marked sent — fully automatic." : "They wait in To invoice; when someone marks one sent, it goes out."}</small>
+            </div>
+          )}
+        </Sec>
+        <Sec t="Clients" aside={<span className="gw-count"><b>{covered}</b> covered</span>}>
+          <Pills value={aud.mode} onChange={(v) => set({ audience: { ...aud, mode: v } })}
+            opts={[{ v: "all" as AudMode, l: <>All clients <em>{clients.length}</em></> }, { v: "only" as AudMode, l: "Only some" }, { v: "except" as AudMode, l: "All except some" }]} />
+          {aud.mode !== "all" && (
+            <div className="gw-pick">
+              <div className="bf-chips">
+                {picked.map((c) => (
+                  <span key={c.id} className="bf-chip"><ClientLogo name={c.name} website={siteOf(c.id, c.email)} size={20} />{c.name}
+                    <button onClick={() => set({ audience: { ...aud, client_ids: aud.client_ids.filter((x) => x !== c.id) } })} aria-label={`Remove ${c.name}`}>×</button></span>
+                ))}
+                <input value={pick} onChange={(e) => setPick(e.target.value)} placeholder={aud.mode === "only" ? (picked.length ? "Add another client…" : "Search a client…") : "Search a client to leave out…"} autoFocus />
+              </div>
+              <div className="gw-clients">
+                {pool.slice(0, 40).map((c) => (
+                  <button key={c.id} onClick={() => { set({ audience: { ...aud, client_ids: [...aud.client_ids, c.id] } }); setPick(""); }}>
+                    <ClientLogo name={c.name} website={siteOf(c.id, c.email)} size={26} /><span><b>{c.name}</b><small>{c.email || <em className="is-warn">no billing e-mail</em>}</small></span><Ico d={I.plus} s={14} />
+                  </button>
+                ))}
+                {!pool.length && <p className="bf-none">No client matches.</p>}
+              </div>
+            </div>
+          )}
+          {noMail > 0 && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />{noMail} client{noMail === 1 ? "" : "s"} without a billing e-mail — their invoices can't be e-mailed.</p>}
+          {shadow && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />“{shadow.name}” is above this one and already takes every client for this step — move this one up, or narrow that one.</p>}
+        </Sec>
       </>}
 
-      {at === 6 && (
-        <div className="gw-review">
-          <div className="gw-rev-list">
-            {steps.slice(0, 6).map((x, i) => (
-              <button key={x.key} className={`gw-rev ${i === 3 && !f.sender_account ? "is-warn" : ""}`} onClick={() => go(i)}>
-                <span className="gw-rev-ico"><Ico d={x.icon} s={16} /></span>
-                <span className="gw-rev-k">{x.label}</span>
-                <span className="gw-rev-v">{x.summary}</span>
-                <span className="gw-rev-go"><Ico d={I.edit} s={13} />Change</span>
+      {at === 1 && <>
+        <Sec t="Issuing company" aside={ents.length > 0 ? <button className="bf-link" onClick={() => onTab("companies")}>Edit companies</button> : undefined}>
+          <div className="gw-opts" role="radiogroup">
+            {ents.map((e) => {
+              const missing = [!e.tax_id && "tax ID", !(e.street && e.city) && "address", !e.iban && "IBAN"].filter(Boolean) as string[];
+              const on = (f.entity_id ?? defEnt?.id) === e.id;
+              return (
+                <button key={e.id} className={`gw-opt ${on ? "is-on" : ""}`} role="radio" aria-checked={on} onClick={() => set({ entity_id: e.id === defEnt?.id ? null : e.id })}>
+                  <EntMark e={e} big />
+                  <span className="gw-opt-t"><b>{e.name || e.legal_name}{e.is_default && <i className="bf-def"><Ico d={I.star} s={10} />Default</i>}</b>
+                    {missing.length ? <em className="gw-miss">Missing: {missing.join(", ")}</em> : <small>{e.tax_id}</small>}</span>
+                  <span className="gw-ch-dot" aria-hidden="true"><Ico d={I.check} s={12} /></span>
+                </button>
+              );
+            })}
+            {!ents.length && (
+              <button className={`gw-opt ${!f.entity_id ? "is-on" : ""}`} role="radio" aria-checked={!f.entity_id} onClick={() => set({ entity_id: null })}>
+                <span className="gw-plus"><Ico d={I.card} s={17} /></span><span className="gw-opt-t"><b>Your Billing settings</b><small>Billing › Automatic invoices</small></span>
+                <span className="gw-ch-dot" aria-hidden="true"><Ico d={I.check} s={12} /></span>
               </button>
-            ))}
+            )}
+            <button className="gw-opt is-add" onClick={async () => { const e = await onNewEntity(); if (e) set({ entity_id: e.id }); }}>
+              <span className="gw-plus"><Ico d={I.plus} s={17} /></span><span className="gw-opt-t"><b>Add a company</b><small>Two minutes</small></span>
+            </button>
           </div>
-          <div className="gw-rev-side">{side}</div>
-          {!f.sender_account && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />It can be saved as a draft, but it needs a mailbox (step 4) before it can switch on.</p>}
-          {shadow && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />“{shadow.name}” is above this one and takes every client first — reorder them in the list after saving.</p>}
+        </Sec>
+        <Sec t="Mailbox">
+          {boxes === null ? <span className="bf-skel-in" /> : boxes.length === 0 ? (
+            <div className="gw-empty">
+              <span><Ico d={I.mail} s={22} /></span>
+              <b>No mailbox connected yet</b>
+              <p>Connect Gmail, Outlook or SMTP in <b>Settings › Integrations</b>. Save this as a draft first — nothing is lost.</p>
+            </div>
+          ) : (
+            <div className="gw-opts" role="radiogroup">
+              {boxes.map((b) => (
+                <button key={b.id} className={`gw-opt ${f.sender_account === b.id ? "is-on" : ""}`} role="radio" aria-checked={f.sender_account === b.id} onClick={() => set({ sender_account: b.id })}>
+                  <span className={`gw-prov is-${b.kind}`}>{b.kind === "gmail" ? "G" : b.kind === "ionos" ? "@" : "O"}</span>
+                  <span className="gw-opt-t"><b>{b.email}</b>{b.status === "error" ? <em className="gw-miss">Needs reconnecting</em> : <small>{acctLabel(b).split(" · ")[1] ?? ""}</small>}</span>
+                  <span className="gw-ch-dot" aria-hidden="true"><Ico d={I.check} s={12} /></span>
+                </button>
+              ))}
+            </div>
+          )}
+          <button className={`gw-more ${more ? "is-open" : ""}`} onClick={() => setMore(!more)}><Ico d={I.down} s={14} />Send as an alias, or copy someone</button>
+          {more && (
+            <div className="bf-two">
+              <label className="bf-f"><span>Send as <em>optional</em></span><input value={f.from_address ?? ""} placeholder="billing@yourcompany.com" onChange={(e) => set({ from_address: e.target.value || null })} /></label>
+              <label className="bf-f"><span>Copy to <em>optional</em></span><input value={cc} placeholder="accounts@yourcompany.com" onChange={(e) => { setCc(e.target.value); setMsg(null); }} /></label>
+            </div>
+          )}
+        </Sec>
+      </>}
+
+      {at === 2 && <>
+        <Sec t="E-mail" aside={mailSrc === "bp" ? <button className="bf-link" onClick={() => onTab("blueprints")}>Edit its words</button> : undefined}>
+          {tpls.length > 0 && (
+            <Pills value={mailSrc} onChange={(v) => { setMailSrc(v); if (v === "bp") set({ template_id: null }); }}
+              opts={[{ v: "bp" as const, l: "The blueprint's e-mail", i: I.doc }, { v: "tpl" as const, l: "A Marketing template", i: I.mail }]} />
+          )}
+          {mailSrc === "bp" ? (
+            <p className="gw-note">{bp ? <><b>{bp.name}</b> — short and clear, in the blueprint's language.</> : "The standard invoice e-mail — short and clear."}</p>
+          ) : <>
+            {tpls.length > 6 && <input className="gw-search" value={tq} onChange={(e) => setTq(e.target.value)} placeholder="Search…" />}
+            <div className="gw-opts">
+              {tpls.filter((t) => !tq.trim() || t.name.toLowerCase().includes(tq.trim().toLowerCase())).map((t) => (
+                <button key={t.id} className={`gw-opt ${f.template_id === t.id ? "is-on" : ""}`} role="radio" aria-checked={f.template_id === t.id} onClick={() => set({ template_id: t.id })}>
+                  <span className="gw-plus"><Ico d={I.mail} s={16} /></span><span className="gw-opt-t"><b>{t.name}</b><small>{t.subject}</small></span>
+                  <span className="gw-ch-dot" aria-hidden="true"><Ico d={I.check} s={12} /></span>
+                </button>
+              ))}
+            </div>
+            {!f.template_id && <p className="gw-note">Pick one — until then the blueprint's e-mail is used.</p>}
+          </>}
+          {f.template_id && !tpl && <p className="gw-tip is-warn"><Ico d={I.alert} s={14} />The Marketing template it used no longer exists — pick another.</p>}
+        </Sec>
+        <Sec t="Invoice PDF" aside={
+          <button className={`gw-sw ${f.attach_pdf ? "is-on" : ""}`} role="switch" aria-checked={!!f.attach_pdf} onClick={() => set({ attach_pdf: !f.attach_pdf })}>{f.attach_pdf ? "Attached" : "Not attached"}<i /></button>}>
+          {f.attach_pdf ? <>
+            <div className="gw-bps" role="radiogroup">
+              {bps.map((b) => (
+                <button key={b.id} className={`gw-bp ${(f.blueprint_id ?? defBp?.id) === b.id ? "is-on" : ""}`} onClick={() => set({ blueprint_id: b.id === defBp?.id ? null : b.id })} role="radio" aria-checked={(f.blueprint_id ?? defBp?.id) === b.id}>
+                  <BpThumb d={b.design} ent={ent} />
+                  <span><b>{b.name || "Untitled"}</b><small>{b.design.lang === "es" ? "Spanish" : "English"}{b.is_default ? " · default" : ""}</small></span>
+                  <span className="gw-ch-dot" aria-hidden="true"><Ico d={I.check} s={12} /></span>
+                </button>
+              ))}
+              {!bps.length && (
+                <button className="gw-bp is-on" role="radio" aria-checked>
+                  <BpThumb d={DESIGN_DEFAULT} ent={ent} /><span><b>Standard</b><small>Spanish</small></span><span className="gw-ch-dot"><Ico d={I.check} s={12} /></span>
+                </button>
+              )}
+              <button className="gw-bp is-add" onClick={() => onTab("blueprints")}><span className="gw-plus"><Ico d={I.plus} s={20} /></span><span><b>New blueprint</b></span></button>
+            </div>
+            <button className="bf-btn gw-see" onClick={() => void preview()} disabled={!!busy}><Ico d={I.eye} s={14} />{busy === "pdf" ? "Making it…" : "See the PDF"}</button>
+          </> : <p className="gw-note">Most clients file the PDF — we recommend attaching it.</p>}
+        </Sec>
+      </>}
+
+      {at === 3 && <>
+        <p className="gw-sentence">
+          <button onClick={() => go(0)}><Ico d={TRIG_ICON[trig]} s={15} />{trigLong}</button>
+          {trig === "billing_day" && !f.send_drafts ? <span>, once reviewed,</span> : <span>,</span>} <span>e-mail</span>{" "}
+          <button onClick={() => go(0)}><Ico d={I.users} s={15} />{whoLong}</button>{" "}
+          <span>from</span> <button onClick={() => go(1)}><Ico d={I.building} s={15} />{entName}</button>{" "}
+          <span>through</span> <button className={f.sender_account ? "" : "is-warn"} onClick={() => go(1)}><Ico d={I.mail} s={15} />{box?.email ?? "a mailbox"}</button>
+          {f.attach_pdf ? <>{" "}<span>with the</span> <button onClick={() => go(2)}><Ico d={I.doc} s={15} />{bp?.name ?? "Standard"}</button> <span>PDF attached.</span></>
+            : <>{" "}<button onClick={() => go(2)}><Ico d={I.doc} s={15} />without a PDF</button>.</>}
+        </p>
+        <div className="gw-checks">
+          {checks.map((c) => (
+            <div key={c.t} className={`gw-ck ${c.ok ? "is-ok" : "is-warn"}`}>
+              <i><Ico d={c.ok ? I.check : I.alert} s={12} /></i>
+              <span><b>{c.t}</b>{c.sub && <small>{c.sub}</small>}</span>
+              {!c.ok && c.go != null && <button onClick={() => go(c.go!)}>Fix</button>}
+            </div>
+          ))}
         </div>
-      )}
+      </>}
     </Wizard>
+  );
+}
+
+/** A section of a step: a small label, an optional control on its right. */
+function Sec({ t, aside, children }: { t: string; aside?: ReactNode; children: ReactNode }) {
+  return <section className="gw-sec"><div className="gw-sec-h"><b>{t}</b>{aside}</div>{children}</section>;
+}
+
+/** A segmented pill control. */
+function Pills<T extends string | boolean>({ value, onChange, opts }: { value: T; onChange: (v: T) => void; opts: { v: T; l: ReactNode; i?: string }[] }) {
+  return (
+    <div className="gw-seg" role="radiogroup">
+      {opts.map((o) => (
+        <button key={String(o.v)} role="radio" aria-checked={value === o.v} className={value === o.v ? "is-on" : ""} onClick={() => onChange(o.v)}>{o.i && <Ico d={o.i} s={14} />}{o.l}</button>
+      ))}
+    </div>
   );
 }
 
