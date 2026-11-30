@@ -216,6 +216,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 02:55 · Base · ai-gateway: the invoice design agent (a fixed, cached brief) + cache tokens metered at their price
+- files: supabase/functions/ai-gateway/index.ts
+- `blueprint_improve` now runs as a dedicated agent: a long fixed system brief (`AGENT`, ~2.3k tokens) with everything the job needs — what the app can draw (fonts, the three layouts, banners and heights, the logo card, where each text prints and its limits), the banner library with pairings by sector, the variables and how to use the list ones, Spanish invoice practice (RD 1619/2012 is printed by the app; Registro Mercantil footer, optional LIVA / Ley 3/2004 / RGPD lines, never invented data), how to read attachments (colour → accent, header style → layout, serif, sections, tone; logo → logo imgN, photo → banner imgN), the two proposals and a final checklist. The per-call message is only the company, their set-up, the attachments and the request.
+- Prompt caching: the brief (and the tool before it) carries `cache_control: ephemeral` — Haiku 5.5 caches from 512 tokens; a repeat within 5 min ("Two more", another try) reads it at 0.1×. No Console agent needed: the agent is this prompt + tool, kept in our code (versioned, the key stays in Supabase).
+- Metering: `platform_ai_usage.input_tokens` now counts cached tokens at what they cost (write 1.25×, read 0.1×) so the € per company stays true; the answer's `tokens` also returns cache_write / cache_read.
+- deploy: written to the Mac · **user deploys ai-gateway via CLI** (with billing-flows).
+
 ### 2026-11-30 02:30 · Base · Billing › blueprints with pictures (banner library + own banner + own logo), 7 example blueprints for Brazo, "Improve with AI" also under the steps, no credit info for the client
 - files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, flowsApi.ts, flowsUi.tsx, Guided.tsx, gallery.ts (new), gallery/*.jpg (new, 7)}, supabase/functions/billing-flows/{index.ts, gallery.ts (new)}, supabase/functions/ai-gateway/index.ts
 - PdfDesign gains `header_image` ("g:<key>" from the library, a data: URL of their own, or https), `header_h` (pt), `header_tone` (dark → white heading / light → dark heading), `header_key`, `logo_image` (this blueprint's own logo, else the company's). No new tables — it lives in `base_billing_blueprints.design`.

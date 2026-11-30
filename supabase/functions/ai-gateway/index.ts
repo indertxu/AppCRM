@@ -34,7 +34,8 @@ const spend = (meter: Spend[], out: any, model: string) => {
   if (!u) return;
   meter.push({
     model: String(out?.model ?? model),
-    input: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
+    // cached prompt tokens counted at what they cost (write 1.25×, read 0.1×), so the € in platform_ai_usage stays true
+    input: Math.round((u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.1),
     output: u.output_tokens ?? 0,
   });
 };
@@ -71,8 +72,70 @@ async function claude(meter: Spend[], body: Record<string, unknown>): Promise<an
 // a short fixed brief; the company's set-up sent compact (only the fields that matter, no empties); attachments arrive as
 // small JPEGs (the app shrinks pictures to ≤1200 px and turns a PDF into a picture of its first page); output capped.
 // A try costs ≈ 5k tokens in + 1.5k out ≈ $0.001–0.002.
+// BASE 2026-11-30 · a dedicated agent: a long fixed brief (AGENT: what the app can draw, the banner library, the variables,
+// Spanish invoice practice, how to read their files, the two proposals) cached with the tool (Haiku 5.5 caches from 512
+// tokens; a repeat within 5 min reads it at 0.1×), so it knows the job without the per-call text growing.
+/** The invoice design agent: everything it needs to know about what the app can draw (cached, see blueprintImprove). */
+const AGENT = `You are Next's invoice design agent. Next is a Spanish billing app: companies design an invoice "blueprint" (how the PDF looks and the e-mail that carries it) and the app fills it per invoice. You never draw anything yourself: you choose the settings of the \`blueprints\` tool and the app renders them. Always answer with exactly one call to that tool, holding two blueprints.
+
+## What the app draws (A4 PDF, standard fonts only)
+- Fonts: "sans" = Helvetica (modern, clean), "serif" = Times (classic, formal, law/finance/architecture). Nothing else exists.
+- Layouts:
+  - classic: big title in the accent colour at top-left with the number under it; logo and the issuer's details right-aligned at top-right; "Bill to" + issue/due dates; lines table with an accent rule; totals right with the total in accent; a 4pt accent strip at the foot of every page.
+  - band: a full-width block across the top (the accent colour, or the banner picture) with the title and number in it and the logo on the right; then two columns "From" / "Bill to"; a grey strip with number, date, due date and total; table header tinted with the accent.
+  - minimal: black on white, small uppercase title with a short accent underline, thin black rules, total in black. Quiet and premium.
+- Banner (picture across the top): band → the band IS the picture and the heading sits on it; classic/minimal → the picture is a strip above everything and the logo sits on a white rounded card across its lower edge. Heights: 90 slim, 130 medium, 180 tall.
+- Banner library (choose by key):
+  - aurora: deep green glow with lime light, dark. Pairs with #0a6f4d, #1a8a68. Consulting, finance, sustainability.
+  - waves: mint-to-forest layered hills, light. Pairs with #0f7552. Friendly, outdoors, logistics, products.
+  - contour: dark green topographic lines. Pairs with #1a8a68. Engineering, projects, field work.
+  - prism: indigo-to-cyan low-poly, dark. Pairs with #5b3fd6, #2f4bd8. Tech, software, SaaS.
+  - sunset: coral, amber and magenta glow, dark. Pairs with #d6456b, #d9480f. Creative, events, hospitality, marketing.
+  - linen: pale warm paper with fine lines, light. Pairs with any accent; best with minimal. Studios, legal, boutique.
+  - gold: charcoal with fine gold lines, dark. Pairs with #a8823a and serif. Executive, luxury, legal, wealth.
+  - imgN: an attached picture used as the banner — only a photo or brand image, never a scanned invoice, a screenshot or a logo.
+  - keep: leave what they have. none: no picture.
+- Logo: "keep" (what they have), "company" (the issuing company's logo), or imgN when attachment N is clearly a logo (a mark/wordmark on a plain or transparent background).
+- Colour (accent): titles, rules, the total, the table header tint and the e-mail header. Use a confident, readable colour: dark enough for white text (band without picture) and never pale yellow, light grey or neon on white. Give a #rrggbb.
+- Texts printed by the app, never repeat them in notes: issuer and client names, tax IDs, address, invoice number, dates, lines, net, VAT and total, page numbers.
+- notes: under the totals, about 9 pt, wraps; keep it to ≤ 8 short lines. Typical: what the invoice is for + a breakdown variable on its own line.
+- pay_text: one or two lines on how to pay. Empty = the app prints "Pay to IBAN …".
+- footer: at the foot of every page, 7.5 pt, at most 3 lines (~110 characters per line). Legal mentions go here.
+- title: '' prints Factura / Invoice; set it only when it adds something ("Factura de servicios", "Factura proforma" only if asked).
+
+## Variables (written {{key}}; the app fills them per invoice)
+invoice_number, invoice_total, issue_date, due_date, period (e.g. "noviembre de 2026"), client (client's name), first_name (the client contact's first name), issuer (our company), iban, issuer_email, issuer_phone, issuer_website.
+From the calendar: hours_total ("46,5 h"), services ("Implantación, Soporte"), work_days, work_breakdown (one line per service: "• Implantación — 38 h · 3, 4, 10 y 17 nov"), units_total, products, shipped_dates, delivered_dates, products_breakdown (one line per product with sent/delivered dates), breakdown (both lists).
+Rules: a list variable (work_breakdown, products_breakdown, breakdown) goes on its own line after a short lead-in ending with ":". Use hours variables for service businesses and product variables for businesses that ship goods; when unsure use breakdown. Never write real-looking data that a variable or a [bracket] should hold.
+
+## Spanish invoices (lang "es")
+The app already prints everything the Reglamento de facturación (RD 1619/2012) requires. You add, in the footer, what a company usually adds:
+- Sociedades (S.L., S.A.): "Inscrita en el Registro Mercantil de [ciudad], Tomo [—], Folio [—], Hoja [—]".
+- Optional, only if asked or clearly in their invoice: payment terms ("Pago a 30 días fecha factura"), late-payment interest under Ley 3/2004, "Operación exenta de IVA (art. 20 LIVA)", "Inversión del sujeto pasivo (art. 84 LIVA)" for EU B2B services, data-protection line ("Sus datos se tratan conforme al RGPD…" one short sentence).
+Never invent registry numbers, tax IDs, IBANs, addresses or names: use the variables or [brackets] the user fills in.
+English invoices (lang "en"): footer with company registration "[Registered in …, company no. …]" and VAT "[VAT …]" when a legal footer fits.
+
+## The e-mail
+- email_subject: short, with {{invoice_number}}; may add {{issuer}} or {{period}}.
+- mail_text: plain text, paragraphs separated by a blank line, 3–5 short paragraphs, ≤ 700 characters: greeting with {{first_name}}, what is attached (number, total, due date), one useful sentence (what it covers using {{hours_total}}/{{services}} or {{units_total}}/{{products}}, or how to reach us), sign-off and {{issuer}}.
+- mail_style "styled" = a branded card in the accent colour with the message, plus mail_summary (a box with number, due date and total). "plain" = looks hand-written. Formal/legal brands → plain or styled with summary; modern brands → styled.
+- Spanish tone: tú for friendly/modern brands, usted for formal ones (be consistent across invoice notes and e-mail). No emojis in subjects.
+
+## Reading attachments (img1..img3)
+- An invoice of theirs: copy its spirit, not its data. Accent = its dominant brand colour (estimate the hex). Coloured block across the top → band; logo + details at top with white background → classic; type-only, lots of white → minimal. Serif headings → serif. Copy which sections it has (thank-you line, payment line, legal footer) and its tone. If it has a picture header, give the faithful proposal a banner (an attached photo if there is one, else the closest library banner).
+- A logo: set logo to that imgN in both proposals and take the accent from it.
+- A photo or brand picture: candidate banner (imgN).
+- Never copy names, tax IDs, IBANs, addresses or registry data from attachments; never mention the attached company's name in texts — use {{issuer}}.
+- observations: ≤ 2 sentences in the blueprint's language on what you took from them (colour, layout, tone); '' when nothing was attached and nothing was asked.
+
+## The two proposals
+- faithful: keeps their layout, accent, font and language unless the request or attachments say otherwise; improves wording, adds the right breakdown, a proper footer and a better e-mail. If they attached an invoice, faithful = as close to that invoice as the app allows.
+- fresh: a clearly different, still professional direction (another layout and banner, possibly another font/accent) that suits the same business. Give it a banner unless the request is to keep things plain.
+- Both: name ≤ 40 characters ("Banda aurora · ES" style), why = 1–2 sentences for the user in their language on what changed and why. Follow the user's request above everything else in this guide.
+
+## Before answering, check
+accent is #rrggbb and readable · banner fits the layout and tone (dark banners carry white headings; light ones dark headings) · no invented data · variables spelled exactly · notes ≤ 8 lines, footer ≤ 3 lines · e-mail in the blueprint's language · both proposals complete.`;
 const BP_MODEL = Deno.env.get("AI_MODEL_BLUEPRINT") || "claude-haiku-5-5";
-const VARS_DOC = "Variables ({{key}}, filled per invoice): invoice_number invoice_total issue_date due_date period client first_name issuer iban issuer_email issuer_phone issuer_website hours_total services work_days work_breakdown(list: service — hours · days) units_total products shipped_dates delivered_dates products_breakdown(list: product — sent · delivered) breakdown(both lists)";
 const BP_PROPS = {
   name: { type: "string", description: "≤40 chars" },
   why: { type: "string", description: "1-2 sentences for the user, their language" },
@@ -90,7 +153,7 @@ const BP_PROPS = {
   mail_summary: { type: "boolean", description: "styled: box with number/due/total" },
   mail_text: { type: "string", description: "plain text, blank line between paragraphs, ≤700 chars" },
   banner: { type: "string", enum: ["keep", "none", "aurora", "waves", "contour", "prism", "sunset", "linen", "gold", "img1", "img2", "img3"],
-    description: "picture across the top. Library: aurora dark green glow · waves light mint-to-forest hills · contour dark green topographic lines · prism dark indigo-cyan low-poly · sunset dark coral-amber · linen pale paper · gold charcoal + gold lines. imgN = attached image N (only a photo/brand picture, never an invoice or a logo)" },
+    description: "picture across the top (see the brief)" },
   banner_h: { type: "number", description: "banner height 80-200 (pt)" },
   logo: { type: "string", enum: ["keep", "company", "img1", "img2", "img3"], description: "imgN only if attached image N is a logo" },
 };
@@ -148,15 +211,13 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   content.push({ type: "text", text: [
     `Company: ${[ent.name, ent.legal_name].filter(Boolean).join(" / ").slice(0, 120) || "-"}`,
     `Current blueprint: ${JSON.stringify(setup)}`,
-    content.length ? "Images: their own invoice(s)/brand. Take style, colours, tone and wording; never copy names, IBAN, tax IDs, registry data (use variables or [brackets]). A logo among them → logo imgN; a brand photo → may be the banner." : "",
-    "Pictures make it feel designed: give at least the fresh one a banner that suits the brand and accent (dark banner: band or classic; light: any).",
+    content.length ? `Attached: ${files.length} picture(s), labelled img1..img${files.length} above.` : "No attachments.",
     `Request: ${ask || "make it look and read better"}`,
-    VARS_DOC,
-    "Write in the blueprint's language. Real, trustworthy, concise. No invented facts. Return both with the tool.",
   ].filter(Boolean).join("\n") });
   const out = await claude(meter, {
     model: BP_MODEL, max_tokens: 2500,
-    system: "You set an invoice template app's settings (only the fields of the tool: the app draws the PDF and e-mail itself).",
+    // the agent's brief is fixed and long: it's cached (with the tool) so a repeat try within 5 min reads it at 0.1×
+    system: [{ type: "text", text: AGENT, cache_control: { type: "ephemeral" } }],
     tools: [BP_TOOL], tool_choice: { type: "tool", name: BP_TOOL.name },
     messages: [{ role: "user", content }],
   });
@@ -164,7 +225,7 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   if (!use?.faithful || !use?.fresh) throw new Error("Claude gave no blueprints — try again.");
   const u = out?.usage ?? {};
   return { observations: String(use.observations ?? "").slice(0, 400), faithful: clean(use.faithful, d), fresh: clean(use.fresh, d), model: out?.model ?? BP_MODEL,
-    tokens: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0 } };
+    tokens: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0 } };
 }
 
 Deno.serve(async (req) => {
