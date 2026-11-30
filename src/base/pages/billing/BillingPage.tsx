@@ -394,7 +394,7 @@ export default function BillingPage() {
             <FilterChips fields={INV_FIELDS} view={invView} onView={setInvView} onEdit={() => setFiltersTick((x) => x + 1)} shown={invShown.length} total={invRows.length} noun={noun} />
             <BulkBar count={picked.length} noun={["invoice", "invoices"]} note={money(round2(picked.reduce((a, i) => a + i.amount, 0)))} actions={invActions}
               onClear={clearSel} onSelectAll={() => setSel(new Set(invShown.map((r) => r.i.id)))} allOn={invShown.length > 0 && picked.length >= invShown.length} total={invShown.length} />
-            <BzList<InvRow> center ready={!!invoices} rows={invShown} all={invRows} fields={INV_FIELDS} cols={invCols} view={invView} onView={setInvView}
+            <BzList<InvRow> center lefty ready={!!invoices} rows={invShown} all={invRows} fields={INV_FIELDS} cols={invCols} view={invView} onView={setInvView}
               nameLabel="Client" rowKey={(r) => r.i.id} rowClass={(r) => `is-${r.s}`} onOpen={(r) => void openInvoice(r.i)}
               name={(r) => <><ClientLogo name={r.client} website={siteOf(r.i.client_id, r.i.bill_to?.email)} /><span><b>{r.client}</b><small>{r.i.bill_to?.email || r.i.bill_to?.legal_name || ""}</small></span></>}
               cell={invCell(today)}
@@ -410,7 +410,7 @@ export default function BillingPage() {
             <BzKpis defs={TO_KPIS(auto)} rows={toShown} prefKey="billingToKpis" fallback={TO_KPI_DEFAULT} ready={!!invoices && !!unbilled} />
             {/* the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header now (2026-11-28) */}
             <FilterChips fields={TO_FIELDS} view={toView} onView={setToView} onEdit={() => setFiltersTick((x) => x + 1)} shown={toShown.length} total={toRows.length} noun={noun} />
-            <BzList<ToRow> center ready={!!invoices && !!unbilled} rows={toShown} all={toRows} fields={TO_FIELDS} cols={toCols} view={toView} onView={setToView}
+            <BzList<ToRow> center lefty ready={!!invoices && !!unbilled} rows={toShown} all={toRows} fields={TO_FIELDS} cols={toCols} view={toView} onView={setToView}
               nameLabel="Client" rowKey={(r) => r.key} rowClass={(r) => `is-${r.stage}`}
               onOpen={(r) => (r.inv ? void openInvoice(r.inv) : r.cid && void newInvoice(r.cid, r.entries ?? []))}
               name={(r) => <><ClientLogo name={r.client} website={siteOf(r.cid, r.inv?.bill_to?.email)} /><span><b>{r.client}</b><small>{r.note}</small></span></>}
@@ -705,11 +705,13 @@ const COL_W: Record<string, string> = {
   perDay: "minmax(100px, 0.7fr)", count: "minmax(80px, 0.5fr)", opens: "minmax(170px, 1.1fr)", client: "minmax(180px, 1.2fr)",
 };
 const RIGHT = new Set(["amount", "net", "tax", "value", "total", "toBill", "billed", "days", "perDay", "count"]);
-function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, nameKey = "client", rowKey, rowClass, onOpen, name, cell, check, action, empty, center, colW }: {
+function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, nameKey = "client", rowKey, rowClass, onOpen, name, cell, check, action, empty, center, lefty, colW }: {
   /** The field the first column filters / sorts on. */
   nameKey?: string;
   /** Every column but the first centred (head and cells) — Logged. */
   center?: boolean;
+  /** With center: each column is a block in the middle of its track, its head and values sharing one left edge (Invoiced, To invoice). */
+  lefty?: boolean;
   /** Column widths for this list (else COL_W). */
   colW?: Record<string, string>;
   ready: boolean; rows: T[]; all: T[]; fields: FField<T>[]; cols: string[]; view: FView; onView: (v: FView) => void;
@@ -723,17 +725,37 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
   const grid = [colW?.name ?? "minmax(240px, 2.2fr)", ...shownCols.map((k) => colW?.[k] ?? COL_W[k] ?? "minmax(110px, 0.8fr)"), ...(action ? ["150px"] : [])].join(" ");
   const al = (k: string) => (center ? "is-c" : RIGHT.has(k) ? "is-r" : "");
   const style = { gridTemplateColumns: grid } as CSSProperties;
+  // lefty: measure each column's widest value (and its head) and give every one of them that width, left-aligned
+  const box = useRef<HTMLDivElement>(null);
+  const lay = !!(center && lefty);
+  useLayoutEffect(() => {
+    const root = box.current; if (!root || !lay) return;
+    const fit = () => {
+      for (const k of shownCols) {
+        root.style.setProperty(`--cw-${k}`, "0px");
+        let w = 0;
+        root.querySelectorAll<HTMLElement>(`.bz-cc[data-k="${k}"]`).forEach((el) => { w = Math.max(w, Math.ceil(el.getBoundingClientRect().width)); });
+        root.style.setProperty(`--cw-${k}`, `${w}px`);
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(() => fit());
+    ro.observe(root);
+    void document.fonts?.ready.then(fit);
+    return () => ro.disconnect();
+  });
+  const cc = (k: string, node: ReactNode) => (lay ? <span className="bz-cc" data-k={k} style={{ minWidth: `var(--cw-${k})` }}>{node}</span> : node);
   if (!ready) return <div className="bz-loading"><span /><span /><span /><span /></div>;
   if (!all.length) return <>{empty}</>;
   return (
-    <div className={`bz-scroll ${center ? "is-centred" : ""} ${check ? "has-check" : ""} ${check && (check.some || check.all) ? "is-picking" : ""}`}>
+    <div ref={box} className={`bz-scroll ${center ? "is-centred" : ""} ${lay ? "is-lefty" : ""} ${check ? "has-check" : ""} ${check && (check.some || check.all) ? "is-picking" : ""}`}>
       <div className="bz-lhead" style={style}>
         <span className="bz-cl ch-cell">
           {check && <Check on={check.all} some={check.some} onChange={(on) => check.toggleAll(on)} label="Select all shown" />}
           <ColumnHead label={nameLabel} view={view} onView={onView} rows={all} fields={[byKey.get(nameKey)]} sortKey={nameKey} />
         </span>
         {shownCols.map((k) => (
-          <span key={k} className={`ch-cell ${al(k)}`}><ColumnHead label={byKey.get(k)!.label} view={view} onView={onView} rows={all} fields={[byKey.get(k)]} sortKey={k} /></span>
+          <span key={k} className={`ch-cell ${al(k)}`}>{cc(k, <ColumnHead label={byKey.get(k)!.label} view={view} onView={onView} rows={all} fields={[byKey.get(k)]} sortKey={k} />)}</span>
         ))}
         {action && <span />}
       </div>
@@ -744,7 +766,7 @@ function BzList<T>({ ready, rows, all, fields, cols, view, onView, nameLabel, na
               onMouseDown={(e) => { if (check && e.shiftKey) e.preventDefault(); }}
               onClick={(e) => { if (check && (e.shiftKey || e.metaKey || e.ctrlKey)) check.pick(r, e); else onOpen(r); }} onKeyDown={(e) => { if (e.key === "Enter") onOpen(r); }}>
               <span className="bz-cl">{check && <Check on={check.on(r)} onChange={(_, e) => check.pick(r, e)} label="Select" />}{name(r)}</span>
-              {shownCols.map((c) => <span key={c} className={al(c)}>{cell(c, r)}</span>)}
+              {shownCols.map((c) => <span key={c} className={al(c)}>{cc(c, cell(c, r))}</span>)}
               {action && <span className="bz-lact">{action(r)}</span>}
             </div>
           ))}

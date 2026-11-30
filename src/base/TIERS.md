@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 15:40 · Base · Billing › Invoiced / To invoice: columns centred as a block, values sharing one left edge
+- files: src/base/pages/billing/BillingPage.tsx, src/base/pages/billing/BillingModern.css
+- `BzList` gains `lefty` (with `center`): each column's head and values are wrapped in `.bz-cc`, measured after render (and on resize / fonts loaded) and given the widest one's width (`--cw-<key>`), so the block sits in the middle of its track and Number, dates, Total, Status… all start at the same x as their header. On for Invoiced and To invoice; Logged unchanged.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 15:25 · Base · Billing › Invoiced: no "Void invoice"
 - files: src/base/pages/billing/InvoiceModal.tsx
 - The invoice pop-up no longer offers "Void invoice" for sent invoices (asked by the user). An invoice voided before still shows as Voided and can be restored; the "Void" state filter and the stats that leave voided ones out are unchanged.
