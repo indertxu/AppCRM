@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 15:25 · Base · Billing › Invoiced: no "Void invoice"
+- files: src/base/pages/billing/InvoiceModal.tsx
+- The invoice pop-up no longer offers "Void invoice" for sent invoices (asked by the user). An invoice voided before still shows as Voided and can be restored; the "Void" state filter and the stats that leave voided ones out are unchanged.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 15:20 · Base · Billing: "To invoice" is the first tab (and opens by default)
 - files: src/base/pages/billing/BillingPage.tsx
 - Tabs now read To invoice · Invoiced · Logged · Workflows. With no ?view, Billing opens on To invoice; ?view=invoices (or invoiced) still opens Invoiced, the other links are unchanged.

@@ -328,7 +328,7 @@ export default function InvoiceModal({ draft, clients, catalog, seller, onClose,
                     {d.id && d.status !== "draft" && onExport && <button className="bzi-btn is-soft" onClick={() => onExport(d)}><Ico d={IC.code} s={15} />XML</button>}
                   </div>
                   {d.status === "draft" && d.id && <button className="bzi-btn is-ghost is-danger" onClick={() => setConfirmDel(true)}><Ico d={IC.trash} s={15} />Delete draft</button>}
-                  {d.status === "sent" && <button className="bzi-btn is-ghost" disabled={!!busy} onClick={() => mark("void", {}, "void")}><Ico d={IC.ban} s={15} />Void invoice</button>}
+                  {/* BASE 2026-11-30 · no "Void invoice" any more (asked by the user); an invoice voided before can still be restored */}
                   {d.status === "paid" && <button className="bzi-btn is-ghost" disabled={!!busy} onClick={() => mark("sent", { paid_date: null }, "unpay")}><Ico d={IC.undo} s={15} />Mark unpaid</button>}
                   {d.status === "void" && <button className="bzi-btn is-ghost" disabled={!!busy} onClick={() => mark("sent", {}, "unvoid")}><Ico d={IC.undo} s={15} />Restore</button>}
                 </>
