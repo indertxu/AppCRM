@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 09:30 · Base · Improve with AI: a real "working" scene, and a proper large viewer for both proposals
+- files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css}, i18n {en,es,de,nl}.json (13 texts)
+- While it works (`AiBusy`, replaces the request view): their invoice / picture being scanned by a lime beam, particles flowing through a pulsing AI core into two invoice pages that draw themselves (header, parties, cards, rows, total; a pen moving over them), and on the right the steps ticking by on a timer (reading → layout, colours, type → texts with variables → e-mail → both proposals), a progress bar and the seconds.
+- Large viewer (`AiViewer`, lifted to the pop-up): one full-screen panel with a switch between "Close to yours" / "A fresh take" (also ← →), the PDF page whole (sized to the screen height) beside the e-mail as a mail app shows it, the reason and the chips at the foot, "Use this one" top right, Esc closes. The cards hand their PDFs up (`onPdf`) so switching is instant. Old `.bpai-lb-*` styles removed.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-11-30 09:10 · Base · Blueprint texts with variable pills (title too), drag & drop of logo / banner, AI fix for Sonnet ("tool_choice not supported")
 - files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PillField.tsx (new)}, supabase/functions/billing-flows/index.ts, supabase/functions/ai-gateway/index.ts, i18n {en,es,de,nl}.json (6 texts)
 - `PillField`: a contentEditable text field that shows each {{key}} as a green pill with its name (value still plain text with {{key}}; typing "{{client}}" or pasting text with variables makes pills; Enter = new line in multi-line fields; the handle mimics an input so "insert a variable / ready-made text at the cursor" is unchanged). Used for Title, the note, How to pay, Legal text, the e-mail Subject and Message. CSS classes `.bpf` / `.bpf-v` (`.pf` is taken elsewhere in the app).

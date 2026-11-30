@@ -448,31 +448,10 @@ function MailCard({ subject, html, from, to, styled }: { subject: string; html: 
   );
 }
 
-function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void }) {
-  const [pdf, setPdf] = useState<Uint8Array | null>(null);
-  const [bad, setBad] = useState(false);
-  const [big, setBig] = useState(false);
-  const [view, setView] = useState<"pdf" | "mail">("pdf");
-  useEffect(() => {
-    if (!big) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setBig(false); } };
-    window.addEventListener("keydown", k, true);
-    return () => window.removeEventListener("keydown", k, true);
-  }, [big]);
-  const design: PdfDesign = useMemo(() => ({ ...DESIGN_DEFAULT, ...designOfAi(p), ...(pics ?? {}) }), [p, pics]);
-  useEffect(() => {
-    let alive = true;
-    if (!pics) return;
-    void pdfOf({ design, entity: ent ?? undefined }).then((r) => { if (!alive) return; if ("error" in r) setBad(true); else { setPdf(r.bytes); URL.revokeObjectURL(r.url); } });
-    return () => { alive = false; };
-  }, [design, pics, ent]);
+/** What a proposal is, as chips. */
+function AiFacts({ p, pics }: { p: AiBp; pics: Pics | null }) {
   const lay = p.layout === "band" ? "Colour band" : p.layout === "minimal" ? "Minimal" : "Classic";
-  const sv = useMemo(() => sampleVars(p.lang, ent), [p.lang, ent]);
-  const mail = useMemo(() => mailDoc(p, design, p.lang, sv), [p, design, sv]);
-  const subject = fillSample(p.email_subject || DEFAULT_MAIL[p.lang].subject, sv, false);
-  const from = sv.issuer || "Your company", to = [sv.first_name, sv.client].filter(Boolean).join(" · ");
-  const badge = <span className="bpai-badge">{kind === "faithful" ? <><Ico d={I.check} s={12} />Close to yours</> : <><Ico d={I.spark} s={12} />A fresh take</>}</span>;
-  const facts = (
+  return (
     <ul className="bpai-facts">
       <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
       {p.accent2 && <li><i className="bpai-sw" style={{ background: p.accent2 }} />{p.accent2.toUpperCase()}</li>}
@@ -481,10 +460,34 @@ function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null;
       {pics?.logo_image && <li><i className="bpai-sw is-pic is-logo" style={{ backgroundImage: `url("${pics.logo_image}")` }} />Your logo</li>}
     </ul>
   );
+}
+const KIND_BADGE = (kind: "faithful" | "fresh") => (kind === "faithful" ? <><Ico d={I.check} s={12} />Close to yours</> : <><Ico d={I.spark} s={12} />A fresh take</>);
+
+/** A proposal's e-mail and its sample values. */
+function useAiMail(p: AiBp, pics: Pics | null, ent: Entity | null) {
+  const design: PdfDesign = useMemo(() => ({ ...DESIGN_DEFAULT, ...designOfAi(p), ...(pics ?? {}) }), [p, pics]);
+  const sv = useMemo(() => sampleVars(p.lang, ent), [p.lang, ent]);
+  const html = useMemo(() => mailDoc(p, design, p.lang, sv), [p, design, sv]);
+  return { design, html, subject: fillSample(p.email_subject || DEFAULT_MAIL[p.lang].subject, sv, false), from: sv.issuer || "Your company", to: [sv.first_name, sv.client].filter(Boolean).join(" · ") };
+}
+
+function AiProposal({ p, pics, kind, ent, onUse, onPdf, onBig }: {
+  p: AiBp; pics: Pics | null; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void; onPdf: (b: Uint8Array) => void; onBig: () => void;
+}) {
+  const [pdf, setPdf] = useState<Uint8Array | null>(null);
+  const [bad, setBad] = useState(false);
+  const [view, setView] = useState<"pdf" | "mail">("pdf");
+  const m = useAiMail(p, pics, ent);
+  useEffect(() => {
+    let alive = true;
+    if (!pics) return;
+    void pdfOf({ design: m.design, entity: ent ?? undefined }).then((r) => { if (!alive) return; if ("error" in r) setBad(true); else { setPdf(r.bytes); onPdf(r.bytes); URL.revokeObjectURL(r.url); } });
+    return () => { alive = false; };
+  }, [m.design, pics, ent]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <article className={`bpai-card is-${kind}`}>
       <header>
-        {badge}
+        <span className="bpai-badge">{KIND_BADGE(kind)}</span>
         <h4>{p.name || (kind === "faithful" ? "Your blueprint, improved" : "A new direction")}</h4>
         <p>{p.why}</p>
       </header>
@@ -493,37 +496,122 @@ function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null;
           <button className={view === "pdf" ? "is-on" : ""} onClick={() => setView("pdf")}><Ico d={I.doc} s={13} />Invoice</button>
           <button className={view === "mail" ? "is-on" : ""} onClick={() => setView("mail")}><Ico d={I.mail} s={13} />E-mail</button>
         </span>
-        <button className="bpai-big" onClick={() => setBig(true)} disabled={!pdf && view === "pdf"}><Ico d={I.eye} s={13} />Both, large</button>
+        <button className="bpai-big" onClick={onBig}><Ico d={I.eye} s={13} />Both, large</button>
       </div>
       {view === "pdf" ? (
-        <div className="bpai-pdf" onClick={() => pdf && setBig(true)} role="button" tabIndex={0} title="See it large">
+        <div className="bpai-pdf" onClick={onBig} role="button" tabIndex={0} title="See it large">
           {bad ? <p className="bpai-pdf-err">The preview couldn't be drawn.</p> : <PdfPaper bytes={pdf} busy={!pdf} />}
         </div>
       ) : (
-        <div className="bpai-pdf is-mail"><MailCard subject={subject} html={mail} from={from} to={to} styled={p.mail_style === "styled"} /></div>
+        <div className="bpai-pdf is-mail"><MailCard subject={m.subject} html={m.html} from={m.from} to={m.to} styled={p.mail_style === "styled"} /></div>
       )}
-      {facts}
+      <AiFacts p={p} pics={pics} />
       <button className="bf-btn is-primary bpai-use" onClick={onUse} disabled={!pics}><Ico d={I.check} s={14} />Use this one</button>
-      {big && createPortal(
-        <div className="bf-back bpai-lb" onMouseDown={() => setBig(false)}>
-          <div className="bpai-lb-in" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="bpai-lb-col"><small><Ico d={I.doc} s={13} />The invoice (PDF)</small><div className="bpai-lb-paper">{pdf ? <PdfPaper bytes={pdf} /> : <PdfPaper bytes={null} busy />}</div></div>
-            <div className="bpai-lb-col"><small><Ico d={I.mail} s={13} />The e-mail that carries it</small><div className="bpai-lb-paper is-mail"><MailCard subject={subject} html={mail} from={from} to={to} styled={p.mail_style === "styled"} /></div></div>
-            <aside className="bpai-lb-side">
-              {badge}
-              <h4>{p.name}</h4>
-              <p>{p.why}</p>
-              {facts}
-              <span className="bf-sp" />
-              <button className="bf-btn is-primary bpai-use" onClick={() => { setBig(false); onUse(); }} disabled={!pics}><Ico d={I.check} s={14} />Use this one</button>
-              <button className="bf-btn" onClick={() => setBig(false)}><Ico d={I.left} s={14} />Back to both</button>
-            </aside>
-            <button className="bf-x bpai-lb-x" onClick={() => setBig(false)} aria-label="Close"><Ico d={I.x} s={18} /></button>
-          </div>
-        </div>,
-        document.body,
-      )}
     </article>
+  );
+}
+
+/** BASE 2026-11-30 · both proposals large: the PDF page whole beside its e-mail, switch with the tabs or ← →. */
+function AiViewer({ res, pics, pdfs, which, setWhich, ent, onUse, onClose }: {
+  res: { faithful: AiBp; fresh: AiBp }; pics: { faithful: Pics; fresh: Pics } | null; pdfs: Partial<Record<"faithful" | "fresh", Uint8Array>>;
+  which: "faithful" | "fresh"; setWhich: (k: "faithful" | "fresh") => void; ent: Entity | null; onUse: (k: "faithful" | "fresh") => void; onClose: () => void;
+}) {
+  const p = res[which], pc = pics?.[which] ?? null;
+  const m = useAiMail(p, pc, ent);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setWhich(which === "faithful" ? "fresh" : "faithful"); }
+    };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [which, setWhich, onClose]);
+  return createPortal(
+    <div className="bf-back bpai-lb" onMouseDown={onClose}>
+      <div className="bpai-v" onMouseDown={(e) => e.stopPropagation()}>
+        <header className="bpai-v-h">
+          <span className="bpai-v-sw">
+            {(["faithful", "fresh"] as const).map((k) => (
+              <button key={k} className={which === k ? "is-on" : ""} onClick={() => setWhich(k)}>
+                <em>{KIND_BADGE(k)}</em><b>{res[k].name}</b>
+              </button>
+            ))}
+          </span>
+          <span className="bf-sp" />
+          <button className="bpai-v-use" onClick={() => onUse(which)} disabled={!pc}><Ico d={I.check} s={15} />Use this one</button>
+          <button className="bpai-v-x" onClick={onClose} aria-label="Close"><Ico d={I.x} s={18} /></button>
+        </header>
+        <div className="bpai-v-body" key={which}>
+          <figure className="bpai-v-pdf">
+            <figcaption><Ico d={I.doc} s={13} />The invoice · PDF</figcaption>
+            <div className="bpai-v-paper"><PdfPaper bytes={pdfs[which] ?? null} busy={!pdfs[which]} /></div>
+          </figure>
+          <figure className="bpai-v-mail">
+            <figcaption><Ico d={I.mail} s={13} />The e-mail that carries it</figcaption>
+            <div className="bpai-v-mailbox"><MailCard subject={m.subject} html={m.html} from={m.from} to={m.to} styled={p.mail_style === "styled"} /></div>
+          </figure>
+        </div>
+        <footer className="bpai-v-f">
+          <p><Ico d={I.spark} s={13} />{p.why}</p>
+          <AiFacts p={p} pics={pc} />
+          <span className="bpai-v-keys"><kbd>←</kbd><kbd>→</kbd> switch · <kbd>Esc</kbd> close</span>
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** BASE 2026-11-30 · while the AI works: their file being read, two invoices drawing themselves, the steps ticking by. */
+function AiBusy({ files }: { files: AiIn[] }) {
+  const [t, setT] = useState(0);
+  useEffect(() => { const t0 = Date.now(); const id = window.setInterval(() => setT((Date.now() - t0) / 1000), 250); return () => window.clearInterval(id); }, []);
+  const src = files.find((f) => f.kind === "document") ?? files[0];
+  const steps = [
+    files.length ? (files.some((f) => f.kind === "document") ? "Reading your invoice" : "Looking at your pictures") : "Reading your blueprint",
+    "Choosing layout, colours and type",
+    "Writing the texts with your variables",
+    "Designing the e-mail",
+    "Putting both proposals together",
+  ];
+  const at = [0, 5, 11, 18, 25];
+  const cur = at.reduce((a, x, i) => (t >= x ? i : a), 0);
+  const pct = Math.min(94, (1 - Math.exp(-t / 16)) * 100);
+  return (
+    <div className="bpai-busy2">
+      <div className="bpai-scene">
+        <div className="bpai-src">
+          {src ? <img src={src.preview} alt="" /> : <span className="bpai-src-orb"><Ico d={I.spark} s={30} /></span>}
+          <i className="bpai-beam" />
+          <span className="bpai-src-l">{src ? (src.kind === "document" ? "Your invoice" : "Your picture") : "Your blueprint"}</span>
+        </div>
+        <div className="bpai-stream" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} style={{ animationDelay: `${i * 0.32}s` }} />)}<span className="bpai-core"><Ico d={I.spark} s={18} /></span></div>
+        <div className="bpai-pages">
+          {(["a", "b"] as const).map((k) => (
+            <div key={k} className={`bpai-pg is-${k}`}>
+              <span className="pg-head"><b /><u /></span>
+              <span className="pg-parties"><s /><s /></span>
+              <span className="pg-cards"><s /><s /><s /><s /></span>
+              <span className="pg-rows"><s /><s /><s /></span>
+              <span className="pg-total"><s /></span>
+              <i className="pg-pen"><Ico d={I.spark} s={12} /></i>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="bpai-steps">
+        <b>Designing two invoices and two e-mails…</b>
+        <ol>
+          {steps.map((x, i) => (
+            <li key={x} className={i < cur ? "is-done" : i === cur ? "is-now" : ""}>
+              <span>{i < cur ? <Ico d={I.check} s={12} /> : i === cur ? <i className="bpai-spin" /> : null}</span>{x}
+            </li>
+          ))}
+        </ol>
+        <div className="bpai-bar"><i style={{ width: `${pct}%` }} /></div>
+        <small>{Math.floor(t)} s · usually 20–40 seconds</small>
+      </div>
+    </div>
   );
 }
 
@@ -539,6 +627,8 @@ function AiImprove({ ent, current, onUse, onClose }: {
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<{ observations: string; faithful: AiBp; fresh: AiBp } | null>(null);
   const [pics, setPics] = useState<{ faithful: Pics; fresh: Pics } | null>(null);
+  const [pdfs, setPdfs] = useState<Partial<Record<"faithful" | "fresh", Uint8Array>>>({});
+  const [big, setBig] = useState<"faithful" | "fresh" | null>(null);
   const [drag, setDrag] = useState(false);
   // what of their blueprint it takes into account (each can be switched off; all off = only the request and their files)
   const [use, setUse] = useState<Record<UseKey, boolean>>({ layout: true, colours: true, font: true, lang: true, texts: true, mail: true });
@@ -559,7 +649,7 @@ function AiImprove({ ent, current, onUse, onClose }: {
   };
   const allowed = !!st?.allowance?.allowed && st.has_key;
   const run = async () => {
-    setBusy(true); setErr(null); setRes(null); setPics(null);
+    setBusy(true); setErr(null); setRes(null); setPics(null); setPdfs({}); setBig(null);
     // the pictures travel as names, not as data (the attachments go once, below); only what they left switched on
     const cd = current.design;
     const pickD: Record<string, unknown> = {};
@@ -602,7 +692,7 @@ function AiImprove({ ent, current, onUse, onClose }: {
           <button className="bf-x" onClick={onClose} aria-label="Close"><Ico d={I.x} s={18} /></button>
         </header>
 
-        {!res && (
+        {!res && !busy && (
           <div className="bpai-ask">
             <section className="bpai-col">
               <label className="bf-f"><span>What should it change? <em>optional</em></span>
@@ -641,17 +731,18 @@ function AiImprove({ ent, current, onUse, onClose }: {
           </div>
         )}
 
-        {busy && (
-          <div className="bpai-busy"><span className="bpai-orb"><i /><i /><i /></span><b>Designing two invoices and two e-mails…</b><small>{files.length ? "Reading your files, then designing the invoice and the e-mail" : "Designing the invoice and the e-mail"} · about 20–40 seconds</small></div>
-        )}
+        {busy && <AiBusy files={files} />}
 
         {res && !busy && (
           <div className="bpai-res">
             {res.observations && <p className="bpai-obs"><Ico d={I.eye} s={14} />{res.observations}</p>}
             <div className="bpai-two">
-              <AiProposal p={res.faithful} pics={pics?.faithful ?? null} kind="faithful" ent={ent} onUse={() => pics && onUse(res.faithful, pics.faithful)} />
-              <AiProposal p={res.fresh} pics={pics?.fresh ?? null} kind="fresh" ent={ent} onUse={() => pics && onUse(res.fresh, pics.fresh)} />
+              {(["faithful", "fresh"] as const).map((k) => (
+                <AiProposal key={k} p={res[k]} pics={pics?.[k] ?? null} kind={k} ent={ent} onUse={() => pics && onUse(res[k], pics[k])}
+                  onPdf={(bts) => setPdfs((x) => ({ ...x, [k]: bts }))} onBig={() => setBig(k)} />
+              ))}
             </div>
+            {big && <AiViewer res={res} pics={pics} pdfs={pdfs} which={big} setWhich={setBig} ent={ent} onClose={() => setBig(null)} onUse={(k) => { if (pics) { setBig(null); onUse(res[k], pics[k]); } }} />}
           </div>
         )}
 
