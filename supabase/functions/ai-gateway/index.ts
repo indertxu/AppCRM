@@ -109,7 +109,7 @@ const AGENT = `You are Next's invoice design agent. Next is a Spanish billing ap
 - notes: under the totals, full width, about 9 pt; ≤ 10 short lines. The app formats it: a line ending in ":" prints as a small bold heading, a line starting with "• " (and every line of the list variables) as a bullet, other lines as soft text. So structure it: an optional one-line intro, then for each breakdown a heading line ("Trabajo realizado en {{period}}:") followed by the variable on its own line ({{work_breakdown}}), then e.g. "Total de horas: {{hours_total}}".
 - pay_text: printed in a "How to pay" box beside the totals (pay_style "box", the default): 1–3 short lines, the first one bold — e.g. "IBAN {{iban}}\nReferencia: {{invoice_number}}" or "Transferencia a {{iban}}\nIndica la referencia {{invoice_number}}". The due date is added by the app unless the text says it. Empty = "IBAN {{iban}} / Reference {{invoice_number}}". pay_style "text" puts it as a plain line under the notes instead (only if asked).
 - footer: at the foot of every page, 7.5 pt, at most 3 lines (~110 characters per line). Legal mentions go here.
-- title: '' prints Factura / Invoice; set it only when it adds something ("Factura de servicios", "Factura proforma" only if asked).
+- title: '' prints Factura / Invoice; set it only when it adds something ("Factura de servicios", "Factura proforma" only if asked). It may carry a variable ("Factura · {{client}}", "Factura {{period}}"); keep it short.
 
 ## Variables (written {{key}}; the app fills them per invoice)
 invoice_number, invoice_total, issue_date, due_date, period (e.g. "noviembre de 2026"), client (client's name), first_name (the client contact's first name), issuer (our company), iban, issuer_email, issuer_phone, issuer_website.
@@ -186,7 +186,7 @@ const BP_PROPS = {
   lang: { type: "string", enum: ["es", "en"] },
   title: { type: "string", description: "heading; '' = Factura/Invoice" },
   show_logo: { type: "boolean" }, show_due: { type: "boolean" }, show_contact: { type: "boolean" },
-  notes: { type: "string", description: "under the totals, ≤400 chars" },
+  notes: { type: "string", description: "under the totals, ≤700 chars (see the brief for its format)" },
   pay_text: { type: "string", description: "how to pay; '' = standard" },
   footer: { type: "string", description: "legal, ≤3 short lines, [brackets] for data to fill" },
   email_subject: { type: "string" },
@@ -224,8 +224,31 @@ const usable = (files: InFile[]) => (k: unknown, asBanner: boolean) => {
   if (asBanner && Number(f.h) > 0 && Number(f.w) > 0 && Number(f.h) > Number(f.w) * 0.9) return false;
   return true;
 };
+/** The variables the app fills; a misspelt one ({{cliente}}, {{total}}) is mapped to its real name, an unknown one becomes
+ *  a [bracket] to fill in — never a {{…}} that would print as nothing. */
+const VARS = new Set(["invoice_number", "invoice_total", "issue_date", "due_date", "period", "client", "first_name", "issuer", "iban", "issuer_email", "issuer_phone",
+  "issuer_website", "hours_total", "services", "work_days", "work_breakdown", "units_total", "products", "shipped_dates", "delivered_dates", "products_breakdown", "breakdown"]);
+const VAR_ALIAS: Record<string, string> = {
+  cliente: "client", client_name: "client", customer: "client", customer_name: "client", company_name: "client", razon_social: "client",
+  nombre: "first_name", name: "first_name", contact: "first_name", contact_name: "first_name", first: "first_name", contacto: "first_name",
+  numero: "invoice_number", number: "invoice_number", invoice_no: "invoice_number", invoice: "invoice_number", num_factura: "invoice_number", factura: "invoice_number",
+  total: "invoice_total", amount: "invoice_total", importe: "invoice_total", total_amount: "invoice_total", invoice_amount: "invoice_total",
+  fecha: "issue_date", date: "issue_date", invoice_date: "issue_date", fecha_emision: "issue_date",
+  vencimiento: "due_date", due: "due_date", fecha_vencimiento: "due_date", payment_date: "due_date",
+  periodo: "period", month: "period", mes: "period",
+  empresa: "issuer", company: "issuer", issuer_name: "issuer", our_company: "issuer", sender: "issuer",
+  email: "issuer_email", phone: "issuer_phone", telefono: "issuer_phone", web: "issuer_website", website: "issuer_website",
+  horas: "hours_total", hours: "hours_total", total_hours: "hours_total", servicios: "services", dias: "work_days", days: "work_days",
+  unidades: "units_total", units: "units_total", productos: "products", desglose: "breakdown", details: "breakdown",
+};
+const fixVars = (t: string) => t.replace(/\{\{\s*([^{}]{1,40}?)\s*\}\}/g, (_m, raw: string) => {
+  const k = raw.toLowerCase().trim().replace(/[\s-]+/g, "_").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (VARS.has(k)) return `{{${k}}}`;
+  if (VAR_ALIAS[k]) return `{{${VAR_ALIAS[k]}}}`;
+  return `[${raw.trim()}]`;
+});
 const clean = (x: any, cur: any, ok: (k: unknown, asBanner: boolean) => boolean = () => false) => {
-  const s = (v: unknown, max = 2000) => String(v ?? "").slice(0, max);
+  const s = (v: unknown, max = 2000) => fixVars(String(v ?? "")).slice(0, max);
   const hex = (v: unknown) => (HEX.test(String(v ?? "")) ? String(v).toLowerCase() : "");
   return {
     name: s(x?.name, 60), why: s(x?.why, 400),
@@ -255,7 +278,7 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   const d = cur.design ?? {};
   const setup = compact({
     layout: d.layout, accent: d.accent, font: d.font, lang: d.lang, title: d.title, show_logo: d.show_logo, show_due: d.show_due, show_contact: d.show_contact,
-    notes: d.notes, pay_text: d.pay_text, footer: d.footer, email_subject: cur.email_subject, mail_style: d.mail_style, mail_text: cur.mail_text,
+    notes: d.notes, pay_text: d.pay_text, footer: d.footer, email_subject: cur.email_subject, mail_style: d.mail_style, mail_summary: d.mail_summary, mail_text: cur.mail_text,
     dark: d.dark, accent2: d.accent2, band_fill: d.band_fill, summary: d.summary, table_head: d.table_head, total_style: d.total_style, decor: d.decor, pay_style: d.pay_style,
     banner: typeof d.banner === "string" ? d.banner.slice(0, 20) : undefined, banner_h: d.banner && d.banner !== "none" ? d.header_h : undefined, logo: typeof d.logo === "string" ? d.logo.slice(0, 10) : undefined,
   });

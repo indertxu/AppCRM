@@ -216,6 +216,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 15:10 · Base · AI blueprints: final review fixes
+- files: supabase/functions/ai-gateway/index.ts, src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PillField.tsx}, i18n {en,es,de,nl}.json (variable names)
+- Checked live: ai-gateway v8 + billing-flows v10 deployed by the user; real tries on Sonnet 5.5 ≈ 10–11k tokens in, 2–3k out ≈ 0,04 € and 16–20 s; no errors in the logs.
+- ai-gateway: every text of a proposal goes through `fixVars` — a misspelt variable is mapped to its real name ({{cliente}} → {{client}}, {{total}} → {{invoice_total}}, {{nombre}} → {{first_name}}…), an unknown one becomes a [bracket] to fill in (before, an unknown {{…}} printed as nothing). `mail_summary` now goes in their set-up; the brief says the title may carry a variable; notes limit aligned (700).
+- Proposals' PDFs are asked once per design (`aiPdf` cache): the logs showed 8 billing-flows calls per try (double effects + re-renders) → 2.
+- Attachments: picking 4+ files at once now says "Three files at most." (the count used a stale list).
+- PillField: copy / cut keep the variables ({{key}} in the clipboard, so pasting gives pills again); an unknown variable shows as a red pill ("would print as nothing"); pill names follow the app's language (`t()` from the kernel i18n; contentEditable is already skipped by the translator).
+- deploy: written to the Mac · **user redeploys ai-gateway** (front-end needs nothing).
+
 ### 2026-11-30 09:30 · Base · Improve with AI: a real "working" scene, and a proper large viewer for both proposals
 - files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css}, i18n {en,es,de,nl}.json (13 texts)
 - While it works (`AiBusy`, replaces the request view): their invoice / picture being scanned by a lime beam, particles flowing through a pulsing AI core into two invoice pages that draw themselves (header, parties, cards, rows, total; a pen moving over them), and on the right the steps ticking by on a timer (reading → layout, colours, type → texts with variables → e-mail → both proposals), a progress bar and the seconds.

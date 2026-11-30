@@ -24,6 +24,7 @@ import {
 import { ACCENTS, BpThumb, EntMark, I, Ico, TRIG_ICON, ago, shadeHex } from "./flowsUi";
 import { EntityWizard, FlowWizard, Wizard, type WStep } from "./Guided";
 import { PillField, type PillHandle } from "./PillField";
+import { t as tr } from "../../../../components/framework/i18n/i18n";
 import { BANNERS, BANNER_H, bannerFromFile, bannerOf, logoFromFile, picSrc } from "./gallery";
 import "./BillingFlows.css";
 
@@ -471,6 +472,19 @@ function useAiMail(p: AiBp, pics: Pics | null, ent: Entity | null) {
   return { design, html, subject: fillSample(p.email_subject || DEFAULT_MAIL[p.lang].subject, sv, false), from: sv.issuer || "Your company", to: [sv.first_name, sv.client].filter(Boolean).join(" · ") };
 }
 
+/** A proposal's PDF, asked once per design (React's double effects and a card re-rendering don't ask the function again). */
+const AI_PDF = new Map<string, Promise<Uint8Array | null>>();
+function aiPdf(design: PdfDesign, ent: Entity | null): Promise<Uint8Array | null> {
+  const key = JSON.stringify([design, ent?.id ?? null]);
+  let p = AI_PDF.get(key);
+  if (!p) {
+    p = pdfOf({ design, entity: ent ?? undefined }).then((r) => { if ("error" in r) { AI_PDF.delete(key); return null; } URL.revokeObjectURL(r.url); return r.bytes; });
+    AI_PDF.set(key, p);
+    if (AI_PDF.size > 16) AI_PDF.delete(AI_PDF.keys().next().value!);
+  }
+  return p;
+}
+
 function AiProposal({ p, pics, kind, ent, onUse, onPdf, onBig }: {
   p: AiBp; pics: Pics | null; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void; onPdf: (b: Uint8Array) => void; onBig: () => void;
 }) {
@@ -481,7 +495,7 @@ function AiProposal({ p, pics, kind, ent, onUse, onPdf, onBig }: {
   useEffect(() => {
     let alive = true;
     if (!pics) return;
-    void pdfOf({ design: m.design, entity: ent ?? undefined }).then((r) => { if (!alive) return; if ("error" in r) setBad(true); else { setPdf(r.bytes); onPdf(r.bytes); URL.revokeObjectURL(r.url); } });
+    void aiPdf(m.design, ent).then((bts) => { if (!alive) return; if (!bts) setBad(true); else { setPdf(bts); onPdf(bts); } });
     return () => { alive = false; };
   }, [m.design, pics, ent]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -642,8 +656,10 @@ function AiImprove({ ent, current, onUse, onClose }: {
   }, [onClose]);
   const add = async (list: FileList | File[]) => {
     setFileErr(null);
+    let n = files.length;
     for (const f of Array.from(list)) {
-      if (files.length >= 3) { setFileErr("Three files at most."); break; }
+      if (n >= 3) { setFileErr("Three files at most."); break; }
+      n++;
       try { const a = await aiFileOf(f); setFiles((xs) => (xs.length >= 3 ? xs : [...xs, { ...a, raw: f }])); } catch (e) { setFileErr(String((e as Error).message)); }
     }
   };
@@ -844,7 +860,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   const [mailText, setMailText] = useState<string>(() => (init.design?.mail_style === "styled" ? init.design?.mail_text ?? "" : init.email_body ?? ""));
   const sample = useMemo(() => sampleVars(lang, ent), [lang, ent]);
   const refs = { title: useRef<PillHandle>(null), notes: useRef<PillHandle>(null), pay_text: useRef<PillHandle>(null), footer: useRef<PillHandle>(null), subject: useRef<PillHandle>(null), body: useRef<PillHandle>(null) };
-  const varLabel = (k: string) => MAIL_VARS.find((x) => x.key === k)?.label ?? k;
+  const varLabel = (k: string) => { const l = MAIL_VARS.find((x) => x.key === k)?.label; return l ? tr(l) : k; };
   const [field, setField] = useState<FieldK>("notes");
   const FIELD_NAME: Record<FieldK, string> = { title: "the title", notes: "the note", pay_text: "how to pay", footer: "the footer", subject: "the subject", body: "the message" };
 

@@ -20,8 +20,11 @@ function toHtml(v: string, label: (k: string) => string) {
   let out = "", last = 0;
   for (const m of v.matchAll(VAR_RE)) {
     out += esc(v.slice(last, m.index));
-    const k = m[1].toLowerCase();
-    out += `<span class="bpf-v" contenteditable="false" data-k="${k}">${esc(label(k))}</span>`;
+    const k = m[1].toLowerCase(), l = label(k);
+    // a variable the app doesn't know prints as nothing: shown in red so it gets fixed
+    out += l === k
+      ? `<span class="bpf-v is-unknown" contenteditable="false" data-k="${k}" title="Unknown variable — it would print as nothing">${esc(k)}</span>`
+      : `<span class="bpf-v" contenteditable="false" data-k="${k}">${esc(l)}</span>`;
     last = (m.index ?? 0) + m[0].length;
   }
   out += esc(v.slice(last));
@@ -154,6 +157,8 @@ export const PillField = forwardRef<PillHandle, {
       onKeyDown={(e) => {
         if (e.key === "Enter") { e.preventDefault(); if (multiline) insertText("\n"); }
       }}
+      onCopy={(e) => { read(); const [a, b] = sel.current; if (a === b) return; e.preventDefault(); e.clipboardData.setData("text/plain", serialize(el.current!).slice(a, b)); }}
+      onCut={(e) => { read(); const [a, b] = sel.current; if (a === b) return; e.preventDefault(); e.clipboardData.setData("text/plain", serialize(el.current!).slice(a, b)); insertText(""); }}
       onPaste={(e) => { e.preventDefault(); const t = e.clipboardData.getData("text/plain"); insertText(multiline ? t : t.replace(/\s*\n\s*/g, " ")); }}
       onDrop={(e) => { if (e.dataTransfer.types.includes("Files")) return; e.preventDefault(); const t = e.dataTransfer.getData("text/plain"); if (t) insertText(t); }}
     />
