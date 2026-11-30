@@ -124,6 +124,7 @@ Never invent registry numbers, tax IDs, IBANs, addresses or names: use the varia
 English invoices (lang "en"): footer with company registration "[Registered in …, company no. …]" and VAT "[VAT …]" when a legal footer fits.
 
 ## The e-mail
+Each proposal is an invoice AND the e-mail that carries it; the user compares both, so design the e-mail as carefully as the PDF and to match it (same tone and language; a styled card for a designed invoice — its header takes the band's colour and the total the highlight).
 - email_subject: short, with {{invoice_number}}; may add {{issuer}} or {{period}}.
 - mail_text: plain text, paragraphs separated by a blank line, 3–5 short paragraphs, ≤ 700 characters: greeting with {{first_name}}, what is attached (number, total, due date), one useful sentence (what it covers using {{hours_total}}/{{services}} or {{units_total}}/{{products}}, or how to reach us), sign-off and {{issuer}}.
 - mail_style "styled" = a branded card in the accent colour with the message, plus mail_summary (a box with number, due date and total). "plain" = looks hand-written. Formal/legal brands → plain or styled with summary; modern brands → styled.
@@ -145,6 +146,9 @@ Each attachment is labelled: "document" = a page of an invoice or a PDF (NEVER a
 - A photo or brand picture: candidate banner (imgN).
 - Never copy names, tax IDs, IBANs, invoice numbers, amounts, addresses or registry data from attachments; never mention the attached company's name in texts — use {{issuer}}.
 - observations: ≤ 2 sentences in the blueprint's language on what you took from them (colour, layout, tone); '' when nothing was attached and nothing was asked.
+
+## What of their blueprint to use
+"Their set-up" holds only what they left switched on. "Left out" lists the parts they switched off (layout, colours, font, lang, texts, mail): choose those freely — from the attached invoice when there is one, else to suit the request and the company. Nothing switched on + an invoice attached = BOTH proposals reproduce that invoice with the tokens (faithful as exact as possible: same layout, header, colours, key figures, table head, total, typeface, the same sections and wording style), only with variables where values go; fresh = the same invoice with one better idea.
 
 ## The request comes first
 Do literally what they ask; when it conflicts with anything in this guide, the request wins.
@@ -252,7 +256,7 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   const setup = compact({
     layout: d.layout, accent: d.accent, font: d.font, lang: d.lang, title: d.title, show_logo: d.show_logo, show_due: d.show_due, show_contact: d.show_contact,
     notes: d.notes, pay_text: d.pay_text, footer: d.footer, email_subject: cur.email_subject, mail_style: d.mail_style, mail_text: cur.mail_text,
-    dark: d.dark, accent2: d.accent2, band_fill: d.band_fill, summary: d.summary, table_head: d.table_head, total_style: d.total_style, decor: d.decor,
+    dark: d.dark, accent2: d.accent2, band_fill: d.band_fill, summary: d.summary, table_head: d.table_head, total_style: d.total_style, decor: d.decor, pay_style: d.pay_style,
     banner: typeof d.banner === "string" ? d.banner.slice(0, 20) : undefined, banner_h: d.banner && d.banner !== "none" ? d.header_h : undefined, logo: typeof d.logo === "string" ? d.logo.slice(0, 10) : undefined,
   });
   const files: InFile[] = (Array.isArray(b?.files) ? b.files : []).slice(0, 3);
@@ -266,7 +270,8 @@ async function blueprintImprove(b: any, meter: Spend[]) {
   const ask = String(b?.instructions ?? "").trim().slice(0, 1500);
   content.push({ type: "text", text: [
     `Company: ${[ent.name, ent.legal_name].filter(Boolean).join(" / ").slice(0, 120) || "-"}`,
-    `Current blueprint: ${JSON.stringify(setup)}`,
+    `Their set-up: ${JSON.stringify(setup)}`,
+    (() => { const off = (Array.isArray(b?.ignored) ? b.ignored : []).filter((x: unknown) => typeof x === "string").slice(0, 6); return off.length ? `Left out (choose freely): ${off.join(", ")}` : ""; })(),
     content.length ? `Attached: ${files.length} picture(s), labelled img1..img${files.length} above.` : "No attachments.",
     `Request: ${ask || "make it look and read better"}`,
   ].filter(Boolean).join("\n") });

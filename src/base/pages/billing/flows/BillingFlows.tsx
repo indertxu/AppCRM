@@ -17,7 +17,7 @@ import PdfPaper from "./PdfPaper";
 import { aiCall, aiFileOf, aiStatus, aiWhyNot, type AiFile, type AiStatus } from "../../../api/ai";
 import { money, type BClient, type Invoice } from "../billingApi";
 import {
-  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, MAIL_VARS, QUICK_LEGAL, QUICK_PAY, QUICK_TEXTS, VAR_GROUPS, fillSample, sampleVars, styledMailHtml, flowEmpty, loadFlowsAll, loadMkTemplates, makeDefault, needsSql, pdfOf,
+  DEFAULT_MAIL, DESIGN_DEFAULT, ENTITY_EMPTY, MAIL_VARS, QUICK_LEGAL, QUICK_PAY, QUICK_TEXTS, VAR_GROUPS, fillSample, mailLook, sampleVars, styledMailHtml, flowEmpty, loadFlowsAll, loadMkTemplates, makeDefault, needsSql, pdfOf,
   removeRow, reorderFlows, saveBlueprint, saveFlow, triggerText,
   type BillFlow, type Blueprint, type Entity, type FlowSend, type MkTpl, type PdfDesign,
 } from "./flowsApi";
@@ -398,6 +398,7 @@ const designOfAi = (p: AiBp): Partial<PdfDesign> => ({
   notes: p.notes, pay_text: p.pay_text, footer: p.footer,
   dark: p.dark || undefined, accent2: p.accent2 || undefined, band_fill: p.band_fill, summary: p.summary, table_head: p.table_head, total_style: p.total_style, decor: p.decor, pay_style: p.pay_style,
 });
+type UseKey = "layout" | "colours" | "font" | "lang" | "texts" | "mail";
 type Pics = Pick<PdfDesign, "header_image" | "header_h" | "header_tone" | "header_key" | "logo_image">;
 type AiIn = AiFile & { raw: File };
 /** The pictures a proposal asks for, made ready for the blueprint (an attachment as the banner or the logo). */
@@ -422,50 +423,96 @@ const AI_HINTS: Record<"en" | "es", string[]> = {
   es: ["Más moderna y limpia", "Más formal", "Explica las horas y los días trabajados", "Explica los productos enviados", "Como mi factura adjunta", "Un correo más cercano"],
   en: ["More modern and clean", "More formal", "Explain the hours and days worked", "Explain the products shipped", "Like my attached invoice", "A warmer e-mail"],
 };
+/** The e-mail as the client reads it: sample values, styled card or plain text. */
+function mailDoc(p: { mail_text: string; mail_style: string; mail_summary: boolean }, d: PdfDesign, lang: "en" | "es", sv: Record<string, string>) {
+  const text = (p.mail_text || "").trim() || DEFAULT_MAIL[lang].body;
+  const styled = p.mail_style === "styled";
+  const raw = styled ? styledMailHtml(text, { ...mailLook(d), lang, summary: p.mail_summary !== false })
+    : text.split(/\n{2,}/).map((x) => `<p style="margin:0 0 14px">${x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b}${styled ? "" : "body{padding:22px 24px}"}</style></head><body>${fillSample(raw, sv, true)}</body></html>`;
+}
+/** An e-mail as a mail app shows it: from, to, subject, then the message. */
+function MailCard({ subject, html, from, to, styled }: { subject: string; html: string; from: string; to: string; styled: boolean }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const fit = () => { const f = ref.current; const h = f?.contentDocument?.body?.scrollHeight; if (f && h) f.style.height = `${h + 2}px`; };
+  return (
+    <div className="bpai-mailcard">
+      <div className="bpai-mailhead">
+        <span><small>From</small><b>{from}</b></span>
+        <span><small>To</small><b>{to}</b></span>
+        <span className="is-subj"><small>Subject</small><b>{subject}</b></span>
+      </div>
+      <iframe ref={ref} className={styled ? "is-styled" : ""} title="E-mail" srcDoc={html} sandbox="allow-same-origin" onLoad={fit} />
+    </div>
+  );
+}
+
 function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null; kind: "faithful" | "fresh"; ent: Entity | null; onUse: () => void }) {
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [bad, setBad] = useState(false);
   const [big, setBig] = useState(false);
+  const [view, setView] = useState<"pdf" | "mail">("pdf");
   useEffect(() => {
     if (!big) return;
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setBig(false); } };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [big]);
+  const design: PdfDesign = useMemo(() => ({ ...DESIGN_DEFAULT, ...designOfAi(p), ...(pics ?? {}) }), [p, pics]);
   useEffect(() => {
     let alive = true;
     if (!pics) return;
-    const design: PdfDesign = { ...DESIGN_DEFAULT, ...designOfAi(p), ...pics };
     void pdfOf({ design, entity: ent ?? undefined }).then((r) => { if (!alive) return; if ("error" in r) setBad(true); else { setPdf(r.bytes); URL.revokeObjectURL(r.url); } });
     return () => { alive = false; };
-  }, [p, pics, ent]);
+  }, [design, pics, ent]);
   const lay = p.layout === "band" ? "Colour band" : p.layout === "minimal" ? "Minimal" : "Classic";
   const sv = useMemo(() => sampleVars(p.lang, ent), [p.lang, ent]);
+  const mail = useMemo(() => mailDoc(p, design, p.lang, sv), [p, design, sv]);
+  const subject = fillSample(p.email_subject || DEFAULT_MAIL[p.lang].subject, sv, false);
+  const from = sv.issuer || "Your company", to = [sv.first_name, sv.client].filter(Boolean).join(" · ");
+  const badge = <span className="bpai-badge">{kind === "faithful" ? <><Ico d={I.check} s={12} />Close to yours</> : <><Ico d={I.spark} s={12} />A fresh take</>}</span>;
+  const facts = (
+    <ul className="bpai-facts">
+      <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
+      {p.accent2 && <li><i className="bpai-sw" style={{ background: p.accent2 }} />{p.accent2.toUpperCase()}</li>}
+      <li>{lay}</li><li>{FONT_NAME[p.font] ?? "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
+      {pics?.header_image && <li><i className="bpai-sw is-pic" style={{ backgroundImage: `url("${picSrc(pics.header_image)}")` }} />{BANNERS.find((x) => x.key === pics.header_key)?.label ?? "Your picture"}</li>}
+      {pics?.logo_image && <li><i className="bpai-sw is-pic is-logo" style={{ backgroundImage: `url("${pics.logo_image}")` }} />Your logo</li>}
+    </ul>
+  );
   return (
     <article className={`bpai-card is-${kind}`}>
       <header>
-        <span className="bpai-badge">{kind === "faithful" ? <><Ico d={I.check} s={12} />Close to yours</> : <><Ico d={I.spark} s={12} />A fresh take</>}</span>
+        {badge}
         <h4>{p.name || (kind === "faithful" ? "Your blueprint, improved" : "A new direction")}</h4>
         <p>{p.why}</p>
       </header>
-      <div className="bpai-pdf" onClick={() => pdf && setBig(true)} role="button" tabIndex={0} title="See it large">
-        {bad ? <p className="bpai-pdf-err">The preview couldn't be drawn.</p> : <PdfPaper bytes={pdf} busy={!pdf} />}
-        {pdf && <span className="bpai-zoom"><Ico d={I.eye} s={14} />See it large</span>}
+      <div className="bpai-view">
+        <span className="bpai-tabs">
+          <button className={view === "pdf" ? "is-on" : ""} onClick={() => setView("pdf")}><Ico d={I.doc} s={13} />Invoice</button>
+          <button className={view === "mail" ? "is-on" : ""} onClick={() => setView("mail")}><Ico d={I.mail} s={13} />E-mail</button>
+        </span>
+        <button className="bpai-big" onClick={() => setBig(true)} disabled={!pdf && view === "pdf"}><Ico d={I.eye} s={13} />Both, large</button>
       </div>
-      {big && pdf && createPortal(
+      {view === "pdf" ? (
+        <div className="bpai-pdf" onClick={() => pdf && setBig(true)} role="button" tabIndex={0} title="See it large">
+          {bad ? <p className="bpai-pdf-err">The preview couldn't be drawn.</p> : <PdfPaper bytes={pdf} busy={!pdf} />}
+        </div>
+      ) : (
+        <div className="bpai-pdf is-mail"><MailCard subject={subject} html={mail} from={from} to={to} styled={p.mail_style === "styled"} /></div>
+      )}
+      {facts}
+      <button className="bf-btn is-primary bpai-use" onClick={onUse} disabled={!pics}><Ico d={I.check} s={14} />Use this one</button>
+      {big && createPortal(
         <div className="bf-back bpai-lb" onMouseDown={() => setBig(false)}>
           <div className="bpai-lb-in" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="bpai-lb-paper"><PdfPaper bytes={pdf} /></div>
+            <div className="bpai-lb-col"><small><Ico d={I.doc} s={13} />The invoice (PDF)</small><div className="bpai-lb-paper">{pdf ? <PdfPaper bytes={pdf} /> : <PdfPaper bytes={null} busy />}</div></div>
+            <div className="bpai-lb-col"><small><Ico d={I.mail} s={13} />The e-mail that carries it</small><div className="bpai-lb-paper is-mail"><MailCard subject={subject} html={mail} from={from} to={to} styled={p.mail_style === "styled"} /></div></div>
             <aside className="bpai-lb-side">
-              <span className="bpai-badge">{kind === "faithful" ? <><Ico d={I.check} s={12} />Close to yours</> : <><Ico d={I.spark} s={12} />A fresh take</>}</span>
+              {badge}
               <h4>{p.name}</h4>
               <p>{p.why}</p>
-              <ul className="bpai-facts">
-        <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
-        <li>{lay}</li><li>{FONT_NAME[p.font] ?? "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
-        {pics?.header_image && <li><i className="bpai-sw is-pic" style={{ backgroundImage: `url("${picSrc(pics.header_image)}")` }} />{BANNERS.find((x) => x.key === pics.header_key)?.label ?? "Your picture"}</li>}
-      </ul>
-              <div className="bpai-mail"><small>E-mail</small><b>{fillSample(p.email_subject, sv, false)}</b><span>{fillSample(p.mail_text.split(/\n{2,}/).slice(0, 2).join(" "), sv, false)}</span></div>
+              {facts}
               <span className="bf-sp" />
               <button className="bf-btn is-primary bpai-use" onClick={() => { setBig(false); onUse(); }} disabled={!pics}><Ico d={I.check} s={14} />Use this one</button>
               <button className="bf-btn" onClick={() => setBig(false)}><Ico d={I.left} s={14} />Back to both</button>
@@ -475,13 +522,6 @@ function AiProposal({ p, pics, kind, ent, onUse }: { p: AiBp; pics: Pics | null;
         </div>,
         document.body,
       )}
-      <ul className="bpai-facts">
-        <li><i className="bpai-sw" style={{ background: p.accent }} />{p.accent.toUpperCase()}</li>
-        <li>{lay}</li><li>{FONT_NAME[p.font] ?? "Sans"}</li><li>{p.lang === "es" ? "Spanish" : "English"}</li><li>{p.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"}</li>
-        {pics?.header_image && <li><i className="bpai-sw is-pic" style={{ backgroundImage: `url("${picSrc(pics.header_image)}")` }} />{BANNERS.find((x) => x.key === pics.header_key)?.label ?? "Your picture"}</li>}
-      </ul>
-      <div className="bpai-mail"><small>E-mail</small><b>{fillSample(p.email_subject, sv, false)}</b><span>{fillSample(p.mail_text.split(/\n{2,}/).slice(0, 2).join(" "), sv, false)}</span></div>
-      <button className="bf-btn is-primary bpai-use" onClick={onUse} disabled={!pics}><Ico d={I.check} s={14} />Use this one</button>
     </article>
   );
 }
@@ -499,6 +539,9 @@ function AiImprove({ ent, current, onUse, onClose }: {
   const [res, setRes] = useState<{ observations: string; faithful: AiBp; fresh: AiBp } | null>(null);
   const [pics, setPics] = useState<{ faithful: Pics; fresh: Pics } | null>(null);
   const [drag, setDrag] = useState(false);
+  // what of their blueprint it takes into account (each can be switched off; all off = only the request and their files)
+  const [use, setUse] = useState<Record<UseKey, boolean>>({ layout: true, colours: true, font: true, lang: true, texts: true, mail: true });
+  const anyUse = Object.values(use).some(Boolean);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { void aiStatus().then(setSt); }, []);
   useEffect(() => {
@@ -516,22 +559,35 @@ function AiImprove({ ent, current, onUse, onClose }: {
   const allowed = !!st?.allowance?.allowed && st.has_key;
   const run = async () => {
     setBusy(true); setErr(null); setRes(null); setPics(null);
-    // the pictures travel as names, not as data (the attachments go once, below)
-    const { header_image, logo_image, ...plain } = current.design;
+    // the pictures travel as names, not as data (the attachments go once, below); only what they left switched on
+    const cd = current.design;
+    const pickD: Record<string, unknown> = {};
+    const put = (on: boolean, keys: (keyof PdfDesign)[]) => { if (on) keys.forEach((k) => { if (cd[k] !== undefined) pickD[k] = cd[k]; }); };
+    put(use.layout, ["layout", "band_fill", "summary", "table_head", "total_style", "decor", "pay_style", "header_h"]);
+    put(use.colours, ["accent", "dark", "accent2"]);
+    put(use.font, ["font"]);
+    put(use.lang, ["lang"]);
+    put(use.texts, ["title", "notes", "pay_text", "footer", "show_logo", "show_due", "show_contact"]);
+    put(use.mail, ["mail_style", "mail_summary"]);
+    if (use.layout) { pickD.banner = cd.header_image ? cd.header_key || "custom" : "none"; pickD.logo = cd.logo_image ? "own" : "company"; }
+    const ignored = (Object.keys(use) as UseKey[]).filter((k) => !use[k]);
     const r = await aiCall<{ observations: string; faithful: AiBp; fresh: AiBp }>("blueprint_improve", {
-      current: { design: { ...plain, banner: header_image ? current.design.header_key || "custom" : "none", logo: logo_image ? "own" : "company" }, email_subject: current.email_subject, mail_text: current.mail_text },
+      current: { design: pickD, email_subject: use.mail ? current.email_subject : "", mail_text: use.mail ? current.mail_text : "" }, ignored,
       company: ent ? { name: ent.name, legal_name: ent.legal_name, website: ent.website } : null,
       instructions: ask, files: files.map((f) => ({ name: f.name, type: f.type, data: f.data, kind: f.kind, w: f.w, h: f.h })),
     });
     if ("error" in r) { setBusy(false); setErr(r.code === "ai_limit" || r.code === "ai_off" ? "AI isn't available right now." : r.error); void aiStatus().then(setSt); return; }
-    const [pf, pr] = await Promise.all([picsOf(r.faithful, current.design, files), picsOf(r.fresh, current.design, files)]);
+    // "keep" keeps their pictures only when the layout was taken into account
+    const base = use.layout ? current.design : { ...current.design, header_image: undefined, header_key: undefined, header_tone: undefined, logo_image: undefined };
+    const [pf, pr] = await Promise.all([picsOf(r.faithful, base, files), picsOf(r.fresh, base, files)]);
     setBusy(false);
     setRes(r); setPics({ faithful: pf, fresh: pr });
   };
-  const chips = [
-    `Layout: ${current.design.layout === "band" ? "Colour band" : current.design.layout === "minimal" ? "Minimal" : "Classic"}`,
-    `Colour ${current.design.accent.toUpperCase()}`, current.design.font === "serif" ? "Serif" : "Sans", lang === "es" ? "Spanish" : "English",
-    current.design.notes || current.design.footer || current.design.pay_text ? "Your texts" : "Standard texts", current.design.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail",
+  const cd = current.design;
+  const chips: [UseKey, string][] = [
+    ["layout", `Layout: ${cd.layout === "band" ? "Colour band" : cd.layout === "minimal" ? "Minimal" : "Classic"}${cd.header_image ? " + picture" : ""}`],
+    ["colours", `Colour ${cd.accent.toUpperCase()}`], ["font", FONT_NAME[cd.font] ?? "Sans"], ["lang", lang === "es" ? "Spanish" : "English"],
+    ["texts", cd.notes || cd.footer || cd.pay_text ? "Your texts" : "Standard texts"], ["mail", cd.mail_style === "styled" ? "Styled e-mail" : "Plain e-mail"],
   ];
   return createPortal(
     <div className="bf-back bpai-back" onMouseDown={onClose}>
@@ -550,7 +606,16 @@ function AiImprove({ ent, current, onUse, onClose }: {
                 <textarea rows={5} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={lang === "es" ? "Ej.: más moderna, que explique las horas por servicio y un pie legal correcto para una S.L." : "e.g. more modern, explain the hours by service, a proper legal footer"} autoFocus />
               </label>
               <div className="bf-quick">{AI_HINTS[lang].map((h) => <button key={h} onClick={() => setAsk((x) => (x.trim() ? `${x.trim()}. ${h}` : h))}><Ico d={I.plus} s={12} />{h}</button>)}</div>
-              <div className="bpai-uses"><small>It takes into account</small>{chips.map((c) => <span key={c}>{c}</span>)}</div>
+              <div className={`bpai-uses ${anyUse ? "" : "is-off"}`}>
+                <div className="bpai-uses-h">
+                  <small>From your current blueprint it takes</small>
+                  <button className={`bf-sw ${anyUse ? "is-on" : ""}`} role="switch" aria-checked={anyUse} onClick={() => { const v = !anyUse; setUse({ layout: v, colours: v, font: v, lang: v, texts: v, mail: v }); }}><i /></button>
+                </div>
+                <div className="bpai-uses-c">
+                  {chips.map(([k, t]) => <button key={k} className={use[k] ? "is-on" : ""} onClick={() => setUse((u) => ({ ...u, [k]: !u[k] }))}>{use[k] ? <Ico d={I.check} s={11} /> : <Ico d={I.x} s={11} />}{t}</button>)}
+                </div>
+                <p>{anyUse ? "Tap one to leave it out." : files.some((f) => f.kind === "document") ? "Nothing — it copies your attached invoice and puts the variables where they go." : "Nothing — it starts from your request and your files."}</p>
+              </div>
             </section>
             <section className="bpai-col">
               <div className={`bpai-drop ${drag ? "is-drag" : ""}`} onClick={() => input.current?.click()}
@@ -574,7 +639,7 @@ function AiImprove({ ent, current, onUse, onClose }: {
         )}
 
         {busy && (
-          <div className="bpai-busy"><span className="bpai-orb"><i /><i /><i /></span><b>Designing two proposals…</b><small>{files.length ? "Reading your files, then writing the texts" : "Writing the texts and picking the look"} · about 10–20 seconds</small></div>
+          <div className="bpai-busy"><span className="bpai-orb"><i /><i /><i /></span><b>Designing two invoices and two e-mails…</b><small>{files.length ? "Reading your files, then designing the invoice and the e-mail" : "Designing the invoice and the e-mail"} · about 20–40 seconds</small></div>
         )}
 
         {res && !busy && (
@@ -728,7 +793,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
     setBusy(true); setErr(null);
     try {
       const text = mailText.trim();
-      const body = styled ? (text || DEFAULT_MAIL[lang].body ? styledMailHtml(text || DEFAULT_MAIL[lang].body, { accent: d.accent, lang, summary: d.mail_summary !== false }) : "") : mailText;
+      const body = styled ? (text || DEFAULT_MAIL[lang].body ? styledMailHtml(text || DEFAULT_MAIL[lang].body, { ...mailLook(d), lang, summary: d.mail_summary !== false }) : "") : mailText;
       const design: PdfDesign = { ...d, mail_text: styled ? mailText : "" };
       const out = await saveBlueprint({ ...b, design, email_body: body, is_default: !!init.is_default, name: (b.name ?? "").trim() || `${layoutName(d.layout)} · ${lang === "es" ? "ES" : "EN"}` });
       await onSaved(out, def);
@@ -758,13 +823,13 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
   // the e-mail as the client reads it (sample values, or the variables as chips)
   const mailHtml = useMemo(() => {
     const text = mailText.trim() || DEFAULT_MAIL[lang].body;
-    const raw = styled ? styledMailHtml(text, { accent: d.accent, lang, summary: d.mail_summary !== false })
+    const raw = styled ? styledMailHtml(text, { ...mailLook(d), lang, summary: d.mail_summary !== false })
       : text.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${p.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join("");
     const filled = showVars
       ? raw.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => `<span style="display:inline-block;padding:0 7px;border-radius:999px;background:#e4f5ec;color:#0a6a4a;font-size:.86em;font-weight:700">${(MAIL_VARS.find((x) => x.key === k.toLowerCase())?.label ?? k)}</span>`)
       : fillSample(raw, sample, true);
     return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b}${styled ? "" : "body{padding:22px 24px}"}</style></head><body>${filled}</body></html>`;
-  }, [mailText, styled, d.accent, d.mail_summary, lang, sample, showVars]);
+  }, [mailText, styled, d, lang, sample, showVars]);
   const subjectShown = showVars ? (b.email_subject || DEFAULT_MAIL[lang].subject) : fillSample(b.email_subject || DEFAULT_MAIL[lang].subject, sample, false);
 
   const steps: WStep[] = PARTS.map((x, i) => ({ key: x.k, label: x.t, icon: x.ic, q: x.q, hint: x.help, summary: x.sum, done: i < pi || !!b.id }));
@@ -813,7 +878,7 @@ function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast
         <button className={`bf-check ${def ? "is-on" : ""}`} onClick={() => setDef(!def)} disabled={!!init.is_default}><i><Ico d={I.check} s={12} /></i>Default</button>
         {b.id && <button className="bf-btn is-danger" onClick={() => void del()} disabled={busy} title="Delete blueprint"><Ico d={I.trash} s={14} /></button>}
       </>}
-      railFoot={<button className="bpai-rail" onClick={() => setAiOpen(true)}><span className="bpai-rail-in"><span className="bpai-rail-ico"><Ico d={I.spark} s={18} /></span><b>Improve with AI</b><small>Two designs from what you ask, your logo or an invoice of yours</small><em>Try it <Ico d={I.right} s={12} /></em></span></button>}
+      railFoot={<button className="bpai-rail" onClick={() => setAiOpen(true)}><span className="bpai-rail-in"><Ico d={I.spark} s={16} /><b>Improve with AI</b></span></button>}
       below={(part === "texts" || part === "email") ? <VarPalette onPick={pick} target={FIELD_NAME[tgt]} sample={sample} /> : null}
       foot={<>
         {err && <span className="bf-msg is-err">{err}</span>}

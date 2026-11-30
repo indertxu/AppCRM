@@ -216,6 +216,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-11-30 08:50 · Base · Improve with AI: two invoices AND two e-mails, "what it takes into account" can be switched off, plain rail button
+- files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, flowsApi.ts}, supabase/functions/ai-gateway/index.ts, src/components/framework/i18n/{en,es,de,nl}.json (15 more Spanish texts)
+- Rail button under the steps: just "Improve with AI" (pill with the gradient ring), no description.
+- Each proposal shows Invoice | E-mail (the e-mail as a mail app shows it: from, to, subject, then the message with sample values; styled or plain). "Both, large" opens the PDF and the e-mail side by side with the facts and Use this one.
+- "From your current blueprint it takes": chips Layout (+ picture/logo) · Colour · Typeface · Language · Texts · E-mail, each switchable, and a master switch. Only what's on is sent; the rest goes as `ignored`. All off + an invoice attached → both proposals reproduce that invoice with variables where values go (brief: "What of their blueprint to use"). With Layout off, "keep" doesn't keep their banner/logo.
+- Styled e-mail: header in the band's colour (deep when the band is dark), total in the highlight when it's dark enough, else the header/main colour (`styledMailHtml` options head / hi; `mailLook(design)`); used by the editor's preview and save too.
+- ai-gateway brief: each proposal is an invoice and its e-mail, designed to match; `Their set-up` + `Left out (choose freely)` lines; pay_style sent.
+- deploy: written to the Mac · **user deploys ai-gateway via CLI** (and billing-flows if not yet).
+
 ### 2026-11-30 03:15 · Base · Blueprints v3: the finer look in the PDF, a "How to pay" box, formatted breakdowns, Sonnet for the agent, new layout styles, AI pop-up redone
 - files: supabase/functions/billing-flows/{index.ts, fonts.ts (new: Poppins Regular/Bold, OFL)}, supabase/functions/ai-gateway/index.ts, src/base/api/ai.ts, src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, flowsApi.ts, flowsUi.tsx}, src/components/framework/i18n/{en,es,de,nl}.json (Base's blueprint / AI strings appended: 116 Spanish texts, de/nl null — fixes "Cierre to yours" & co. that the "Close {0}" pattern made)
 - PdfDesign gains: `dark` (deep second colour), `accent2` (highlight), `band_fill` accent|dark, `summary` auto|none|strip|cards, `table_head` auto|line|tint|solid, `total_style` text|pill, `decor` none|circle, `pay_style` box|text, `font` + "geometric" (Poppins embedded with @pdf-lib/fontkit, subset). Defaults draw exactly as before except: the band shows "number · date", the band's logo sits on a white card, and **How to pay is a box beside the totals** (pay_style "text" = the old line).

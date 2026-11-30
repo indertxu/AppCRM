@@ -173,22 +173,37 @@ export function sampleVars(lang: "en" | "es", ent: Partial<Entity> | null): Reco
 const escH = (v: string) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** The styled e-mail: a branded card (the {{fields}} stay in it — the function fills them when it sends). Table layout and
  *  inline styles only, so Gmail and Outlook show it as drawn. */
-export function styledMailHtml(text: string, o: { accent: string; lang: "en" | "es"; summary: boolean }): string {
-  const ac = /^#[0-9a-f]{6}$/i.test(o.accent) ? o.accent : "#0a6f4d";
+export function styledMailHtml(text: string, o: { accent: string; lang: "en" | "es"; summary: boolean; head?: string; hi?: string }): string {
+  const ok = (c?: string) => !!c && /^#[0-9a-f]{6}$/i.test(c);
+  const ac = ok(o.accent) ? o.accent : "#0a6f4d";
+  // BASE 2026-11-30 · the header in the blueprint's band colour (deep when the band is), the total in its highlight
+  const lum = (c: string) => { const n = parseInt(c.slice(1), 16); return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+  const head = ok(o.head) ? o.head! : ac, light = lum(head) >= 0.58;
+  // the total sits on a pale box: a light highlight (lime…) would vanish there, so then it takes the header's (or main) colour
+  const tot = ok(o.hi) && lum(o.hi!) < 0.58 ? o.hi! : !light ? head : ac;
+  const hc = light ? "#101a15" : "#ffffff", hs = light ? "rgba(16,26,21,.7)" : "rgba(255,255,255,.8)";
   const es = o.lang === "es";
   const paras = String(text ?? "").trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${escH(p).replace(/\n/g, "<br>")}</p>`).join("");
   const cell = (k: string, v: string, right = false) => `<td style="padding:14px 18px;${right ? "text-align:right;" : ""}"><div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7b8a83;font-weight:700">${k}</div><div style="margin-top:4px;font-size:16px;font-weight:700;color:#101a15">${v}</div></td>`;
   const summary = o.summary
-    ? `<tr><td style="padding:4px 32px 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:#f3f7f5;border-radius:14px;border:1px solid #e3ebe7"><tr>${cell(es ? "Factura" : "Invoice", "{{invoice_number}}")}${cell(es ? "Vence" : "Due", "{{due_date}}")}${cell("Total", `<span style="color:${ac}">{{invoice_total}}</span>`, true)}</tr></table></td></tr>`
+    ? `<tr><td style="padding:4px 32px 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:#f3f7f5;border-radius:14px;border:1px solid #e3ebe7"><tr>${cell(es ? "Factura" : "Invoice", "{{invoice_number}}")}${cell(es ? "Vence" : "Due", "{{due_date}}")}${cell("Total", `<span style="color:${tot}">{{invoice_total}}</span>`, true)}</tr></table></td></tr>`
     : "";
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f4f2;padding:28px 12px"><tr><td align="center">`
     + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e3ebe7;font-family:Arial,Helvetica,sans-serif">`
-    + `<tr><td style="background:${ac};padding:22px 32px"><div style="font-size:18px;font-weight:700;color:#ffffff">{{issuer}}</div><div style="margin-top:2px;font-size:12.5px;color:rgba(255,255,255,.8)">${es ? "Factura" : "Invoice"} {{invoice_number}}</div></td></tr>`
+    + `<tr><td style="background:${head};padding:22px 32px"><div style="font-size:18px;font-weight:700;color:${hc}">{{issuer}}</div><div style="margin-top:2px;font-size:12.5px;color:${hs}">${es ? "Factura" : "Invoice"} {{invoice_number}}</div></td></tr>`
     + `<tr><td style="padding:28px 32px 12px;font-size:14.5px;line-height:1.65;color:#1b2420">${paras}</td></tr>`
     + summary
     + `<tr><td style="padding:16px 32px 20px;border-top:1px solid #edf1ef;font-size:12px;line-height:1.6;color:#7b8a83">{{issuer}} · {{issuer_email}} · {{issuer_phone}}<br>${es ? "La factura va adjunta en PDF." : "The invoice is attached as a PDF."}</td></tr>`
     + `</table></td></tr></table>`;
 }
+/** The styled e-mail's colours from a blueprint: header = the band's colour, total = the highlight. */
+export const mailLook = (d: PdfDesign) => {
+  const deep = /^#[0-9a-f]{6}$/i.test(d.dark ?? "") ? d.dark! : (() => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(d.accent || ""); if (!m) return d.accent;
+    const v = parseInt(m[1], 16); return `#${[(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c) => Math.round(c * 0.38).toString(16).padStart(2, "0")).join("")}`;
+  })();
+  return { accent: d.accent, head: d.layout === "band" && d.band_fill === "dark" ? deep : d.accent, hi: d.accent2 || undefined };
+};
 /** Fills {{fields}} for the preview (values escaped; their line breaks kept). */
 export function fillSample(tpl: string, v: Record<string, string>, html: boolean): string {
   return String(tpl ?? "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => {
