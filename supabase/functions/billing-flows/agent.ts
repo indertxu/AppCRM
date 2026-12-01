@@ -195,7 +195,8 @@ export function checkAll(d: AData, rules: Rules, ignored: { invoice_id: string; 
 
 /* ---------- the report e-mail ---------- */
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-const eur = (n: number, lang: "es" | "en") => new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: n >= 1000 ? 0 : 2 }).format(n);
+// written 1.234 € (a dot between thousands, four digits too) — the report is for the company itself (BASE 2026-12-01)
+const eur = (n: number, _lang: "es" | "en") => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: n >= 1000 ? 0 : 2 }).format(n);
 const dmy = (s: string | null, lang: "es" | "en") => {
   if (!s) return "";
   const [y, m, d] = s.slice(0, 10).split("-").map(Number);

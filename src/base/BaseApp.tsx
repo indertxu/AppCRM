@@ -10,6 +10,8 @@
    src/components/login/LoginPage, src/components/framework/PageCube.
    Read src/base/TIERS.md first, and log every change there.
    ===================================================================== */
+// first: every number in Base written 1.234,56 (dots between thousands) — see the module
+import "./framework/numberFormat";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import AppLayout from "./framework/AppLayout";
 import { PageRoute, usePageAccess } from "./framework/pageAccess";
