@@ -873,6 +873,7 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
         loaded={loaded}
         colsSignal={colsTick}
         toolsSlot={toolsSlot}
+        noKpis={!!orbit}
       />
 
       {detailClient && (

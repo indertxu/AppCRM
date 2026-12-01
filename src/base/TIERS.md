@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 10:00 · Base · Orbit › Clients: no KPI cards
+- files: src/base/pages/clients/ClientsPage.tsx
+- Asked by the user: the figures strip over the clients is gone in Orbit (`noKpis={!!orbit}` on ClientList — the prop already existed). The list starts right under the bar, like All / Contacts / Companies. The KPI code and its saved prefs stay (one prop to bring it back).
+- deploy: written to the Mac (front-end only).
+
 ### 2026-12-01 09:55 · Base · KPI cards: "Change this figure" takes the icon's place (ported from Enterprise) · Orbit figures aligned
 - files: src/base/pages/clients/ClientsPage.css, src/base/pages/growth/campaigns/kpiStrip.css, src/base/pages/orbit/OrbitModern.css
 - PORT of Enterprise 2026-11-30 15:30: the ⇄ button no longer squeezes in beside the icon. On hover the icon turns into the button in the same 32 px circle (white, lime on hover); touch screens show it always. Base strips: `.cx-kpi` (Clients / Orbit) and `.dkp-card` (kpiStrip: Marketing e-mail and others using it). Cards look as clean as Billing's.
