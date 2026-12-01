@@ -253,10 +253,13 @@ export function applyFixes(d: Draft, fixes: AgentFix[], work: (ids: string[], d:
 }
 
 /** The AI's part: an instruction in the user's words → operations (billing-flows never sees it; the app plans and asks). */
-export async function askAgent(text: string, run: Run | null, rules: AgentRules): Promise<{ reply: string; ops: Op[] } | { error: string }> {
+export async function askAgent(text: string, run: Run | null, rules: AgentRules, items?: Item[]): Promise<{ reply: string; ops: Op[] } | { error: string }> {
+  const its = items ?? run?.items ?? [];
   const r = await aiCall<{ reply: string; ops: Op[] }>("agent_command", {
     text, lang: getLang(), by_rule: run?.summary.by_rule ?? {}, rules,
-    clients: [...new Set((run?.items ?? []).map((i) => i.client))],
+    clients: [...new Set(its.map((i) => i.client))],
+    // the report on screen, compact, so questions about it can be answered (BASE 2026-12-02)
+    items: its.slice(0, 120).map((i) => ({ c: i.client, n: i.number, t: Math.round(i.total), u: i.median ? Math.round(i.median) : null, l: i.level, f: i.findings.map((f) => f.code) })),
   });
   return "error" in r ? { error: r.error } : { reply: r.reply ?? "", ops: Array.isArray(r.ops) ? r.ops : [] };
 }

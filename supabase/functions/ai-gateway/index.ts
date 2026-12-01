@@ -446,7 +446,7 @@ async function invoiceReview(b: any, meter: Spend[]) {
    The AI only TRANSLATES that into operations from a fixed list; the app shows them as a plan, the user approves, and the
    app carries them out with plain code over the agent's last report. Haiku, cached brief, forced tool, tiny output.
    --------------------------------------------------------------------- */
-const AGENT_BRIEF = `You turn a user's instruction to their billing agent into operations. The agent has just checked the company's draft invoices with rules and made a report; each draft has findings, each finding belongs to a rule. Answer with exactly one call to the \`plan\` tool.
+const AGENT_BRIEF = `You are the user's billing agent, in a chat next to your last report. The user either ASKS about the report or TELLS you to change something. A question gets an answer; a request gets operations. The agent has just checked the company's draft invoices with rules and made a report; each draft has findings, each finding belongs to a rule. Answer with exactly one call to the \`plan\` tool.
 
 ## Rules (keys)
 data (missing number, lines, e-mail, client, mailbox or company data) · dates (future issue date, due before issue, due date not the client's terms) · client (the client's tax ID / address missing on the invoice) · deviation (total far from the client's usual) · max_total (large amounts) · duplicate (same total lately) · unbilled (work logged and not invoiced) · vat (VAT unlike the client's) · vague (lines that don't say what's charged) · zero (lines at 0) · routing (no workflow covers the client) · iban (the company has no IBAN).
@@ -459,6 +459,10 @@ data (missing number, lines, e-mail, client, mailbox or company data) · dates (
 - {"op":"rule","rule":"deviation","on":true,"params":{"pct":20}} — change how the agent checks from now on (params as the rule has: deviation pct/history/min, max_total amount, duplicate days, vague min, dates terms true/false).
 - {"op":"send"} — open the send panel with the drafts in scope that are ready.
 Each op may carry "scope": {"clients":[names as written in the report], "numbers":[...], "levels":["ready"|"check"|"blocked"], "min_total":n, "max_total":n, "rules":[keys: only drafts with a finding of these rules]}. No scope = every draft.
+
+## Questions (BASE 2026-12-02)
+- If the user asks something about the report ("which clients are far from their usual?", "how much is ready?", "why is Aurora flagged?"), answer it in \`reply\` from the report data — \`items\`: c client, n number, t total €, u the client's usual €, l level (ready / check / blocked), f finding codes (over_usual, under_usual, due_terms, future, vat, unbilled, copy_client, client_missing, no_flow, no_iban, vague, duplicate, zero_lines, no_email, bad_email, …) — and return no ops. At most 3 short sentences; name clients and amounts (write amounts like 1.234 €). Offer the matching change in one short clause if there is one ("Want me to bring them within 25 %?").
+- Never invent data that isn't in the report.
 
 ## How to answer
 - Use only these operations; several are fine, in the order to apply them. Never invent invoices or numbers.
@@ -498,6 +502,10 @@ async function agentCommand(b: any, meter: Spend[]) {
     by_rule: b?.by_rule && typeof b.by_rule === "object" ? b.by_rule : {},
     clients: (Array.isArray(b?.clients) ? b.clients : []).slice(0, 120).map((x: unknown) => rs(x, 60)),
     rules: b?.rules && typeof b.rules === "object" ? b.rules : {},
+    items: (Array.isArray(b?.items) ? b.items : []).slice(0, 120).map((i: any) => ({
+      c: rs(i?.c, 60), n: rs(i?.n, 24), t: Number(i?.t) || 0, u: i?.u == null ? null : Number(i.u) || null, l: rs(i?.l, 8),
+      f: (Array.isArray(i?.f) ? i.f : []).slice(0, 8).map((x: unknown) => rs(x, 20)),
+    })),
   };
   const req = {
     model: REVIEW_MODEL, max_tokens: 900,

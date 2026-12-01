@@ -359,6 +359,7 @@ export default function BillingPage() {
   };
   const [flowsL, setFlowsL] = useState<HTMLDivElement | null>(null);
   const [flowsR, setFlowsR] = useState<HTMLDivElement | null>(null);
+  const [agentR, setAgentR] = useState<HTMLDivElement | null>(null);
 
   return (
     <div className="bz bm">
@@ -395,6 +396,7 @@ export default function BillingPage() {
         )}
         {/* BASE 2026-11-29: "Auto · 1 Dec" (when invoices are made) lives in Settings › Billing now */}
         {view === "workflows" && <div className="bz-slot" ref={setFlowsR} />}
+        {view === "agent" && <><span className="bz-sp" /><div className="bz-slot" ref={setAgentR} /></>}
         {view === "time" && <MonthPick value={tAnchor} onChange={setTAnchor} />}
         <ActionsMenu quick={false} items={[
           { key: "new", group: "Create", label: "New invoice", hint: "Write one by hand", icon: AM_ICON.plus, primary: true, tone: "blue", shortcut: "N", onSelect: () => void newInvoice() },
@@ -445,7 +447,7 @@ export default function BillingPage() {
         {/* BASE 2026-12-01 · the billing agent (SQL 177) */}
         {view === "agent" && (
           <BillingAgent clients={clients} invoices={invoices} unbilled={unbilled ?? []} siteOf={siteOf} meEmail={session?.user?.email ?? ""}
-            fixDraft={fixDraft} workLines={workLines} reload={reload} onOpen={(inv) => void openInvoice(inv)}
+            fixDraft={fixDraft} workLines={workLines} reload={reload} onOpen={(inv) => void openInvoice(inv)} slotR={agentR}
             onSend={(ids, box) => { setSendIds(ids); setSendBox(box); setSending(true); }} />
         )}
         {view === "time" && (
