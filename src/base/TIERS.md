@@ -216,6 +216,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 22:05 · Base · billing-flows: fix "(intermediate value).eq is not a function"
+- `supabase/functions/billing-flows/index.ts`: `invoiceQuery()` is async and returned the Supabase query bare — a query is a thenable, so the async function RAN it and callers got `{data, error}`, not the query (`.eq` / `.in` undefined). It now returns `{ q }`; the 5 callers use `(await invoiceQuery(t)).q…` (agent_run data, the workflows cron run, `send`, `test`). This also broke "Send invoices" and the scheduled workflow runs. **Needs deploy.**
+
 ### 2026-12-01 18:25 · Base · numbers with dots between thousands, everywhere in Base (1.234,56 €)
 - **`src/base/framework/numberFormat.ts` (new)**, imported first by `src/base/BaseApp.tsx`: `Intl.NumberFormat` and `Number#toLocaleString` are wrapped so every number Base formats uses one locale, **de-DE** (= the Spanish way, but also 1.000 with four digits, which es-ES leaves ungrouped): dot between thousands, comma for decimals, € after the amount (68.138 €, 468,75 €, 7,5 h). Whatever locale a page asked for ("en-GB", "en-US", "es-ES", none) is replaced; `notation: "compact"` keeps its own (68K). Dates untouched. Only the Base bundle loads it (BaseApp is lazy) — Enterprise is not affected. The money inputs (Catalog, Services, salary) already read "1.234,5".
 - **Note for both chats:** in Base, don't rely on a formatted number's separators (don't parse toLocaleString output expecting commas).

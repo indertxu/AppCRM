@@ -899,9 +899,11 @@ async function planOf(tenant: string): Promise<string> {
   return p;
 }
 /** The invoices a company's workflows look at: Base's own (no project), or Enterprise's stamped project invoices. */
+/** The tenant's invoices, as a query still to be filtered. Wrapped in { q }: a Supabase query is a thenable, so an
+ *  async function returning it bare would run it (its caller would get the rows, not the query). BASE 2026-12-01. */
 async function invoiceQuery(tenant: string) {
   const q = admin.from("invoices").select(INV_COLS).eq("tenant_id", tenant);
-  return (await planOf(tenant)) === "base" ? q.is("project_id", null) : q;
+  return { q: (await planOf(tenant)) === "base" ? q.is("project_id", null) : q };
 }
 const stampedRaw = (i: Inv) => !!i.bill_to && typeof i.bill_to === "object" && Object.keys(i.bill_to).length > 0;
 
@@ -970,7 +972,7 @@ async function runFlows(only: { tenant?: string; id?: string }): Promise<{ sent:
   for (const [tenant, tf] of byTenant) {
     if (Date.now() - started > 110_000) break;
     const oldest = tf.reduce((m, f) => ((f.activated_at ?? f.created_at) < m ? (f.activated_at ?? f.created_at) : m), tf[0].activated_at ?? tf[0].created_at);
-    const { data: invs } = await (await invoiceQuery(tenant))
+    const { data: invs } = await (await invoiceQuery(tenant)).q
       .in("status", ["draft", "sent"]).gte("created_at", dayAdd(oldest, -400)).limit(5000);
     const list = ((invs ?? []) as Inv[]).filter(keepFor(await planOf(tenant)));
     if (!list.length) continue;
@@ -1025,8 +1027,8 @@ async function agentData(tenant: string, agent: any): Promise<{ data: AData; ctx
   const keep = keepFor(plan);
   const yearAgo = dayAdd(today(), -400);
   const [{ data: dr }, { data: pa }, { data: cl }, { data: fl }, { data: acc }, c] = await Promise.all([
-    (await invoiceQuery(tenant)).eq("status", "draft").limit(2000),
-    (await invoiceQuery(tenant)).in("status", ["sent", "paid", "void"]).gte("issue_date", yearAgo).limit(8000),
+    (await invoiceQuery(tenant)).q.eq("status", "draft").limit(2000),
+    (await invoiceQuery(tenant)).q.in("status", ["sent", "paid", "void"]).gte("issue_date", yearAgo).limit(8000),
     admin.from("clients").select("id, name, legal_name, vat_number, address, payment_days, taxed, tax_rate, contacts, company_id").eq("tenant_id", tenant).limit(5000),
     admin.from("base_billing_flows").select("id, name, trigger, status, audience, entity_id, sender_account").eq("tenant_id", tenant),
     admin.from("connected_accounts").select("id, provider, services, status").eq("tenant_id", tenant),
@@ -1175,7 +1177,7 @@ Deno.serve(async (req) => {
         if (!a || (a as any).tenant_id !== me.tenant) return json({ error: "That mailbox isn't one of this company's." }, 400);
       }
       const [{ data: invs }, { data: fl }, { data: done }] = await Promise.all([
-        (await invoiceQuery(me.tenant)).in("id", ids),
+        (await invoiceQuery(me.tenant)).q.in("id", ids),
         admin.from("base_billing_flows").select("*").eq("tenant_id", me.tenant).eq("status", "active").order("position").order("created_at"),
         admin.from("base_billing_flow_sends").select("invoice_id").eq("tenant_id", me.tenant).eq("step", "invoice").eq("status", "sent").in("invoice_id", ids),
       ]);
@@ -1235,7 +1237,7 @@ Deno.serve(async (req) => {
       let inv: Inv | null = null;
       if (p.invoiceId) { const { data } = await admin.from("invoices").select(INV_COLS).eq("id", p.invoiceId).eq("tenant_id", me.tenant).maybeSingle(); inv = data as Inv; }
       if (!inv) {
-        const { data } = await (await invoiceQuery(me.tenant)).neq("status", "void").order("created_at", { ascending: false }).limit(200);
+        const { data } = await (await invoiceQuery(me.tenant)).q.neq("status", "void").order("created_at", { ascending: false }).limit(200);
         const xs = ((data ?? []) as Inv[]).filter(keepFor(await planOf(me.tenant)));
         inv = xs.find((x) => inAudience(f as Flow, x)) ?? xs[0] ?? null;
       }
