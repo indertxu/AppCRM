@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 12:05 · Base · "Send invoices": new look + "Check with AI" (ai-gateway invoice_review)
+- files: src/base/pages/billing/{ReadyToSend.tsx, ReadyToSend.css}, supabase/functions/ai-gateway/index.ts, i18n {en,es}.json
+- Look: white header with a dark pine icon, the drafts and total in one line; filters as one pill bar (All · Ready · To check · Blocked, coloured dots + counts) instead of three big tiles; rows with a coloured rail by level, the rules as icon lines (not chips), net + VAT under the total, an edit button; a foot with the mailbox picker, "Send N invoices [€ total]".
+- "Check with AI" (header; off when the company has no AI or no allowance, with the reason): ai-gateway action `invoice_review` {invoices ≤ 25 [id, number, client, client_tax, issue, due, vat, net, total, lines [desc, qty, unit, price], notes, past [[date,total]], flags], lang, issuer}. Haiku 5.5 (`AI_MODEL_REVIEW` to change), a fixed accountant brief (line clarity, plausible qty / prices, Spanish VAT 21/10/4/0 and when 0 needs a reason, dates and period, placeholders / typos in notes, totals adding up) cached, forced tool `review` → {summary, invoices[{id, verdict ok|attention|stop, points ≤ 3}]}. ≈ 3–5k tokens in + ~1k out per batch ≈ $0.001. Metered as feature "invoice_review". The app shows the batch sentence on top and a box per invoice ("AI: makes sense / worth a look / don't send it like this" + the points, not translated); a "stop" unticks the invoice (it can be ticked back).
+- deploy: front written to the Mac (md5 checked). **The user must deploy ai-gateway and billing-flows.**
+
 ### 2026-12-01 11:20 · Base · Billing › To invoice: "Send invoices" — every draft checked by rules, sent in one go
 - files: src/base/pages/billing/{readyCheck.ts (new), ReadyToSend.tsx (new), ReadyToSend.css (new), BillingPage.tsx}, src/base/pages/billing/flows/flowsApi.ts (`sendDrafts`), supabase/functions/billing-flows/index.ts (action "send"), i18n {en,es}.json
 - No AI: plain rules (readyCheck.ts). Each draft gets ready / to check / blocked:

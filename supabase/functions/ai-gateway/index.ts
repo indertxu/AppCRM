@@ -12,6 +12,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
    POST { action: "test" }                   → { ok, model, ms, error? }          superadmin: a tiny call to check the key
    POST { action: "blueprint_improve", current, company, instructions, files[] }
                                              → { observations, faithful, fresh, model }   Billing › blueprint "Improve with AI"
+   POST { action: "invoice_review", invoices[], lang, issuer }
+                                             → { summary, invoices[{ id, verdict, points }], model }   Billing › To invoice › Send invoices
    More actions (the features) are added here, each with its own prompt built on the server.
 
    Secrets: ANTHROPIC_API_KEY (required), AI_MODEL (optional, else ai_platform.default_model).
@@ -319,6 +321,97 @@ async function blueprintImprove(b: any, meter: Spend[]) {
     tokens: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0 } };
 }
 
+/* ---------------------------------------------------------------------
+   Feature: invoice_review — Billing › To invoice › "Send invoices" › "Check with AI" (BASE 2026-12-01).
+   The app's own rules (readyCheck.ts) already caught the mechanical problems; this reads each draft like a careful
+   accountant would and says, per invoice, whether it makes sense and what to improve. Cheap by design: Haiku, a fixed
+   brief cached (0.1× on a repeat within 5 min), the drafts sent as compact arrays, at most 25 per call, output capped.
+   A call with ~10 drafts ≈ 3–5k tokens in + ~1k out ≈ $0.001 (0.1 cent).
+   --------------------------------------------------------------------- */
+const REVIEW_MODEL = Deno.env.get("AI_MODEL_REVIEW") || "claude-haiku-5-5";
+const REVIEW_BRIEF = `You are Next's invoice checker. Next is a Spanish billing app for consultancies and small product companies. Before a batch of draft invoices is e-mailed to clients, you read each one the way a careful accountant would and say whether it makes sense to send it as it is, and what to improve. Always answer with exactly one call to the \`review\` tool.
+
+## What you get per draft (compact JSON)
+- id, n (invoice number), client (name), client_tax (true if the client's tax ID is on it), issue / due (dates), vat (VAT % applied), net and total (€).
+- lines: [description, quantity, unit, unit price €]. Units: h (hours), day, unit, month, year, or empty.
+- notes: the free text printed under the totals (may contain a breakdown of the work).
+- past: the client's last invoices as [date, total €] — to judge what's normal for this client.
+- flags: what the app's own rules already said (missing data, unusual total, work not invoiced…). Never repeat a flag: the user already sees them. You may build on one when you add something new.
+
+## What to check (in this order of importance)
+1. Does each line say clearly what is being charged? A client must understand it without asking: service or product, and the period for recurring work ("Consultoría · noviembre 2026"). Flag vague lines ("Servicios", "Varios", "Trabajo", a bare code), lines that look copied from another client, or a description that contradicts its unit (e.g. "mensual" with unit h).
+2. Are quantities and prices plausible? Hours far above a working month for one line (> 200 h), a price that looks like a typo (0.85 vs 85, 8500 vs 850), negative or zero amounts without an explanation, the same line twice, a unit price very different from the client's usual level when the past totals suggest so.
+3. VAT: Spain's general rate is 21 % (10 % and 4 % reduced rates are rare for services). 0 % is only right with a reason (intra-EU B2B reverse charge, export outside the EU, an exempt activity) and then the notes should say why ("Inversión del sujeto pasivo", "Operación exenta art. 20 LIVA"…). Flag 0 % without a reason, or an unusual rate.
+4. Dates: issue date not in the future; the due date after the issue date, normally 0–90 days; a period mentioned in lines or notes should match the issue date (invoicing November work on a December date is normal; invoicing March work in November is not).
+5. Notes: typos, placeholder text left in ("[Madrid]", "XXX", "Lorem", "TODO", unfilled {{variables}}), mixed languages within one invoice, wording that sounds wrong to a client. Keep it short.
+6. Coherence: net × (1 + vat) ≈ total; a total wildly off the client's past invoices without a visible reason (new line, more hours).
+
+## How to answer
+- One entry per draft, with its exact id.
+- verdict: "ok" when you'd send it as it is; "attention" when it can go but something should be improved or double-checked; "stop" only for something that would embarrass the company or be legally wrong (wrong VAT without a reason, an obvious price typo, placeholder text, a total that doesn't add up).
+- points: 0–3 short, concrete sentences (≤ 18 words each), most important first, each saying what to change ("Pon el periodo en la línea: «Consultoría · noviembre 2026»."). For "ok" give no points, or one useful tip at most. Don't restate the amounts or the flags; don't give generic advice ("revisa la factura"); don't invent facts you can't see.
+- summary: one sentence for the whole batch (e.g. "8 de 10 listas; dos con IVA al 0 % sin motivo.").
+- Write in the language you are asked to. Use the client's and the lines' own words when you quote them.`;
+const REVIEW_TOOL = {
+  name: "review",
+  description: "Your review of the drafts: a verdict and up to three improvements per invoice, and one sentence for the batch.",
+  input_schema: {
+    type: "object",
+    properties: {
+      summary: { type: "string", description: "One sentence for the whole batch." },
+      invoices: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            verdict: { type: "string", enum: ["ok", "attention", "stop"] },
+            points: { type: "array", items: { type: "string" }, maxItems: 3 },
+          },
+          required: ["id", "verdict", "points"],
+        },
+      },
+    },
+    required: ["summary", "invoices"],
+  },
+};
+const rs = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const rn = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
+async function invoiceReview(b: any, meter: Spend[]) {
+  const list = (Array.isArray(b?.invoices) ? b.invoices : []).slice(0, 25);
+  if (!list.length) return { summary: "", invoices: [] };
+  const lang = ({ es: "Spanish", de: "German", nl: "Dutch" } as Record<string, string>)[String(b?.lang)] ?? "English";
+  const rows = list.map((i: any) => ({
+    id: rs(i.id, 60), n: rs(i.number, 30), client: rs(i.client, 80), client_tax: !!i.client_tax, issue: rs(i.issue, 10), due: rs(i.due, 10),
+    vat: rn(i.vat), net: rn(i.net), total: rn(i.total),
+    lines: (Array.isArray(i.lines) ? i.lines : []).slice(0, 25).map((l: any) => [rs(l?.[0], 100), rn(l?.[1]), rs(l?.[2], 8), rn(l?.[3])]),
+    notes: rs(i.notes, 400), past: (Array.isArray(i.past) ? i.past : []).slice(0, 4).map((x: any) => [rs(x?.[0], 10), rn(x?.[1])]),
+    flags: (Array.isArray(i.flags) ? i.flags : []).slice(0, 6).map((x: unknown) => rs(x, 100)),
+  }));
+  const ids = new Set(rows.map((r: any) => r.id));
+  const req = {
+    model: REVIEW_MODEL, max_tokens: 1800,
+    system: [{ type: "text", text: REVIEW_BRIEF, cache_control: { type: "ephemeral" } }],
+    tools: [REVIEW_TOOL], tool_choice: /haiku/i.test(REVIEW_MODEL) ? { type: "tool", name: REVIEW_TOOL.name } : { type: "auto" },
+    messages: [{ role: "user", content: `Write in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}. Issuer: ${rs(b?.issuer, 80) || "—"}.\nDrafts:\n${JSON.stringify(rows)}` }] as any[],
+  };
+  let out = await claude(meter, req);
+  const toolOf = (o: any) => (o?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === REVIEW_TOOL.name)?.input;
+  if (!toolOf(out)) out = await claude(meter, { ...req, messages: [...req.messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: "Now answer with exactly one call to the review tool." }] });
+  const use = toolOf(out);
+  if (!use?.invoices) throw new Error("The AI gave no review — try again.");
+  const u = out?.usage ?? {};
+  return {
+    summary: rs(use.summary, 300),
+    invoices: (use.invoices as any[]).filter((x) => ids.has(String(x?.id))).map((x) => ({
+      id: String(x.id), verdict: ["ok", "attention", "stop"].includes(x.verdict) ? x.verdict : "attention",
+      points: (Array.isArray(x.points) ? x.points : []).slice(0, 3).map((p: unknown) => rs(p, 200)).filter(Boolean),
+    })),
+    model: out?.model ?? REVIEW_MODEL,
+    tokens: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0 },
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -363,6 +456,10 @@ Deno.serve(async (req) => {
     if (!allow?.allowed) {
       const lim = allow?.reason === "limit";
       return json({ error: lim ? "Your company has used this month's AI allowance. It starts again next month." : "AI isn't switched on for your company.", code: lim ? "ai_limit" : "ai_off", allowance: allow ?? null }, 402);
+    }
+    if (action === "invoice_review") {
+      feature = "invoice_review";
+      return json(await invoiceReview(b, meter));
     }
     if (action === "blueprint_improve") {
       feature = "invoice_blueprint";
