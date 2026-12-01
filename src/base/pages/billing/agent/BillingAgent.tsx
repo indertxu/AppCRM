@@ -16,7 +16,7 @@ import { fmtDate, money, money0, type BClient, type Draft, type InvLine, type In
 import { loadFlowsAll, loadMkTemplates, type BillFlow, type Blueprint, type Entity, type MkTpl } from "../flows/flowsApi";
 import { EntMark, I, Ico } from "../flows/flowsUi";
 import "../flows/BillingFlows.css";
-import AgentSetup from "./AgentSetup";
+import AgentSetup, { Stepper } from "./AgentSetup";
 import {
   AGENT_EMPTY, RULE_META, applyFixes, askAgent, findingText, fixText, loadAgent, loadRuns, planOf, ruleName, rulesOf, runAgent, saveAgent, scheduleText,
   type Agent, type AgentFix, type Item, type Op, type RuleKey, type Run, type Step,
@@ -296,8 +296,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                       {g.k === "deviation" && (
                         <span className="bag-cap">
                           <span>Within</span>
-                          <input type="number" min={1} max={300} value={capPct ?? devPct} onChange={(e) => setCapPct(Math.max(1, Number(e.target.value) || devPct))} />
-                          <span>%</span>
+                          <Stepper value={capPct ?? devPct} min={1} max={300} step={5} unit="%" onChange={setCapPct} />
                           <button className="bag-btn is-sm is-lime" disabled={!!doing} onClick={() => quick([{ op: "cap", pct: capPct ?? devPct, scope: { rules: ["deviation"] } }], `Scale the drafts more than ${capPct ?? devPct}% off their client's usual, so they deviate ${capPct ?? devPct}%?`)}><Ico d={WAND} s={13} />Bring them in</button>
                         </span>
                       )}

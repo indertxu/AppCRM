@@ -9,6 +9,9 @@
    Each "New …" opens the same editor as Billing › Workflows, on top of this one.
    ===================================================================== */
 import { useMemo, useState } from "react";
+import DatePicker from "../../../framework/DatePicker";
+import TimePicker from "../../../framework/TimePicker";
+import { NumInput } from "../../../framework/NumInput";
 import type { MailAcct } from "../../../../components/api/marketingHub";
 import type { BClient } from "../billingApi";
 import { BlueprintEditor } from "../flows/BillingFlows";
@@ -22,6 +25,38 @@ const BOT = "M12 8V4H8M4 12a8 8 0 0 1 8-8M8 14h.01M16 14h.01M5 10h14a2 2 0 0 1 2
 const okMail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
 const fits = (f: BillFlow, cid: string) => (f.audience.mode === "all" ? true : f.audience.mode === "only" ? f.audience.client_ids.includes(cid) : !f.audience.client_ids.includes(cid));
 const TRIG_TXT: Record<string, string> = { billing_day: "On billing day", issued: "When marked sent", before_due: "Before it's due", overdue: "When overdue" };
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayISO = () => iso(new Date());
+const tomorrowISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return iso(d); };
+/** The next date (today included) on weekday i (0 = Monday). */
+const nextDow = (i: number) => { const d = new Date(); d.setDate(d.getDate() + ((i - ((d.getDay() + 6) % 7) + 7) % 7)); return iso(d); };
+/** The next date (today included) on day n of the month. */
+const nextDom = (n: number) => { const d = new Date(); if (d.getDate() > n) d.setMonth(d.getMonth() + 1, 1); d.setDate(n); return iso(d); };
+const WD_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WD_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MODES: [Schedule["mode"], string, string, string][] = [
+  ["manual", "When I ask", "Press Run in the app", I.play],
+  ["once", "Once", "On a day you pick", I.cal],
+  ["weekly", "Every week", "Same day and time", I.flow],
+  ["monthly", "Every month", "Same day of the month", I.cal],
+];
+
+/** − value + : a number you nudge or type, with its unit. */
+export function Stepper({ value, onChange, min, max, step = 1, unit }: { value: number; onChange: (v: number) => void; min: number; max: number; step?: number; unit?: string }) {
+  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step));
+  return (
+    <span className="ags-step">
+      <button type="button" onClick={() => onChange(clamp(value - step))} disabled={value <= min} aria-label="Less">−</button>
+      <span className="ags-step-v">
+        {unit === "€" && <em>€</em>}
+        <NumInput value={value} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v))); }} inputMode="numeric" style={{ width: `${Math.max(2, String(value).length) + 1}ch` }} />
+        {unit && unit !== "€" && <em>{unit}</em>}
+      </span>
+      <button type="button" onClick={() => onChange(clamp(value + step))} disabled={value >= max} aria-label="More">+</button>
+    </span>
+  );
+}
 
 export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes, clients, siteOf, meEmail, onReload, onSave, onClose, toast }: {
   init: Agent; exists: boolean; ents: Entity[]; bps: Blueprint[]; flows: BillFlow[]; tpls: MkTpl[]; boxes: MailAcct[]; clients: BClient[];
@@ -91,7 +126,19 @@ export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes
     set({ report_to: [...new Set([...a.report_to, ...xs])] }); setTo("");
   };
   const setSched = (p: Partial<Schedule>) => set({ schedule: { ...sched, ...p } });
-  const defAt = () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T09:00`; };
+  // the schedule, in parts: day (once), weekday (weekly), day of the month (monthly), time
+  const sAt = sched.at ? new Date(sched.at) : null;
+  const sDate = sched.at ? sched.at.slice(0, 10) : "";
+  const sTime = sched.at ? sched.at.slice(11, 16) : "09:00";
+  const sDow = sAt ? (sAt.getDay() + 6) % 7 : -1;
+  const sDom = sAt ? sAt.getDate() : -1;
+  const setAtParts = (d: string, t: string) => setSched({ at: `${d}T${t || "09:00"}` });
+  const pickMode = (m: Schedule["mode"]) => {
+    if (m === "manual") return setSched({ mode: m });
+    const t = sTime || "09:00";
+    const d = m === "weekly" ? nextDow(sDow >= 0 ? sDow : 0) : m === "monthly" ? nextDom(sDom > 0 && sDom <= 28 ? sDom : 1) : sDate && sDate >= todayISO() ? sDate : tomorrowISO();
+    setSched({ mode: m, at: `${d}T${t}` });
+  };
 
   const side = (
     <div className="ags-side">
@@ -103,7 +150,7 @@ export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes
         <li className={bp ? "is-ok" : ""}><Ico d={bp ? I.check : I.doc} s={13} /><span>Looking like <b>{bp ? bp.name : "…"}</b></span></li>
         <li className={box ? "is-ok" : ""}><Ico d={box ? I.check : I.flow} s={13} /><span><b>{`${covered} of ${clients.length}`}</b> clients have a workflow; the rest go from <b>{box?.email ?? "…"}</b></span></li>
         <li className="is-ok"><Ico d={I.check} s={13} /><span>Checks <b>{`${nOn} rules`}</b>{rules.deviation.on ? <> · flags more than <b>{`${rules.deviation.pct}%`}</b> off the usual</> : null}</span></li>
-        <li className={a.report_to.length ? "is-ok" : ""}><Ico d={a.report_to.length ? I.check : I.mail} s={13} /><span>Reports to <b>{a.report_to[0] ?? "…"}</b>{a.report_to.length > 1 ? ` +${a.report_to.length - 1}` : ""} · {scheduleText(sched, nx)}</span></li>
+        <li className={a.report_to.length ? "is-ok" : ""}><Ico d={a.report_to.length ? I.check : I.mail} s={13} /><span>Reports to <b>{a.report_to[0] ?? "nobody yet"}</b>{a.report_to.length > 1 ? ` +${a.report_to.length - 1}` : ""} · {scheduleText(sched, nx)}</span></li>
       </ul>
     </div>
   );
@@ -183,56 +230,89 @@ export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes
           </div>
         )}
         {at === 3 && (
-          <div className="ags-rules">
-            {RULE_META.map((r) => {
-              const cfg = rules[r.k];
-              return (
-                <div key={r.k} className={`ags-rule ${cfg.on ? "is-on" : ""}`}>
-                  <span className="ags-rule-ic"><Ico d={r.icon} s={15} /></span>
-                  <span className="ags-rule-t">
-                    <b>{r.t}{r.locked && <em>always on</em>}</b>
-                    <small>{r.d}</small>
-                    {r.fixes && <small className="ags-rule-fx"><Ico d={I.spark} s={11} />{r.fixes}</small>}
+          <div className="ags-col">
+            <div className="ags-rtop">
+              <span className="ags-rtop-n"><b>{nOn}</b>{` of ${RULE_META.length} rules on`}</span>
+              <span className="ags-rtop-k"><i className="is-fx"><Ico d={I.spark} s={10} /></i>the agent can fix it</span>
+              <span className="ags-sp" />
+              {nOn < RULE_META.length && <button className="ags-ghost" onClick={() => set({ rules: Object.fromEntries(RULE_META.map((r) => [r.k, { ...(a.rules[r.k] ?? {}), on: true }])) })}>Turn all on</button>}
+            </div>
+            <div className="ags-rgrid">
+              {RULE_META.map((r) => {
+                const cfg = rules[r.k];
+                return (
+                  <div key={r.k} className={`ags-rc ${cfg.on ? "is-on" : ""}`}>
+                    <div className="ags-rc-h">
+                      <span className="ags-rc-ic"><Ico d={r.icon} s={15} /></span>
+                      <b>{r.t}</b>
+                      {r.locked ? <em className="ags-lock">Always on</em>
+                        : <button className={`ags-sw ${cfg.on ? "is-on" : ""}`} role="switch" aria-checked={cfg.on} onClick={() => setRule(r.k, { on: !cfg.on })} aria-label={r.t}><i /></button>}
+                    </div>
+                    <p>{r.d}</p>
                     {cfg.on && r.params && (
-                      <span className="ags-params">
+                      <div className="ags-pp">
                         {r.params.map((p) => p.kind === "bool" ? (
-                          <label key={p.key} className="ags-chk"><input type="checkbox" checked={!!cfg[p.key]} onChange={(e) => setRule(r.k, { [p.key]: e.target.checked })} />{p.label}</label>
+                          <button key={p.key} className={`ags-pp-b ${cfg[p.key] ? "is-on" : ""}`} role="switch" aria-checked={!!cfg[p.key]} onClick={() => setRule(r.k, { [p.key]: !cfg[p.key] })}>
+                            <span className="ags-tk"><Ico d={I.check} s={11} /></span>{p.label}
+                          </button>
                         ) : (
-                          <label key={p.key} className="ags-num"><span>{p.label}</span>
-                            <input type="number" min={p.min} max={p.max} step={p.step ?? 1} value={Number(cfg[p.key])} onChange={(e) => setRule(r.k, { [p.key]: Math.min(p.max, Math.max(p.min, Number(e.target.value) || p.min)) })} />
-                            {p.unit && <em>{p.unit}</em>}
-                          </label>
+                          <div key={p.key} className="ags-pp-r">
+                            <span>{p.label}</span>
+                            <Stepper value={Number(cfg[p.key])} min={p.min} max={p.max} step={p.step ?? 1} unit={p.unit} onChange={(v) => setRule(r.k, { [p.key]: v })} />
+                          </div>
                         ))}
-                      </span>
+                      </div>
                     )}
-                  </span>
-                  <button className={`bf-sw ${cfg.on ? "is-on" : ""}`} role="switch" aria-checked={cfg.on} disabled={r.locked} onClick={() => setRule(r.k, { on: !cfg.on })} aria-label={r.t}><i /></button>
-                </div>
-              );
-            })}
+                    {r.fixes && <span className="ags-rc-fx"><Ico d={I.spark} s={11} />{r.fixes}</span>}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
         {at === 4 && (
-          <div className="ags-col">
-            <div className="ags-sub"><b>Who gets it</b><small>{`From ${box?.email ?? "the agent's mailbox"}. It's also always in the app.`}</small></div>
-            <div className="ags-to">
-              {a.report_to.map((m) => <span key={m} className="ags-chip">{m}<button onClick={() => set({ report_to: a.report_to.filter((x) => x !== m) })} aria-label="Remove"><Ico d={I.x} s={11} /></button></span>)}
-              <input value={to} placeholder={a.report_to.length ? "Add someone…" : "name@company.com"} onChange={(e) => setTo(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTo(); } }} onBlur={addTo} />
-            </div>
-            <div className="ags-sub"><b>When it runs</b><small>Besides whenever you press Run in the app.</small></div>
-            <div className="ags-modes" role="radiogroup">
-              {([["manual", "Only when I ask", I.play], ["once", "Once, on a date", I.cal], ["weekly", "Every week", I.flow], ["monthly", "Every month", I.cal]] as [Schedule["mode"], string, string][]).map(([m, l, ic]) => (
-                <button key={m} role="radio" aria-checked={sched.mode === m} className={sched.mode === m ? "is-on" : ""} onClick={() => setSched({ mode: m, at: m === "manual" ? sched.at : sched.at || defAt() })}><Ico d={ic} s={15} />{l}</button>
-              ))}
-            </div>
-            {sched.mode !== "manual" && (
-              <label className="ags-when">
-                <span>{sched.mode === "once" ? "On" : sched.mode === "weekly" ? "Starting" : "Starting"}</span>
-                <input type="datetime-local" value={sched.at ?? ""} onChange={(e) => setSched({ at: e.target.value })} />
-                <em className={schedOk ? "" : "is-warn"}>{schedOk ? scheduleText(sched, nx) : "That date has passed"}</em>
-              </label>
-            )}
+          <div className="ags-col is-report">
+            <section className="ags-blk">
+              <div className="ags-blk-h"><span className="ags-blk-ic"><Ico d={I.mail} s={15} /></span><span><b>Who gets it</b><small>{`Sent from ${box?.email ?? "the agent's mailbox"} — and always in the app.`}</small></span></div>
+              <div className="ags-to">
+                {a.report_to.map((m) => <span key={m} className="ags-chip"><span className="ags-chip-av">{m[0]?.toUpperCase()}</span>{m}<button onClick={() => set({ report_to: a.report_to.filter((x) => x !== m) })} aria-label="Remove"><Ico d={I.x} s={11} /></button></span>)}
+                <input value={to} placeholder={a.report_to.length ? "Add someone…" : "name@company.com"} onChange={(e) => setTo(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTo(); } }} onBlur={addTo} />
+              </div>
+              {meEmail && !a.report_to.includes(meEmail) && <button className="ags-ghost is-add" onClick={() => set({ report_to: [...a.report_to, meEmail] })}><Ico d={I.plus} s={12} />{`Add me (${meEmail})`}</button>}
+            </section>
+            <section className="ags-blk">
+              <div className="ags-blk-h"><span className="ags-blk-ic"><Ico d={I.cal} s={15} /></span><span><b>When it runs</b><small>Besides every time you press Run in the app.</small></span></div>
+              <div className="ags-modes" role="radiogroup">
+                {MODES.map(([m, l, sub, ic]) => (
+                  <button key={m} role="radio" aria-checked={sched.mode === m} className={sched.mode === m ? "is-on" : ""} onClick={() => pickMode(m)}>
+                    <span className="ags-mode-ic"><Ico d={ic} s={15} /></span><b>{l}</b><small>{sub}</small><i className="ags-tick"><Ico d={I.check} s={11} /></i>
+                  </button>
+                ))}
+              </div>
+              {sched.mode !== "manual" && (
+                <div className="ags-when">
+                  {sched.mode === "once" && (
+                    <div className="ags-when-r"><span>Day</span><DatePicker value={sDate} onChange={(d) => setAtParts(d, sTime)} minDate={todayISO()} placeholder="Pick a day" /></div>
+                  )}
+                  {sched.mode === "weekly" && (
+                    <div className="ags-when-r"><span>Day</span>
+                      <div className="ags-days">{WD_SHORT.map((w, i) => <button key={w} className={sDow === i ? "is-on" : ""} onClick={() => setAtParts(nextDow(i), sTime)} aria-label={WD_LONG[i]}>{w}</button>)}</div>
+                    </div>
+                  )}
+                  {sched.mode === "monthly" && (
+                    <div className="ags-when-r is-top"><span>Day of the month</span>
+                      <div className="ags-dom">{Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <button key={d} className={sDom === d ? "is-on" : ""} onClick={() => setAtParts(nextDom(d), sTime)}>{d}</button>)}</div>
+                    </div>
+                  )}
+                  <div className="ags-when-r"><span>Time</span><TimePicker value={sTime} onChange={(t) => setAtParts(sDate || todayISO(), t)} step={15} quick={["08:00", "09:00", "12:00", "18:00"]} ariaLabel="Time" /></div>
+                  <div className={`ags-next ${schedOk ? "" : "is-warn"}`}>
+                    <Ico d={schedOk ? I.cal : I.alert} s={15} />
+                    {schedOk && nx ? <span>Next report <b>{new Date(nx).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</b></span> : <span>That moment has passed — pick a later one</span>}
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
         )}
       </Wizard>

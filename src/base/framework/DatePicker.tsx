@@ -28,6 +28,7 @@ interface Props {
   placeholder?: string;
   weekMode?: boolean;              // highlight whole week, return Monday
   maxDate?: string;                // disable days after this (e.g. today)
+  minDate?: string;                // disable days before this (BASE 2026-12-01: the billing agent's "once" date)
   hideTrigger?: boolean;           // don't render the built-in button
   open?: boolean;                  // controlled open (with hideTrigger)
   onOpenChange?: (open: boolean) => void;
@@ -46,7 +47,7 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 const POP_W = 312;
 const POP_H = 448;
 
-export default function DatePicker({ value, onChange, placeholder = "Select date", weekMode = false, maxDate, hideTrigger = false, open: openProp, onOpenChange, anchorRef }: Props) {
+export default function DatePicker({ value, onChange, placeholder = "Select date", weekMode = false, maxDate, minDate, hideTrigger = false, open: openProp, onOpenChange, anchorRef }: Props) {
   const selected = parseISO(value);
   const [openState, setOpenState] = useState(false);
   const open = openProp !== undefined ? openProp : openState;
@@ -107,7 +108,8 @@ export default function DatePicker({ value, onChange, placeholder = "Select date
   const today = new Date();
   const maxD = maxDate ? parseISO(maxDate) : null;
   const sameDay = (a: Date | null, b: Date) => !!a && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  const isDisabled = (d: Date) => !!(maxD && d > maxD);
+  const minD = minDate ? parseISO(minDate) : null;
+  const isDisabled = (d: Date) => !!(maxD && d > maxD) || !!(minD && d < minD);
 
   // Six full weeks, Monday first, with the neighbouring months' days filled in.
   const start = mondayOf(new Date(y, m, 1));
