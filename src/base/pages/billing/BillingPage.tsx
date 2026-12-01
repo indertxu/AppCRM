@@ -20,6 +20,7 @@ import { useAuth } from "../../../components/api/AuthProvider";
 import InvoiceModal, { IC } from "./InvoiceModal";
 import ExportModal from "./ExportModal";
 import ReadyToSend from "./ReadyToSend";
+import BillingAgent from "./agent/BillingAgent";
 import BillingFlows from "./flows/BillingFlows";
 import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
 import { ColumnHead } from "../../framework/ColumnHead";
@@ -39,7 +40,7 @@ import "./BillingModern.css";
 import "./BillingModals.css";
 import { PicOr } from "../../framework/avatars";
 
-type View = "invoices" | "toinvoice" | "time" | "workflows";
+type View = "invoices" | "toinvoice" | "time" | "workflows" | "agent";
 
 const Ico = ({ d, s = 16 }: { d: string; s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -49,11 +50,12 @@ const V_ICON: Record<View, string> = {
   toinvoice: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
   time: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   workflows: "M5 3v6M5 15v6M5 9a3 3 0 0 0 3 3h8a3 3 0 0 1 3 3v6M19 3v6",
+  agent: "M12 8V4H8M4 12a8 8 0 0 1 8-8M8 14h.01M16 14h.01M5 10h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z",
 };
-const V_LABEL: Record<View, string> = { invoices: "Invoiced", toinvoice: "To invoice", time: "Logged", workflows: "Workflows" };
+const V_LABEL: Record<View, string> = { invoices: "Invoiced", toinvoice: "To invoice", time: "Logged", workflows: "Workflows", agent: "Agent" };
 /* BASE: "Logged" (was "Time") — what was logged for clients in the Calendar: hours of a service, or products shipped. */
 // BASE 2026-11-30 · "To invoice" is the first tab, so it opens by default (?view=invoices still opens Invoiced)
-const viewOf = (v: string | null): View => (v === "invoices" || v === "invoiced" ? "invoices" : v === "time" ? "time" : v === "workflows" ? "workflows" : "toinvoice");
+const viewOf = (v: string | null): View => (v === "invoices" || v === "invoiced" ? "invoices" : v === "time" ? "time" : v === "workflows" ? "workflows" : v === "agent" ? "agent" : "toinvoice");
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 const HUE = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
@@ -89,6 +91,9 @@ export default function BillingPage() {
   const [exporting, setExporting] = useState<Invoice[] | null>(null);
   /** BASE 2026-12-01 · "Send invoices": every draft checked by rules, sent in one go. */
   const [sending, setSending] = useState(false);
+  // the billing agent's "Review & send": only its ready drafts, from its mailbox
+  const [sendIds, setSendIds] = useState<string[] | null>(null);
+  const [sendBox, setSendBox] = useState<string | null>(null);
   /** Each list: its filters / sort (remembered here), its saved views and its columns (kept with your profile). */
   const [invView, setInvView] = useStoredView("bz.inv.view", emptyView([{ key: "issue_date", dir: "desc" }]));
   const [toView, setToView] = useStoredView("bz.to.view", emptyView([{ key: "date", dir: "desc" }]));
@@ -295,7 +300,7 @@ export default function BillingPage() {
   }, [timeRows, q, timeFields, timeView]);
   const tMonth = `${MONTHS[tAnchor.getMonth()]} ${tAnchor.getFullYear()}`;
 
-  const isList = view !== "workflows";
+  const isList = view !== "workflows" && view !== "agent";
   const T = view === "invoices" ? 0 : view === "toinvoice" ? 1 : 2;
   const fields = ([INV_FIELDS, TO_FIELDS, timeFields] as FField<any>[][])[T];
   const lview = [invView, toView, timeView][T];
@@ -437,6 +442,12 @@ export default function BillingPage() {
           </>
         )}
         {view === "workflows" && <BillingFlows clients={clients} invoices={invoices} siteOf={siteOf} active slotL={flowsL} slotR={flowsR} />}
+        {/* BASE 2026-12-01 · the billing agent (SQL 177) */}
+        {view === "agent" && (
+          <BillingAgent clients={clients} invoices={invoices} unbilled={unbilled ?? []} siteOf={siteOf} meEmail={session?.user?.email ?? ""}
+            fixDraft={fixDraft} workLines={workLines} reload={reload} onOpen={(inv) => void openInvoice(inv)}
+            onSend={(ids, box) => { setSendIds(ids); setSendBox(box); setSending(true); }} />
+        )}
         {view === "time" && (
           <>
             <BzKpis defs={TIME_KPIS(tCtx, tMonth)} rows={timeShown} prefKey={units ? "billingUnitsKpis" : "billingTimeKpis"} fallback={TIME_KPI_DEFAULT} ready={!!tWork} key={tMode} />
@@ -474,9 +485,9 @@ export default function BillingPage() {
           columns={[invCols, toCols, timeCols][T]} onColumns={saveCols} onClose={() => setColsOpen(false)} />
       )}
       {sending && invoices && (
-        <ReadyToSend drafts={drafts} all={invoices} clientOf={clientOf} unbilled={unbilled ?? []} nameOf={cnameOf} siteOf={siteOf}
+        <ReadyToSend drafts={sendIds ? drafts.filter((d) => sendIds.includes(d.id)) : drafts} all={invoices} defaultBox={sendBox} clientOf={clientOf} unbilled={unbilled ?? []} nameOf={cnameOf} siteOf={siteOf}
           fixDraft={fixDraft} workLines={workLines} reload={reload}
-          onOpen={(inv) => { setSending(false); void openInvoice(inv); }} onSent={() => void reload()} onClose={() => setSending(false)} />
+          onOpen={(inv) => { setSending(false); void openInvoice(inv); }} onSent={() => void reload()} onClose={() => { setSending(false); setSendIds(null); setSendBox(null); }} />
       )}
       {exporting && <ExportModal invoices={exporting} seller={seller} nameOf={nameOf} siteOf={siteOf} onSeller={setSeller} onClose={() => setExporting(null)} />}
       {open && (
@@ -944,7 +955,7 @@ function BzSwitch({ on, onPick, badge }: { on: View; onPick: (v: View) => void; 
     <div className="ob-nav">
       <div ref={box} className="ob-title is-open is-fixed" role="tablist" aria-label="Billing views">
         <span ref={light} className="ob-light" aria-hidden="true" />
-        {(["toinvoice", "invoices", "time", "workflows"] as View[]).map((v) => (
+        {(["toinvoice", "invoices", "time", "workflows", "agent"] as View[]).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={v === on} aria-label={V_LABEL[v]} title={V_LABEL[v]} className={v === on ? "is-on" : ""} onClick={() => onPick(v)}>
             <Ico d={V_ICON[v]} s={18} />
             {!!badge[v] && <i className="bz-sw-n">{badge[v]}</i>}

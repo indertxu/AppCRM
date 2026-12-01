@@ -65,9 +65,11 @@ interface Props {
   workLines: (entries: WorkEntry[], clientId: string | null) => InvLine[];
   reload: () => Promise<void>;
   onOpen: (inv: Invoice) => void; onSent: () => void; onClose: () => void;
+  /** The mailbox picked first for the ones no workflow covers (the billing agent's). */
+  defaultBox?: string | null;
 }
 
-export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled, nameOf, siteOf, fixDraft, workLines, reload, onOpen, onSent, onClose }: Props) {
+export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled, nameOf, siteOf, fixDraft, workLines, reload, onOpen, onSent, onClose, defaultBox }: Props) {
   // the drafts of this session: kept when they leave the page's list after being sent (they show "E-mailed"), refreshed when fixed
   const [drafts, setDrafts] = useState(draftsIn);
   useEffect(() => { setDrafts((ds) => ds.map((d) => draftsIn.find((x) => x.id === d.id) ?? d)); }, [draftsIn]);
@@ -155,7 +157,7 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
         if (got.size) { setRev(got); setSigs(sg); setRevAt(kept.at ?? null); }
         setFlows(fa?.flows ?? []); setEnts(fa?.entities ?? []);
         const mail = (mc?.mail ?? []).filter((b) => b.status !== "error");
-        setBoxes(mail); setFb(mail[0]?.id ?? null);
+        setBoxes(mail); setFb((defaultBox && mail.some((b) => b.id === defaultBox) ? defaultBox : mail[0]?.id) ?? null);
         setSeller(s ? { name: s.name, legal_name: s.name, tax_id: s.tax_id, street: s.street, postal_code: s.postal_code, city: s.city, iban: s.iban, email: s.email } : null);
         setLines(m);
       } catch (e) { setErr((e as Error).message); setLines(new Map()); }

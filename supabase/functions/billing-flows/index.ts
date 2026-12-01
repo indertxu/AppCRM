@@ -20,6 +20,11 @@
 //                                → { pdf: base64, name } — the PDF as the client gets it (a sample invoice
 //                                  when no invoiceId), for the blueprint preview and "Download PDF"
 //   test  { flowId, invoiceId? } caller's JWT — the workflow's e-mail + PDF, sent to the caller only
+//   send  { ids, sender_account }  caller's JWT — "Send invoices" in To invoice (BASE 2026-12-01)
+//   agent_run { email? }         caller's JWT — the billing agent checks every draft now (agent.ts) and stores the
+//                                report; email: true also e-mails it (BASE 2026-12-01, SQL 177)
+//   agent_due {}                 header x-cs-cron (pg_cron "base-billing-agent", every 10 min): the agents whose
+//                                next_run_at has come run and e-mail their report
 //
 // Triggers: billing_day (the invoices the cutoff made — drafts are sent and marked sent when the
 // workflow says so), issued (any invoice once marked sent), before_due N days, overdue N days.
@@ -32,6 +37,7 @@ import { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, r
 import fontkit from "https://esm.sh/@pdf-lib/fontkit@1.1.1";
 import { GALLERY } from "./gallery.ts";
 import { FONTS } from "./fonts.ts";
+import { checkAll, nextRun, reportHtml, rulesOf, type AClient, type AData, type AInv, type ALine, type AWork } from "./agent.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -1007,6 +1013,110 @@ async function runFlows(only: { tenant?: string; id?: string }): Promise<{ sent:
   return out;
 }
 
+
+/* ---------- BASE 2026-12-01 · the billing agent (SQL 177, agent.ts): data, a run, the report e-mail ---------- */
+const addrOf = (a: any): string => {
+  if (!a) return "";
+  if (typeof a === "string") return a;
+  return [[a.street, a.number ?? a.addr_number].filter(Boolean).join(" "), [a.postal_code ?? a.zip, a.city].filter(Boolean).join(" "), a.country].filter(Boolean).join(", ");
+};
+async function agentData(tenant: string, agent: any): Promise<{ data: AData; ctx: Ctx }> {
+  const plan = await planOf(tenant);
+  const keep = keepFor(plan);
+  const yearAgo = dayAdd(today(), -400);
+  const [{ data: dr }, { data: pa }, { data: cl }, { data: fl }, { data: acc }, c] = await Promise.all([
+    (await invoiceQuery(tenant)).eq("status", "draft").limit(2000),
+    (await invoiceQuery(tenant)).in("status", ["sent", "paid", "void"]).gte("issue_date", yearAgo).limit(8000),
+    admin.from("clients").select("id, name, legal_name, vat_number, address, payment_days, taxed, tax_rate, contacts, company_id").eq("tenant_id", tenant).limit(5000),
+    admin.from("base_billing_flows").select("id, name, trigger, status, audience, entity_id, sender_account").eq("tenant_id", tenant),
+    admin.from("connected_accounts").select("id, provider, services, status").eq("tenant_id", tenant),
+    ctxOf(tenant),
+  ]);
+  const drafts = ((dr ?? []) as Inv[]).filter(keep) as unknown as AInv[];
+  // the lines of the drafts
+  const lines = new Map<string, ALine[]>(drafts.map((d) => [d.id, []]));
+  const ids = drafts.map((d) => d.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await admin.from("invoice_lines").select("invoice_id, description, quantity, unit, unit_price, sort").in("invoice_id", ids.slice(i, i + 200)).order("sort");
+    ((data ?? []) as any[]).forEach((l) => lines.get(l.invoice_id)?.push({ invoice_id: l.invoice_id, description: l.description ?? "", quantity: Number(l.quantity) || 0, unit: l.unit ?? "", unit_price: Number(l.unit_price) || 0 }));
+  }
+  // clients, with their company's data when the client has none (as Billing does)
+  const cls = (cl ?? []) as any[];
+  const coIds = [...new Set(cls.map((x) => x.company_id).filter(Boolean))];
+  const cos: Record<string, any> = {};
+  for (let i = 0; i < coIds.length; i += 200) {
+    const { data } = await admin.from("companies").select("id, legal_name, vat_number, street, addr_number, postal_code, city, country, email").in("id", coIds.slice(i, i + 200));
+    ((data ?? []) as any[]).forEach((x) => { cos[x.id] = x; });
+  }
+  const clients = new Map<string, AClient>(cls.map((x) => {
+    const co = x.company_id ? cos[x.company_id] : null;
+    const contacts = Array.isArray(x.contacts) ? x.contacts : [];
+    const billing = contacts.find((k: any) => k?.billing) ?? contacts[0] ?? null;
+    return [x.id, {
+      id: x.id, name: x.name ?? "", legal_name: x.legal_name || co?.legal_name || x.name || "", vat: x.vat_number || co?.vat_number || "",
+      address: addrOf(x.address) || (co ? addrOf({ street: co.street, number: co.addr_number, postal_code: co.postal_code, city: co.city, country: co.country }) : ""),
+      email: billing?.email || co?.email || "", payment_days: Number(x.payment_days) || 30,
+      tax_rate: x.taxed === false ? 0 : x.tax_rate != null ? Number(x.tax_rate) : 21,
+    }];
+  }));
+  // work and shipments logged up to today and not on any invoice
+  const work: AWork[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data } = await admin.from("calendar_entries").select("id, client_id, entry_date, kind, start_min, end_min, billable")
+      .eq("tenant_id", tenant).in("kind", ["client_work", "shipment"]).is("invoice_id", null).not("client_id", "is", null)
+      .lte("entry_date", today()).neq("status", "cancelled").order("entry_date").range(from, from + 999);
+    ((data ?? []) as any[]).forEach((w) => work.push({ id: w.id, client_id: w.client_id, date: w.entry_date, kind: w.kind,
+      hours: Number(w.billable) || Math.max(0, ((Number(w.end_min) || 0) - (Number(w.start_min) || 0)) / 60) }));
+    if (!data || data.length < 1000) break;
+  }
+  const boxes = new Set(((acc ?? []) as any[]).filter((a) => ["google", "microsoft", "smtp"].includes(a.provider) && (a.services ?? []).includes("mail") && a.status !== "error").map((a) => a.id));
+  const bp = blueprintFor(c, agent?.blueprint_id);
+  return {
+    ctx: c,
+    data: {
+      drafts, lines, past: ((pa ?? []) as Inv[]).filter(keep) as unknown as AInv[], clients, work, flows: (fl ?? []) as any[],
+      entities: c.entities, seller: c.seller, agent: { entity_id: agent?.entity_id ?? null, sender_account: agent?.sender_account ?? null }, boxes,
+      lang: bp?.design?.lang === "en" ? "en" : "es",
+    },
+  };
+}
+
+/** One run of a company's agent: the report is stored; with `email` it's also sent to report_to from the agent's mailbox. */
+async function agentRun(tenant: string, o: { trigger: "manual" | "schedule"; email: boolean; by?: string | null; fallbackTo?: string | null }) {
+  const { data: ag } = await admin.from("base_billing_agent").select("*").eq("tenant_id", tenant).maybeSingle();
+  const agent = (ag ?? {}) as any;
+  const started = new Date().toISOString();
+  const { data: d, ctx } = await agentData(tenant, agent);
+  const { items, summary } = checkAll(d, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
+  let emailed: string[] = [], emailErr: string | null = null;
+  if (o.email) {
+    const to = ((agent.report_to ?? []) as string[]).map(cleanAddr).filter(okAddr);
+    if (!to.length && o.fallbackTo && okAddr(o.fallbackTo)) to.push(o.fallbackTo);
+    if (!agent.sender_account) emailErr = "The agent has no mailbox to send the report from.";
+    else if (!to.length) emailErr = "Nobody to send the report to.";
+    else {
+      const ent = entityFor(ctx, agent.entity_id);
+      const lang = d.lang;
+      const when = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: String(agent.schedule?.tz || "Europe/Madrid") }).format(new Date());
+      const url = agent.schedule?.app ? `${String(agent.schedule.app).replace(/\/$/, "")}/billing?view=agent` : null;
+      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang, summary, items, url, when });
+      const subject = lang === "es"
+        ? `Agente de facturación · ${summary.ready} listas, ${summary.check} por revisar${summary.blocked ? `, ${summary.blocked} bloqueadas` : ""}`
+        : `Billing agent · ${summary.ready} ready, ${summary.check} to review${summary.blocked ? `, ${summary.blocked} blocked` : ""}`;
+      const r = await sendVia(agent.sender_account, { to, cc: [], subject, html, from: null, attachments: [] });
+      if (r.ok) emailed = to; else emailErr = r.error;
+    }
+  }
+  const { data: run } = await admin.from("base_billing_agent_runs").insert({
+    tenant_id: tenant, trigger: o.trigger, started_at: started, finished_at: new Date().toISOString(), summary, items, emailed_to: emailed, email_error: emailErr, created_by: o.by ?? null,
+  }).select("*").single();
+  if (ag) await admin.from("base_billing_agent").update({ last_run_at: new Date().toISOString() }).eq("tenant_id", tenant);
+  // only the last 60 reports are kept
+  const { data: old } = await admin.from("base_billing_agent_runs").select("id").eq("tenant_id", tenant).order("started_at", { ascending: false }).range(60, 200);
+  if (old?.length) await admin.from("base_billing_agent_runs").delete().in("id", (old as any[]).map((x) => x.id));
+  return run;
+}
+
 /* ---------- requests ---------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -1021,8 +1131,29 @@ Deno.serve(async (req) => {
       return json(await runFlows({}));
     }
 
+    if (action === "agent_due") {
+      const key = req.headers.get("x-cs-cron") ?? "";
+      const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+      if (!key || !k || (k as any).key !== key) return json({ error: "Not allowed." }, 403);
+      const now = new Date();
+      const { data: due } = await admin.from("base_billing_agent").select("tenant_id, schedule, next_run_at").eq("enabled", true).lte("next_run_at", now.toISOString()).limit(20);
+      const out: { tenant: string; ok: boolean; error?: string }[] = [];
+      for (const a of (due ?? []) as any[]) {
+        // moved on first, so a failure doesn't fire every 10 minutes
+        await admin.from("base_billing_agent").update({ next_run_at: nextRun(a.schedule, now) }).eq("tenant_id", a.tenant_id);
+        try { const r: any = await agentRun(a.tenant_id, { trigger: "schedule", email: true }); out.push({ tenant: a.tenant_id, ok: !r?.email_error, error: r?.email_error ?? undefined }); }
+        catch (e) { out.push({ tenant: a.tenant_id, ok: false, error: errMsg(e) }); }
+      }
+      return json({ ran: out });
+    }
+
     const me = await caller(req);
     if (!me) return json({ error: "Sign in first." }, 401);
+
+    if (action === "agent_run") {
+      const run = await agentRun(me.tenant, { trigger: "manual", email: !!p.email, by: me.id, fallbackTo: me.email });
+      return json({ run });
+    }
 
     if (action === "run") {
       const { data: f } = await admin.from("base_billing_flows").select("id, tenant_id, status").eq("id", p.id).maybeSingle();

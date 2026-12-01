@@ -440,6 +440,95 @@ async function invoiceReview(b: any, meter: Spend[]) {
   };
 }
 
+/* ---------------------------------------------------------------------
+   Feature: agent_command — Billing › Agent (BASE 2026-12-01, SQL 177). The user tells the billing agent what to do in their
+   own words ("cap every invoice more than 25 % off at 25 %", "ignore the IBAN warning", "fix all the dates for Aurora").
+   The AI only TRANSLATES that into operations from a fixed list; the app shows them as a plan, the user approves, and the
+   app carries them out with plain code over the agent's last report. Haiku, cached brief, forced tool, tiny output.
+   --------------------------------------------------------------------- */
+const AGENT_BRIEF = `You turn a user's instruction to their billing agent into operations. The agent has just checked the company's draft invoices with rules and made a report; each draft has findings, each finding belongs to a rule. Answer with exactly one call to the \`plan\` tool.
+
+## Rules (keys)
+data (missing number, lines, e-mail, client, mailbox or company data) · dates (future issue date, due before issue, due date not the client's terms) · client (the client's tax ID / address missing on the invoice) · deviation (total far from the client's usual) · max_total (large amounts) · duplicate (same total lately) · unbilled (work logged and not invoiced) · vat (VAT unlike the client's) · vague (lines that don't say what's charged) · zero (lines at 0) · routing (no workflow covers the client) · iban (the company has no IBAN).
+
+## Operations
+- {"op":"fix","rules":[...]} — apply the agent's own fix for those rules' findings (empty rules = every fixable finding).
+- {"op":"cap","pct":25} — drafts whose total deviates more than pct % from the client's usual are scaled (all their prices, proportionally) so they deviate exactly pct %.
+- {"op":"ignore","rules":[...]} — leave those findings alone from now on, for the drafts in scope.
+- {"op":"set_vat","rate":21} · {"op":"set_due_days","days":30} · {"op":"set_issue_date","date":"YYYY-MM-DD"} — set it on the drafts in scope.
+- {"op":"rule","rule":"deviation","on":true,"params":{"pct":20}} — change how the agent checks from now on (params as the rule has: deviation pct/history/min, max_total amount, duplicate days, vague min, dates terms true/false).
+- {"op":"send"} — open the send panel with the drafts in scope that are ready.
+Each op may carry "scope": {"clients":[names as written in the report], "numbers":[...], "levels":["ready"|"check"|"blocked"], "min_total":n, "max_total":n, "rules":[keys: only drafts with a finding of these rules]}. No scope = every draft.
+
+## How to answer
+- Use only these operations; several are fine, in the order to apply them. Never invent invoices or numbers.
+- reply: one short sentence, in the user's language, saying what will happen (it's shown above the plan, which the user approves).
+- If the instruction can't be done with these operations, return no ops and say so in reply, suggesting the closest thing that can.`;
+const AGENT_TOOL = {
+  name: "plan",
+  description: "The operations that carry out the user's instruction, and one sentence saying what will happen.",
+  input_schema: {
+    type: "object",
+    properties: {
+      reply: { type: "string" },
+      ops: {
+        type: "array", maxItems: 8,
+        items: {
+          type: "object",
+          properties: {
+            op: { type: "string", enum: ["fix", "cap", "ignore", "set_vat", "set_due_days", "set_issue_date", "rule", "send"] },
+            rules: { type: "array", items: { type: "string" } }, pct: { type: "number" }, rate: { type: "number" }, days: { type: "integer" }, date: { type: "string" },
+            rule: { type: "string" }, on: { type: "boolean" }, params: { type: "object" },
+            scope: { type: "object", properties: { clients: { type: "array", items: { type: "string" } }, numbers: { type: "array", items: { type: "string" } },
+              levels: { type: "array", items: { type: "string" } }, min_total: { type: "number" }, max_total: { type: "number" }, rules: { type: "array", items: { type: "string" } } } },
+          },
+          required: ["op"],
+        },
+      },
+    },
+    required: ["reply", "ops"],
+  },
+};
+const AGENT_RULE_KEYS = ["data", "dates", "client", "deviation", "max_total", "duplicate", "unbilled", "vat", "vague", "zero", "routing", "iban"];
+async function agentCommand(b: any, meter: Spend[]) {
+  const text = rs(b?.text, 600);
+  if (!text) return { reply: "", ops: [] };
+  const lang = ({ es: "Spanish", de: "German", nl: "Dutch" } as Record<string, string>)[String(b?.lang)] ?? "English";
+  const ctx = {
+    by_rule: b?.by_rule && typeof b.by_rule === "object" ? b.by_rule : {},
+    clients: (Array.isArray(b?.clients) ? b.clients : []).slice(0, 120).map((x: unknown) => rs(x, 60)),
+    rules: b?.rules && typeof b.rules === "object" ? b.rules : {},
+  };
+  const req = {
+    model: REVIEW_MODEL, max_tokens: 900,
+    system: [{ type: "text", text: AGENT_BRIEF, cache_control: { type: "ephemeral" } }],
+    tools: [AGENT_TOOL], tool_choice: /haiku/i.test(REVIEW_MODEL) ? { type: "tool", name: AGENT_TOOL.name } : { type: "auto" },
+    messages: [{ role: "user", content: `Reply in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}.\nReport: ${JSON.stringify(ctx)}\nInstruction: ${text}` }] as any[],
+  };
+  const out = await claude(meter, req);
+  const use = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === AGENT_TOOL.name)?.input;
+  if (!use) throw new Error("The agent didn't understand that — try saying it another way.");
+  const keys = (xs: unknown) => (Array.isArray(xs) ? xs : []).map(String).filter((k) => AGENT_RULE_KEYS.includes(k));
+  const ops = (Array.isArray(use.ops) ? use.ops : []).slice(0, 8).map((o: any) => {
+    const sc = o?.scope && typeof o.scope === "object" ? o.scope : {};
+    const scope = {
+      clients: (Array.isArray(sc.clients) ? sc.clients : []).map((x: unknown) => rs(x, 60)).filter(Boolean).slice(0, 50),
+      numbers: (Array.isArray(sc.numbers) ? sc.numbers : []).map((x: unknown) => rs(x, 30)).filter(Boolean).slice(0, 100),
+      levels: (Array.isArray(sc.levels) ? sc.levels : []).map(String).filter((x: string) => ["ready", "check", "blocked"].includes(x)),
+      min_total: Number.isFinite(Number(sc.min_total)) && sc.min_total !== null && sc.min_total !== undefined ? Number(sc.min_total) : undefined,
+      max_total: Number.isFinite(Number(sc.max_total)) && sc.max_total !== null && sc.max_total !== undefined ? Number(sc.max_total) : undefined,
+      rules: keys(sc.rules),
+    };
+    return {
+      op: String(o?.op ?? ""), rules: keys(o?.rules), pct: Number(o?.pct) || undefined, rate: Number.isFinite(Number(o?.rate)) ? Number(o.rate) : undefined,
+      days: Number.isInteger(o?.days) ? o.days : undefined, date: /^\d{4}-\d{2}-\d{2}$/.test(String(o?.date ?? "")) ? String(o.date) : undefined,
+      rule: AGENT_RULE_KEYS.includes(String(o?.rule)) ? String(o.rule) : undefined, on: typeof o?.on === "boolean" ? o.on : undefined,
+      params: o?.params && typeof o.params === "object" ? o.params : undefined, scope,
+    };
+  }).filter((o: any) => ["fix", "cap", "ignore", "set_vat", "set_due_days", "set_issue_date", "rule", "send"].includes(o.op));
+  return { reply: rs(use.reply, 300), ops, model: out?.model ?? REVIEW_MODEL };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -488,6 +577,10 @@ Deno.serve(async (req) => {
     if (action === "invoice_review") {
       feature = "invoice_review";
       return json(await invoiceReview(b, meter));
+    }
+    if (action === "agent_command") {
+      feature = "agent_command";
+      return json(await agentCommand(b, meter));
     }
     if (action === "blueprint_improve") {
       feature = "invoice_blueprint";

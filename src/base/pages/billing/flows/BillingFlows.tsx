@@ -890,7 +890,8 @@ function VarPalette({ onPick, target, sample }: { onPick: (k: string) => void; t
   );
 }
 
-function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast }: {
+/** BASE 2026-12-01: exported — the billing agent's setup opens it too. */
+export function BlueprintEditor({ init, ent, usedBy, onClose, onSaved, onDeleted, toast }: {
   init: Partial<Blueprint>; ent: Entity | null; usedBy: number; onClose: () => void; onSaved: (b: Blueprint, def: boolean) => void | Promise<void>; onDeleted: () => void | Promise<void>; toast: (t: string) => void;
 }) {
   const [b, setB] = useState<Partial<Blueprint>>(() => ({ ...init, design: { ...DESIGN_DEFAULT, ...(init.design ?? {}) } }));
