@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 10:30 · Base · Undone: "one rhythm and the same bar" (10:25)
+- files: src/base/pages/orbit/OrbitModern.css, src/base/pages/billing/BillingModern.css, src/base/pages/growth/campaigns/MarketingOverview.css
+- The user didn't like it: the three files are back as they were before 10:25 (Orbit, Billing and Growth spacing and Growth's bar / background as before).
+- deploy: written to the Mac (front-end only).
+
 ### 2026-12-01 10:25 · Base · Orbit / Growth / Billing: one rhythm and the same bar
 - files: src/base/pages/orbit/OrbitModern.css, src/base/pages/billing/BillingModern.css, src/base/pages/growth/campaigns/MarketingOverview.css
 - Asked by the user ("too much space between the toolbar and the page", "the background behind the bar isn't the same"). Every page now: the white bar 12 px from the top, 12 px to the content (was 6 / 10 / 14 px on top and 18–20 px under it, depending on the page / Orbit tab).

@@ -359,8 +359,3 @@ html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn.is-active { background: 
 
 /* BASE 2026-12-01 · the figures line up with the bar above (both edges), as in Billing */
 html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis { padding-left: 42px; padding-right: 42px; }
-/* BASE 2026-12-01 · one rhythm on every page (Orbit, Growth, Billing): the bar 12 px from the top, 12 px to what's under it */
-html .ob-stage :is(.ct, .co) { padding-top: 12px !important; }
-html .ob-stage :is(.ct-head, .co-head) { margin-bottom: 12px !important; }
-html .ob-stage .cl.cl-ov.fh.cl-mod > .cl-bar { margin-top: 12px !important; margin-bottom: 12px !important; }
-html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis { padding-top: 0 !important; }

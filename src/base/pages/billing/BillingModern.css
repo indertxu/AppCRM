@@ -569,7 +569,3 @@
 /* BASE 2026-11-30 · Invoiced / To invoice: head and values of a column share one left edge (BzList "lefty" writes the paddings) */
 .bz.bm .bz-scroll.is-lefty .ch-cell.is-c .fx-sort { margin: -2px -4px; }
 .bz.bm .bz-scroll.is-lefty .bz-lrow > .is-c { white-space: nowrap; }
-
-/* BASE 2026-12-01 · one rhythm on every page (Orbit, Growth, Billing): the bar 12 px from the top, 12 px to what's under it */
-.bz.bm { padding-top: 12px !important; }
-.bz.bm .bz-head { margin-bottom: 12px !important; }
