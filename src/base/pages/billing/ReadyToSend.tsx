@@ -58,6 +58,8 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
   const [rev, setRev] = useState<AiReview | null>(null);
   const [revBusy, setRevBusy] = useState(false);
   const [revErr, setRevErr] = useState<string | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const flip = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) close(); };
@@ -97,6 +99,13 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
     setSel((s) => s === null ? new Set(checks.filter((c) => c.level === "ready").map((c) => c.inv.id)) : new Set([...s].filter((id) => checks.find((c) => c.inv.id === id)?.level !== "blocked")));
   }, [checks]);
 
+  // a notice that every draft has (e.g. the company has no IBAN) is said once, above the list, not on every row
+  const common = useMemo(() => {
+    const live = (checks ?? []).filter((c) => !res?.get(c.inv.id)?.ok);
+    if (live.length < 2) return [] as { lv: "block" | "warn"; t: string }[];
+    return live[0].issues.filter((x) => live.every((c) => c.issues.some((y) => y.t === x.t)));
+  }, [checks, res]);
+  const own = (c: ReadyCheck) => c.issues.filter((x) => !common.some((y) => y.t === x.t));
   const aiOf = useMemo(() => new Map((rev?.invoices ?? []).map((x) => [x.id, x])), [rev]);
   const count = (l: ReadyLevel) => checks?.filter((c) => c.level === l).length ?? 0;
   const shown = (checks ?? []).filter((c) => tab === "all" || c.level === tab);
@@ -113,7 +122,7 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
   const review = async () => {
     if (!checks || revBusy) return;
     setRevBusy(true); setRevErr(null);
-    const invoices = checks.filter((c) => !res?.get(c.inv.id)?.ok).slice(0, 25).map((c) => {
+    const invoices = checks.filter((c) => !res?.get(c.inv.id)?.ok).slice(0, 60).map((c) => {
       const cl = c.inv.client_id ? clientOf.get(c.inv.client_id) : undefined;
       const past = all.filter((x) => x.id !== c.inv.id && x.client_id && x.client_id === c.inv.client_id && (x.status === "sent" || x.status === "paid"))
         .sort((a, b) => b.issue_date.localeCompare(a.issue_date)).slice(0, 4).map((x) => [x.issue_date, x.amount]);
@@ -123,12 +132,23 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
         lines: (lines?.get(c.inv.id) ?? []).map((l) => [l.description, l.quantity, l.unit, l.unit_price]), past, flags: c.issues.map((x) => x.t),
       };
     });
-    const r = await aiCall<AiReview>("invoice_review", { invoices, lang: getLang(), issuer: checks[0]?.route.ent?.name ?? "" });
+    // 8 drafts a call (the answer stays short and whole), three calls at a time — the brief is cached, so the extra calls cost little
+    const chunks: (typeof invoices)[] = [];
+    for (let i = 0; i < invoices.length; i += 8) chunks.push(invoices.slice(i, i + 8));
+    const got: AiVerdict[] = []; const sums: string[] = []; let model = ""; let firstErr: string | null = null;
+    for (let i = 0; i < chunks.length; i += 3) {
+      const rs = await Promise.all(chunks.slice(i, i + 3).map((ch) => aiCall<AiReview>("invoice_review", { invoices: ch, lang: getLang(), issuer: checks[0]?.route.ent?.name ?? "" })));
+      rs.forEach((r) => { if ("error" in r) firstErr = firstErr ?? r.error; else { got.push(...r.invoices); if (r.summary) sums.push(r.summary); model = r.model ?? model; } });
+      if (firstErr && !got.length) break;
+    }
     setRevBusy(false);
-    if ("error" in r) { setRevErr(r.error); return; }
-    setRev(r);
+    if (!got.length) { setRevErr(firstErr ?? "The AI gave no review — try again."); return; }
+    const n = (v: AiVerdict["verdict"]) => got.filter((x) => x.verdict === v).length;
+    const summary = chunks.length === 1 && sums[0] ? sums[0] : `${n("ok")} make sense · ${n("attention")} worth a look · ${n("stop")} not like this`;
+    setRev({ summary, invoices: got, model });
+    if (firstErr) setRevErr(firstErr);
     // a "stop" from the AI unticks that invoice (you can still tick it back)
-    const stops = new Set(r.invoices.filter((x) => x.verdict === "stop").map((x) => x.id));
+    const stops = new Set(got.filter((x) => x.verdict === "stop").map((x) => x.id));
     if (stops.size) setSel((s) => new Set([...(s ?? [])].filter((id) => !stops.has(id))));
   };
 
@@ -185,41 +205,72 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
             </div>
           )}
 
+          {common.length > 0 && (
+            <div className="rts-common">
+              <b>On every invoice</b>
+              {common.map((x, k) => <span key={k} className={`rts-li ${x.lv === "block" ? "is-block" : "is-warn"}`}><Ico d={x.lv === "block" ? LOCK : WARN} s={13} />{x.t}</span>)}
+            </div>
+          )}
+
           <div className="rts-list">
             <div className="rts-head">
               <button className={`rts-ck ${allOn ? "is-on" : ""}`} onClick={toggleAll} aria-label="Tick all" disabled={!!busy || !can.length}><Ico d={IC.check} s={12} /></button>
               <span>Invoice</span><span>Checks</span><span>Goes to</span><span className="is-r">Total</span><span />
             </div>
-            {!checks && [0, 1, 2, 3].map((i) => <div key={i} className="rts-skel" style={{ animationDelay: `${i * 0.1}s` }} />)}
+            {!checks && [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="rts-skel" style={{ animationDelay: `${i * 0.08}s` }} />)}
             {checks && shown.length === 0 && <p className="rts-none">{drafts.length ? "Nothing here." : "No drafts waiting."}</p>}
             {shown.map((c) => {
               const r = res?.get(c.inv.id);
               const a = aiOf.get(c.inv.id);
+              const mine = own(c);
+              const isOpen = open.has(c.inv.id);
               const on = !!sel?.has(c.inv.id) && c.level !== "blocked";
               const to = mailsOf(c.inv.bill_to?.email || (c.inv.client_id ? clientOf.get(c.inv.client_id)?.email : "")).join(", ");
+              const ls = lines?.get(c.inv.id) ?? [];
               return (
-                <div key={c.inv.id} className={`rts-row is-${c.level} ${on ? "is-on" : ""} ${r ? (r.ok ? "is-sent" : "is-fail") : ""}`} onClick={() => toggle(c)}>
-                  <button className={`rts-ck ${on || r?.ok ? "is-on" : ""}`} disabled={c.level === "blocked" || !!busy || !!r?.ok} aria-label={on ? "Untick" : "Tick"} onClick={(e) => { e.stopPropagation(); toggle(c); }}>
-                    <Ico d={c.level === "blocked" ? LOCK : IC.check} s={12} />
-                  </button>
-                  <span className="rts-inv">
-                    <ClientLogo name={nameOf(c.inv)} website={siteOf(c.inv.client_id, c.inv.bill_to?.email)} size={34} />
-                    <span><b>{nameOf(c.inv)}</b><small><span className="rts-num">{c.inv.number || "No number"}</span> · {fmtDate(c.inv.issue_date)} · {c.inv.source === "auto" ? "automatic" : "by hand"}</small></span>
-                  </span>
-                  <span className="rts-why">
-                    {r ? (r.ok ? <span className="rts-li is-ok"><Ico d={IC.check} s={13} />E-mailed</span> : <span className="rts-li is-block"><Ico d={IC.x} s={13} />{r.error}</span>)
-                      : c.issues.length === 0 ? <span className="rts-li is-ok"><Ico d={IC.check} s={13} />Ready to send</span>
-                        : c.issues.map((x, k) => <span key={k} className={`rts-li ${x.lv === "block" ? "is-block" : "is-warn"}`}><Ico d={x.lv === "block" ? LOCK : WARN} s={13} />{x.t}</span>)}
-                    {a && !r?.ok && (
-                      <span className={`rts-aibox is-${a.verdict}`}>
-                        <b><Ico d={SPARK} s={12} />{a.verdict === "ok" ? "AI: makes sense" : a.verdict === "stop" ? "AI: don't send it like this" : "AI: worth a look"}</b>
-                        {a.points.map((p, k) => <span key={k} className="notranslate">{p}</span>)}
-                      </span>
-                    )}
-                  </span>
-                  <span className="rts-to"><b>{to || "—"}</b><small>{c.route.box ? (c.route.flow ? `${c.route.box.email} · ${c.route.flow.name}` : c.route.box.email) : "no mailbox"}</small></span>
-                  <span className="rts-amt"><b>{money(c.inv.amount)}</b><small>{`${money(c.inv.net)} + VAT`}</small></span>
-                  <button className="rts-open" onClick={(e) => { e.stopPropagation(); onOpen(c.inv); }} disabled={!!busy} title="Open the invoice"><Ico d={IC.pen} s={13} /></button>
+                <div key={c.inv.id} className={`rts-item is-${c.level} ${on ? "is-on" : ""} ${isOpen ? "is-open" : ""} ${r ? (r.ok ? "is-sent" : "is-fail") : ""}`}>
+                  <div className="rts-row" onClick={() => toggle(c)}>
+                    <button className={`rts-ck ${on || r?.ok ? "is-on" : ""}`} disabled={c.level === "blocked" || !!busy || !!r?.ok} aria-label={on ? "Untick" : "Tick"} onClick={(e) => { e.stopPropagation(); toggle(c); }}>
+                      <Ico d={c.level === "blocked" ? LOCK : IC.check} s={12} />
+                    </button>
+                    <span className="rts-inv">
+                      <ClientLogo name={nameOf(c.inv)} website={siteOf(c.inv.client_id, c.inv.bill_to?.email)} size={30} />
+                      <span><b>{nameOf(c.inv)}</b><small><span className="rts-num">{c.inv.number || "No number"}</span> · {fmtDate(c.inv.issue_date)}</small></span>
+                    </span>
+                    <span className="rts-why">
+                      {r ? (r.ok ? <span className="rts-li is-ok"><Ico d={IC.check} s={13} />E-mailed</span> : <span className="rts-li is-block"><Ico d={IC.x} s={13} /><span>{r.error}</span></span>)
+                        : mine.length ? <span className={`rts-li ${mine[0].lv === "block" ? "is-block" : "is-warn"}`}><Ico d={mine[0].lv === "block" ? LOCK : WARN} s={13} /><span>{mine[0].t}</span>{mine.length > 1 && <em>{`+${mine.length - 1}`}</em>}</span>
+                          : c.level === "ready" ? <span className="rts-li is-ok"><Ico d={IC.check} s={13} />Ready to send</span>
+                            : <span className="rts-li is-mute">Only the notice above</span>}
+                      {a && !r?.ok && <i className={`rts-aipill is-${a.verdict}`} title={a.points.join(" · ")}><Ico d={SPARK} s={11} />{a.verdict === "ok" ? "OK" : a.verdict === "stop" ? "Stop" : "Look"}</i>}
+                    </span>
+                    <span className="rts-to"><b>{to || "—"}</b><small>{c.route.box ? (c.route.flow ? `${c.route.box.email} · ${c.route.flow.name}` : c.route.box.email) : "no mailbox"}</small></span>
+                    <span className="rts-amt"><b>{money(c.inv.amount)}</b><small>{`${c.inv.tax_rate}% VAT`}</small></span>
+                    <button className="rts-more" onClick={(e) => { e.stopPropagation(); flip(c.inv.id); }} aria-label={isOpen ? "Hide the details" : "Show the details"} aria-expanded={isOpen}><Ico d="M6 9l6 6 6-6" s={15} /></button>
+                  </div>
+                  {isOpen && (
+                    <div className="rts-det">
+                      <div className="rts-det-lines">
+                        <b>Lines</b>
+                        {ls.length ? ls.map((l, k) => (
+                          <span key={k}><em>{l.description || "—"}</em><i>{`${l.quantity} ${l.unit || ""} × ${money(l.unit_price)}`}</i><u>{money(round2(l.quantity * l.unit_price))}</u></span>
+                        )) : <span className="is-mute">No lines</span>}
+                        <span className="is-tot"><em>{`Net ${money(c.inv.net)} · VAT ${c.inv.tax_rate}%`}</em><u>{money(c.inv.amount)}</u></span>
+                      </div>
+                      <div className="rts-det-why">
+                        <b>Checks</b>
+                        {c.issues.length ? c.issues.map((x, k) => <span key={k} className={`rts-li ${x.lv === "block" ? "is-block" : "is-warn"}`}><Ico d={x.lv === "block" ? LOCK : WARN} s={13} /><span>{x.t}</span></span>)
+                          : <span className="rts-li is-ok"><Ico d={IC.check} s={13} />Nothing to look at</span>}
+                        {a && (
+                          <span className={`rts-aibox is-${a.verdict}`}>
+                            <b><Ico d={SPARK} s={12} />{a.verdict === "ok" ? "AI: makes sense" : a.verdict === "stop" ? "AI: don't send it like this" : "AI: worth a look"}</b>
+                            {a.points.map((p, k) => <span key={k} className="notranslate">{p}</span>)}
+                          </span>
+                        )}
+                        <button className="rts-btn is-sm" onClick={() => onOpen(c.inv)} disabled={!!busy}><Ico d={IC.pen} s={13} />Open the invoice</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

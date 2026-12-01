@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 12:40 · Base · "Send invoices": AI review fixed (was cut off) + a calmer list
+- files: src/base/pages/billing/{ReadyToSend.tsx, ReadyToSend.css}, supabase/functions/ai-gateway/index.ts, i18n {en,es}.json
+- "The AI gave no review": the first real call sent 25 drafts and the answer hit max_tokens (1 800 out of 1 800, logged in platform_ai_usage) so the tool call came back cut. Now the app sends 8 drafts per call, three calls at a time (the brief is cached), and ai-gateway takes ≤ 10 per call with max_tokens 3 000. Several calls → the batch line is the app's own count ("N make sense · N worth a look · N not like this"). One failed call doesn't lose the others.
+- List: one line per invoice (58 px): tick, client + number · date, the first check (+N), an AI pill (OK / Look / Stop, the points on hover), where it goes, total and VAT %, a chevron. The chevron opens the details: its lines (desc, qty × price, amount, net · VAT, total) beside all the checks, the AI's box and "Open the invoice". A notice every draft has (e.g. no IBAN) is said once in an "On every invoice" strip, not on each row.
+- deploy: front written to the Mac (md5 checked). **The user must deploy ai-gateway again.**
+
 ### 2026-12-01 12:05 · Base · "Send invoices": new look + "Check with AI" (ai-gateway invoice_review)
 - files: src/base/pages/billing/{ReadyToSend.tsx, ReadyToSend.css}, supabase/functions/ai-gateway/index.ts, i18n {en,es}.json
 - Look: white header with a dark pine icon, the drafts and total in one line; filters as one pill bar (All · Ready · To check · Blocked, coloured dots + counts) instead of three big tiles; rows with a coloured rail by level, the rules as icon lines (not chips), net + VAT under the total, an edit button; a foot with the mailbox picker, "Send N invoices [€ total]".

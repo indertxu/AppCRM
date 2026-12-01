@@ -378,7 +378,7 @@ const REVIEW_TOOL = {
 const rs = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const rn = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
 async function invoiceReview(b: any, meter: Spend[]) {
-  const list = (Array.isArray(b?.invoices) ? b.invoices : []).slice(0, 25);
+  const list = (Array.isArray(b?.invoices) ? b.invoices : []).slice(0, 10);
   if (!list.length) return { summary: "", invoices: [] };
   const lang = ({ es: "Spanish", de: "German", nl: "Dutch" } as Record<string, string>)[String(b?.lang)] ?? "English";
   const rows = list.map((i: any) => ({
@@ -390,7 +390,7 @@ async function invoiceReview(b: any, meter: Spend[]) {
   }));
   const ids = new Set(rows.map((r: any) => r.id));
   const req = {
-    model: REVIEW_MODEL, max_tokens: 1800,
+    model: REVIEW_MODEL, max_tokens: 3000,
     system: [{ type: "text", text: REVIEW_BRIEF, cache_control: { type: "ephemeral" } }],
     tools: [REVIEW_TOOL], tool_choice: /haiku/i.test(REVIEW_MODEL) ? { type: "tool", name: REVIEW_TOOL.name } : { type: "auto" },
     messages: [{ role: "user", content: `Write in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}. Issuer: ${rs(b?.issuer, 80) || "—"}.\nDrafts:\n${JSON.stringify(rows)}` }] as any[],
