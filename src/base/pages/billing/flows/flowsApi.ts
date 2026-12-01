@@ -283,6 +283,13 @@ async function fn(action: string, payload: object): Promise<any> {
   const m = String((error as any)?.message ?? error);
   return { error: /Failed to send|fetch|404|not found/i.test(m) ? "The billing workflows service isn't reachable yet." : m };
 }
+/** BASE 2026-12-01 · "Send invoices" (To invoice): e-mail these drafts now, each the way its workflow would (company, mailbox,
+ *  e-mail, PDF); a draft no workflow covers goes from `senderAccount`. Sent ones become "sent". At most 25 per call. */
+export interface SendResult { id: string; ok: boolean; error: string | null; to?: string; retry?: boolean }
+export async function sendDrafts(ids: string[], senderAccount: string | null): Promise<{ results: SendResult[] } | { error: string }> {
+  const r = await fn("send", { ids: ids.slice(0, 25), sender_account: senderAccount });
+  return r?.error ? { error: String(r.error) } : { results: (r.results ?? []) as SendResult[] };
+}
 /** The invoice as the client gets it (a sample invoice when none is given). */
 export async function pdfOf(o: { invoiceId?: string; design?: PdfDesign; entity?: Partial<Entity> | null; entityId?: string | null; blueprintId?: string | null; flowId?: string }): Promise<{ url: string; name: string; bytes: Uint8Array } | { error: string }> {
   const r = await fn("pdf", o);

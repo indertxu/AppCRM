@@ -19,6 +19,7 @@ import { usePageAccess } from "../../framework/pageAccess";
 import { useAuth } from "../../../components/api/AuthProvider";
 import InvoiceModal, { IC } from "./InvoiceModal";
 import ExportModal from "./ExportModal";
+import ReadyToSend from "./ReadyToSend";
 import BillingFlows from "./flows/BillingFlows";
 import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
 import { ColumnHead } from "../../framework/ColumnHead";
@@ -86,6 +87,8 @@ export default function BillingPage() {
   const [auto, setAuto] = useState<AutoSettings | null>(null);
   /** The invoices going out as XML (null: the export window is closed). */
   const [exporting, setExporting] = useState<Invoice[] | null>(null);
+  /** BASE 2026-12-01 · "Send invoices": every draft checked by rules, sent in one go. */
+  const [sending, setSending] = useState(false);
   /** Each list: its filters / sort (remembered here), its saved views and its columns (kept with your profile). */
   const [invView, setInvView] = useStoredView("bz.inv.view", emptyView([{ key: "issue_date", dir: "desc" }]));
   const [toView, setToView] = useStoredView("bz.to.view", emptyView([{ key: "date", dir: "desc" }]));
@@ -190,6 +193,7 @@ export default function BillingPage() {
   /* ---------- Invoiced: the rows, searched and filtered ---------- */
   const today = todayIso();
   const cnameOf = useCallback((i: Invoice) => (nameOf(i.client_id) !== "—" ? nameOf(i.client_id) : i.bill_to?.name || "—"), [nameOf]);
+  const drafts = useMemo(() => (invoices ?? []).filter((i) => i.status === "draft"), [invoices]);
   const invRows = useMemo<InvRow[]>(() => (invoices ?? []).filter((i) => i.status !== "draft").map((i) => ({ i, s: stateOf(i, today), client: cnameOf(i), op: opened[i.id] ?? null })), [invoices, today, cnameOf, opened]);
   const invShown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -408,6 +412,14 @@ export default function BillingPage() {
         {view === "toinvoice" && (
           <>
             <BzKpis defs={TO_KPIS(auto)} rows={toShown} prefKey="billingToKpis" fallback={TO_KPI_DEFAULT} ready={!!invoices && !!unbilled} />
+            {drafts.length > 0 && (
+              <div className="rts-bar">
+                <i><Ico d={IC.send} s={17} /></i>
+                <span><b>{`${drafts.length} draft${drafts.length === 1 ? "" : "s"} waiting · ${money0(round2(drafts.reduce((a, i) => a + i.amount, 0)))} with tax`}</b>
+                  <small>Checked by simple rules: the ready ones are ticked, the rest tell you why. You send them all in one go.</small></span>
+                <button onClick={() => setSending(true)}><Ico d={IC.send} s={15} />Review & send all</button>
+              </div>
+            )}
             {/* the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header now (2026-11-28) */}
             <FilterChips fields={TO_FIELDS} view={toView} onView={setToView} onEdit={() => setFiltersTick((x) => x + 1)} shown={toShown.length} total={toRows.length} noun={noun} />
             <BzList<ToRow> center lefty ready={!!invoices && !!unbilled} rows={toShown} all={toRows} fields={TO_FIELDS} cols={toCols} view={toView} onView={setToView}
@@ -457,6 +469,10 @@ export default function BillingPage() {
         <ColumnsDrawer title={["Invoiced", "To invoice", "Logged"][T] + " · list columns"}
           available={fields.filter((f) => f.key !== "client" && f.key !== "name").map((f) => ({ key: f.key, label: f.label }))}
           columns={[invCols, toCols, timeCols][T]} onColumns={saveCols} onClose={() => setColsOpen(false)} />
+      )}
+      {sending && invoices && (
+        <ReadyToSend drafts={drafts} all={invoices} clientOf={clientOf} unbilled={unbilled ?? []} nameOf={cnameOf} siteOf={siteOf}
+          onOpen={(inv) => { setSending(false); void openInvoice(inv); }} onSent={() => void reload()} onClose={() => setSending(false)} />
       )}
       {exporting && <ExportModal invoices={exporting} seller={seller} nameOf={nameOf} siteOf={siteOf} onSeller={setSeller} onClose={() => setExporting(null)} />}
       {open && (

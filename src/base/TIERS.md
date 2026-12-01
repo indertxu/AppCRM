@@ -216,6 +216,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 11:20 · Base · Billing › To invoice: "Send invoices" — every draft checked by rules, sent in one go
+- files: src/base/pages/billing/{readyCheck.ts (new), ReadyToSend.tsx (new), ReadyToSend.css (new), BillingPage.tsx}, src/base/pages/billing/flows/flowsApi.ts (`sendDrafts`), supabase/functions/billing-flows/index.ts (action "send"), i18n {en,es}.json
+- No AI: plain rules (readyCheck.ts). Each draft gets ready / to check / blocked:
+  - blocked: no number or a duplicated number, no lines or total 0, due before issued, no / wrong billing e-mail, no client name, no mailbox to send from, the issuing company has no tax ID or address.
+  - to check: lines at 0, dated in the future, client without tax ID / address, company without IBAN, total ≥ 2× or ≤ 0.5× the client's usual (median of its last 6 sent, needs 3), same total as another invoice of that client within 45 days, hours / shipments logged up to the invoice date that aren't on any invoice.
+- To invoice shows a bar "N drafts waiting · € with tax — Review & send all". The panel: three counts (also filters), the list (ticked: ready; unticked with the reasons: to check; locked: blocked), where each goes and from which mailbox / workflow, Open (to fix it), a mailbox for drafts no workflow covers, "Send N invoices · €". Sent in batches of 8; each row turns E-mailed or shows the error; the page reloads.
+- billing-flows "send" {ids ≤ 25, sender_account}: per draft, the first active billing-day / issued workflow whose clients include it (company, blueprint, e-mail, mailbox, PDF) — else the given mailbox (must be this company's) with the default company and blueprint. Skips non-drafts and ones already e-mailed. Sent → invoice "sent" (today) + entity stamped + a "invoice" step row in base_billing_flow_sends (so no workflow sends it again).
+- deploy: front written to the Mac (md5 checked). **The user must deploy billing-flows** (`npx supabase functions deploy billing-flows --project-ref eloadnqjcrvdnvdcoqap`) — until then Send says the service isn't reachable / unknown action.
+
 ### 2026-12-01 10:45 · Base · Orbit / Billing / Growth: the same frame as Tasks (tighter, wider)
 - files: src/base/pages/orbit/OrbitModern.css, src/base/pages/billing/BillingModern.css, src/base/pages/growth/campaigns/MarketingOverview.css, src/base/pages/billing/flows/BillingFlows.css
 - Asked by the user, with Tasks as the model: 16 px over the bar, 20 px at the sides (was 2.6rem ≈ 42 px; Growth 32 px), 14 px from the bar to the page. Every Orbit tab alike: Clients' bar no longer sits higher (was 6 px from the top vs 14) and its switch no longer shifts 10 px left (`.ob-nav` margin −10 px) nor its search 4 px (gap 14 like the others). Billing's scroll areas (`.bz-scroll`, `.bz-time`, `.bf-scroll`) bleed by 20 px to match. Growth keeps its own look (no white bar), only its margins change.

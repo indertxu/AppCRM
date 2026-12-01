@@ -1031,6 +1031,54 @@ Deno.serve(async (req) => {
       return json(await runFlows({ tenant: me.tenant, id: (f as any).id }));
     }
 
+    /* BASE 2026-12-01 · "Send invoices" in To invoice: these drafts go out now, in one go. Each one the way its workflow
+       would send it (the first active billing-day / issued workflow whose clients include it: company, mailbox, e-mail, PDF);
+       a draft no workflow covers goes from `sender_account` (a mailbox of this company) with the default company and blueprint.
+       Sent → the invoice becomes "sent" (sent today) and the e-mail is logged as its "invoice" step, so no workflow sends it again. */
+    if (action === "send") {
+      const ids: string[] = (Array.isArray(p.ids) ? p.ids : []).map(String).filter(Boolean).slice(0, 25);
+      if (!ids.length) return json({ results: [] });
+      const fb = p.sender_account ? String(p.sender_account) : null;
+      if (fb) {
+        const { data: a } = await admin.from("connected_accounts").select("id, tenant_id").eq("id", fb).maybeSingle();
+        if (!a || (a as any).tenant_id !== me.tenant) return json({ error: "That mailbox isn't one of this company's." }, 400);
+      }
+      const [{ data: invs }, { data: fl }, { data: done }] = await Promise.all([
+        (await invoiceQuery(me.tenant)).in("id", ids),
+        admin.from("base_billing_flows").select("*").eq("tenant_id", me.tenant).eq("status", "active").order("position").order("created_at"),
+        admin.from("base_billing_flow_sends").select("invoice_id").eq("tenant_id", me.tenant).eq("step", "invoice").eq("status", "sent").in("invoice_id", ids),
+      ]);
+      const flows = ((fl ?? []) as Flow[]).filter((f) => f.trigger === "billing_day" || f.trigger === "issued");
+      const mailed = new Set(((done ?? []) as any[]).map((r) => r.invoice_id));
+      const c = await ctxOf(me.tenant);
+      const t = today(), started = Date.now();
+      const results: { id: string; ok: boolean; error: string | null; to?: string; retry?: boolean }[] = [];
+      for (const id of ids) {
+        const inv = ((invs ?? []) as Inv[]).find((i) => i.id === id);
+        if (!inv) { results.push({ id, ok: false, error: "Invoice not found." }); continue; }
+        if (inv.status !== "draft") { results.push({ id, ok: false, error: "It isn't a draft any more." }); continue; }
+        if (mailed.has(id)) { results.push({ id, ok: false, error: "It was e-mailed already." }); continue; }
+        if (Date.now() - started > 100_000) { results.push({ id, ok: false, error: "Not sent yet — try again.", retry: true }); continue; }
+        const match = flows.find((f) => inAudience(f, inv)) ?? null;
+        const f: Flow = match ?? {
+          id: "", tenant_id: me.tenant, name: "", status: "active", position: 0, trigger: "issued", trigger_days: 0, audience: null,
+          entity_id: null, blueprint_id: null, template_id: null, sender_account: fb, from_address: null, cc: [], attach_pdf: true,
+          send_drafts: true, activated_at: null, created_at: inv.created_at,
+        };
+        if (!f.sender_account) { results.push({ id, ok: false, error: match ? `“${match.name}” has no mailbox.` : "No mailbox to send from." }); continue; }
+        const r = await sendOne(c, f, inv, "invoice").catch((e) => ({ ok: false, error: errMsg(e), to: "" }));
+        await admin.from("base_billing_flow_sends").insert({ tenant_id: me.tenant, flow_id: match?.id ?? null, invoice_id: inv.id, step: "invoice", to_address: r.to || null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error });
+        if (r.ok) {
+          const patch: Record<string, unknown> = { status: "sent", sent_date: t };
+          const ent = entityFor(c, inv.entity_id, f.entity_id);
+          if (!inv.entity_id && ent?.id) patch.entity_id = ent.id;
+          await admin.from("invoices").update(patch).eq("id", inv.id);
+        }
+        results.push({ id, ok: r.ok, error: r.ok ? null : r.error, to: r.to });
+      }
+      return json({ results });
+    }
+
     if (action === "pdf") {
       const c = await ctxOf(me.tenant);
       let flow: any = null;
