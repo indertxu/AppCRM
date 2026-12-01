@@ -19,6 +19,7 @@ import { EntityWizard, FlowWizard, Wizard, type WStep } from "../flows/Guided";
 import { PdfThumb } from "../flows/PdfThumb";
 import { DESIGN_DEFAULT, ENTITY_EMPTY, flowEmpty, makeDefault, type BillFlow, type Blueprint, type Entity, type MkTpl } from "../flows/flowsApi";
 import { EntMark, I, Ico, TRIG_ICON, acctLabel } from "../flows/flowsUi";
+import AddMailbox from "./AddMailbox";
 import { RULE_META, rulesOf, scheduleText, withNext, type Agent, type AgentRules, type RuleKey, type Schedule } from "./agentApi";
 
 const BOT = "M12 8V4H8M4 12a8 8 0 0 1 8-8M8 14h.01M16 14h.01M5 10h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z";
@@ -58,7 +59,9 @@ export function Stepper({ value, onChange, min, max, step = 1, unit }: { value: 
   );
 }
 
-export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes, clients, siteOf, meEmail, onReload, onSave, onClose, toast }: {
+export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows, tpls, boxes, clients, siteOf, meEmail, onReload, onSave, onClose, toast }: {
+  /** The step it opens on (2 = how they go out / the mailbox). */
+  startAt?: number;
   init: Agent; exists: boolean; ents: Entity[]; bps: Blueprint[]; flows: BillFlow[]; tpls: MkTpl[]; boxes: MailAcct[]; clients: BClient[];
   siteOf: (id: string | null, email?: string | null) => string; meEmail: string;
   onReload: () => Promise<void>; onSave: (a: Partial<Agent>, runNow: boolean) => Promise<void>; onClose: () => void; toast: (t: string) => void;
@@ -75,7 +78,8 @@ export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes
   const rules: AgentRules = rulesOf(a.rules);
   const set = (p: Partial<Agent>) => setA((x) => ({ ...x, ...p }));
   const setRule = (k: RuleKey, p: Record<string, number | boolean>) => set({ rules: { ...a.rules, [k]: { ...(a.rules[k] ?? {}), ...p } } });
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(startAt);
+  const [addBox, setAddBox] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [to, setTo] = useState("");
@@ -216,7 +220,7 @@ export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes
               </div>
             )}
             <div className="ags-sub"><b>The rest go from</b><small>Invoices no workflow covers, and the agent's report.</small></div>
-            {boxes.length === 0 ? <p className="ags-empty">No mailbox connected — connect Gmail, Outlook or SMTP in Settings › Integrations.</p> : (
+            {(
               <div className="ags-boxes" role="radiogroup">
                 {boxes.map((b) => (
                   <button key={b.id} role="radio" aria-checked={a.sender_account === b.id} className={`ags-box ${a.sender_account === b.id ? "is-on" : ""}`} onClick={() => set({ sender_account: b.id })}>
@@ -225,6 +229,10 @@ export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes
                     <i className="ags-tick"><Ico d={I.check} s={12} /></i>
                   </button>
                 ))}
+                <button className="ags-box is-new" onClick={() => setAddBox(true)}>
+                  <span className="ags-prov is-add"><Ico d={I.plus} s={15} /></span>
+                  <span><b>Add a mailbox</b><small>Gmail, Outlook or your own address</small></span>
+                </button>
               </div>
             )}
           </div>
@@ -317,6 +325,9 @@ export default function AgentSetup({ init, exists, ents, bps, flows, tpls, boxes
         )}
       </Wizard>
 
+      {addBox && (
+        <AddMailbox onClose={() => setAddBox(false)} onAdded={async (id) => { await onReload(); set({ sender_account: id }); setAddBox(false); toast("Mailbox connected — the e-mails go out from it now"); }} />
+      )}
       {editEnt && (
         <EntityWizard key={editEnt.id ?? "new"} init={editEnt} usedBy={flows.filter((f) => editEnt.id && f.entity_id === editEnt.id).length}
           onClose={() => { setEditEnt(null); nestEnt?.(null); setNestEnt(null); }}

@@ -49,7 +49,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
   const [boxes, setBoxes] = useState<MailAcct[]>([]);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [setup, setSetup] = useState(false);
+  const [setup, setSetup] = useState<false | number>(false);
   const [running, setRunning] = useState<null | "run" | "mail">(null);
   const [open, setOpenG] = useState<Set<string>>(new Set());
   const [cmd, setCmd] = useState("");
@@ -58,6 +58,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
   const [doing, setDoing] = useState<{ done: number; of: number } | null>(null);
   const [toastT, setToastT] = useState<string | null>(null);
   const [capPct, setCapPct] = useState<number | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
   const tm = useRef(0);
   const toast = useCallback((t: string) => { setToastT(t); window.clearTimeout(tm.current); tm.current = window.setTimeout(() => setToastT(null), 3600); }, []);
 
@@ -177,8 +178,8 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
   /* ---------- views ---------- */
   if (agent === undefined) return <div className="bag"><div className="bag-skel" /><div className="bag-skel is-2" /></div>;
 
-  const setupEl = setup && (
-    <AgentSetup init={agent ?? AGENT_EMPTY} exists={!!agent} ents={ents} bps={bps} flows={flows} tpls={tpls} boxes={boxes} clients={clients} siteOf={siteOf} meEmail={meEmail}
+  const setupEl = setup !== false && (
+    <AgentSetup startAt={setup} init={agent ?? AGENT_EMPTY} exists={!!agent} ents={ents} bps={bps} flows={flows} tpls={tpls} boxes={boxes} clients={clients} siteOf={siteOf} meEmail={meEmail}
       onReload={loadSetup} toast={toast} onClose={() => setSetup(false)}
       onSave={async (p, runNow) => { await save(p); setSetup(false); toast("The agent is set up"); if (runNow) await doRun(false); }} />
   );
@@ -191,7 +192,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
           <small>Billing agent</small>
           <h2>Let an agent check every invoice before it goes out</h2>
           <p>Set it up once — who invoices, how invoices look and go out, and the rules to check. Then it reads every draft when you ask (or on a date you pick) and sends you one report: what's ready, what to look at, and what it can fix for you. Nothing changes or goes out without your OK.</p>
-          <button className="bag-cta" onClick={() => setSetup(true)}><Ico d={I.play} s={15} />Set up the agent</button>
+          <button className="bag-cta" onClick={() => setSetup(0)}><Ico d={I.play} s={15} />Set up the agent</button>
           {err && <p className="bag-err"><Ico d={I.alert} s={14} />{err}</p>}
         </div>
         <ol className="bag-intro-steps">
@@ -233,8 +234,13 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
         <div className="bag2-acts">
           <button className="bag2-act is-main" onClick={() => void doRun(false)} disabled={busy}><Ico d={I.play} s={16} /><span><b>{running === "run" ? "Checking…" : "Run now"}</b><small>{`Check every draft with ${nOn} rules`}</small></span></button>
           <button className="bag2-act" onClick={() => void doRun(true)} disabled={busy || !box} title={box ? "" : "Pick the agent's mailbox in its settings"}><Ico d={I.send} s={16} /><span><b>{running === "mail" ? "Sending…" : "Run & send"}</b><small>{box ? `The report to ${agent.report_to[0] ?? box.email}` : "Needs a mailbox"}</small></span></button>
-          <button className="bag2-act" onClick={() => setSetup(true)} disabled={busy}><Ico d={SLIDERS} s={16} /><span><b>Adjust</b><small>Company, rules, report, schedule</small></span></button>
+          <button className="bag2-act" onClick={() => setSetup(0)} disabled={busy}><Ico d={SLIDERS} s={16} /><span><b>Adjust</b><small>Company, rules, report, schedule</small></span></button>
         </div>
+        <button className="bag2-from" onClick={() => setSetup(2)} disabled={busy} title="Where the invoices and the report go out from">
+          <span className={`bag2-from-ic is-${box?.kind ?? "none"}`}>{box ? (box.kind === "gmail" ? "G" : box.kind === "ionos" ? "@" : "O") : <Ico d={I.mail} s={13} />}</span>
+          <span><small>E-mails go out from</small><b>{box?.email ?? "No mailbox yet"}</b></span>
+          <em>Change</em>
+        </button>
         <div className="bag2-hist-h"><b>Reports</b><small>{runs?.length ? `${runs.length}` : ""}</small></div>
         <div className="bag2-hist">
           {!runs?.length && <p className="bag2-muted">The reports the agent makes show up here.</p>}
@@ -279,13 +285,25 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
         {!running && run && (
           <>
             <section className="bag2-sum">
-              <div className="bag2-sum-eb">
-                <Ico d={I.spark} s={13} />
-                <span>{`Report · ${new Date(run.started_at).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`}</span>
-                {!isLatest && <em>Older report</em>}
+              <div className="bag2-sum-top">
+                <div className="bag2-sum-t">
+                  <div className="bag2-sum-eb">
+                    <Ico d={I.spark} s={12} />
+                    <span>{`Report · ${new Date(run.started_at).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`}</span>
+                    {!isLatest && <em>Older report</em>}
+                  </div>
+                  <h2>{items.length ? `${nReady} of ${items.length} drafts are ready to send` : "No drafts waiting"}</h2>
+                  <p>{items.length ? `${nCheck ? `${nCheck} need a look` : "Nothing needs a look"}${nBlock ? `, ${nBlock} can't go yet` : ""}${fixable && isLatest ? ` — I can fix ${fixable} things for you.` : "."}` : "When there are drafts in To invoice, I'll check them."}</p>
+                </div>
+                {isLatest ? (
+                  <div className="bag2-cta">
+                    {fixable > 0 && <button className="bag2-fix" disabled={busy} onClick={() => quick([{ op: "fix" }], `Fix the ${fixable} things the agent can fix?`)}><Ico d={WAND} s={14} />Fix everything I can<em>{fixable}</em></button>}
+                    <button className="bag2-go" disabled={!nReady || busy} onClick={() => onSend(items.filter((i) => i.level === "ready").map((i) => i.id), agent.sender_account)}><Ico d={I.send} s={14} />{`Review & send ${nReady}`}<em>{money0(readyTotal)}</em></button>
+                  </div>
+                ) : (
+                  <div className="bag2-cta"><button className="bag2-fix" onClick={() => setSelId(null)}>Back to the latest</button></div>
+                )}
               </div>
-              <h2>{items.length ? `${nReady} of ${items.length} drafts are ready to send` : "No drafts waiting"}</h2>
-              <p>{items.length ? `${nCheck ? `${nCheck} need a look` : "Nothing needs a look"}${nBlock ? `, ${nBlock} can't go yet` : ""}${fixable && isLatest ? ` — I can fix ${fixable} things for you.` : "."}` : "When there are drafts in To invoice, I'll check them."}</p>
               {items.length > 0 && (
                 <div className="bag2-meter">
                   <span className="bag2-meter-bar"><i className="is-ready" style={{ width: pctOf(nReady) }} /><i className="is-check" style={{ width: pctOf(nCheck) }} /><i className="is-block" style={{ width: pctOf(nBlock) }} /></span>
@@ -293,27 +311,25 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                     <span><i className="is-ready" />Ready <b>{money0(readyTotal)}</b></span>
                     <span><i className="is-check" />To review <b>{nCheck}</b></span>
                     <span><i className="is-block" />Blocked <b>{nBlock}</b></span>
-                    <span className="is-all">Total <b>{money0(allTotal)}</b></span>
+                    <span>Total <b>{money0(allTotal)}</b></span>
                   </span>
                 </div>
               )}
-              {isLatest ? (
-                <div className="bag2-cta">
-                  <button className="bag2-go" disabled={!nReady || busy} onClick={() => onSend(items.filter((i) => i.level === "ready").map((i) => i.id), agent.sender_account)}><Ico d={I.send} s={15} />{`Review & send ${nReady}`}<em>{money0(readyTotal)}</em></button>
-                  {fixable > 0 && <button className="bag2-fix" disabled={busy} onClick={() => quick([{ op: "fix" }], `Fix the ${fixable} things the agent can fix?`)}><Ico d={WAND} s={15} />Fix everything I can<em>{fixable}</em></button>}
-                </div>
-              ) : (
-                <div className="bag2-cta"><span className="bag2-old">This is an older report: the drafts may have changed since.</span><button className="bag2-fix" onClick={() => setSelId(null)}>Back to the latest</button></div>
-              )}
               {isLatest && (
-                <form className={`bag2-ask ${asking ? "is-busy" : ""}`} onSubmit={(e) => { e.preventDefault(); void ask(cmd); }}>
-                  <Ico d={I.spark} s={17} />
-                  <input value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder={aiOk ? "Tell me what to do — “bring everything within 25% of the usual”" : "Instructions need AI switched on for your company"} disabled={!aiOk || asking || busy} />
-                  <button type="submit" disabled={!aiOk || !cmd.trim() || asking || busy} title={!ai ? "" : aiOk ? "The AI turns it into a plan; nothing changes until you approve it" : aiWhyNot(ai.allowance)}>{asking ? "Thinking…" : "Plan it"}<Ico d={I.right} s={14} /></button>
-                </form>
-              )}
-              {isLatest && !plan && aiOk && (
-                <div className="bag2-sugg">{SUGGEST.map((s) => <button key={s} onClick={() => { setCmd(s); void ask(s); }} disabled={asking || busy}>{s}</button>)}</div>
+                <div className="bag2-askw">
+                  <form className={`bag2-ask ${asking ? "is-busy" : ""}`} onSubmit={(e) => { e.preventDefault(); setAskOpen(false); void ask(cmd); }}>
+                    <Ico d={I.spark} s={16} />
+                    <input value={cmd} onChange={(e) => setCmd(e.target.value)} onFocus={() => setAskOpen(true)} onBlur={() => window.setTimeout(() => setAskOpen(false), 150)}
+                      placeholder={aiOk ? "Tell me what to do — “bring everything within 25% of the usual”" : "Instructions need AI switched on for your company"} disabled={!aiOk || asking || busy} />
+                    <button type="submit" disabled={!aiOk || !cmd.trim() || asking || busy} title={!ai ? "" : aiOk ? "The AI turns it into a plan; nothing changes until you approve it" : aiWhyNot(ai.allowance)}>{asking ? "Thinking…" : "Plan it"}<Ico d={I.right} s={13} /></button>
+                  </form>
+                  {askOpen && !cmd.trim() && aiOk && !plan && (
+                    <div className="bag2-sugg">
+                      <small>Try</small>
+                      {SUGGEST.map((x) => <button key={x} onMouseDown={(e) => e.preventDefault()} onClick={() => { setCmd(x); setAskOpen(false); void ask(x); }} disabled={asking || busy}><Ico d={I.spark} s={12} />{x}</button>)}
+                    </div>
+                  )}
+                </div>
               )}
             </section>
 
