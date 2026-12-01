@@ -1613,3 +1613,13 @@
 .pe-as-help { flex-basis: 100%; margin: 2px 0 0; padding: 10px 12px; border-radius: 14px; background: #f0f6fd; color: var(--m-ink2); font-size: 12px; line-height: 1.5; }
 .pe-as-help .msc-link { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
 .pe-as-help .msc-link svg { width: 12px; height: 12px; }
+
+/* BASE 2026-12-01 · the same bar as Orbit and Billing: a white rounded bar 12 px from the top, 12 px to the page,
+   the same flat background (no green glow), the same side margins; the controls inside sit in grey wells */
+.mk.mkh.mk-mod { background: #f1f3f2 !important; padding-left: 2.6rem !important; padding-right: 2.6rem !important; }
+.mk.mk-mod > .mkh-bar { margin: 12px 0 12px !important; min-height: 76px; box-sizing: border-box; padding: 14px 16px 14px 24px !important; border-radius: 26px !important; background: #fff !important;
+  box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18) !important; }
+.mk.mk-mod .mkh-bar-id h1 { font-size: 24px !important; }
+.mk.mk-mod .mkh-bar .mk-seg.is-dark, .mk.mk-mod .mkh-bar .mkh-wf:not(.is-on), .mk.mk-mod .mkh-bar .mkh-live, .mk.mk-mod .mkh-bar .mkh-due { background: #f1f4f2 !important; box-shadow: none !important; }
+.mk.mk-mod .mkh-bar .mkh-wf:not(.is-on):hover, .mk.mk-mod .mkh-bar .mkh-live:hover { background: #e8ede9 !important; }
+.mk.mk-mod .mkh-bar .mk-seg.is-dark { height: 48px; }

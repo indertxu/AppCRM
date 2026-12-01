@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 10:25 · Base · Orbit / Growth / Billing: one rhythm and the same bar
+- files: src/base/pages/orbit/OrbitModern.css, src/base/pages/billing/BillingModern.css, src/base/pages/growth/campaigns/MarketingOverview.css
+- Asked by the user ("too much space between the toolbar and the page", "the background behind the bar isn't the same"). Every page now: the white bar 12 px from the top, 12 px to the content (was 6 / 10 / 14 px on top and 18–20 px under it, depending on the page / Orbit tab).
+- Growth › Marketing: the bar is now the same white rounded bar as Orbit and Billing (76 px, radius 26, soft shadow), its controls in grey wells (#f1f4f2) instead of white pills, title 24 px; the page background is flat #f1f3f2 (the green / lime corner glows are gone) and the side margins are 2.6rem like the others.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-12-01 10:10 · Base · Orbit › Clients: list only (KPI cards back)
 - files: src/base/pages/clients/ClientsPage.tsx
 - The 10:00 change was a misunderstanding and is undone: the KPI cards are back.
