@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 09:55 · Base · KPI cards: "Change this figure" takes the icon's place (ported from Enterprise) · Orbit figures aligned
+- files: src/base/pages/clients/ClientsPage.css, src/base/pages/growth/campaigns/kpiStrip.css, src/base/pages/orbit/OrbitModern.css
+- PORT of Enterprise 2026-11-30 15:30: the ⇄ button no longer squeezes in beside the icon. On hover the icon turns into the button in the same 32 px circle (white, lime on hover); touch screens show it always. Base strips: `.cx-kpi` (Clients / Orbit) and `.dkp-card` (kpiStrip: Marketing e-mail and others using it). Cards look as clean as Billing's.
+- Orbit › Clients: the figures strip uses the bar's edges (42 px each side) instead of sticking out 6 px.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-12-01 09:35 · Base · Billing › Workflows: table columns centred
 - files: src/base/pages/billing/flows/BillingFlows.css
 - Workflows table and "Who gets what": every column after the first (heads and values) centred; status column wider (170 px) so "En pausa" doesn't wrap (badge nowrap); company mark + name and reminder chips centred as a block.

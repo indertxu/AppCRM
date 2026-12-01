@@ -356,3 +356,6 @@ html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn.is-active { background: 
   background: linear-gradient(180deg, var(--om-bg), rgba(241, 243, 242, 0)); opacity: 0; transition: opacity 0.2s ease;
 }
 .ob-stage .ob-pane :is(.ct-scroll, .co-scroll).is-scrolled-y :is(.ct-lhead-wrap, .co-lhead-wrap)::after { opacity: 1; }
+
+/* BASE 2026-12-01 · the figures line up with the bar above (both edges), as in Billing */
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis { padding-left: 42px; padding-right: 42px; }

@@ -4838,3 +4838,13 @@ button.cs5-n:hover, button.cs5-n:focus-visible { background: #e3f4ec; color: var
 .cs5-ask-bg { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(6, 26, 19, 0.35); backdrop-filter: blur(3px); border-radius: inherit; animation: csx-fade 0.15s ease; }
 .cs5-ask .cs4-sc-ico { background: linear-gradient(140deg, #8a979f, #546067); }
 .cs5-ask b { color: #24352e; }
+
+/* BASE 2026-12-01 · "Change this figure": on hover the icon turns into the button, in the same circle (as Enterprise; clean cards like Billing's) */
+html body .cx-kpi .cx-kpi-top { position: relative; }
+html body .cx-kpi .cx-kpi-swap { position: absolute !important; top: 0 !important; right: 0 !important; display: grid !important; place-items: center; width: 32px !important; height: 32px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 50% !important; z-index: 2; background: #fff !important; color: #0b241a !important; box-shadow: 0 0 0 1px rgba(16, 26, 21, 0.08), 0 8px 16px -10px rgba(16, 26, 21, 0.55) !important; opacity: 0 !important; transform: scale(0.55) rotate(-90deg) !important; pointer-events: none; cursor: pointer; transition: opacity 0.18s ease, transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s !important; }
+html body .cx-kpi .cx-kpi-swap svg { width: 15px !important; height: 15px !important; }
+html body .cx-kpi:hover .cx-kpi-swap, html body .cx-kpi .cx-kpi-swap:focus-visible { opacity: 1 !important; transform: none !important; pointer-events: auto; }
+html body .cx-kpi .cx-kpi-swap:hover { background: #d6f46c !important; color: #0b241a !important; }
+html body .cx-kpi .cx-kpi-ico { transition: opacity 0.18s ease, transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s, color 0.25s !important; }
+html body .cx-kpi:hover:has(.cx-kpi-swap) .cx-kpi-ico { opacity: 0 !important; transform: scale(0.55) rotate(90deg) !important; }
+@media (hover: none) { html body .cx-kpi .cx-kpi-swap { opacity: 1 !important; transform: none !important; pointer-events: auto; } html body .cx-kpi:has(.cx-kpi-swap) .cx-kpi-ico { opacity: 0 !important; } }

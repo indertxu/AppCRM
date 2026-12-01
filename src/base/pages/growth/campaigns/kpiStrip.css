@@ -128,3 +128,13 @@
   .dkp-card, .dkp-card:hover, .dkp-card:hover .dk-ico, .dkp-card:hover .dk-v, .dk-edit > button:hover { transform: none; }
   .dkp-card.is-on, .dkp-card:hover .dk-bar i::after, .dk-edit > button:hover svg { animation: none; }
 }
+
+/* BASE 2026-12-01 · "Change this figure": on hover the icon turns into the button, in the same circle (as Enterprise; clean cards like Billing's) */
+html body .dkp-card .dk-top { position: relative; }
+html body .dkp-card .dk-swap { position: absolute !important; top: 0 !important; right: 0 !important; display: grid !important; place-items: center; width: 32px !important; height: 32px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 50% !important; z-index: 2; background: #fff !important; color: #0b241a !important; box-shadow: 0 0 0 1px rgba(16, 26, 21, 0.08), 0 8px 16px -10px rgba(16, 26, 21, 0.55) !important; opacity: 0 !important; transform: scale(0.55) rotate(-90deg) !important; pointer-events: none; cursor: pointer; transition: opacity 0.18s ease, transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s !important; }
+html body .dkp-card .dk-swap svg { width: 15px !important; height: 15px !important; }
+html body .dkp-card:hover .dk-swap, html body .dkp-card .dk-swap:focus-visible { opacity: 1 !important; transform: none !important; pointer-events: auto; }
+html body .dkp-card .dk-swap:hover { background: #d6f46c !important; color: #0b241a !important; }
+html body .dkp-card .dk-ico { transition: opacity 0.18s ease, transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.25s, color 0.25s !important; }
+html body .dkp-card:hover:has(.dk-swap) .dk-ico { opacity: 0 !important; transform: scale(0.55) rotate(90deg) !important; }
+@media (hover: none) { html body .dkp-card .dk-swap { opacity: 1 !important; transform: none !important; pointer-events: auto; } html body .dkp-card:has(.dk-swap) .dk-ico { opacity: 0 !important; } }
