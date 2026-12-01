@@ -1,0 +1,162 @@
+/* Customer success › Accounts › Products — the matrix (2026-12-02) */
+.cso { --ink: #111815; --ink2: #3d4843; --mute: #74807a; --faint: #a6b0ab; --line: #edf0ee; --soft: #f4f6f5; --lime: #d6f46c; --lime-ink: #233006;
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; font-family: "Inter", system-ui, sans-serif; color: var(--ink); }
+.cso-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; border-radius: 22px; background: #fff; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.04), 0 14px 34px -24px rgba(17, 24, 21, 0.28); scrollbar-width: thin; scrollbar-color: #d5ddd9 transparent; }
+.cso-grid { min-width: min-content; width: 100%; }
+.cso-row { display: grid; grid-template-columns: var(--cso-cols); align-items: stretch; min-height: 58px; border-bottom: 1px solid var(--line); animation: cso-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--i, 0) * 14ms); }
+.cso-row:last-child { border-bottom: 0; }
+.cso-row:not(.is-head):hover { background: #fafbfa; }
+.cso-row:not(.is-head):hover .cso-acc { background: #fafbfa; }
+@keyframes cso-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* the account column stays put while the products scroll */
+.cso-acc { position: sticky; left: 0; z-index: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 8px 14px 8px 18px; border: 0; border-right: 1px solid var(--line); background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cso-acc .cx-av { flex: none; }
+.cso-acc-t { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cso-acc-t b { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cso-acc-t small { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.cso-acc:hover .cso-acc-t b { text-decoration: underline; text-decoration-color: rgba(17, 24, 21, 0.25); text-underline-offset: 3px; }
+.cso-acc:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
+
+/* header */
+.cso-row.is-head { position: sticky; top: 0; z-index: 3; min-height: 86px; background: #fff; border-bottom: 1px solid #e6ebe8; animation: none; }
+.cso-acc.is-h { z-index: 4; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; padding-bottom: 14px; cursor: default; }
+.cso-acc.is-h b { font-size: 11px; font-weight: 750; letter-spacing: 0.07em; text-transform: uppercase; color: var(--mute); }
+.cso-acc.is-h small { font-size: 12px; color: var(--faint); }
+.cso-h { min-width: 0; display: flex; align-items: stretch; padding: 8px 6px; }
+.cso-h-b { width: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; padding: 8px 8px 8px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; transition: background 0.18s; }
+.cso-h-b:hover, .cso-h-b[aria-expanded="true"] { background: var(--soft); }
+.cso-h-t { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; }
+.cso-h-t > i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+.cso-h-t b { min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cso-h-t > svg { flex: none; width: 13px; height: 13px; color: var(--faint); transition: transform 0.2s; }
+.cso-h-b:hover .cso-h-t > svg { color: var(--ink); transform: translateY(1px); }
+.cso-h-ln { flex: none; display: grid; place-items: center; color: var(--faint); font-style: normal; }
+.cso-h-ln svg { width: 12px; height: 12px; }
+.cso-h-m { width: 64px; height: 4px; border-radius: 4px; background: #eef1ef; overflow: hidden; }
+.cso-h-m > span { display: block; height: 100%; border-radius: 4px; background: var(--c); transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.cso-h-b small { font-size: 11px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.cso-h-b small b { color: var(--ink); font-weight: 750; }
+.cso-add { display: flex; align-items: center; justify-content: flex-start; padding: 8px 8px 8px 16px; }
+.cso-add button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 11px; border: 1.5px dashed #cfd8d3; border-radius: 999px; background: none; color: var(--ink2); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; transition: border-color 0.18s, background 0.18s, color 0.18s; }
+.cso-add button svg { width: 14px; height: 14px; }
+.cso-add button:hover { border-color: transparent; background: var(--lime); color: var(--lime-ink); }
+
+/* the cells */
+.cso-td { display: grid; place-items: center; min-width: 0; }
+.cso-c { --c: #9fd431; position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s, box-shadow 0.18s, color 0.18s; }
+.cso-c svg { width: 15px; height: 15px; }
+.cso-c:hover { transform: scale(1.1); }
+.cso-c:active { transform: scale(0.92); }
+.cso-c:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cso-c.is-has { background: var(--c); color: #fff; box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--c) 90%, #000); }
+.cso-c.is-has svg { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.12)); }
+.cso-c.is-auto { background: color-mix(in srgb, var(--c) 16%, #fff); color: color-mix(in srgb, var(--c) 70%, #0b2219); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 55%, transparent); }
+.cso-c.is-no { background: #f2f4f3; color: #a3aca8; }
+.cso-c.is-no svg { width: 13px; height: 13px; }
+.cso-c.is-none { color: transparent; box-shadow: inset 0 0 0 1.5px #e3e8e5; }
+.cso-c.is-none svg { width: 14px; height: 14px; }
+.cso-row:hover .cso-c.is-none { box-shadow: inset 0 0 0 1.5px #cfd8d3; }
+.cso-c.is-none:hover { color: var(--ink2); box-shadow: inset 0 0 0 1.5px var(--ink2); }
+/* the key under the matrix uses the same circles, smaller and still */
+.cso-key { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 0 6px; font-size: 11.5px; color: var(--mute); }
+.cso-key > span { display: inline-flex; align-items: center; gap: 7px; }
+.cso-key .cso-c { width: 18px; height: 18px; cursor: default; box-shadow: none; }
+.cso-key .cso-c.is-auto { box-shadow: inset 0 0 0 1.2px color-mix(in srgb, var(--c) 55%, transparent); }
+.cso-key .cso-c.is-none { box-shadow: inset 0 0 0 1.2px #d6ddd9; }
+.cso-key .cso-c svg { width: 10px; height: 10px; }
+.cso-key .cso-c:hover { transform: none; }
+.cso-none { padding: 40px 20px; text-align: center; font-size: 13px; color: var(--mute); }
+
+/* nothing yet */
+.cso-empty { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 40px 24px; border-radius: 22px; background: radial-gradient(60% 80% at 50% 0%, rgba(214, 244, 108, 0.25), transparent 70%), #fff; box-shadow: 0 1px 2px rgba(17, 24, 21, 0.04), 0 14px 34px -24px rgba(17, 24, 21, 0.28); text-align: center; }
+.cso-empty-i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(140deg, #0f5039, #072419); color: var(--lime); }
+.cso-empty-i svg { width: 22px; height: 22px; }
+.cso-empty h3 { margin: 6px 0 0; font-size: 20px; font-weight: 750; letter-spacing: -0.02em; }
+.cso-empty p { max-width: 460px; margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--mute); }
+.cso-sugg { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 620px; margin-top: 6px; }
+.cso-sugg button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 9px; border: 0; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px #e1e7e4; color: var(--ink2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.cso-sugg button svg { width: 13px; height: 13px; color: #6f9a12; }
+.cso-sugg button:hover { box-shadow: inset 0 0 0 1px #b9d36a; background: #fafdf0; }
+.cso-load { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 22px; background: #fff; }
+.cso-load span { height: 44px; border-radius: 12px; background: linear-gradient(90deg, #f3f5f4, #fafbfa, #f3f5f4); background-size: 200% 100%; animation: cso-sh 1.2s linear infinite; }
+@keyframes cso-sh { to { background-position: -200% 0; } }
+
+/* buttons */
+.cso-go { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: var(--lime); color: var(--lime-ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 10px 22px -14px rgba(120, 160, 20, 0.9); transition: filter 0.18s, transform 0.18s; }
+.cso-go svg { width: 15px; height: 15px; }
+.cso-go:hover:not(:disabled) { filter: brightness(0.97); transform: translateY(-1px); }
+.cso-go:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+.cso-ghost { height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--soft); color: var(--ink2); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.cso-ghost:hover { background: #eaeeec; }
+
+/* the column menu */
+.cso-layer { position: fixed; inset: 0; z-index: 4000; }
+.cso-menu { position: fixed; z-index: 4001; width: 266px; padding: 8px; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px rgba(11, 36, 26, 0.06), 0 28px 60px -24px rgba(6, 40, 28, 0.5); font-family: "Inter", system-ui, sans-serif; color: #111815; animation: cso-pop 0.18s cubic-bezier(0.16, 1, 0.3, 1); transform-origin: top left; }
+@keyframes cso-pop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.cso-menu > header { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; padding: 6px 8px 8px; }
+.cso-menu > header i { width: 9px; height: 9px; border-radius: 50%; }
+.cso-menu > header b { font-size: 13.5px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cso-menu > header small { grid-column: 2; font-size: 11.5px; color: #74807a; }
+.cso-menu > button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 13px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cso-menu > button > svg { flex: none; width: 15px; height: 15px; color: #6b7570; }
+.cso-menu > button > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cso-menu > button b { font-size: 13px; font-weight: 600; }
+.cso-menu > button small { font-size: 11.5px; color: #8a948f; }
+.cso-menu > button:hover { background: #f2f4f3; }
+.cso-menu > button.is-main { background: #f3fadc; }
+.cso-menu > button.is-main > svg { color: #4f7d06; }
+.cso-menu > button.is-main:hover { background: #ecf7c9; }
+.cso-menu hr { height: 1px; margin: 6px 4px; border: 0; background: #eef1ef; }
+.cso-menu-row { display: flex; gap: 4px; }
+.cso-menu-row button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-width: 36px; padding: 0 10px; border: 0; border-radius: 12px; background: #f4f6f5; color: #3d4843; font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+.cso-menu-row button:first-child { flex: 1; }
+.cso-menu-row button svg { width: 14px; height: 14px; }
+.cso-menu-row button:hover:not(:disabled) { background: #eaeeec; color: #111815; }
+.cso-menu-row button:disabled { opacity: 0.35; cursor: default; }
+.cso-menu-row button.is-del:hover, .cso-menu-row button.is-sure { background: #fdeceb; color: #b23a2e; }
+
+/* add / edit */
+.cso-back { position: fixed; inset: 0; z-index: 4100; display: grid; place-items: center; padding: 16px; background: rgba(8, 24, 17, 0.38); backdrop-filter: blur(3px); animation: cso-fade 0.18s; }
+@keyframes cso-fade { from { opacity: 0; } }
+.cso-dlg { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 20px; box-sizing: border-box; border-radius: 26px; background: #fff; box-shadow: 0 40px 90px -30px rgba(4, 30, 20, 0.6); font-family: "Inter", system-ui, sans-serif; color: #111815; animation: cso-pop 0.24s cubic-bezier(0.16, 1, 0.3, 1); transform-origin: center; }
+.cso-dlg > header { display: flex; align-items: center; gap: 12px; }
+.cso-dlg-i { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; color: #fff; transition: background 0.2s; }
+.cso-dlg-i svg { width: 19px; height: 19px; }
+.cso-dlg > header > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.cso-dlg > header b { font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
+.cso-dlg > header small { font-size: 12.5px; color: #74807a; }
+.cso-f { display: flex; flex-direction: column; gap: 7px; }
+.cso-f > span { font-size: 12px; font-weight: 650; color: #3d4843; }
+.cso-f > span i { margin-left: 4px; font-style: normal; font-weight: 500; color: #a6b0ab; }
+.cso-f input { height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: #f4f6f5; box-shadow: inset 0 0 0 1px #e6ebe8; color: #111815; font: inherit; font-size: 14px; outline: none; transition: box-shadow 0.18s, background 0.18s; }
+.cso-f input:focus { background: #fff; box-shadow: inset 0 0 0 1.5px #9fd431, 0 0 0 4px rgba(214, 244, 108, 0.35); }
+.cso-sw { display: flex; flex-wrap: wrap; gap: 8px; }
+.cso-sw button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; transition: transform 0.18s, box-shadow 0.18s; }
+.cso-sw button:hover { transform: scale(1.1); }
+.cso-sw button.is-on { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #111815; }
+.cso-pp { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; padding: 2px; }
+.cso-pp button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px 0 8px; border: 0; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px #e1e7e4; color: #3d4843; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cso-pp button svg { width: 12px; height: 12px; color: #a6b0ab; }
+.cso-pp button:hover { box-shadow: inset 0 0 0 1px #c9d2cd; }
+.cso-pp button.is-on { background: #111815; color: #fff; box-shadow: none; }
+.cso-pp button.is-on svg { color: #d6f46c; }
+.cso-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: #8a948f; }
+.cso-dlg > footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+/* "has it / doesn't" chips in the audience editors */
+.cso-rule { gap: 6px; }
+.cso-rule > svg { width: 12px; height: 12px; flex: none; }
+.cso-rule-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); font-style: normal; }
+.cso-rule.is-on.is-has { background: #111815; color: #fff; }
+.cso-rule.is-on.is-has > svg { color: #d6f46c; }
+.cso-rule.is-on.is-no { background: #fff1ee; color: #a8392d; box-shadow: inset 0 0 0 1px #f2cfc8; }
+.cso-rule.is-on.is-no > svg { color: #c2493b; }
+
+/* the menu and the dialog live on <body>: they need the colours too */
+.cso-back, .cso-menu { --ink: #111815; --ink2: #3d4843; --soft: #f4f6f5; --lime: #d6f46c; --lime-ink: #233006; }
+.cs4-chip.cso-rule > i.cso-rule-dot, .au-chip.cso-rule > i.cso-rule-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c) !important; }
+/* List / Products in the bar: just the icons on narrower screens */
+@media (max-width: 1500px) {
+  html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acv > button { padding: 0 12px; gap: 0; font-size: 0; }
+  html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acv > button svg { width: 16px; height: 16px; }
+}

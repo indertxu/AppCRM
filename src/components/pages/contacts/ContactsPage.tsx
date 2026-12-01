@@ -28,7 +28,8 @@ import {
   ConfirmX, DealRows, MultiChoice, CustomChips, isChoiceType, RequiredFieldsEditor, InheritedTags, TypeChips, typeSortKey, NewDealButton, newDealUrl,
   MergeModal, type MergeField,
 } from "../companies/CompaniesPage";
-import { LushaReview, useLushaOn } from "../companies/LushaEnrich";
+import { LushaMark, LushaReview, useLushaOn } from "../companies/LushaEnrich";
+import LushaProspect from "../companies/LushaProspect";
 import "../clients/ClientsPage.css";
 import "../companies/CompaniesPage.css";
 import ContactImport from "./ContactImport";
@@ -89,6 +90,8 @@ export default function ContactsPage() {
   const [compact, setCompact] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [linkedInOpen, setLinkedInOpen] = useState(false);
+  /** Find in Lusha: search Lusha's database and import new people */
+  const [prospect, setProspect] = useState(false);
   const [rel, setRel] = useState<RelationshipSets | null>(null);
   // company types (yours: Partner…) and company fields — contacts are filtered by their companies' ones
   const [crmOptions, setCrmOptions] = useState<CrmOption[]>([]);
@@ -737,6 +740,7 @@ export default function ContactsPage() {
           : <span className="ct-kpi"><b>{shown.length.toLocaleString("en-GB")}</b>{shown.length !== visible.length ? `of ${visible.length.toLocaleString("en-GB")} ` : ""}{visible.length === 1 ? "contact" : "contacts"}</span>}
         <ActionsMenu items={[
           { key: "new", group: "Create", label: "New contact", hint: "Add one person by hand", icon: AM_ICON.plus, primary: true, tone: "blue", shortcut: "N", quick: "contact", onSelect: () => setEditing(empty()) },
+          { key: "lusha", group: "Data", label: "Find people in Lusha", hint: "Search by title, country, company… and import them as new contacts", icon: <LushaMark className="am-lusha" />, tone: "slate", shortcut: "U", onSelect: () => setProspect(true) },
           { key: "linkedin", group: "Data", label: "Save from LinkedIn", hint: "Browser extension: add people & companies from LinkedIn", icon: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" /></svg>, tone: "blue", shortcut: "L", onSelect: () => setLinkedInOpen(true) },
           { key: "fields", group: "Setup", label: "Columns", hint: "What the list shows, and in which order", icon: AM_ICON.fields, tone: "amber", shortcut: "F", onSelect: () => setShowFieldSettings(true) },
         ]} />
@@ -839,6 +843,7 @@ export default function ContactsPage() {
         onSelectAll={toggleAllRows} allOn={bulk.allOn} total={listLen} />
 
       {linkedInOpen && <LinkedInExtensionModal onClose={() => setLinkedInOpen(false)} />}
+      {prospect && <LushaProspect start="contacts" onClose={() => setProspect(false)} onImported={() => { void reload(); setSrvTick((x) => x + 1); }} />}
 
       {showFieldSettings && (
         <FieldSettings
@@ -1051,7 +1056,7 @@ function ContactEditor({ contact, companies, employees, fields, canAssign, assig
               {c.language && <DwFact icon="globe" k="Language" v={languageName(c.language)} />}
               {isLinkedIn(li) && <DwFact icon="link" k="LinkedIn" v="Open profile" href={li} ext />}
               {lushaOn && <button type="button" className="dw-fact is-lusha" onClick={() => setLusha(true)} title="Look this person up in Lusha: e-mails, phones, job title, LinkedIn">
-                <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg></i><span><small>Lusha</small><b>Enrich with Lusha</b></span></button>}
+                <i><LushaMark /></i><span><small>Lusha</small><b>Enrich with Lusha</b></span></button>}
             </div>
           )}
           {lusha && <LushaReview kind="contact" record={c} companyName={c.companyIds[0] ? companyName(c.companyIds[0]) : null}

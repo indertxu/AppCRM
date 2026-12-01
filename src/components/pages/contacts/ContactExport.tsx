@@ -41,7 +41,11 @@ import { HomeBoard, compactAll, firstFit, newId, COLS, GAP, type BoardItem, type
 import { loadPrefs, savePref } from "../companies/companiesApi";
 import { KpiStrip, type FigDef } from "../sales/sales/DealKpis";
 import FormsTab from "./forms/MarketingForms";
-import MkWorkflows, { type WfWorld } from "./workflows/MkWorkflows";
+import MkWorkflows, { askNewWorkflow, type WfWorld } from "./workflows/MkWorkflows";
+import LushaProspect from "../companies/LushaProspect";
+import { LushaMark } from "../companies/LushaEnrich";
+import { ColumnHead } from "../../framework/ColumnHead";
+import { applyView, emptyView, type FField, type FView } from "../companies/CompaniesPage";
 import { emailBlock, type MkForm } from "./forms/formsKit";
 import { NumInput } from "../../framework/NumInput";
 
@@ -589,6 +593,8 @@ interface MkDef { groups: MkGroup[]; groupsMatch: "any" | "all"; dealScope: "dir
 interface MkList {
   id: string; name: string; description?: string | null; entity: MkEntity; kind: "dynamic" | "static";
   definition: MkDef; member_count?: number | null; created_at: string; updated_at: string;
+  /** the folder it sits in, in Audiences (171_mk_list_folders.sql); null = none */
+  folder?: string | null;
 }
 type MkStatus = "draft" | "scheduled" | "sending" | "paused" | "sent" | "cancelled";
 interface MkCampaign {
@@ -602,6 +608,8 @@ interface MkCampaign {
   template_id?: string | null; template_name?: string | null;
   /** closed by hand: off the active lists, nothing more sent or tracked (SQL 168) */
   closed_at?: string | null;
+  /** archived: off the campaigns list, its numbers kept; Campaigns › Archived restores it (SQL 172) */
+  archived_at?: string | null;
 }
 /** One e-mail: through the connected account the campaign names, else your Outlook connection. */
 const sendMailVia = (account: string | null | undefined, m: OutlookMail): Promise<OutlookMailResult & { pace?: number }> => (account ? sendFromAccount(account, m) : sendOutlookMail(m));
@@ -640,6 +648,8 @@ let pendingTpl: MkTemplate | null = null;
 let pendingList: string | null = null;
 /** From the home: the list (or the unsubscribes) Audiences opens on. */
 let homeAud: { list: string | null; unsubs: boolean } | null = null;
+/** "New list" from the page's Actions menu: Audiences opens on a new list */
+let audNew = false;
 const takePendingTpl = () => { const t = pendingTpl; pendingTpl = null; if (t?.id) void supabase.from("mk_templates").update({ used_count: (t.used_count ?? 0) + 1 }).eq("id", t.id); return t; };
 type RecState = "ok" | "no_email" | "invalid" | "opted_out" | "duplicate";
 interface Recipient { key: string; contactId: string | null; name: string; email: string; company: string; state: RecState; merge: Record<string, string> }
@@ -697,6 +707,19 @@ const escHtml = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
 /** {{first_name}} → the recipient's value (escaped in HTML). Unknown fields come out empty. */
 const mergeText = (tpl: string, vals: Record<string, string>, html: boolean) =>
   tpl.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_m, k: string) => { const v = vals[k.toLowerCase()] ?? ""; return html ? escHtml(v) : v; });
+/** A whole HTML document (a designed e-mail pasted or written as code): it's sent as it is, not wrapped. */
+const isFullDoc = (h: string) => /<html[\s>]|<body[\s>]|<!doctype/i.test(h);
+/** A designed e-mail with what the app adds: the preview line after <body>, the footer and the open pixel before </body>. */
+function designedMail(doc: string, pre: string, pixel: string) {
+  // the footer is kept after the document (joinBody): it goes inside its body
+  const endHtml = doc.search(/<\/html>\s*/i);
+  let tail = "";
+  if (endHtml >= 0) { const m = /<\/html>\s*/i.exec(doc.slice(endHtml))!; tail = doc.slice(endHtml + m[0].length); doc = doc.slice(0, endHtml + m[0].length); }
+  if (!/<body[\s>]/i.test(doc)) doc = `<!doctype html><html><head><meta charset="utf-8"></head><body>${doc}</body></html>`;
+  doc = doc.replace(/<body([^>]*)>/i, (m) => m + pre);
+  if (tail.trim()) tail = `<div style="max-width:640px;margin:18px auto 0;padding:0 16px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#8a9893">${tail}</div>`;
+  return /<\/body>/i.test(doc) ? doc.replace(/<\/body>/i, `${tail}${pixel}</body>`) : doc + tail + pixel;
+}
 const emailHtml = (inner: string) =>
   `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b;max-width:640px">${inner}</div>`;
 const fmtWhen = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -755,7 +778,9 @@ function buildMail(c: Pick<MkCampaign, "subject" | "body_html"> & Partial<Pick<M
   }
   const pre = c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all">${escHtml(mergeText(c.preheader, vals, false))}</div>` : "";
   const pixel = o.tracking && c.track_opens !== false ? `<img src="${trackUrl("o", row.id)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;outline:none">` : "";
-  return { subject: mergeText(c.subject, vals, false).replace(/\s+/g, " ").trim(), html: emailHtml(cleanMailHtml(pre + mergeText(tpl, vals, true) + pixel)) };
+  const subject = mergeText(c.subject, vals, false).replace(/\s+/g, " ").trim();
+  if (isFullDoc(tpl)) return { subject, html: cleanMailHtml(designedMail(mergeText(tpl, vals, true), pre, pixel)) };
+  return { subject, html: emailHtml(cleanMailHtml(pre + mergeText(tpl, vals, true) + pixel)) };
 }
 /** Saves a campaign; before 64_marketing_hub.sql the newer columns are left out. */
 const NEW_CAMPAIGN_COLS = ["preheader", "track_opens", "track_clicks", "ai_brief", "tags", "template_id", "template_name", "closed_at"];
@@ -824,6 +849,8 @@ interface MkPost {
 interface MkAccount { id: string; network: Net; name: string; handle: string | null; kind: string; status: string }
 const postText = (p: Pick<MkPost, "body" | "variants">, n: Net) => (p.variants?.[n]?.text ?? "").trim() || p.body;
 const postWhen = (p: MkPost) => p.status === "published" ? p.published_at ?? p.scheduled_at : p.scheduled_at;
+/** "Tue 2 Dec · 09:00" */
+const fmtPostDay = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`; };
 const isDue = (p: MkPost) => p.status === "scheduled" && !!p.scheduled_at && new Date(p.scheduled_at).getTime() <= Date.now();
 const blankPost = (at?: string | null): MkPost => ({
   id: "", title: "", body: "", variants: {}, networks: ["linkedin"], media: [], link_url: null, status: at ? "scheduled" : "draft",
@@ -1128,6 +1155,14 @@ const MkIco = {
   clock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>,
   shield: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" /><path d="M9.5 12l2 2 3.5-3.5" /></svg>,
   user: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="3.6" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>,
+  swap: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 4L3 8l4 4" /><path d="M3 8h13" /><path d="M17 20l4-4-4-4" /><path d="M21 16H8" /></svg>,
+  archive: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9" /><path d="M10 13h4" /></svg>,
+  unarchive: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5" /><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9" /><path d="M12 17v-5" /><path d="M9.5 14.5L12 12l2.5 2.5" /></svg>,
+  folder: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z" /></svg>,
+  folderPlus: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z" /><path d="M12 10.5v6M9 13.5h6" /></svg>,
+  chev: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>,
+  deal: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5" /><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" /><path d="M3.5 12.5h17" /></svg>,
+  spark: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z" /></svg>,
 };
 
 /** The page's tabs: an icon each, the label of the open one (and of the one under the pointer) slides out; the green pill follows. */
@@ -1220,11 +1255,11 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 }
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
-type MhTab = "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads";
+type MhTab = "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows";
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
-type MhTop = "overview" | "email" | "social" | "landing";
-const TOP_OF: Record<MhTab, MhTop> = { overview: "overview", email: "email", audiences: "email", social: "social", calendar: "social", ads: "social", forms: "landing", website: "landing" };
-const TOP_FIRST: Record<MhTop, MhTab> = { overview: "overview", email: "email", social: "social", landing: "forms" };
+type MhTop = "overview" | "email" | "social" | "ads" | "landing";
+const TOP_OF: Record<MhTab, MhTop> = { overview: "overview", email: "email", audiences: "email", workflows: "email", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+const TOP_FIRST: Record<MhTop, MhTab> = { overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
 type EmView = "campaigns" | "templates";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
@@ -1232,6 +1267,15 @@ interface CampAgg { total: number; sent: number; failed: number; opened: number;
 const blankAgg = (): CampAgg => ({ total: 0, sent: 0, failed: 0, opened: 0, clicked: 0, replied: 0, bounced: 0, unsub: 0 });
 /** One line per recipient, light: what each campaign got (opens, clicks…). Before 64_marketing_hub.sql only the status. */
 async function loadSendAgg(): Promise<{ by: Map<string, CampAgg>; tracked: boolean }> {
+  // one small query (174_mk_send_agg.sql): the counts per campaign, worked out by the database
+  try {
+    const rp: any = await supabase.rpc("mk_send_agg");
+    if (!rp.error && Array.isArray(rp.data)) {
+      const by = new Map<string, CampAgg>();
+      (rp.data as any[]).forEach((r) => by.set(r.campaign_id, { total: r.total ?? 0, sent: r.sent ?? 0, failed: r.failed ?? 0, opened: r.opened ?? 0, clicked: r.clicked ?? 0, replied: r.replied ?? 0, bounced: r.bounced ?? 0, unsub: r.unsub ?? 0 }));
+      return { by, tracked: true };
+    }
+  } catch { /* before SQL 174: read the sends */ }
   let tracked = true;
   let r = await mkAll<any>("marketing_sends", "campaign_id, status, opened_at, clicked_at, replied_at, bounced_at, unsubscribed_at");
   if (!r.rows.length) {
@@ -1258,7 +1302,8 @@ async function loadSendAgg(): Promise<{ by: Map<string, CampAgg>; tracked: boole
 export function MarketingPage() {
   const [w, setW] = useState<MkWorld | null>(null);
   const eng = useMkEngine(w);
-  const [tab, setTabRaw] = useState<MhTab>(() => { if (urlParam("campaign")) return "email"; try { const t = sessionStorage.getItem("mk-tab"); return (["overview", "email", "social", "calendar", "audiences", "forms", "website", "ads"].includes(t ?? "") ? t : "overview") as MhTab; } catch { return "overview"; } });
+  // the page always opens on the Overview (a link to a campaign, or from the home page / calendar, still goes straight there)
+  const [tab, setTabRaw] = useState<MhTab>(() => (urlParam("campaign") ? "email" : "overview"));
   const setTab = (t: MhTab) => { setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); sessionStorage.setItem(`mk-last-${TOP_OF[t]}`, t); } catch { /* private mode */ } };
   /** E-mail › Campaigns or Templates */
   const [emView, setEmViewRaw] = useState<EmView>(() => { try { return sessionStorage.getItem("mk-email-view") === "templates" ? "templates" : "campaigns"; } catch { return "campaigns"; } });
@@ -1297,14 +1342,16 @@ export function MarketingPage() {
   const [adsEdit, setAdsEdit] = useState(false);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [colsTick, setColsTick] = useState(0);
-  /** Workflows (SQL 149): opened from the Overview, next to the tabs */
-  const [flows, setFlowsRaw] = useState(() => { try { return sessionStorage.getItem("mk-flows") === "1"; } catch { return false; } });
-  const setFlows = (v: boolean) => { setFlowsRaw(v); try { if (v) sessionStorage.setItem("mk-flows", "1"); else sessionStorage.removeItem("mk-flows"); } catch { /* private mode */ } };
+  /** bumped to open a tab afresh (a new list / workflow from the Actions menu while already on it) */
+  const [bodyKey, setBodyKey] = useState(0);
+  /** Find in Lusha: new people / companies straight into a list */
+  const [lushaOpen, setLushaOpen] = useState(false);
+  /** Workflows (SQL 149): E-mail › Workflows; how many are switched on */
   const [flowsOn, setFlowsOn] = useState(0);
   /** From the home: the tab, the campaign, the post or the list the card's value was about. */
   const wantPost = useRef<string | null>(null);
   useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean }>("/marketing", (d) => {
-    setFlows(false); setOvEdit(false);
+    setOvEdit(false);
     if (d.tab) setTab(d.tab);
     setCamp(d.campaign ? { id: d.campaign } : null);
     wantPost.current = d.post ?? null;
@@ -1343,29 +1390,41 @@ export function MarketingPage() {
     setAgg(g);
     setMkReady(true);
   };
-  useEffect(() => {
-    let alive = true;
+  // the CRM (every contact, company and deal — the heavy part) is read after the marketing data, so the Overview
+  // shows first; a tab that needs it (Audiences, a campaign) asks for it at once
+  const alive = useRef(true);
+  const worldAsked = useRef(false);
+  const startWorld = () => {
+    if (worldAsked.current) return;
+    worldAsked.current = true;
     marketingWorld().then((w0) => {
-      if (!alive) return;
+      if (!alive.current) return;
       setW(w0);
       // last contact dates come after, and the world is refreshed in the background when it's a few minutes old
-      marketingTouch(w0).then((touch) => { if (alive && touch) setW((cur) => (cur === w0 ? { ...w0, touch } : cur)); });
-    }).catch(() => { if (alive) setW({ contacts: [], companies: [], contactFields: [], trackings: [], extra: {} as any }); });
-    void reloadMk();
+      marketingTouch(w0).then((touch) => { if (alive.current && touch) setW((cur) => (cur === w0 ? { ...w0, touch } : cur)); });
+    }).catch(() => { if (alive.current) setW({ contacts: [], companies: [], contactFields: [], trackings: [], extra: {} as any }); });
+  };
+  useEffect(() => { if (tab !== "overview" || camp) startWorld(); }, [tab, camp]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    alive.current = true;
+    const t = window.setTimeout(startWorld, 2500);
+    void reloadMk().finally(startWorld);
+    return () => { alive.current = false; window.clearTimeout(t); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
     supabase.auth.getUser().then(async ({ data }: any) => {
       const id = data?.user?.id ?? null;
       let company = "";
       try { const t = await supabase.from("proposal_templates").select("brand").eq("is_default", true).maybeSingle(); company = (t.data as any)?.brand?.company ?? ""; } catch { /* optional */ }
       setMe({ id, email: data?.user?.email ?? "", company });
     });
-    return () => { alive = false; };
   }, []);
   useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(null), 3200); return () => window.clearTimeout(t); }, [toast]);
 
   const optOut = useMemo(() => new Set(unsubs.map((u) => u.email.toLowerCase())), [unsubs]);
   const runner = useCampaignRunner({ campaigns, eng, w, lists, members, optOut, me, onChange: reloadMk });
   const due = posts.filter(isDue);
-  const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setAdsEdit(false); setFlows(false); };
+  const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setAdsEdit(false); };
   const newPostAt = (d?: string) => setPost(blankPost(d ? atISO(d, "09:00") : null));
   // opened from the Calendar's marketing view (pages/calendar/CalendarMarketing.tsx): a campaign, a post, a new post on a day
   // or a new e-mail campaign — and back to the calendar once it's closed
@@ -1410,7 +1469,6 @@ export function MarketingPage() {
     onTemplates: () => { setEmView("templates"); go("email"); },
     onConnect: ctx.connect,
   };
-  const openFlows = () => { if (tab !== "overview") go("overview"); setOvEdit(false); setFlows(true); };
   const top = TOP_OF[tab];
   /** a section's tab: back to the page last used in it */
   const goTop = (t: MhTop) => {
@@ -1425,10 +1483,10 @@ export function MarketingPage() {
       { k: "campaigns", ico: MkIco.mail, label: "Campaigns", hint: "E-mails sent to a list, and how they did", count: campaigns.length || undefined, on: tab === "email" && emView === "campaigns", pick: () => { setEmView("campaigns"); go("email"); } },
       { k: "templates", ico: MhIco.tpl, label: "Templates", hint: "Saved e-mails to start campaigns and workflows from", on: tab === "email" && emView === "templates", pick: () => { setEmView("templates"); go("email"); } },
       { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
+      { k: "workflows", ico: MhIco.flow, label: "Workflows", hint: "Steps that start by themselves after an e-mail, a post or a form", count: flowsOn || undefined, on: tab === "workflows", pick: () => go("workflows") },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
       { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
-      { k: "wallet", ico: ADS_ICO, label: "Wallet", hint: "One budget for Google, LinkedIn, Meta and TikTok ads", on: tab === "ads", pick: () => go("ads") },
     ] : top === "landing" ? [
       { k: "forms", ico: MhIco.form, label: "Forms", hint: "Questions that fill your contacts", count: forms.length || undefined, on: tab === "forms", pick: () => go("forms") },
       { k: "website", ico: MhIco.web, label: "Website", hint: "Your website, made and changed with AI", on: tab === "website", pick: () => go("website") },
@@ -1441,33 +1499,35 @@ export function MarketingPage() {
           <span className="mkh-bar-ico">{MkIco.megaphone}</span>
           <h1>Marketing</h1>
         </div>
-        {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "social" ? "Social" : "Landing"} />}
-        {tab === "overview" && (
-          <button type="button" className={`mkh-wf ${flows ? "is-on" : ""}`} onClick={() => (flows ? setFlows(false) : openFlows())} aria-pressed={flows}
-            title={flows ? "Back to the overview" : "Workflows: steps that start by themselves after an e-mail, a post or a form"}>
-            {MhIco.flow}<span className="mkx-lbl">Workflows</span>{flowsOn > 0 && <em title={`${flowsOn} switched on`}>{flowsOn}</em>}
-          </button>
-        )}
-        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" ? "is-on" : ""}`} ref={setBar} />
-        {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
-        {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
         <MkTabs value={top} onChange={goTop}
           options={[
             { value: "overview", ico: MhIco.grid, label: "Overview" },
             { value: "email", ico: MkIco.mail, label: "E-mail" },
             { value: "social", ico: MhIco.social, label: "Social" },
+            { value: "ads", ico: ADS_ICO, label: "Ads" },
             { value: "landing", ico: MhIco.web, label: "Landing" },
           ]} />
+        {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "social" ? "Social" : "Landing"} />}
+        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" ? "is-on" : ""}`} ref={setBar} />
+        {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
+        {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
         {(() => {
-          // only what belongs to the page you're on — each page has its own "New …" button
-          const acts: ActionItem[] = tab === "overview" && mkReady && !flows ? [{
+          // every page: Quick create (deal · contact · company, the menu adds them), Marketing's own "new …", then the page's tools
+          const mkNew: ActionItem[] = [
+            { key: "mk-campaign", group: "Marketing", icon: MkIco.mail, label: "New campaign", hint: "An e-mail to a list", tone: "green", shortcut: "E", disabled: missing, onSelect: () => { setTab("email"); setEmView("campaigns"); setCamp({ id: "new" }); } },
+            { key: "mk-post", group: "Marketing", icon: MhIco.social, label: "New post", hint: "LinkedIn, Instagram, X…", tone: "blue", shortcut: "S", onSelect: () => newPostAt() },
+            { key: "mk-list", group: "Marketing", icon: MkIco.list, label: "New list", hint: "Who you reach, by any field", tone: "amber", shortcut: "L", disabled: missing, onSelect: () => { audNew = true; setBodyKey((k) => k + 1); go("audiences"); } },
+            { key: "mk-lusha", group: "Marketing", icon: <LushaMark className="am-lusha" />, label: "Import from Lusha", hint: "Find new people or companies and add them to a list", tone: "slate", shortcut: "U", onSelect: () => setLushaOpen(true) },
+            { key: "mk-flow", group: "Marketing", icon: MhIco.flow, label: "New workflow", hint: "Steps that start by themselves", tone: "violet", shortcut: "W", onSelect: () => { askNewWorkflow(); setBodyKey((k) => k + 1); go("workflows"); } },
+          ];
+          const page: ActionItem[] = tab === "overview" && mkReady ? [{
             key: "customize", group: "Overview", icon: MhIco.sliders, label: ovEdit ? "Stop customizing" : "Customize the overview", hint: "Choose its cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setOvEdit((v) => !v),
           }] : tab === "ads" ? [{
-            key: "customize-ads", group: "Wallet", icon: MhIco.sliders, label: adsEdit ? "Stop customizing" : "Customize the wallet", hint: "Choose its figures and cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setAdsEdit((v) => !v),
+            key: "customize-ads", group: "Ads", icon: MhIco.sliders, label: adsEdit ? "Stop customizing" : "Customize the wallet", hint: "Choose its figures and cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setAdsEdit((v) => !v),
           }] : tab === "email" && !camp && emView === "campaigns" && campaigns.length ? [{
             key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
           }] : [];
-          return acts.length ? <ActionsMenu items={acts} quick={false} /> : null;
+          return <ActionsMenu items={[...mkNew, ...page]} />;
         })()}
       </header>
 
@@ -1475,7 +1535,7 @@ export function MarketingPage() {
       {runner.banner && <div className={`mk-banner ${runner.banner.tone === "warn" ? "is-warn" : "is-live"}`}>{runner.banner.tone !== "warn" && <i className="mk-pulse" />}{runner.banner.text}</div>}
 
       {/* the bar stays; each tab keeps its own tools still and scrolls only its content (the composer and a report scroll as a whole) */}
-      <main className="mkh-body is-fixed" key={`${tab}${camp ? `:${camp.id}` : ""}${flows && tab === "overview" ? ":flows" : ""}`}>
+      <main className="mkh-body is-fixed" key={`${tab}${camp ? `:${camp.id}` : ""}:${bodyKey}`}>
         {/* campaigns, posts and the calendar show as soon as their own tables are read; lists and the composer wait for the CRM */}
         {tab === "website" ? <WebsiteTab bar={bar} toast={setToast} />
           : tab === "ads" ? <AdsTab bar={bar} toast={setToast} editing={adsEdit} onEditing={setAdsEdit} />
@@ -1484,7 +1544,8 @@ export function MarketingPage() {
             pendingTpl = { id: "", name: f.name, subject: f.settings.title || f.name, preheader: f.settings.intro ?? null, body_html: `<p>Hi {{first_name}},</p><p></p>${emailBlock(f)}<p>Best regards,</p>`, used_count: 0, created_by: null, created_at: "", updated_at: "" };
             ctx.openCampaign("new");
           }} />
-          : !mkReady ? <MkLoading /> : tab === "overview" ? (flows ? <MkWorkflows w={wfWorld} onBack={() => { setFlows(false); void reloadMk(); }} /> : <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />)
+          : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
+          : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
           : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab key={emView} x={ctx} view={emView} />)
           : tab === "social" ? <SocialTab x={ctx} />
           : tab === "calendar" ? <CalendarTab x={ctx} />
@@ -1495,6 +1556,8 @@ export function MarketingPage() {
       {dialog?.k === "ai" && <AiSeries x={ctx} brief={dialog.brief} onClose={() => setDialog(null)} />}
       {dialog?.k === "import" && <ImportPosts x={ctx} onClose={() => setDialog(null)} />}
       {dialog?.k === "publish" && <PublishDialog x={ctx} p={dialog.p} onClose={() => setDialog(null)} />}
+      {lushaOpen && <LushaProspect start="contacts" onClose={() => setLushaOpen(false)}
+        onImported={() => { void reloadMk(); marketingWorld(true).then((w0) => setW(w0)).catch(() => {}); }} />}
       {toast && <div className="mkh-toast" role="status">{MkIco.check}{toast}</div>}
     </div>
   );
@@ -1906,7 +1969,7 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
           })}
           <div className="mo-legend"><span className="is-open">Opened</span><span className="is-click">Clicked</span></div>
         </div>
-      ) : empty("Once a campaign goes out, you'll see who opens and clicks here.", <button type="button" className="mo-btn is-main" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.plus}New e-mail</button>), { label: "E-mail", go: () => x.go("email") });
+      ) : empty("Once a campaign goes out, you'll see who opens and clicks here.", <button type="button" className="mo-btn is-main" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.plus}New campaign</button>), { label: "E-mail", go: () => x.go("email") });
       case "funnel": {
         const steps = [{ l: "Delivered", v: tot.sent }, { l: "Opened", v: tot.opened }, { l: "Clicked", v: tot.clicked }, { l: "Replied", v: tot.replied }];
         return panel(k, "Last 90 days", tot.sent ? (
@@ -2179,19 +2242,19 @@ function MoLibrary({ onBoard, onAdd, onRemove, onClose }: { onBoard: Set<string>
 const fmtDay = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—");
 
 /* ═══════════════════════════ E-mail ═══════════════════════════ */
-type EmGroup = "all" | "active" | "draft" | "done" | "closed";
+type EmGroup = "all" | "active" | "draft" | "done" | "closed" | "archived";
 type EmCol = "audience" | "status" | "sent" | "opened" | "clicked" | "replies" | "bounced" | "unsub" | "failed" | "when" | "created" | "from" | "progress";
 type EmRow = { c: MkCampaign; g: CampAgg; sent: number; list: MkList | undefined };
 const EM_COLS: Record<EmCol, { label: string; hint: string; w: string; num?: boolean; key: (r: EmRow) => number | string }> = {
   audience: { label: "Audience", hint: "The list it goes to", w: "minmax(0, 1.2fr)", key: (r) => r.list?.name ?? "" },
   status: { label: "Status", hint: "Draft, scheduled, sending, sent…", w: "minmax(132px, 0.95fr)", key: (r) => r.c.status },
-  sent: { label: "Sent", hint: "Delivered to the mail server", w: "76px", num: true, key: (r) => r.sent },
+  sent: { label: "Sent", hint: "Delivered to the mail server", w: "86px", num: true, key: (r) => r.sent },
   opened: { label: "Opened", hint: "Open rate, with a bar", w: "minmax(104px, 0.75fr)", key: (r) => (r.sent ? r.g.opened / r.sent : -1) },
   clicked: { label: "Clicked", hint: "Click rate, with a bar", w: "minmax(104px, 0.75fr)", key: (r) => (r.sent ? r.g.clicked / r.sent : -1) },
-  replies: { label: "Replies", hint: "People who answered", w: "76px", num: true, key: (r) => r.g.replied },
-  bounced: { label: "Bounced", hint: "Addresses that didn't take it", w: "80px", num: true, key: (r) => r.g.bounced },
-  unsub: { label: "Opted out", hint: "Unsubscribed from this e-mail", w: "84px", num: true, key: (r) => r.g.unsub },
-  failed: { label: "Failed", hint: "Couldn't be sent", w: "70px", num: true, key: (r) => r.g.failed },
+  replies: { label: "Replies", hint: "People who answered", w: "92px", num: true, key: (r) => r.g.replied },
+  bounced: { label: "Bounced", hint: "Addresses that didn't take it", w: "96px", num: true, key: (r) => r.g.bounced },
+  unsub: { label: "Opted out", hint: "Unsubscribed from this e-mail", w: "100px", num: true, key: (r) => r.g.unsub },
+  failed: { label: "Failed", hint: "Couldn't be sent", w: "86px", num: true, key: (r) => r.g.failed },
   when: { label: "When", hint: "Sent, scheduled or last edited", w: "minmax(118px, 0.8fr)", key: (r) => r.c.started_at ?? r.c.scheduled_at ?? r.c.updated_at ?? "" },
   created: { label: "Created", hint: "When the campaign was made", w: "minmax(104px, 0.7fr)", key: (r) => r.c.created_at ?? "" },
   from: { label: "From", hint: "The mailbox it's sent from", w: "minmax(0, 1fr)", key: (r) => r.c.from_mailbox ?? "" },
@@ -2201,7 +2264,6 @@ const EM_KEYS = Object.keys(EM_COLS) as EmCol[];
 const EM_DEFAULT: EmCol[] = ["audience", "status", "sent", "opened", "clicked", "replies"];
 const EM_COL_PREF = "mkEmailCols";
 type EmLay = "list" | "cards";
-const EM_LAY_PREF = "mkEmailLayout";
 const EM_KPI_PREF = "mkEmailKpis";
 const emIco = {
   send: "M22 2 11 13M22 2l-7 20-4-9-9-4z", mail: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6",
@@ -2296,10 +2358,8 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
   const [busy, setBusy] = useState<string | null>(null);
   const [cols, setColsRaw] = useState<EmCol[]>(EM_DEFAULT);
   const [colPick, setColPick] = useState<DOMRect | null>(null);
-  const [sort, setSort] = useState<{ k: EmCol | "name"; dir: 1 | -1 } | null>(null);
-  /** campaigns and templates as a list or as cards (each user's choice) */
-  const [lay, setLayRaw] = useState<EmLay>("list");
-  const setLay = (v: EmLay) => { setLayRaw(v); savePref(EM_LAY_PREF, v).catch(() => {}); };
+  /** the list's sort and its column filters (each column header's menu, as on every other list) */
+  const [fv, setFv] = useState<FView>(() => emptyView([]));
   /** a template open on its own (Templates › Edit / New template) */
   const [tplEdit, setTplEdit] = useState<MkTemplate | "new" | null>(null);
   useEffect(() => { loadMkTemplates().then((r) => { setTpls(r.rows); setTplMiss(r.missing); }); }, []);
@@ -2314,14 +2374,12 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
     loadPrefs().then((p) => {
       const v = (p as Record<string, unknown>)[EM_COL_PREF];
       if (Array.isArray(v)) { const xs = v.filter((k): k is EmCol => typeof k === "string" && k in EM_COLS); if (xs.length) setColsRaw(xs); }
-      const l = (p as Record<string, unknown>)[EM_LAY_PREF];
-      if (l === "cards" || l === "list") setLayRaw(l);
     }).catch(() => {});
   }, []);
   const setCols = (next: EmCol[]) => { const clean = next.filter((k, i, a) => k in EM_COLS && a.indexOf(k) === i); setColsRaw(clean); savePref(EM_COL_PREF, clean).catch(() => {}); };
-  const group = (c: MkCampaign): EmGroup => (c.closed_at ? "closed" : c.status === "sending" || c.status === "paused" || c.status === "scheduled" ? "active" : c.status === "draft" ? "draft" : "done");
+  const group = (c: MkCampaign): EmGroup => (c.archived_at ? "archived" : c.closed_at ? "closed" : c.status === "sending" || c.status === "paused" || c.status === "scheduled" ? "active" : c.status === "draft" ? "draft" : "done");
   // "All" is every open one; closed campaigns have their own choice
-  const nBy = (g: EmGroup) => (g === "all" ? x.campaigns.filter((c) => !c.closed_at).length : x.campaigns.filter((c) => group(c) === g).length);
+  const nBy = (g: EmGroup) => (g === "all" ? x.campaigns.filter((c) => !c.closed_at && !c.archived_at).length : x.campaigns.filter((c) => group(c) === g).length);
   const nq = norm(q);
 
   // the tools sit in the page's bar, next to the tabs
@@ -2330,17 +2388,13 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
       {view === "campaigns" && (
         <div className="em-status">
           <Select size="sm" value={st} onChange={(v) => setSt((v || "all") as EmGroup)}
-            options={([["all", "All"], ["active", "In progress"], ["draft", "Drafts"], ["done", "Sent"], ["closed", "Closed"]] as [EmGroup, string][]).map(([v, l]) => ({ value: v, label: `${l} · ${nBy(v)}` }))} />
+            options={([["all", "All"], ["active", "In progress"], ["draft", "Drafts"], ["done", "Sent"], ["closed", "Closed"], ["archived", "Archived"]] as [EmGroup, string][]).map(([v, l]) => ({ value: v, label: `${l} · ${nBy(v)}` }))} />
         </div>
       )}
       <label className={`em-search ${q ? "has-q" : ""}`}>{MkIco.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder={view === "templates" ? "Find a template" : "Find a campaign"} />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{MhIco.x}</button>}</label>
-      <div className="em-lay" role="tablist" aria-label="Show as">
-        <button type="button" role="tab" aria-selected={lay === "list"} className={lay === "list" ? "is-on" : ""} onClick={() => setLay("list")} title="As a list">{CpIco.rows}</button>
-        <button type="button" role="tab" aria-selected={lay === "cards"} className={lay === "cards" ? "is-on" : ""} onClick={() => setLay("cards")} title="As cards">{CpIco.cards}</button>
-      </div>
       {view === "templates"
         ? <button type="button" className="em-new" onClick={() => setTplEdit("new")} disabled={tplMiss} title="New template">{MkIco.plus}<span>New template</span></button>
-        : <button type="button" className="em-new" onClick={() => x.openCampaign("new")} disabled={x.missing} title="New e-mail">{MkIco.plus}<span>New e-mail</span></button>}
+        : <button type="button" className="em-new" onClick={() => x.openCampaign("new")} disabled={x.missing} title="New campaign">{MkIco.plus}<span>New campaign</span></button>}
     </div>
   );
   const portal = x.bar ? createPortal(tools, x.bar) : null;
@@ -2349,19 +2403,46 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
     return <Composer key={tplEdit === "new" ? "new" : tplEdit.id} x={x} campaign={null} tplEdit={tplEdit} onBack={() => setTplEdit(null)} onSaved={() => {}}
       onTplSaved={(t) => { setTpls((xs) => [t, ...(xs ?? []).filter((y) => y.id !== t.id)]); setTplEdit(null); }} />;
   }
-  if (view === "templates") return <div className="mkx-page em">{portal}<TemplatesView x={x} tpls={tpls} setTpls={setTpls} missing={tplMiss} seg={null} q={q} lay={lay} onEdit={setTplEdit} /></div>;
+  if (view === "templates") return <div className="mkx-page em">{portal}<TemplatesView x={x} tpls={tpls} setTpls={setTpls} missing={tplMiss} seg={null} q={q} lay="list" onEdit={setTplEdit} /></div>;
   const rows: EmRow[] = x.campaigns.map((c) => { const g = x.agg.by.get(c.id) ?? blankAgg(); return { c, g, sent: g.sent || c.stats.sent || 0, list: x.lists.find((y) => y.id === c.list_id) }; });
-  const shown = rows.filter((r) => (st === "all" ? !r.c.closed_at : group(r.c) === st) && (!nq || norm(`${r.c.name} ${r.c.subject}`).includes(nq)));
-  if (sort) {
-    const key = sort.k === "name" ? (r: EmRow) => r.c.name.toLowerCase() : EM_COLS[sort.k].key;
-    shown.sort((a, b) => { const p = key(a), q2 = key(b); return (p < q2 ? -1 : p > q2 ? 1 : 0) * sort.dir; });
-  }
+  const picked = rows.filter((r) => (st === "all" ? !r.c.closed_at && !r.c.archived_at : group(r.c) === st) && (!nq || norm(`${r.c.name} ${r.c.subject}`).includes(nq)));
+  // each column filters and sorts from its header (the same menu as every other list)
+  const uq = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b)).map((v) => ({ value: v, label: v }));
+  const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : null);
+  const whenOf = (c: MkCampaign) => (c.status === "scheduled" ? c.scheduled_at : c.status === "draft" ? c.updated_at : c.finished_at ?? c.started_at) ?? null;
+  const EF: Record<"name" | EmCol, FField<EmRow>> = {
+    name: { key: "name", label: "Campaign", group: "", type: "text", get: (r) => `${r.c.name} ${r.c.subject ?? ""}`, sort: (r) => r.c.name.toLowerCase() },
+    audience: { key: "audience", label: "Audience", group: "", type: "select", get: (r) => r.list?.name ?? "No list", options: () => uq(rows.map((r) => r.list?.name ?? "No list")) },
+    status: { key: "status", label: "Status", group: "", type: "select", get: (r) => STATUS_LABEL[r.c.status], options: () => uq(rows.map((r) => STATUS_LABEL[r.c.status])) },
+    sent: { key: "sent", label: "Sent", group: "", type: "number", get: (r) => r.sent || null },
+    opened: { key: "opened", label: "Opened %", group: "", type: "number", get: (r) => pct(r.g.opened, r.sent) },
+    clicked: { key: "clicked", label: "Clicked %", group: "", type: "number", get: (r) => pct(r.g.clicked, r.sent) },
+    replies: { key: "replies", label: "Replies", group: "", type: "number", get: (r) => r.g.replied || null },
+    bounced: { key: "bounced", label: "Bounced", group: "", type: "number", get: (r) => r.g.bounced || null },
+    unsub: { key: "unsub", label: "Opted out", group: "", type: "number", get: (r) => r.g.unsub || null },
+    failed: { key: "failed", label: "Failed", group: "", type: "number", get: (r) => r.g.failed || null },
+    when: { key: "when", label: "When", group: "", type: "date", get: (r) => whenOf(r.c) },
+    created: { key: "created", label: "Created", group: "", type: "date", get: (r) => r.c.created_at ?? null },
+    from: { key: "from", label: "From", group: "", type: "select", get: (r) => r.c.from_mailbox || "Default mailbox", options: () => uq(rows.map((r) => r.c.from_mailbox || "Default mailbox")) },
+    progress: { key: "progress", label: "Progress %", group: "", type: "number", get: (r) => (r.g.total ? Math.round(((r.g.sent + r.g.failed) / r.g.total) * 100) : r.c.status === "sent" ? 100 : 0) },
+  };
+  const shown = applyView(picked, Object.values(EF), fv);
+  const filtered = fv.conds.length > 0;
   const rename = async (c: MkCampaign, nm: string) => { const r = await saveCampaignRow({ name: nm }, c.id); if (r.error) { x.toast(r.error); return false; } await x.reload(); x.toast("Renamed"); return true; };
   const duplicate = async (c: MkCampaign) => {
     setBusy(c.id);
     const r = await saveCampaignRow({ name: `${c.name} (copy)`, list_id: c.list_id, from_mailbox: c.from_mailbox, reply_to: c.reply_to, subject: c.subject, preheader: c.preheader ?? null, body_html: c.body_html, track_opens: c.track_opens ?? true, track_clicks: c.track_clicks ?? true });
     setBusy(null);
     if (r.error) x.toast(r.error); else { await x.reload(); x.toast("Copied — the copy is a draft"); }
+  };
+  /** archive: off the list (numbers kept); restore: back on it */
+  const archive = async (c: MkCampaign, on: boolean) => {
+    setBusy(c.id);
+    const { error } = await supabase.from("marketing_campaigns").update({ archived_at: on ? new Date().toISOString() : null }).eq("id", c.id);
+    setBusy(null);
+    if (error) { x.toast(/archived_at|column|schema cache/i.test(error.message) ? "Run 172_mk_campaign_archive.sql in Supabase first." : error.message); return; }
+    await x.reload();
+    x.toast(on ? `“${c.name}” archived — it's under Archived` : `“${c.name}” is back in the list`);
   };
   const remove = async (c: MkCampaign) => {
     const { error } = await supabase.from("marketing_campaigns").delete().eq("id", c.id).eq("status", "draft");
@@ -2378,7 +2459,7 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
             <p>{x.lists.length ? "Pick a list, write the e-mail (or let AI draft it), send yourself a test and go. You'll see who opens, clicks and replies." : "First save a list of the people you want to reach, then write the e-mail here."}</p>
             <div className="mk-empty-acts">
               {x.lists.length
-                ? <button className="mk-btn is-primary is-big" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.plus}New e-mail</button>
+                ? <button className="mk-btn is-primary is-big" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.plus}New campaign</button>
                 : <button className="mk-btn is-primary is-big" onClick={() => x.go("audiences")}>{MkIco.list}Build a list</button>}
             </div>
           </div>
@@ -2386,17 +2467,11 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
       </div>
     );
   }
-  const grid = ["minmax(220px, 2.4fr)", ...cols.map((k) => EM_COLS[k].w), "84px"].join(" ");
-  const head = (k: EmCol | "name", label: string, num?: boolean) => {
-    const on = sort?.k === k;
-    return (
-      <button type="button" key={k} className={`em-th ${num ? "is-num" : ""} ${on ? "is-on" : ""}`}
-        onClick={() => setSort(on ? (sort!.dir === 1 ? { k, dir: -1 } : null) : { k, dir: num || k === "opened" || k === "clicked" || k === "progress" ? -1 : 1 })}
-        title={on ? (sort!.dir === 1 ? "Sorted A → Z / smallest first — click to flip" : "Sorted Z → A / largest first — click to clear") : "Sort by this column"}>
-        <span>{label}</span><i className={on ? (sort!.dir === 1 ? "is-up" : "is-down") : ""}>{MkIco.arrow}</i>
-      </button>
-    );
-  };
+  // the actions: copy · archive · (delete, on drafts) · open — round 30 px buttons
+  const grid = ["minmax(220px, 2.4fr)", ...cols.map((k) => EM_COLS[k].w), "134px"].join(" ");
+  const head = (k: EmCol | "name", label: string, num?: boolean) => (
+    <ColumnHead key={k} label={label} view={fv} onView={setFv} rows={picked} fields={[EF[k]]} className={`em-th ${num ? "is-num" : ""}`} />
+  );
   const cell = (k: EmCol, r: EmRow): React.ReactNode => {
     const { c, g, sent: sentish } = r;
     switch (k) {
@@ -2426,44 +2501,13 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
     <div className="mkx-page em">
       {portal}
       <KpiStrip className="em-kpis" defs={EM_KPIS} ctx={{ campaigns: x.campaigns, agg: x.agg.by, lists: x.lists, unsubs: x.unsubs }} prefKey={EM_KPI_PREF} defaults={["sent", "delivered", "open", "click", "replies", "unsub"]} />
-      {lay === "cards" ? (
-        <div className="em-cards">
-          {shown.map((r, i) => {
-            const c = r.c, g = r.g;
-            const done = c.status === "sent" || c.status === "sending" || c.status === "paused" || c.status === "cancelled";
-            return (
-              <article key={c.id} role="button" tabIndex={0} className={`em-card is-${c.status}`} style={{ ["--i" as string]: Math.min(i, 14) } as CSSProperties}
-                onClick={() => x.openCampaign(c.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) x.openCampaign(c.id); }}>
-                <div className="em-card-art">
-                  <MailThumb subject={c.subject} body={c.body_html} preheader={c.preheader} />
-                  <span className={`em-pill is-${c.status}`}>{(c.status === "sending" && x.runner.running === c.id) && <i className="mk-pulse" />}{STATUS_LABEL[c.status]}</span>
-                  <span className="em-card-acts" onClick={(e) => e.stopPropagation()}>
-                    <button className="em-ico" title="Make a copy" disabled={busy === c.id} onClick={() => void duplicate(c)}>{MkIco.copy}</button>
-                    {c.status === "draft" && <MkConfirm className="em-ico" label={MhIco.trash} ask="Delete draft?" yes="Delete" onYes={() => void remove(c)} />}
-                  </span>
-                </div>
-                <div className="em-card-b">
-                  <span onClick={(e) => e.stopPropagation()}><MkRename tag="b" name={c.name} onSave={(nm) => rename(c, nm)} /></span>
-                  <em><ChipText text={c.subject} empty="No subject yet" /></em>
-                </div>
-                <div className="em-card-f">
-                  <span className="em-aud">{r.list ? <><i>{r.list.entity === "companies" ? MkIco.building : MkIco.people}</i><span>{r.list.name}</span></> : <em>No list</em>}</span>
-                  <span className="em-card-when">{c.status === "scheduled" ? <>{MhIco.cal}{fmtWhen(c.scheduled_at)}</> : c.status === "draft" ? <>{MhIco.edit}{fmtWhen(c.updated_at)}</> : <>{MkIco.send}{fmtWhen(c.finished_at ?? c.started_at)}</>}</span>
-                </div>
-                {done && (
-                  <div className="em-card-figs">
-                    <span><b>{r.sent ? fmtN(r.sent) : "—"}</b><em>sent</em></span>
-                    <span className="is-open"><b>{r.sent ? fmtPct(g.opened, r.sent) : "—"}</b><em>opened</em></span>
-                    <span><b>{r.sent ? fmtPct(g.clicked, r.sent) : "—"}</b><em>clicked</em></span>
-                    <span><b>{g.replied ? fmtN(g.replied) : "—"}</b><em>replies</em></span>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-          {!shown.length && <div className="em-none">{MkIco.mail}<span>{q ? `Nothing matches “${q}”.` : "No campaigns here."}</span></div>}
+      {st === "archived" && (
+        <div className="em-arch-note">
+          <span className="em-arch-ico">{MkIco.archive}</span>
+          <span><b>Archived campaigns</b><em>Off the list, with their sends, opens and clicks kept. Restore one to put it back.</em></span>
+          <button type="button" onClick={() => setSt("all")}>{MkIco.back}Back to all</button>
         </div>
-      ) : (
+      )}
       <div className="em-list" style={{ ["--em-grid" as string]: grid } as CSSProperties}>
         <div className="em-head em-row">
           {head("name", "Campaign")}
@@ -2474,7 +2518,7 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
           {shown.map((r, i) => {
             const c = r.c;
             return (
-              <div key={c.id} role="button" tabIndex={0} className={`em-row em-tr is-${c.status}`} style={{ ["--i" as string]: Math.min(i, 14) } as CSSProperties}
+              <div key={c.id} role="button" tabIndex={0} className={`em-row em-tr is-${c.status} ${c.archived_at ? "is-archived" : ""}`} style={{ ["--i" as string]: Math.min(i, 14) } as CSSProperties}
                 onClick={() => x.openCampaign(c.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) x.openCampaign(c.id); }}>
                 <span className="em-name">
                   <i className={`em-ava is-${c.status}`}>{c.status === "draft" ? MhIco.edit : c.status === "scheduled" ? MhIco.cal : c.status === "sending" || c.status === "paused" ? MkIco.send : MkIco.mail}</i>
@@ -2482,17 +2526,26 @@ function EmailTab({ x, view }: { x: HubCtx; /** campaigns, or the saved e-mail t
                 </span>
                 {cols.map((k) => <span key={k} className={`em-td is-${k} ${EM_COLS[k].num ? "is-num" : ""}`}>{cell(k, r)}</span>)}
                 <span className="em-acts" onClick={(e) => e.stopPropagation()}>
-                  <button className="em-ico" title="Make a copy" disabled={busy === c.id} onClick={() => void duplicate(c)}>{MkIco.copy}</button>
+                  {c.archived_at ? (
+                    <button className="em-restore" disabled={busy === c.id} onClick={() => void archive(c, false)} title={`Archived ${fmtWhen(c.archived_at)} — put it back in the list`}>{MkIco.unarchive}<span>Restore</span></button>
+                  ) : (
+                    <>
+                      <button className="em-ico" title="Make a copy" aria-label="Make a copy" disabled={busy === c.id} onClick={() => void duplicate(c)}>{MkIco.copy}</button>
+                      <button className="em-ico" aria-label="Archive" disabled={busy === c.id || c.status === "sending" || c.status === "scheduled"}
+                        title={c.status === "sending" ? "It's sending — pause or cancel it first" : c.status === "scheduled" ? "It's scheduled — unschedule it first" : "Archive — off the list, its numbers kept"}
+                        onClick={() => void archive(c, true)}>{MkIco.archive}</button>
+                    </>
+                  )}
                   {c.status === "draft" && <MkConfirm className="em-ico" label={MhIco.trash} ask="Delete draft?" yes="Delete" onYes={() => void remove(c)} />}
                   <i className="em-go">{moArrow}</i>
                 </span>
               </div>
             );
           })}
-          {!shown.length && <div className="em-none">{MkIco.mail}<span>{q ? `Nothing matches “${q}”.` : "No campaigns here."}</span></div>}
+          {!shown.length && <div className="em-none">{st === "archived" ? MkIco.archive : MkIco.mail}<span>{q ? `Nothing matches “${q}”.` : filtered ? "No campaign matches the column filters." : st === "archived" ? "No archived campaigns. Archive one from its row — its numbers stay." : "No campaigns here."}</span>
+            {filtered && <button type="button" className="em-clear" onClick={() => setFv({ ...fv, conds: [] })}>Clear the filters</button>}</div>}
         </div>
       </div>
-      )}
       {colPick && <EmColumns cols={cols} onChange={setCols} onClose={() => setColPick(null)} at={colPick} />}
     </div>
   );
@@ -2526,6 +2579,13 @@ function TemplatesView({ x, tpls, setTpls, missing, seg, q: qIn, lay = "cards", 
     setTpls((xs) => (xs ?? []).filter((y) => y.id !== t.id));
     x.toast(`“${t.name}” deleted`);
   };
+  /** a copy to start another template from */
+  const copy = async (t: MkTemplate) => {
+    const r = await saveMkTemplate({ name: `${t.name} (copy)`, subject: t.subject, preheader: t.preheader, body_html: t.body_html });
+    if (r.error || !r.row) { x.toast(r.error ?? "Not copied"); return; }
+    setTpls((xs) => [r.row!, ...(xs ?? [])]);
+    x.toast(`Copied — “${r.row.name}”`);
+  };
   const nameOf = (t: MkTemplate) => (ren?.id === t.id
     ? <input className="mk-input mkt-ren" autoFocus value={ren.name} onChange={(e) => setRen({ id: t.id, name: e.target.value })} onBlur={() => void rename()} onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") void rename(); if (e.key === "Escape") setRen(null); }} aria-label="Template name" />
@@ -2533,6 +2593,7 @@ function TemplatesView({ x, tpls, setTpls, missing, seg, q: qIn, lay = "cards", 
   const icons = (t: MkTemplate, preview = true) => (
     <>
       <button className="em-ico" title="Rename" aria-label="Rename" onClick={() => setRen({ id: t.id, name: t.name })}>{MhIco.edit}</button>
+      <button className="em-ico" title="Make a copy" aria-label="Make a copy" onClick={() => void copy(t)}>{MkIco.copy}</button>
       <MkConfirm className="em-ico" label={MhIco.trash} ask={`Delete “${t.name}”?`} yes="Delete" onYes={() => void drop(t)} />
       {preview && <button className="em-ico" title="Preview" aria-label="Preview" onClick={() => setPeek(t)}>{MhIco.eye}</button>}
     </>
@@ -2551,7 +2612,7 @@ function TemplatesView({ x, tpls, setTpls, missing, seg, q: qIn, lay = "cards", 
           {seg}
           <label className="mk-search">{MkIco.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a template" /></label>
           <span className="mk-grow" />
-          <button className="mk-btn is-primary" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.plus}New e-mail</button>
+          <button className="mk-btn is-primary" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.plus}New campaign</button>
         </div>
       )}
       {tpls == null ? <MkLoading /> : missing ? (
@@ -2618,24 +2679,25 @@ function TemplatePeek({ x, t, onClose, onUse, onEdit }: { x: HubCtx; t: MkTempla
   const doc = useMemo(() => mailDoc(buildMail({ subject: t.subject, body_html: t.body_html, preheader: t.preheader ?? "", track_opens: false, track_clicks: false }, { id: "preview", merge: DEMO_MERGE }, { tracking: false, from }).html), [t, from]);
   return createPortal(
     <div className="mkh-modal-bg mtp-peek-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="mtp-peek" role="dialog" aria-modal="true" aria-label={t.name}>
+      <div className="mtp-peek is-v2" role="dialog" aria-modal="true" aria-label={t.name}>
+        <header className="mtp-peek-h">
+          <span className="mtp-peek-ico">{MhIco.tpl}</span>
+          <div className="mtp-peek-t">
+            <h2 title={t.name}>{t.name}</h2>
+            <span>
+              <i className={t.used_count ? "is-used" : ""}>{t.used_count ? `Used ${fmtN(t.used_count)}×` : "Not used yet"}</i>
+              <em>Edited {fmtWhen(t.updated_at)}</em>
+              {/\{\{/.test(`${t.subject} ${t.body_html}`) && <em title="Fields like {{first_name}} are filled in for each person — here with a sample contact">Personalised</em>}
+            </span>
+          </div>
+          {onEdit && <button className="mtp-peek-alt" onClick={onEdit}>{MhIco.edit}Edit</button>}
+          <button className="mtp-peek-go" onClick={onUse} disabled={x.missing}>{MkIco.send}Use this template</button>
+          <button className="mtp-peek-x" onClick={onClose} aria-label="Close">{MhIco.x}</button>
+        </header>
         <div className="mtp-peek-pv">
           <MailPreview doc={doc} subject={mergeText(t.subject, DEMO_MERGE, false)} preheader={t.preheader ? mergeText(t.preheader, DEMO_MERGE, false) : ""} from={from} to="Laura Gil <laura@example.com>"
-            nav={<span className="mst-pv-nav is-demo"><em><b>Laura Gil</b><small>sample contact</small></em></span>} />
+            nav={<span className="mst-pv-nav is-demo" title="The template's fields are filled in with this sample contact"><em><b>As Laura Gil</b><small>sample contact</small></em></span>} />
         </div>
-        <aside className="mtp-peek-side">
-          <div className="mtp-peek-top"><span className="mtp-peek-ico">{MhIco.tpl}</span><em>E-mail template</em><button className="mtp-peek-x" onClick={onClose} aria-label="Close">{MhIco.x}</button></div>
-          <h2 title={t.name}>{t.name}</h2>
-          <dl className="mtp-peek-facts">
-            <div><dt>Subject</dt><dd><ChipText text={t.subject} empty="No subject" /></dd></div>
-            <div><dt>Preview line</dt><dd>{t.preheader || <em>None</em>}</dd></div>
-            <div className="is-half"><dt>Used</dt><dd><b>{t.used_count ? `${fmtN(t.used_count)}×` : "Not yet"}</b></dd></div>
-            <div className="is-half"><dt>Edited</dt><dd>{fmtWhen(t.updated_at)}</dd></div>
-          </dl>
-          <span className="mk-grow" />
-          <button className="mtp-peek-go" onClick={onUse} disabled={x.missing}>{MkIco.send}Use this template</button>
-          {onEdit && <button className="mtp-peek-alt" onClick={onEdit}>{MhIco.edit}Edit the template</button>}
-        </aside>
       </div>
     </div>,
     document.body,
@@ -2685,7 +2747,7 @@ function MkPop({ onClose, className = "", children }: { onClose: () => void; cla
   return <div ref={ref} className={className} role="group">{children}</div>;
 }
 
-const mailDoc = (html: string, pad = 22) => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}body{padding:${pad}px;background:#fff}a{color:#0a6f4d}img{max-width:100%;height:auto}</style></head><body>${html}</body></html>`;
+const mailDoc = (html: string, pad = 22) => isFullDoc(html) ? html : `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0}body{padding:${pad}px;background:#fff}a{color:#0a6f4d}img{max-width:100%;height:auto}</style></head><body>${html}</body></html>`;
 
 /** The e-mail as people will see it: the inbox line, then the opened e-mail — on a desktop or on a phone. */
 function MailPreview({ doc, subject, preheader, from, to, nav }: { doc: string; subject: string; preheader: string; from: string; to: string; nav?: React.ReactNode }) {
@@ -2704,13 +2766,16 @@ function MailPreview({ doc, subject, preheader, from, to, nav }: { doc: string; 
       </div>
       <div className="mst-pv-stage">
         <div className="mst-pv-dev">
-          <div className="mst-pv-inbox">
-            <span className="mst-pv-av">{initials(from)}</span>
-            <span className="mst-pv-inbox-t"><b>{from}</b><span><strong>{subject || "No subject"}</strong>{preheader && <em> — {preheader}</em>}</span></span>
-            <time>now</time>
-          </div>
           <div className="mst-pv-mail">
-            <div className="mst-pv-meta"><b>{subject || "No subject"}</b><span><em>To</em>{to}</span></div>
+            <div className="mst-pv-head">
+              <b className="mst-pv-subj" title={subject || undefined}>{subject || <i>No subject</i>}</b>
+              {preheader && <span className="mst-pv-pre" title="Preview line: what inboxes show after the subject">{preheader}</span>}
+              <div className="mst-pv-from">
+                <span className="mst-pv-av">{initials(from)}</span>
+                <span className="mst-pv-who"><b title={from}>{from}</b><small title={to}>to {to}</small></span>
+                <time>now</time>
+              </div>
+            </div>
             <iframe title="E-mail preview" sandbox="" srcDoc={doc} />
           </div>
         </div>
@@ -2768,7 +2833,8 @@ function Composer({ x, campaign, brief, onBack, onSaved, tplEdit, onTplSaved }: 
   const [footer, setFooter] = useState(init.footer);
   const [trackOpens, setTrackOpens] = useState(campaign?.track_opens ?? true);
   const [trackClicks, setTrackClicks] = useState(campaign?.track_clicks ?? true);
-  const [htmlMode, setHtmlMode] = useState(false);
+  const [htmlMode, setHtmlMode] = useState(() => isFullDoc(init.body));
+  const designed = isFullDoc(body);
   const [pi, setPi] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -3132,7 +3198,10 @@ function Composer({ x, campaign, brief, onBack, onSaved, tplEdit, onTplSaved }: 
                       )}
                     </div>
                   )}
-                  <button className={`mst-tb is-code ${htmlMode ? "is-on" : ""}`} onClick={() => { if (!htmlMode) setBody(mkFromChips(editRef.current?.innerHTML ?? "") || body); setHtmlMode(!htmlMode); setLinkAt(null); }} title="Edit the HTML">{"</>"}</button>
+                  <button className={`mst-tb is-code ${htmlMode ? "is-on" : ""}`} onClick={() => {
+                    if (htmlMode && designed) { setMsg({ tone: "err", text: "This e-mail is designed in HTML (a whole document): it stays in code so its layout isn't lost. Remove <html>/<body> to write it in the editor." }); return; }
+                    if (!htmlMode) setBody(mkFromChips(editRef.current?.innerHTML ?? "") || body); setHtmlMode(!htmlMode); setLinkAt(null);
+                  }} title={designed ? "Designed in HTML — edited as code" : "Edit the HTML (or paste a designed e-mail)"}>{"</>"}<span>HTML</span></button>
                   <div className="mst-pa is-bar">
                     <button className={`mst-ai-btn ${pop === "ai" ? "is-on" : ""}`} onClick={() => tg("ai")}>{MhIco.spark}<span>Write with AI</span></button>
                     {pop === "ai" && (
@@ -3160,7 +3229,16 @@ function Composer({ x, campaign, brief, onBack, onSaved, tplEdit, onTplSaved }: 
                   onAdd={(u, txt) => { if (editRef.current) { placeLink(editRef.current, linkAt, u, txt); setBody(mkFromChips(editRef.current.innerHTML)); } setLinkAt(null); }} />}
                 <div className="mst-editor">
                   {htmlMode ? (
-                    <textarea className="mst-src" value={body} onChange={(e) => setBody(e.target.value)} onFocus={() => { lastFocus.current = "body"; }} spellCheck={false} aria-label="HTML" />
+                    <div className="mst-code">
+                      <div className="mst-code-h">
+                        <span>{designed ? <><b>Designed e-mail</b> · a whole HTML document, sent as it is (styles in &lt;head&gt; or inline)</> : <><b>HTML</b> · paste a designed e-mail (a whole document) to send it with its own look</>}</span>
+                        <label className="mst-code-file">{MhIco.upload}<span>Open an .html file</span>
+                          <input type="file" accept=".html,.htm,text/html" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; void f.text().then((t) => { setBody(t); setMsg(null); }); }} />
+                        </label>
+                      </div>
+                      <textarea className="mst-src" value={body} onChange={(e) => setBody(e.target.value)} onFocus={() => { lastFocus.current = "body"; }} spellCheck={false} aria-label="HTML"
+                        placeholder={"<!doctype html>\n<html>\n  <head><style>…</style></head>\n  <body>…{{first_name}}…</body>\n</html>"} />
+                    </div>
                   ) : (
                     <div key={editorKey} ref={editRef} className="mk-rich mst-rich" contentEditable suppressContentEditableWarning onFocus={() => { lastFocus.current = "body"; }}
                       onInput={(e) => setBody(mkFromChips((e.target as HTMLDivElement).innerHTML))} aria-label="Message" role="textbox" aria-multiline="true" />
@@ -3403,6 +3481,14 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
     await x.reload();
     x.toast(on ? "Campaign closed — it's under “Closed” in the list" : "Campaign reopened");
   };
+  const setArchived = async (on: boolean) => {
+    setBusy("archive");
+    const { error } = await supabase.from("marketing_campaigns").update({ archived_at: on ? new Date().toISOString() : null }).eq("id", c.id);
+    setBusy(null);
+    if (error) { x.toast(/archived_at|column|schema cache/i.test(error.message) ? "Run 172_mk_campaign_archive.sql in Supabase first." : error.message); return; }
+    await x.reload();
+    x.toast(on ? "Campaign archived — it's under “Archived” in the list" : "Campaign restored — back in the list");
+  };
   const fromAddr = c.from_mailbox || x.me.email || "you@company.com";
   const openContact = (s: MkSend) => { if (s.contact_id) navigate("/contacts", { state: { focusContactId: s.contact_id, backTo: true } }); };
   const duplicate = async (followUp: boolean) => {
@@ -3456,6 +3542,9 @@ function CampaignReport({ x, c, onBack, onOpen }: { x: HubCtx; c: MkCampaign; on
             : c.status !== "sending" && <MkConfirm className="er-btn is-ico" label={<>{MkIco.check}<span>Close</span></>} ask={c.status === "paused" ? "Close? What's still queued won't go out." : "Close this campaign?"} yes="Close it" onYes={() => void setClosed(true)} />}
           {!c.closed_at && c.status === "sent" && x.agg.tracked && n.sent - n.opened > 0 && <button className="er-btn is-ico is-lime" disabled={!!busy} onClick={() => void duplicate(true)} title="A fixed list of who didn't open, and a copy of this e-mail to send them">{MhIco.reply}<span>{busy === "follow" ? "…" : `Follow up ${fmtN(n.sent - n.opened)} who didn't open`}</span></button>}
           <button className="er-btn is-ico" disabled={!!busy} onClick={() => void duplicate(false)} title="Duplicate">{MkIco.copy}<span>Duplicate</span></button>
+          {c.archived_at
+            ? <button className="er-btn is-ico is-lime" disabled={!!busy} onClick={() => void setArchived(false)} title={`Archived ${fmtWhen(c.archived_at)} — put it back in the list`}>{MkIco.unarchive}<span>Restore</span></button>
+            : c.status !== "sending" && c.status !== "scheduled" && <button className="er-btn is-ico" disabled={!!busy} onClick={() => void setArchived(true)} title="Archive — off the campaigns list, its numbers kept">{MkIco.archive}<span>Archive</span></button>}
         </div>
         {(c.status === "sending" || c.status === "paused") && (
           <div className="er-prog"><i style={{ width: `${prog * 100}%` }} /><span>{fmtN(n.sent + n.failed)} of {fmtN(n.total)} sent{n.waiting ? ` · ${fmtN(n.waiting)} waiting` : ""}</span></div>
@@ -3570,16 +3659,8 @@ function SocialTab({ x }: { x: HubCtx }) {
       return view === "published" ? tb - ta : ta - tb;
     });
   const cnt = (v: SView) => x.posts.filter((p) => inView(p, v)).length;
-  const due = x.posts.filter(isDue);
   const usedNets = NET_KEYS.filter((n) => x.posts.some((p) => p.networks.includes(n)));
   const ideas = x.posts.filter((p) => !p.scheduled_at && (p.status === "draft" || p.status === "idea"));
-  const m0 = new Date(); m0.setDate(1); m0.setHours(0, 0, 0, 0);
-  const stats = usedNets.map((n) => {
-    const ps = x.posts.filter((p) => p.networks.includes(n));
-    const r = ps.map((p) => p.results?.[n]).filter(Boolean) as PostResult[];
-    return { n, next: ps.filter((p) => p.status === "scheduled").length, month: ps.filter((p) => p.status === "published" && p.published_at && new Date(p.published_at) >= m0).length,
-      imp: r.reduce((s0, v) => s0 + (v.impressions ?? 0), 0), react: r.reduce((s0, v) => s0 + (v.likes ?? 0) + (v.comments ?? 0) + (v.shares ?? 0), 0) };
-  });
   const li = x.conn.linkedin[0] ?? null;
   // how each network is doing: published, coming, views and engagement (all time)
   const perfNets = (() => { const s = new Set<Net>([...usedNets, ...x.accounts.map((a) => a.network)]); if (x.conn.linkedin.length) s.add("linkedin"); const xs = NET_KEYS.filter((n) => s.has(n)); return xs.length ? xs : (["linkedin", "instagram", "facebook", "x"] as Net[]); })();
@@ -3590,12 +3671,24 @@ function SocialTab({ x }: { x: HubCtx }) {
     return { out: ps.filter((p) => p.status === "published").length, next: ps.filter((p) => p.status === "scheduled").length, views, react, eng: views ? (react / views) * 100 : null };
   };
   const tot = perfOf(null);
-  const who = x.me.company || "Your company";
+  // the board, in groups: ready now · coming up · drafts & ideas · published
+  const groups = (() => {
+    const WK = 7 * 864e5;
+    const out: { k: string; label: string; hint?: string; tone: string; posts: MkPost[] }[] = [];
+    const add = (k: string, label: string, tone: string, p: MkPost, hint?: string) => { const g = out.find((o) => o.k === k); if (g) g.posts.push(p); else out.push({ k, label, tone, hint, posts: [p] }); };
+    shown.forEach((p) => {
+      if (isDue(p)) return add("due", "Ready to publish", "due", p, li ? "LinkedIn goes out by itself; for the rest the text is copied and the network opens" : "Publish copies the text and opens the network");
+      if (p.status === "published") return add("pub", "Published", "pub", p);
+      if (p.status !== "scheduled" || !p.scheduled_at) return add("drafts", "Drafts & ideas", "draft", p);
+      return add("next", "Coming up", "week", p);
+    });
+    const nx = out.find((g) => g.k === "next");
+    if (nx) { const n7 = nx.posts.filter((p) => new Date(p.scheduled_at!).getTime() - Date.now() < WK).length; nx.hint = n7 ? `${n7} in the next 7 days` : `next on ${fmtPostDay(nx.posts[0].scheduled_at!)}`; }
+    return out;
+  })();
 
   const tools = (
     <div className="em-tools msc-tools">
-      <div className="msc-sel"><Select size="sm" value={view} onChange={(v) => v && setView(v as SView)} aria-label="Show"
-        options={[{ value: "upcoming", label: `Scheduled · ${cnt("upcoming")}` }, { value: "drafts", label: `Drafts & ideas · ${cnt("drafts")}` }, { value: "published", label: `Published · ${cnt("published")}` }, { value: "all", label: `All · ${cnt("all")}` }]} /></div>
       <label className={`em-search ${q ? "has-q" : ""}`}>{MkIco.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a post" />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{MhIco.x}</button>}</label>
       <button type="button" className="msc-ico" onClick={x.openImport} title="Import posts from a spreadsheet" aria-label="Import posts">{MhIco.upload}</button>
       <button type="button" className="msc-ai" onClick={() => x.openAi()} title="Plan a series of posts with AI">{MhIco.spark}<span>Plan with AI</span></button>
@@ -3609,30 +3702,27 @@ function SocialTab({ x }: { x: HubCtx }) {
   }
 
   return (
-    <div className="mkx-page msc">
+    <div className="mkx-page msc msc2">
       {portal}
-      {due.length > 0 && (
-        <div className="msc-due">
-          <span className="msc-due-ico">{MhIco.bell}</span>
-          <b>{due.length === 1 ? "1 post is ready to publish" : `${due.length} posts are ready to publish`}</b>
-          <em>{li ? "LinkedIn goes out by itself; for the other networks the text is copied and the network opens." : "The text is copied and the network opens — or connect LinkedIn to publish it by itself."}</em>
-          <span className="mk-grow" />
-          {due.slice(0, 3).map((p) => <button key={p.id} className="msc-due-b" onClick={() => x.publish(p)}>{p.networks.slice(0, 2).map((n) => <NetBadge key={n} n={n} size="sm" />)}<span>{(p.title || p.body).slice(0, 26)}</span></button>)}
+      {/* one strip: what to show (left) · each network, its views and a filter (right) */}
+      <div className="msc-top">
+        <div className="msc-views" role="tablist" aria-label="Show">
+          {([["all", "All"], ["upcoming", "Scheduled"], ["drafts", "Drafts & ideas"], ["published", "Published"]] as [SView, string][]).map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? "is-on" : ""} onClick={() => setView(k)}>{l}<em>{cnt(k)}</em></button>
+          ))}
         </div>
-      )}
-      <div className="msc-perf">
-        <div className="msc-perf-c is-all">
-          <span className="msc-perf-h"><i className="msc-perf-ico">{MhIco.social}</i><b>All networks</b></span>
-          <b className="msc-perf-v">{fmtN(tot.views)}<em>views</em></b>
-          <span className="msc-perf-s"><b>{tot.out}</b> out · <b>{tot.next}</b> coming · {tot.eng == null ? "no results yet" : <><b>{tot.eng.toFixed(1).replace(".", ",")}%</b></>}</span>
-        </div>
-        {perfNets.map((n) => { const r = perfOf(n); return (
-          <button type="button" key={n} className={`msc-perf-c ${net === n ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties} onClick={() => setNet(net === n ? "all" : n)} title={net === n ? "Show every network" : `Only ${NETS[n].label}`}>
-            <span className="msc-perf-h"><NetBadge n={n} size="lg" /><b>{NETS[n].label}</b></span>
-            <b className="msc-perf-v">{fmtN(r.views)}<em>views</em></b>
-            <span className="msc-perf-s"><b>{r.out}</b> out · <b>{r.next}</b> coming{r.eng != null ? <> · <b>{r.eng.toFixed(1).replace(".", ",")}%</b></> : null}</span>
+        <span className="mk-grow" />
+        <div className="msc-nets">
+          <button type="button" className={`msc-net is-all ${net === "all" ? "is-on" : ""}`} onClick={() => setNet("all")} title={`${tot.out} out · ${tot.next} coming${tot.eng != null ? ` · ${tot.eng.toFixed(1)}% engagement` : ""}`}>
+            <i className="msc-net-ico">{MhIco.social}</i><span><b>{fmtN(tot.views)}</b><small>views · all</small></span>
           </button>
-        ); })}
+          {perfNets.map((n) => { const r = perfOf(n); return (
+            <button type="button" key={n} className={`msc-net ${net === n ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties} onClick={() => setNet(net === n ? "all" : n)}
+              title={`${NETS[n].label}: ${r.out} out · ${r.next} coming${r.eng != null ? ` · ${r.eng.toFixed(1)}% engagement` : ""}`}>
+              <NetBadge n={n} size="md" /><span><b>{fmtN(r.views)}</b><small>{NETS[n].label}</small></span>
+            </button>
+          ); })}
+        </div>
       </div>
       <div className="msc-split">
         <section className="msc-main">
@@ -3644,44 +3734,50 @@ function SocialTab({ x }: { x: HubCtx }) {
               {!x.posts.length && <div className="mk-empty-acts"><button className="mk-btn is-big" onClick={x.openImport}>{MhIco.upload}Import a CSV</button><button className="mk-btn is-primary is-big" onClick={() => x.openAi()}>{MhIco.spark}Plan with AI</button></div>}
             </div>
           ) : (
-            <div className="msc-feed">
-              {shown.map((p, i) => {
-                const rs = (Object.entries(p.results ?? {}) as [string, PostResult][]).filter(([k]) => p.networks.includes(k as Net)).map(([, v]) => v);
-                const sum = (k: "impressions" | "likes" | "comments" | "shares" | "clicks") => rs.reduce((s0, v) => s0 + (v[k] ?? 0), 0);
-                const img = p.media[0] ?? null;
-                const when = postWhen(p);
-                return (
-                  <article key={p.id} className={`msc-post is-${p.status} ${isDue(p) ? "is-due" : ""}`} style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color, ["--i" as string]: Math.min(i, 14) } as CSSProperties}
-                    onClick={() => x.openPost(p)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) x.openPost(p); }}>
-                    <header className="msc-post-h">
-                      <span className="msc-post-av">{who.slice(0, 1).toUpperCase()}</span>
-                      <span className="msc-post-who"><b>{who}</b><small>{when ? fmtWhen(when) : "No date yet"}{p.series ? ` · ${p.series}` : ""}</small></span>
-                      <span className="msc-post-nets">{p.networks.map((n) => <NetBadge key={n} n={n} size="md" />)}</span>
-                    </header>
-                    {p.title && <b className="msc-post-t">{p.title}</b>}
-                    <p className="msc-post-x">{p.body || <em>No text yet</em>}</p>
-                    {img ? (
-                      <div className="msc-post-m">{img.kind === "video" ? <video src={img.url} muted /> : <img src={img.url} alt={img.alt ?? ""} />}{p.media.length > 1 && <em>+{p.media.length - 1}</em>}</div>
-                    ) : p.link_url ? (
-                      <div className="msc-post-l">{p.link_preview?.image && <img src={p.link_preview.image} alt="" />}<span><b>{p.link_preview?.title || p.link_url.replace(/^https?:\/\//, "")}</b><small>{p.link_url.replace(/^https?:\/\//, "").split("/")[0]}</small></span></div>
-                    ) : null}
-                    <footer className="msc-post-f">
-                      {p.status === "published" ? (rs.length ? <>
-                        <span title="Views">{MhIco.eye}<b>{fmtN(sum("impressions"))}</b></span>
-                        <span title="Likes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg><b>{fmtN(sum("likes"))}</b></span>
-                        <span title="Comments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H8l-4 4z" /></svg><b>{fmtN(sum("comments"))}</b></span>
-                        <span title="Shares"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" /></svg><b>{fmtN(sum("shares"))}</b></span>
-                        {sum("clicks") > 0 && <span title="Clicks">{MhIco.click}<b>{fmtN(sum("clicks"))}</b></span>}
-                      </> : <span className="msc-post-none">Published · no results yet</span>) : <>
-                        <span className={`mkh-st is-${p.status}`}>{isDue(p) ? "Ready now" : POST_STATUS[p.status]}</span>
-                        {p.source === "ai" && <small className="mks-tag">AI draft</small>}
-                        <span className="mk-grow" />
-                        {p.status !== "cancelled" && <button className="msc-pub" onClick={(e) => { e.stopPropagation(); x.publish(p); }}>{MkIco.send}Publish</button>}
-                      </>}
-                    </footer>
-                  </article>
-                );
-              })}
+            <div className="msp-feed">
+              {groups.map((g) => (
+                <section key={g.k} className={`msp-grp is-${g.tone}`}>
+                  <header className="msp-grp-h"><b>{g.label}</b><em>{g.posts.length}</em>{g.hint && <small>{g.hint}</small>}</header>
+                  <div className="msp-grid">
+                    {g.posts.map((p, i) => {
+                      const rs = (Object.entries(p.results ?? {}) as [string, PostResult][]).filter(([k]) => p.networks.includes(k as Net)).map(([, v]) => v);
+                      const sum = (k: "impressions" | "likes" | "comments" | "shares" | "clicks") => rs.reduce((s0, v) => s0 + (v[k] ?? 0), 0);
+                      const img = p.media[0] ?? null;
+                      const pic = img?.kind !== "video" ? img?.url ?? p.link_preview?.image ?? null : null;
+                      const when = postWhen(p);
+                      return (
+                        <article key={p.id} className={`msp-card is-${p.status} ${isDue(p) ? "is-due" : ""}`} style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color, ["--i" as string]: Math.min(i, 14) } as CSSProperties}
+                          onClick={() => x.openPost(p)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) x.openPost(p); }}>
+                          <div className={`msp-card-m ${pic || img ? "has-m" : ""}`}>
+                            {img?.kind === "video" ? <video src={img.url} muted />
+                              : pic ? <><img className="is-bg" src={pic} alt="" aria-hidden="true" /><img src={pic} alt={img?.alt ?? ""} /></>
+                              : <p>{p.body || p.title || "No text yet"}</p>}
+                            {p.media.length > 1 && <em className="msp-card-more">+{p.media.length - 1}</em>}
+                            <span className="msp-card-nets">{p.networks.map((n) => <NetBadge key={n} n={n} size="sm" />)}</span>
+                          </div>
+                          <div className="msp-card-b">
+                            <span className="msp-card-when">{MhIco.cal}{when ? fmtPostDay(when) : "No date yet"}{p.series ? <i>· {p.series}</i> : null}</span>
+                            <b className="msp-card-t">{p.title || p.body.split("\n")[0] || "Untitled"}</b>
+                          </div>
+                          <footer className="msc-post-f">
+                            {p.status === "published" ? (rs.length ? <>
+                              <span title="Views">{MhIco.eye}<b>{fmtN(sum("impressions"))}</b></span>
+                              <span title="Likes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg><b>{fmtN(sum("likes"))}</b></span>
+                              <span title="Comments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H8l-4 4z" /></svg><b>{fmtN(sum("comments"))}</b></span>
+                              {sum("clicks") > 0 && <span title="Clicks">{MhIco.click}<b>{fmtN(sum("clicks"))}</b></span>}
+                            </> : <span className="msc-post-none">Published · no results yet</span>) : <>
+                              <span className={`mkh-st is-${p.status}`}>{isDue(p) ? "Ready now" : POST_STATUS[p.status]}</span>
+                              {p.source === "ai" && <small className="mks-tag">AI</small>}
+                              <span className="mk-grow" />
+                              {p.status !== "cancelled" && <button className="msc-pub" onClick={(e) => { e.stopPropagation(); x.publish(p); }}>{MkIco.send}Publish</button>}
+                            </>}
+                          </footer>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           )}
         </section>
@@ -3693,12 +3789,6 @@ function SocialTab({ x }: { x: HubCtx }) {
             ))}
             {x.accounts.map((a0) => <div key={a0.id} className="msc-acct"><NetBadge n={a0.network} size="md" /><span><b>{a0.name}</b><em>{a0.handle || "Publish by hand"}</em></span></div>)}
             {!x.conn.linkedin.length && <button className="msc-connect" onClick={x.connect}><BrandMark k="linkedin" s={28} /><span><b>Connect LinkedIn</b><em>Posts go out by themselves</em></span>{MkIco.arrow}</button>}
-          </section>
-          <section className="msc-side-c">
-            <header><b>This month</b></header>
-            {stats.length ? stats.map((r) => (
-              <div key={r.n} className="msc-stat"><NetBadge n={r.n} size="sm" /><b>{NETS[r.n].label}</b><span><em>{r.month}</em> out · <em>{r.next}</em> next</span></div>
-            )) : <p className="mkh-fine">No posts yet.</p>}
           </section>
           <section className="msc-side-c is-grow">
             <header><b>Ideas without a date</b><em>{ideas.length}</em></header>
@@ -4626,6 +4716,7 @@ function CalendarTab({ x }: { x: HubCtx }) {
 function AudiencesTab({ x }: { x: HubCtx }) {
   const [sub, setSub] = useState<"lists" | "unsubs">(() => (homeAud?.unsubs ? "unsubs" : "lists"));
   const [sel, setSel] = useState<string | "new" | null>(() => {
+    if (audNew) { audNew = false; homeAud = null; return "new"; }
     const want = homeAud?.list;
     homeAud = null;
     return want && x.lists.some((l) => l.id === want) ? want : x.lists[0]?.id ?? "new";
@@ -4656,6 +4747,44 @@ function AudiencesTab({ x }: { x: HubCtx }) {
   );
 }
 
+/* the side list's folders: which are closed, and empty ones (kept in this browser until a list lands in them) */
+const LS_FOLDERS = "mk-list-folders-empty", LS_SHUT = "mk-list-folders-shut";
+const lsList = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const lsSave = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+
+/** The list's folder, in its header: move it to another folder, out of any, or into a new one. */
+function MkFolderPick({ value, folders, onPick }: { value: string | null; folders: string[]; onPick: (f: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const [nw, setNw] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", h); document.addEventListener("keydown", k);
+    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
+  }, [open]);
+  const pick = (f: string | null) => { setOpen(false); setNw(""); if (f !== value) onPick(f); };
+  return (
+    <div className={`mka-fpick ${open ? "is-open" : ""}`} ref={ref}>
+      <button type="button" className={`mka-fpick-b ${value ? "is-set" : ""}`} onClick={() => setOpen((o) => !o)} title={value ? `In the folder “${value}” — move it` : "Put it in a folder"} aria-haspopup="menu" aria-expanded={open}>
+        {MkIco.folder}<span>{value ?? "Folder"}</span>
+      </button>
+      {open && (
+        <div className="mka-fpick-m" role="menu">
+          <small>Move to</small>
+          <button type="button" role="menuitemradio" aria-checked={!value} className={!value ? "is-on" : ""} onClick={() => pick(null)}><i className="is-none" />No folder{!value && MkIco.check}</button>
+          {folders.map((f) => <button key={f} type="button" role="menuitemradio" aria-checked={value === f} className={value === f ? "is-on" : ""} onClick={() => pick(f)}>{MkIco.folder}<span>{f}</span>{value === f && MkIco.check}</button>)}
+          <form onSubmit={(e) => { e.preventDefault(); const n = nw.trim().slice(0, 60); if (n) pick(n); }}>
+            <input value={nw} onChange={(e) => setNw(e.target.value)} placeholder="New folder…" aria-label="New folder name" />
+            <button type="submit" disabled={!nw.trim()} aria-label="Move to the new folder">{MkIco.plus}</button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MkLoading() {
   return <PageLoader label="Reading your companies, contacts and deals" />;
 }
@@ -4669,7 +4798,55 @@ function ListsTab({ w, eng, lists, members, optOut, missing, onChange, sel, setS
   sel: string | "new" | null; setSel: (v: string | "new" | null) => void; q: string;
 }) {
   useEffect(() => { if (sel && sel !== "new" && !lists.some((l) => l.id === sel)) setSel(lists[0]?.id ?? "new"); }, [lists, sel]);
-  const cur = lists.find((l) => l.id === sel) ?? null;
+  /* ── folders: a name on each list (SQL 171). Moves show at once; empty folders are kept in this browser until a list lands in them. ── */
+  const [moved, setMoved] = useState<Map<string, string | null>>(() => new Map());
+  const [empties, setEmptiesRaw] = useState<string[]>(() => lsList(LS_FOLDERS));
+  const [shut, setShutRaw] = useState<Set<string>>(() => new Set(lsList(LS_SHUT)));
+  const setEmpties = (fn: (e: string[]) => string[]) => setEmptiesRaw((e) => { const n = fn(e); lsSave(LS_FOLDERS, n); return n; });
+  const setShut = (fn: (s: Set<string>) => Set<string>) => setShutRaw((s) => { const n = fn(s); lsSave(LS_SHUT, [...n]); return n; });
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [ferr, setFerr] = useState<string | null>(null);
+  const all = useMemo(() => lists.map((l) => (moved.has(l.id) ? { ...l, folder: moved.get(l.id)! } : l)), [lists, moved]);
+  // once the server's copy agrees, the local move is no longer needed
+  useEffect(() => { setMoved((m) => { if (!m.size) return m; const n = new Map(m); lists.forEach((l) => { if (n.has(l.id) && (l.folder ?? null) === n.get(l.id)) n.delete(l.id); }); return n.size === m.size ? m : n; }); }, [lists]);
+  const folders = useMemo(() => [...new Set([...all.map((l) => l.folder).filter((f): f is string => !!f), ...empties])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })), [all, empties]);
+  const moveTo = async (ids: string[], folder: string | null) => {
+    if (!ids.length) return;
+    setFerr(null);
+    setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.set(id, folder)); return n; });
+    if (folder) setShut((s0) => { if (!s0.has(folder)) return s0; const n = new Set(s0); n.delete(folder); return n; });
+    const { error } = await supabase.from("marketing_lists").update({ folder }).in("id", ids);
+    if (error) {
+      setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.delete(id)); return n; });
+      setFerr(/folder/.test(error.message) ? "Folders need 171_mk_list_folders.sql in Supabase." : error.message);
+    }
+  };
+  const inFolder = (f: string) => all.filter((l) => l.folder === f).map((l) => l.id);
+  const renameFolder = (from: string, raw: string) => {
+    setRenaming(null);
+    const to = raw.trim().slice(0, 60);
+    if (!to || to === from) return;
+    setEmpties((e) => [...new Set(e.map((x) => (x === from ? to : x)))]);
+    setShut((s0) => { if (!s0.has(from)) return s0; const n = new Set(s0); n.delete(from); n.add(to); return n; });
+    const ids = inFolder(from);
+    if (ids.length) void moveTo(ids, to);
+  };
+  const removeFolder = (f: string) => { setEmpties((e) => e.filter((x) => x !== f)); void moveTo(inFolder(f), null); };
+  const newFolder = () => { let n = "New folder", i = 2; while (folders.includes(n)) n = `New folder ${i++}`; setEmpties((e) => [...e, n]); setRenaming(n); };
+  const toggle = (f: string) => setShut((s0) => { const n = new Set(s0); if (n.has(f)) n.delete(f); else n.add(f); return n; });
+  const dropOn = (key: string) => ({
+    onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (over !== key) setOver(key); },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === key ? null : o)); },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const id = drag || e.dataTransfer.getData("text/plain"); setOver(null); setDrag(null);
+      const l = all.find((x) => x.id === id); const to = key || null;
+      if (l && (l.folder ?? null) !== to) void moveTo([id], to);
+    },
+  });
+  const cur = all.find((l) => l.id === sel) ?? null;
   // the side list's counts: from the cache at once, the rest one list at a time after the panel is on screen (the tab opens straight away)
   const [sizes, setSizes] = useState<Map<string, number>>(() => new Map());
   useEffect(() => {
@@ -4694,33 +4871,86 @@ function ListsTab({ w, eng, lists, members, optOut, missing, onChange, sel, setS
     t = window.setTimeout(step, 80);
     return () => { alive = false; clearTimeout(t); };
   }, [lists, eng, w, members]);
-  const shownLists = lists.filter((l) => !q.trim() || norm(`${l.name} ${l.description ?? ""}`).includes(norm(q)));
+  const searching = !!q.trim();
+  const shownLists = all.filter((l) => !searching || norm(`${l.name} ${l.description ?? ""} ${l.folder ?? ""}`).includes(norm(q)));
+  const card = (l: MkList, i: number) => {
+    const size = sizes.get(l.id) ?? (l.member_count != null ? l.member_count : undefined);
+    const fresh = sizes.has(l.id);
+    return (
+      <button key={l.id} className={`mk-lcard is-k-${l.kind} ${sel === l.id ? "is-on" : ""} ${drag === l.id ? "is-drag" : ""}`} onClick={() => setSel(l.id)}
+        draggable onDragStart={(e) => { setDrag(l.id); e.dataTransfer.setData("text/plain", l.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDrag(null); setOver(null); }}
+        title={`${l.name}\n${l.kind === "dynamic" ? "Dynamic" : "Fixed"} list of ${l.entity}${folders.length ? " · drag it onto a folder" : ""}`} style={{ ["--i" as string]: i } as CSSProperties}>
+        <span className={`mk-lcard-ico is-${l.entity} is-k-${l.kind}`}>{l.entity === "companies" ? MkIco.building : MkIco.people}</span>
+        <span className="mk-lcard-txt"><b>{l.name}</b></span>
+        <span className={`mk-lcard-n ${fresh ? "" : "is-wait"}`} title={fresh ? undefined : "Counting…"}>{size == null ? "…" : fmtN(size)}</span>
+      </button>
+    );
+  };
+  const loose = shownLists.filter((l) => !l.folder);
   return (
     <div className="mk-lists">
       <aside className="mk-side">
         <div className="mk-side-h">
           <b>Your lists</b><em>{lists.length}</em>
+          <button type="button" className="mka-newf" onClick={newFolder} title="New folder — then drag lists into it" aria-label="New folder">{MkIco.folderPlus}</button>
         </div>
-        <div className="mk-side-list">
+        {ferr && <p className="mka-ferr">{ferr}</p>}
+        <div className={`mk-side-list ${drag ? "is-dragging" : ""}`}>
           {sel === "new" && (
             <button className="mk-lcard is-on is-draft" onClick={() => setSel("new")}>
               <span className="mk-lcard-ico is-new">{MkIco.plus}</span>
               <span className="mk-lcard-txt"><b>New list</b><em>Not saved yet</em></span>
             </button>
           )}
-          {shownLists.map((l, i) => {
-            const size = sizes.get(l.id) ?? (l.member_count != null ? l.member_count : undefined);
-            const fresh = sizes.has(l.id);
+          {folders.map((fd) => {
+            const inF = shownLists.filter((l) => l.folder === fd);
+            if (searching && !inF.length) return null;
+            const isShut = !searching && shut.has(fd);
+            const n = all.filter((l) => l.folder === fd).length;
             return (
-              <button key={l.id} className={`mk-lcard ${sel === l.id ? "is-on" : ""}`} onClick={() => setSel(l.id)} style={{ ["--i" as string]: i } as CSSProperties}>
-                <span className={`mk-lcard-ico is-${l.entity}`}>{l.entity === "companies" ? MkIco.building : MkIco.people}</span>
-                <span className="mk-lcard-txt"><b>{l.name}</b><em><i className={`mk-dot is-${l.kind}`} />{l.kind === "dynamic" ? "Dynamic" : "Fixed"} · {l.entity}</em></span>
-                <span className={`mk-lcard-n ${fresh ? "" : "is-wait"}`} title={fresh ? undefined : "Counting…"}>{size == null ? "…" : fmtN(size)}</span>
-              </button>
+              <div key={fd} className={`mka-fold ${isShut ? "is-shut" : ""} ${over === fd ? "is-over" : ""} ${inF.some((l) => l.id === sel) ? "has-sel" : ""}`} {...dropOn(fd)}>
+                <div className="mka-fold-h">
+                  {renaming === fd ? (
+                    <span className="mka-fold-t is-edit">
+                      <span className="mka-fold-ico">{MkIco.folder}</span>
+                      <input autoFocus defaultValue={fd} maxLength={60} aria-label="Folder name" onFocus={(e) => e.currentTarget.select()}
+                        onBlur={(e) => renameFolder(fd, e.currentTarget.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = fd; e.currentTarget.blur(); } }} />
+                    </span>
+                  ) : (
+                    <button type="button" className="mka-fold-t" onClick={() => toggle(fd)} onDoubleClick={() => setRenaming(fd)} aria-expanded={!isShut} title={isShut ? "Open the folder" : "Close the folder"}>
+                      <span className="mka-fold-chev">{MkIco.chev}</span>
+                      <span className="mka-fold-ico">{MkIco.folder}</span>
+                      <b>{fd}</b>
+                      <em>{n}</em>
+                    </button>
+                  )}
+                  {renaming !== fd && (
+                    <span className="mka-fold-tools">
+                      <button type="button" onClick={() => setRenaming(fd)} title="Rename the folder" aria-label="Rename the folder">{MhIco.edit}</button>
+                      <button type="button" onClick={() => removeFolder(fd)} title="Remove the folder — its lists stay, outside any folder" aria-label="Remove the folder">{MhIco.x}</button>
+                    </span>
+                  )}
+                </div>
+                {!isShut && (
+                  <div className="mka-fold-b">
+                    {inF.length ? inF.map(card) : <p className="mka-fold-empty">{drag ? "Drop it here" : "Empty — drag lists here"}</p>}
+                  </div>
+                )}
+              </div>
             );
           })}
+          {folders.length > 0 && (loose.length > 0 || drag) && (
+            <div className={`mka-loose ${over === "" ? "is-over" : ""}`} {...dropOn("")}>
+              <span className="mka-loose-h">Not in a folder</span>
+              {loose.map(card)}
+              {!loose.length && <p className="mka-fold-empty">Drop it here to take it out of its folder</p>}
+            </div>
+          )}
+          {!folders.length && loose.map(card)}
           {!!lists.length && !shownLists.length && <p className="mk-muted">No list matches “{q}”.</p>}
         </div>
+        {!!lists.length && <p className="mka-key" title="The icon says who's in (people or companies), its colour whether the list updates itself"><i className="is-dynamic" />Dynamic<i className="is-static" />Fixed</p>}
         {!lists.length && (
           <div className="mk-side-empty">
             <span className="mk-side-empty-art"><i /><i /><i /></span>
@@ -4730,17 +4960,22 @@ function ListsTab({ w, eng, lists, members, optOut, missing, onChange, sel, setS
         )}
       </aside>
       <ListEditor key={sel ?? "none"} w={w} eng={eng} list={cur} members={members} optOut={optOut} missing={missing}
+        folders={folders} onFolder={(f) => { if (cur) void moveTo([cur.id], f); }}
         onSaved={async (id) => { await onChange(); setSel(id); }} onDeleted={async () => { await onChange(); setSel("new"); }} />
     </div>
   );
 }
 
-function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted }: {
+function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted, folders = [], onFolder }: {
   w: MkWorld; eng: MkEngine; list: MkList | null; members: Map<string, string[]>; optOut: Set<string>; missing: boolean;
   onSaved: (id: string) => Promise<void>; onDeleted: () => Promise<void>;
+  folders?: string[]; onFolder?: (f: string | null) => void;
 }) {
   const [name, setName] = useState(list?.name ?? "");
   const [desc, setDesc] = useState(list?.description ?? "");
+  // the right column (will receive it + preview) can fold to a slim rail — remembered in this browser
+  const [slim, setSlimRaw] = useState(() => { try { return localStorage.getItem("mk-aud-slim") === "1"; } catch { return false; } });
+  const setSlim = (v: boolean) => { setSlimRaw(v); try { localStorage.setItem("mk-aud-slim", v ? "1" : "0"); } catch { /* private mode */ } };
   const [entity, setEntity] = useState<MkEntity>(list?.entity ?? "contacts");
   const [def, setDef] = useState<MkDef>(list?.definition ?? emptyDef());
   const [busy, setBusy] = useState(false);
@@ -4777,7 +5012,8 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
   const dropCond = (gid: string, cid: string) =>
     setDef((d) => ({ ...d, groups: d.groups.map((g) => (g.id === gid ? { ...g, conds: g.conds.filter((c) => c.id !== cid) } : g)) }));
   const order: Src[] = root === "company" ? ["company", "contact", "deal"] : ["contact", "company", "deal"];
-  const fieldOptions = order.flatMap((src) => fields.filter((f) => f.src === src).map((f) => ({ value: f.key, label: `${SRC_LABEL[src]} · ${f.label}` })));
+  // the list's own fields go plain ("Name"), the others say whose they are ("Contact · Position")
+  const fieldOptions = order.flatMap((src) => fields.filter((f) => f.src === src).map((f) => ({ value: f.key, label: f.label, group: SRC_LABEL[src] })));
 
   const save = async (kind: "dynamic" | "static") => {
     const nm = name.trim();
@@ -4821,7 +5057,7 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
     if (!list) return;
     setBusy(true); setMsg(null);
     const { data, error } = await supabase.from("marketing_lists").insert({ name: `${(name.trim() || list.name)} (copy)`, description: desc.trim() || null, entity, kind: list.kind, definition: def,
-      member_count: records.length, updated_at: new Date().toISOString() }).select("id").single();
+      member_count: records.length, updated_at: new Date().toISOString(), ...(list.folder ? { folder: list.folder } : {}) }).select("id").single();
     if (error || !data) { setBusy(false); setMsg({ tone: "err", text: error?.message ?? "Could not copy it." }); return; }
     const nid = (data as any).id as string;
     if (list.kind === "static") {
@@ -4858,13 +5094,14 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
   return (
     <section className="mk-editor">
       <div className="mk-card mk-ed-head">
-        <span className={`mk-ed-ico is-${entity}`}>{entity === "companies" ? MkIco.building : MkIco.people}</span>
+        <span className={`mk-ed-ico is-${entity} is-k-${list && !toDynamic ? list.kind : "dynamic"}`}>{entity === "companies" ? MkIco.building : MkIco.people}</span>
         <div className="mk-ed-name">
           <input className="mk-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name this list" title={name || "Name this list, e.g. CFOs at client companies"} />
           <input className="mk-desc" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="What it's for (optional)" title={desc || undefined} />
           {msg && <span className={`mk-msg is-${msg.tone}`} key={msg.text}>{msg.text}</span>}
         </div>
         <div className="mk-ed-kind">
+          {list && onFolder && <MkFolderPick value={list.folder ?? null} folders={folders} onPick={onFolder} />}
           {list ? (toDynamic ? <span className="mk-chip is-dynamic" title="Fixed now — save to make it dynamic">To dynamic</span>
             : <span className={`mk-chip is-${list.kind}`} title={list.kind === "dynamic" ? "Updates itself as your data changes" : "Keeps the same people, even if their data changes"}>{list.kind === "dynamic" ? "Dynamic" : "Fixed"}</span>) : <span className="mk-chip is-new">New</span>}
         </div>
@@ -4879,7 +5116,7 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
         </div>
       </div>
 
-      <div className="mk-ed-grid">
+      <div className={`mk-ed-grid ${slim ? "is-slim" : ""}`}>
         <div className="mk-ed-main">
           {isStatic ? (
             <div className="mk-card">
@@ -4905,55 +5142,69 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
                     : <>It has no conditions yet, so it would take every {entity === "companies" ? "company" : "contact"}. Add who's in below, then save.</>}</em>
                 </div>
               )}
-              {def.groups.map((g, gi) => (
-                <div key={g.id}>
-                  {gi > 0 && (
-                    <div className="mk-or">
-                      <MkSeg size="sm" value={def.groupsMatch} onChange={(v) => setDef((d) => ({ ...d, groupsMatch: v }))}
-                        options={[{ value: "any", label: "OR" }, { value: "all", label: "AND" }]} />
+              {(() => {
+                const hasDeal = def.groups.some((g) => g.conds.some((c) => fieldBy.get(c.field)?.src === "deal"));
+                const nConds = def.groups.reduce((n, g) => n + g.conds.length, 0);
+                const flip = () => setDef((d) => ({ ...d, groupsMatch: d.groupsMatch === "any" ? "all" : "any" }));
+                return (
+                  <div className="mk-card mka-rules">
+                    <div className="mka-rules-h">
+                      <b>Who's in</b>
+                      <MkSeg size="sm" value={entity} onChange={(v) => { if (v !== entity) { setEntity(v); setDef(emptyDef()); } }}
+                        options={[{ value: "contacts", label: <>{MkIco.user}Contacts</> }, { value: "companies", label: <>{MkIco.building}Companies</> }]} />
+                      <em>{nConds ? `${nConds} condition${nConds === 1 ? "" : "s"}${def.groups.length > 1 ? ` in ${def.groups.length} groups` : ""}` : "no conditions"}</em>
                     </div>
-                  )}
-                  <div className="mk-card mk-group" style={{ ["--i" as string]: gi } as CSSProperties}>
-                    <div className="mk-group-h">
-                      <span className="mk-group-n">{gi + 1}</span>
-                      <b>{gi === 0 ? "Who's in" : def.groupsMatch === "any" ? "…or also" : "…and also"}</b>
-                      {gi === 0 && (
-                        <MkSeg size="sm" value={entity} onChange={(v) => { if (v !== entity) { setEntity(v); setDef(emptyDef()); } }}
-                          options={[{ value: "contacts", label: <>{MkIco.user}Contacts</> }, { value: "companies", label: <>{MkIco.building}Companies</> }]} />
-                      )}
-                      <em>{g.conds.length ? `${g.conds.length} condition${g.conds.length === 1 ? "" : "s"}` : "no conditions"}</em>
-                      {g.conds.length > 1 && (
-                        <span className="cx-match">match
-                          <div className="cx-seg"><button className={g.match === "all" ? "is-on" : ""} onClick={() => setGroup(g.id, { match: "all" })}>all</button><button className={g.match === "any" ? "is-on" : ""} onClick={() => setGroup(g.id, { match: "any" })}>any</button></div>
-                          of these
-                        </span>
-                      )}
-                      {def.groups.length > 1 && <button className="cx-cond-x" onClick={() => setDef((d) => ({ ...d, groups: d.groups.filter((x) => x.id !== g.id) }))} aria-label="Remove group">×</button>}
-                    </div>
-                    <div className="cx-conds">
-                      {!g.conds.length && <p className="mk-group-empty">{gi === 0 ? <>No conditions yet — <b>every {entity === "companies" ? "company" : "contact"}</b> is in. Narrow it down below.</> : "Add a condition to this group."}</p>}
-                      {g.conds.map((c, i) => (
-                        <MkCondRow key={c.id} c={c} i={i} f={fieldBy.get(c.field)} fieldBy={fieldBy} fieldOptions={fieldOptions}
-                          onPatch={(p) => patchCond(g.id, c.id, p)} onDrop={() => dropCond(g.id, c.id)} />
+                    <MkRulesSay entity={entity} root={root} def={def} fieldBy={fieldBy} />
+                    <div className="mka-grps">
+                      {def.groups.map((g, gi) => (
+                        <div key={g.id} className="mka-grp-w">
+                          {gi > 0 && (
+                            <div className="mka-join">
+                              <button type="button" className={`mka-join-b is-${def.groupsMatch}`} onClick={flip}
+                                title={def.groupsMatch === "any" ? "In if they match any group — click for: must match every group" : "Must match every group — click for: any group is enough"}>
+                                {def.groupsMatch === "any" ? "or" : "and"}{MkIco.swap}
+                              </button>
+                            </div>
+                          )}
+                          <div className="mka-grp" style={{ ["--i" as string]: gi } as CSSProperties}>
+                            {def.groups.length > 1 && <span className="mka-grp-n">{gi + 1}</span>}
+                            <div className="cx-conds">
+                              {!g.conds.length && <p className="mk-group-empty">{gi === 0 ? <>No conditions yet — <b>every {entity === "companies" ? "company" : "contact"}</b> is in. Narrow it down below.</> : "Add a condition to this group."}</p>}
+                              {g.conds.map((c, i) => (
+                                <MkCondRow key={c.id} c={c} i={i} f={fieldBy.get(c.field)} fieldBy={fieldBy} fieldOptions={fieldOptions}
+                                  lead={i === 0 ? <span className="mka-lead">Where</span>
+                                    : <button type="button" className="mka-lead is-btn" onClick={() => setGroup(g.id, { match: g.match === "all" ? "any" : "all" })}
+                                        title={g.match === "all" ? "All of these must be true — click for: any one is enough" : "Any one is enough — click for: all must be true"}>{g.match === "all" ? "and" : "or"}{MkIco.swap}</button>}
+                                  onPatch={(p) => patchCond(g.id, c.id, p)} onDrop={() => dropCond(g.id, c.id)} />
+                              ))}
+                              <div className="cx-add">
+                                <span>{MkIco.plus}Add</span>
+                                {order.map((src) => <button key={src} className={`is-${src}`} onClick={() => addCond(g.id, src)}>{SRC_LABEL[src].toLowerCase()}</button>)}
+                                {def.groups.length > 1 && <button type="button" className="mka-grp-x" onClick={() => setDef((d) => ({ ...d, groups: d.groups.filter((x) => x.id !== g.id) }))} title="Remove this group">{MhIco.trash}<span>Remove group</span></button>}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
                       ))}
-                      <div className="cx-add">
-                        <span>Add a condition about</span>
-                        {order.map((src) => <button key={src} className={`is-${src}`} onClick={() => addCond(g.id, src)}>+ {SRC_LABEL[src].toLowerCase()}</button>)}
-                      </div>
+                    </div>
+                    <div className="mka-rules-f">
+                      <button type="button" className="mka-addgrp" onClick={() => setDef((d) => ({ ...d, groups: [...d.groups, { id: uid(), match: "all", conds: [] }] }))}
+                        title={def.groupsMatch === "any" ? "Another set of conditions: whoever matches it is in too" : "Another set of conditions they must also match"}>
+                        {MkIco.plus}Add a group
+                      </button>
+                      {hasDeal && (
+                        <div className="cx-scope">
+                          <span title={entity === "companies" ? "Which deals the deal rules look at, for each company" : "Which deals the deal rules look at, for each contact"}>Deal rules look at</span>
+                          <div className="cx-seg">
+                            <button className={def.dealScope === "direct" ? "is-on" : ""} onClick={() => setDef((d) => ({ ...d, dealScope: "direct" }))}>{entity === "companies" ? "Its own deals" : "Only deals they're on"}</button>
+                            <button className={def.dealScope === "company" ? "is-on" : ""} onClick={() => setDef((d) => ({ ...d, dealScope: "company" }))}>{entity === "companies" ? "Its contacts' deals too" : "Their company's deals too"}</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
-                </div>
-              ))}
-              <div className="mk-ed-tools">
-                <button className="mk-btn is-ghost" onClick={() => setDef((d) => ({ ...d, groups: [...d.groups, { id: uid(), match: "all", conds: [] }] }))}>{MkIco.plus}Add a group ({def.groupsMatch === "all" ? "AND" : "OR"})</button>
-                <div className="cx-scope">
-                  <span>Deals that count</span>
-                  <div className="cx-seg">
-                    <button className={def.dealScope === "direct" ? "is-on" : ""} onClick={() => setDef((d) => ({ ...d, dealScope: "direct" }))}>{entity === "companies" ? "The company's deals" : "Deals they're on"}</button>
-                    <button className={def.dealScope === "company" ? "is-on" : ""} onClick={() => setDef((d) => ({ ...d, dealScope: "company" }))}>{entity === "companies" ? "Also its contacts' deals" : "Also their company's deals"}</button>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
             </>
           )}
           {entity === "companies" && (
@@ -4968,26 +5219,39 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
           )}
         </div>
 
+        {slim ? (
+          <aside className="mk-ed-side is-slim">
+            <button type="button" className="mka-rail" onClick={() => setSlim(false)} title="Show who will receive it and the preview">
+              <span className="mka-rail-x">{MkIco.chev}</span>
+              <b>{pending ? "…" : fmtN(Math.round(nOk))}</b>
+              <small>will receive it</small>
+            </button>
+          </aside>
+        ) : (
         <aside className="mk-ed-side">
           <div className={`mk-card mk-count ${counting ? "is-counting" : ""}`}>
             <div className="mk-count-top">
               <span className="mk-k">Will receive it</span>
-              {!isStatic && <span className="mk-live"><i className="mk-pulse" />Live</span>}
+              <span className="mka-count-r">
+                {!isStatic && <span className="mk-live"><i className="mk-pulse" />Live</span>}
+                <button type="button" className="mka-hide" onClick={() => setSlim(true)} title="Fold this column to the right — more room for Who's in" aria-label="Fold the column">{MkIco.chev}</button>
+              </span>
             </div>
             <b className="mk-count-n">{pending ? "…" : fmtN(Math.round(nOk))}</b>
-            <em>{fmtN(records.length)} {entity} match{records.length === 1 ? "es" : ""} · {fmtN(recs.length)} people checked</em>
+            <em>{fmtN(records.length)} {records.length === 1 ? (entity === "companies" ? "company matches" : "contact matches") : `${entity} match`} · {fmtN(recs.length)} {recs.length === 1 ? "person" : "people"} checked</em>
             <div className="mk-stack" aria-hidden="true">
               {(["ok", "no_email", "invalid", "opted_out", "duplicate"] as RecState[]).filter((k) => counts[k]).map((k) => (
                 <i key={k} className={`is-${k}`} style={{ flexGrow: counts[k] }} />
               ))}
             </div>
             <div className="mk-bars">
-              {(["ok", "no_email", "invalid", "opted_out", "duplicate"] as RecState[]).map((k) => (
+              {(["ok", "no_email", "invalid", "opted_out", "duplicate"] as RecState[]).filter((k) => k === "ok" || counts[k] || showState === k).map((k) => (
                 <button key={k} className={`mk-bar is-${k} ${showState === k ? "is-on" : ""}`} onClick={() => setShowState(showState === k ? "all" : k)} disabled={!counts[k]}>
                   <i className="mk-bar-dot" /><span>{STATE_LABEL[k]}</span><b>{fmtN(counts[k])}</b>
                   <small>{recs.length ? Math.round((counts[k] / recs.length) * 100) : 0}%</small>
                 </button>
               ))}
+              {!pending && !!recs.length && counts.ok === recs.length && <p className="mka-allok">{MkIco.check}Everyone has a valid e-mail</p>}
             </div>
           </div>
           <div className="mk-card mk-preview">
@@ -4996,7 +5260,7 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
               {shown.slice(0, 60).map((r, i) => (
                 <div className={`mk-prow is-${r.state}`} key={r.key} style={{ ["--i" as string]: Math.min(i, 12) } as CSSProperties}>
                   <i style={{ ["--h" as string]: hue(r.name) } as CSSProperties}>{initials(r.name)}</i>
-                  <span><b>{r.name}</b><em>{r.email || "no e-mail"}{r.company ? ` · ${r.company}` : ""}</em></span>
+                  <span title={[r.email || "no e-mail", r.company].filter(Boolean).join(" · ")}><b>{r.name}</b></span>
                   <small className={`mk-st is-${r.state}`}>{r.state === "ok" ? "OK" : STATE_LABEL[r.state]}</small>
                 </div>
               ))}
@@ -5005,6 +5269,7 @@ function ListEditor({ w, eng, list, members, optOut, missing, onSaved, onDeleted
             </div>
           </div>
         </aside>
+        )}
       </div>
 
     </section>
@@ -5022,42 +5287,152 @@ function PhaseCondVal({ c, f, onPatch }: { c: Cond; f: XF; onPatch: (p: Partial<
   );
 }
 
-/** One condition row (same look as the exports). */
-function MkCondRow({ c, i, f, fieldBy, fieldOptions, onPatch, onDrop }: {
-  c: Cond; i: number; f: XF | undefined; fieldBy: Map<string, XF>; fieldOptions: { value: string; label: string }[];
-  onPatch: (p: Partial<Cond>) => void; onDrop: () => void;
+/** The list's rules in plain words, as one flowing text: "Companies where name contains “Optica”, “papier” or “nomard”".
+ *  Rules on the same field with the same "how", joined by "or", are said once with their values listed. */
+type SayPart = { key: string | null; head: React.ReactNode; vals: { t: string; q: boolean; gap?: boolean }[]; tail?: React.ReactNode; tip?: string };
+function MkRulesSay({ entity, root, def, fieldBy }: { entity: MkEntity; root: Root; def: MkDef; fieldBy: Map<string, XF> }) {
+  const [open, setOpen] = useState(false);
+  // "All / Less" only when the text is taller than three lines
+  const tRef = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = tRef.current; if (!el) return;
+    const check = () => { const lh = parseFloat(getComputedStyle(el).lineHeight) || 22; setLong(el.scrollHeight > lh * 3 + 4); };
+    check(); const ro = new ResizeObserver(check); ro.observe(el); return () => ro.disconnect();
+  });
+  const low = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1)}`;
+  const day = (d: string) => { const t = d ? new Date(`${d.slice(0, 10)}T12:00:00`) : null; return t && !isNaN(+t) ? t.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; };
+  const part = (c: Cond): SayPart => {
+    const f = fieldBy.get(c.field);
+    if (!f) return { key: null, head: <span className="is-gap">a rule still to choose</span>, vals: [] };
+    const lab = (v: string) => f.options?.find((o) => o.value === v)?.label ?? v;
+    const who = f.src === root ? low(f.label) : `${SRC_LABEL[f.src].toLowerCase()}'s ${low(f.label)}`;
+    if (f.kind === "bool") return { key: null, head: c.op === "no" ? <>not <b>{low(f.label)}</b></> : <b>{low(f.label)}</b>, vals: [] };
+    if (f.kind === "phase") {
+      const st = c.vals.map((v) => lab(v).split(" · ").pop()!);
+      const d = (x: string) => ({ t: day(x) || "a day to pick", q: false, gap: !day(x) });
+      const tail: Record<string, React.ReactNode> = { p_last30: " in the last 30 days", p_last90: " in the last 90 days", p_year: " this year", p_ever: " at some point" };
+      const vals = st.length ? st.map((t) => ({ t, q: false })) : [{ t: "a phase to pick", q: false, gap: true }];
+      if (c.op === "p_since" || c.op === "p_before") return { key: null, head: <>a deal entered</>, vals, tail: <> {c.op === "p_since" ? "since" : "before"} <V v={d(c.a)} /></>, tip: c.vals.map(lab).join(", ") };
+      if (c.op === "p_between") return { key: null, head: <>a deal entered</>, vals, tail: <> between <V v={d(c.a)} /> and <V v={d(c.b)} /></>, tip: c.vals.map(lab).join(", ") };
+      return { key: null, head: <>{c.op === "p_never" ? "no deal ever entered" : "a deal entered"}</>, vals, tail: tail[c.op], tip: c.vals.map(lab).join(", ") };
+    }
+    const op = OPS[f.kind].find((o) => o.value === c.op)?.label ?? c.op;
+    const head = <><span className="is-f">{who}</span> {op}</>;
+    if (NO_VALUE.has(c.op)) return { key: null, head, vals: [] };
+    if (f.kind === "enum") return { key: `${c.field}|${c.op}`, head, vals: c.vals.length ? c.vals.map((v) => ({ t: lab(v), q: false })) : [{ t: "something to pick", q: false, gap: true }] };
+    if (f.kind === "date" && c.op === "period") { const p = PERIODS.find((x) => x.key === c.a); return { key: null, head, vals: [{ t: p ? low(p.label) : "a period to pick", q: false, gap: !p }] }; }
+    if (c.op === "between") {
+      const a = f.kind === "date" ? day(c.a) : c.a.trim(), b = f.kind === "date" ? day(c.b) : c.b.trim();
+      return { key: null, head, vals: [], tail: <> <V v={{ t: a || "…", q: false, gap: !a }} /> and <V v={{ t: b || "…", q: false, gap: !b }} /></> };
+    }
+    const v = c.a.trim();
+    return { key: `${c.field}|${c.op}`, head, vals: [{ t: v || "a value to type", q: !!v && f.kind === "text", gap: !v }] };
+  };
+  /** a run of parts joined by "and" / "or"; same field + same how, joined by "or", said once */
+  const run = (cs: Cond[], join: "and" | "or") => {
+    const parts: SayPart[] = [];
+    cs.map(part).forEach((p) => {
+      const last = parts[parts.length - 1];
+      if (join === "or" && p.key && last?.key === p.key && !p.vals.some((v) => v.gap) && !last.vals.some((v) => v.gap)) last.vals = [...last.vals, ...p.vals];
+      else parts.push({ ...p, vals: [...p.vals] });
+    });
+    return parts.map((p, i) => (
+      <span key={i} title={p.tip}>
+        {i > 0 && <span className="is-j">{` ${join} `}</span>}
+        {p.head}{p.vals.length > 0 && <> <Vals vs={p.vals} /></>}{p.tail}
+      </span>
+    ));
+  };
+  const groups = def.groups.filter((g) => g.conds.length);
+  const Noun = entity === "companies" ? "Companies" : "Contacts";
+  const box = (n: React.ReactNode) => (
+    <div className={`mka-say ${open ? "is-open" : ""} ${long ? "is-long" : ""}`}>
+      {MkIco.spark}
+      <div className="mka-say-t" ref={tRef}>{n}</div>
+      {long && <button type="button" onClick={() => setOpen((o) => !o)}>{open ? "Less" : "All"}</button>}
+    </div>
+  );
+  if (!groups.length) return box(<p>All your {Noun.toLowerCase()}: no rule narrows it down yet.</p>);
+  // one sentence when every group is one rule (or there is one group)
+  if (groups.length === 1 || groups.every((g) => g.conds.length === 1)) {
+    const cs = groups.flatMap((g) => g.conds);
+    const join = groups.length === 1 ? (groups[0].match === "all" ? "and" : "or") : def.groupsMatch === "any" ? "or" : "and";
+    return box(<p><b className="is-n">{Noun}</b> where {run(cs, join)}.</p>);
+  }
+  // several groups of several rules: one line each
+  return box(<>
+    <p><b className="is-n">{Noun}</b> that match {def.groupsMatch === "any" ? "any" : "every one"} of these:</p>
+    <ol>{groups.map((g) => <li key={g.id}>{run(g.conds, g.match === "all" ? "and" : "or")}</li>)}</ol>
+  </>);
+}
+/** values in a sentence: “a”, “b” or “c” (a long list ends "+ 4 more") */
+function Vals({ vs }: { vs: { t: string; q: boolean; gap?: boolean }[] }) {
+  const MAX = 8, shown = vs.slice(0, MAX), more = vs.length - shown.length;
+  return <>{shown.map((v, i) => <span key={i}>{i > 0 && (i === shown.length - 1 && !more ? " or " : ", ")}<V v={v} /></span>)}{more > 0 && <span className="is-more" title={vs.slice(MAX).map((v) => v.t).join(", ")}> or {more} more</span>}</>;
+}
+function V({ v }: { v: { t: string; q: boolean; gap?: boolean } }) {
+  return <span className={`is-v ${v.gap ? "is-gap" : ""}`}>{v.t}</span>;
+}
+
+/** "Pipeline · Stage" options: the stage as the label, the pipeline as its heading (the trigger shows "Lead"). */
+const stageOpts = (opts: { value: string; label: string }[] = []) =>
+  opts.map((o) => { const k = o.label.lastIndexOf(" · "); return k > 0 ? { value: o.value, label: o.label.slice(k + 3), group: o.label.slice(0, k) } : o; });
+const SRC_ICO: Record<Src, React.ReactNode> = { contact: MkIco.user, company: MkIco.building, deal: MkIco.deal };
+
+/** One condition: the lead word ("Where / and / or"), then one white bar — what · how · value — and ×. */
+function MkCondRow({ c, i, f, fieldBy, fieldOptions, onPatch, onDrop, lead }: {
+  c: Cond; i: number; f: XF | undefined; fieldBy: Map<string, XF>; fieldOptions: { value: string; label: string; group?: string }[];
+  onPatch: (p: Partial<Cond>) => void; onDrop: () => void; lead?: React.ReactNode;
 }) {
+  const phase = f?.kind === "phase";
+  const noVal = !!f && !phase && NO_VALUE.has(c.op);
+  const ready = !f || condReady(f, c);
+  const opts = f && (f.kind === "enum" || phase) ? stageOpts(f.options) : f?.options ?? [];
   return (
-    <div className={`cx-cond ${f ? `is-${f.src}` : ""} ${f && !condReady(f, c) ? "is-incomplete" : ""}`} style={{ ["--i" as string]: i } as CSSProperties}>
-      <span className="cx-cond-src">{f ? SRC_LABEL[f.src] : "?"}</span>
-      <div className="cx-cond-field">
-        <SalesMultiFilter single values={c.field ? [c.field] : []} placeholder="Choose what to look at…" searchFrom={6} options={fieldOptions}
-          onChange={(v) => { const nf = fieldBy.get(v[0]); if (nf) onPatch({ field: nf.key, op: DEFAULT_OP[nf.kind], vals: [], a: nf.kind === "date" ? "this_year" : "", b: "" }); }} />
+    <div className={`cx-cond has-lead ${f ? `is-${f.src}` : ""} ${ready ? "" : "is-incomplete"} ${phase ? "is-phase" : ""}`} style={{ ["--i" as string]: i } as CSSProperties}>
+      {lead ?? <span className="mka-lead">Where</span>}
+      <div className={`cx-bar ${noVal ? "is-noval" : ""} ${f ? "" : "is-nofield"}`}>
+        <div className="cx-cond-field">
+          <span className={`cx-src is-${f?.src ?? "none"}`} title={f ? `About the ${SRC_LABEL[f.src].toLowerCase()}` : undefined}>{f ? SRC_ICO[f.src] : MkIco.search}</span>
+          <SalesMultiFilter single values={c.field ? [c.field] : []} placeholder="Choose what to look at…" searchFrom={6} options={fieldOptions}
+            onChange={(v) => { const nf = fieldBy.get(v[0]); if (nf) onPatch({ field: nf.key, op: DEFAULT_OP[nf.kind], vals: [], a: nf.kind === "date" ? "this_year" : "", b: "" }); }} />
+        </div>
+        {f && phase && (
+          <>
+            <div className={`cx-cond-op ${c.vals.length ? "" : "is-need"}`}>
+              <SalesMultiFilter values={c.vals} onChange={(v) => onPatch({ vals: v })} placeholder="Which phases…" searchFrom={8} options={opts} />
+            </div>
+            <div className="cx-cond-val cx-when">
+              <SalesMultiFilter single values={[c.op]} placeholder="When" searchFrom={99} options={OPS.phase} onChange={(v) => v[0] && onPatch({ op: v[0] })} />
+              {(c.op === "p_since" || c.op === "p_before") && <DatePicker value={c.a} onChange={(d) => onPatch({ a: d })} placeholder="Pick a day" />}
+              {c.op === "p_between" && <div className="cx-two"><DatePicker value={c.a} onChange={(d) => onPatch({ a: d })} placeholder="From" /><span>–</span><DatePicker value={c.b} onChange={(d) => onPatch({ b: d })} placeholder="To" /></div>}
+            </div>
+          </>
+        )}
+        {f && !phase && (
+          <div className="cx-cond-op">
+            <SalesMultiFilter single values={[c.op]} placeholder="How" searchFrom={99} options={OPS[f.kind]} onChange={(v) => v[0] && onPatch({ op: v[0] })} />
+          </div>
+        )}
+        {f && !phase && !noVal && (
+          <div className={`cx-cond-val ${ready ? "" : "is-need"}`}>
+            {f.kind === "enum" ? (
+              <SalesMultiFilter values={c.vals} onChange={(v) => onPatch({ vals: v })} placeholder="Choose…" searchFrom={8} options={opts} />
+            ) : f.kind === "date" && c.op === "period" ? (
+              <SalesMultiFilter single values={[c.a]} onChange={(v) => v[0] && onPatch({ a: v[0] })} placeholder="Period" searchFrom={99}
+                options={PERIODS.filter((p) => p.key !== "all" && p.key !== "custom").map((p) => ({ value: p.key, label: p.label, group: p.group }))} />
+            ) : f.kind === "date" ? (
+              <div className="cx-two"><DatePicker value={c.a} onChange={(d) => onPatch({ a: d })} placeholder="From" /><span>–</span><DatePicker value={c.b} onChange={(d) => onPatch({ b: d })} placeholder="To" /></div>
+            ) : c.op === "between" ? (
+              <div className="cx-two"><NumInput type="number" value={c.a} onChange={(e) => onPatch({ a: e.target.value })} placeholder="From" /><span>–</span><NumInput type="number" value={c.b} onChange={(e) => onPatch({ b: e.target.value })} placeholder="To" /></div>
+            ) : (
+              <input className="cx-input" type={f.kind === "number" ? "number" : "text"} value={c.a} onChange={(e) => onPatch({ a: e.target.value })} placeholder={f.kind === "number" ? "A number" : "Type a value"} />
+            )}
+          </div>
+        )}
       </div>
-      {f && (
-        <div className="cx-cond-op">
-          <SalesMultiFilter single values={[c.op]} placeholder="How" searchFrom={99} options={OPS[f.kind]} onChange={(v) => v[0] && onPatch({ op: v[0] })} />
-        </div>
-      )}
-      {f && !NO_VALUE.has(c.op) && (
-        <div className="cx-cond-val">
-          {f.kind === "phase" ? (
-            <PhaseCondVal c={c} f={f} onPatch={onPatch} />
-          ) : f.kind === "enum" ? (
-            <SalesMultiFilter values={c.vals} onChange={(v) => onPatch({ vals: v })} placeholder="Choose…" searchFrom={8} options={f.options ?? []} />
-          ) : f.kind === "date" && c.op === "period" ? (
-            <SalesMultiFilter single values={[c.a]} onChange={(v) => v[0] && onPatch({ a: v[0] })} placeholder="Period" searchFrom={99}
-              options={PERIODS.filter((p) => p.key !== "all" && p.key !== "custom").map((p) => ({ value: p.key, label: `${p.group} · ${p.label}` }))} />
-          ) : f.kind === "date" ? (
-            <div className="cx-two"><DatePicker value={c.a} onChange={(d) => onPatch({ a: d })} placeholder="From" /><span>–</span><DatePicker value={c.b} onChange={(d) => onPatch({ b: d })} placeholder="To" /></div>
-          ) : c.op === "between" ? (
-            <div className="cx-two"><NumInput type="number" value={c.a} onChange={(e) => onPatch({ a: e.target.value })} placeholder="From" /><span>–</span><NumInput type="number" value={c.b} onChange={(e) => onPatch({ b: e.target.value })} placeholder="To" /></div>
-          ) : (
-            <input className="cx-input" type={f.kind === "number" ? "number" : "text"} value={c.a} onChange={(e) => onPatch({ a: e.target.value })} placeholder={f.kind === "number" ? "Number" : "Text"} />
-          )}
-        </div>
-      )}
-      <button className="cx-cond-x" onClick={onDrop} aria-label="Remove condition">×</button>
+      <button className="cx-cond-x" onClick={onDrop} aria-label="Remove condition" title="Remove this condition">×</button>
     </div>
   );
 }

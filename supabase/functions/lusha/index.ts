@@ -17,6 +17,10 @@
 //   disconnect  {}             removes the tenant's Lusha key
 //   contact     { email?, linkedinUrl?, firstName?, lastName?, companyName?, companyDomain? }
 //   company     { domain?, name? }
+//   (2026-12-01, prospecting — find new people / companies like in LinkedIn, then import them)
+//   filters     { kind: "contacts"|"companies", type, query? }   GET /v3/{kind}/prospecting/filters/{type}
+//   prospect    { kind, filters, page?, size? }                  POST /v3/{kind}/prospecting (a preview: no e-mails / phones)
+//   reveal      { kind, ids, reveal? }                           POST /v3/{kind}/enrich (e-mails / phones cost credits)
 // =====================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -109,6 +113,34 @@ function companyOut(r: any) {
   };
 }
 
+/** A search result, before anything is revealed. */
+function peekContact(r: any) {
+  if (!r) return null;
+  const loc = r.location ?? {};
+  return {
+    id: String(r.id ?? ""), firstName: r.firstName ?? null, lastName: r.lastName ?? null, fullName: r.fullName ?? ([r.firstName, r.lastName].filter(Boolean).join(" ") || null),
+    jobTitle: r.jobTitle?.title ?? (typeof r.jobTitle === "string" ? r.jobTitle : null), seniority: r.jobTitle?.seniority ?? null, departments: r.jobTitle?.departments ?? [],
+    company: r.company ? { id: r.company.id ?? null, name: r.company.name ?? null, domain: r.company.domain ?? r.company.fqdn ?? null, industry: r.company.industry ?? r.company.mainIndustry ?? null } : null,
+    city: loc.city ?? null, state: loc.state ?? null, country: loc.country ?? null, countryIso2: loc.countryIso2 ?? null,
+    linkedin: r.socialLinks?.linkedin ?? null,
+    has: Array.isArray(r.has) ? r.has : [], canReveal: r.canReveal ?? null, error: r.error?.code ?? r.error?.message ?? null,
+  };
+}
+function peekCompany(r: any) {
+  if (!r) return null;
+  const loc = r.location ?? r.headquarters ?? {};
+  const ec = r.employeeCount ?? r.employees ?? r.companySize ?? {};
+  const employees = typeof ec === "string" || typeof ec === "number" ? String(ec) : ec.exact != null ? String(ec.exact) : ec.min != null || ec.max != null ? `${ec.min ?? "?"}–${ec.max ?? "?"}` : null;
+  return {
+    id: String(r.id ?? ""), name: r.name ?? r.companyName ?? null, domain: r.domain ?? r.fqdn ?? r.website ?? null,
+    industry: r.industry ?? r.mainIndustry ?? (Array.isArray(r.industries) ? r.industries[0] : null) ?? null, subIndustry: r.subIndustry ?? null, employees,
+    city: loc.city ?? null, state: loc.state ?? null, country: loc.country ?? null, countryIso2: loc.countryIso2 ?? null,
+    linkedin: r.socialLinks?.linkedin ?? r.linkedinUrl ?? null, logo: r.logoUrl ?? r.logo ?? null, description: r.description ?? null,
+    error: r.error?.code ?? r.error?.message ?? null,
+  };
+}
+const KINDS = new Set(["contacts", "companies"]);
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -149,6 +181,56 @@ Deno.serve(async (req) => {
     if (action === "disconnect") {
       await admin.from("connected_accounts").delete().eq("tenant_id", me.tenant).eq("provider", "lusha");
       return json({ ok: true });
+    }
+
+    if (action === "filters" || action === "prospect" || action === "reveal") {
+      const t = await tenantKey(me.tenant);
+      if (!t) return json({ error: "Lusha isn't connected — Settings › Integrations › Lusha.", notConnected: true }, 400);
+      const kind = String(p.kind ?? "contacts");
+      if (!KINDS.has(kind)) return json({ error: "Unknown kind" }, 400);
+      try {
+        if (action === "filters") {
+          const type = String(p.type ?? "");
+          if (!/^[A-Za-z]{2,40}$/.test(type)) return json({ error: "Unknown filter" }, 400);
+          const q = clean(p.query);
+          const r = await lusha(t.key, `/${kind}/prospecting/filters/${type}${q ? `?query=${encodeURIComponent(q.slice(0, 256))}` : ""}`);
+          const raw = Array.isArray(r) ? r : Array.isArray(r?.values) ? r.values : Array.isArray(r?.data) ? r.data : Array.isArray(r?.results) ? r.results : [];
+          return json({ values: raw });
+        }
+        if (action === "prospect") {
+          const size = Math.min(100, Math.max(10, Number(p.size) || 25));
+          const page = Math.min(1000, Math.max(0, Number(p.page) || 0));
+          const filters = p.filters && typeof p.filters === "object" ? p.filters : {};
+          const r = await lusha(t.key, `/${kind}/prospecting`, { pagination: { page, size }, filters, options: { includePartialProfiles: true } });
+          const rows = Array.isArray(r?.results) ? r.results : Array.isArray(r?.data) ? r.data : [];
+          return json({
+            results: rows.map(kind === "contacts" ? peekContact : peekCompany).filter(Boolean),
+            total: r?.pagination?.total ?? r?.totalResults ?? null, totalDescription: r?.pagination?.totalDescription ?? null,
+            page, size, requestId: r?.requestId ?? null, billing: r?.billing ?? null,
+          });
+        }
+        // reveal: the full records (e-mails and phones for people) of up to 100 search results
+        const ids = (Array.isArray(p.ids) ? p.ids : []).map((x: unknown) => String(x)).filter(Boolean).slice(0, 100);
+        if (!ids.length) return json({ error: "Nothing to reveal" }, 400);
+        const body: Record<string, unknown> = { ids };
+        if (kind === "contacts" && Array.isArray(p.reveal) && p.reveal.length) body.reveal = p.reveal.filter((x: unknown) => x === "emails" || x === "phones");
+        let r = await lusha(t.key, `/${kind}/enrich`, body);
+        let rows: any[] = Array.isArray(r?.results) ? r.results : [];
+        // an async provider still working: poll its job for up to ~20 s, then keep what we have
+        for (let i = 0; i < 8 && r?.job?.id && kind === "contacts"; i++) {
+          await new Promise((res) => setTimeout(res, Math.min(5, Math.max(1, Number(r.job.retryAfter) || 2)) * 1000));
+          const j = await lusha(t.key, `/contacts/jobs/${encodeURIComponent(r.job.id)}`);
+          const more: any[] = Array.isArray(j?.results) ? j.results : Array.isArray(j?.contacts) ? j.contacts : [];
+          if (more.length) { const byId = new Map(rows.map((x) => [String(x.id), x])); more.forEach((m) => byId.set(String(m.id), { ...(byId.get(String(m.id)) ?? {}), ...m })); rows = [...byId.values()]; }
+          if (j?.status !== "processing") break;
+          r = j;
+        }
+        return json({ results: rows.map((x) => ({ ...(kind === "contacts" ? contactOut(x) : companyOut(x)), id: String(x?.id ?? ""), error: x?.error?.code ?? null })), billing: r?.billing ?? null });
+      } catch (e) {
+        const status = (e as any).status;
+        if (status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id);
+        return json({ error: String((e as Error).message ?? e) }, 400);
+      }
     }
 
     if (action === "contact" || action === "company") {

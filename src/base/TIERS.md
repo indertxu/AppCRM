@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **171** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **176** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -201,6 +201,11 @@ Next free number: **171** (164–165 Base, 166–167 Enterprise, 168 twice: Base
 | 165b | src/base/sql/165b_brazo_logged_demo.sql | Base | Brazo demo data only (calendar Shipment / Delivered entries, November shipments, auto invoices) — applied 2026-11-29 |
 | 168 | src/base/sql/168_base_invoice_expected.sql | Base | `invoices.expected_date` (when the client said they'll pay; Billing bulk "Expected payment") — applied 2026-11-29 (filed as 166 first, renumbered) |
 | 169 | src/base/sql/169_base_ai_access.sql | Base | AI per company: `ai_platform`, `ai_tenant_settings` (off by default), `platform_ai_usage.cost_eur` + trigger, `ai_allowance()`, `ai_month_spend()` — applied 2026-11-30 |
+| 171 | sql/171_mk_list_folders.sql | Enterprise | `marketing_lists.folder` (text, null = no folder): Marketing › Audiences groups lists in folders — applied 2026-12-01 |
+| 172 | sql/172_mk_campaign_archive.sql | Enterprise | `marketing_campaigns.archived_at` (null = not archived): Marketing › Campaigns archive / restore — applied 2026-12-01 |
+| 173 | sql/173_mk_workflow_folders.sql | Enterprise | `mk_workflows.folder` (text, null = no folder): Marketing › Workflows groups workflows in folders — applied 2026-12-01 |
+| 174 | sql/174_mk_send_agg.sql | Enterprise | `mk_send_agg()` (security invoker, RLS applies): per-campaign send counts in one query — Marketing opens without paging every send — applied 2026-12-01 |
+| 175 | sql/175_cs_offerings.sql | Enterprise | `cs_offerings` (what we offer: name, linked catalog products, colour) + `cs_client_offerings` (client × offering: has true/false): Customer success › Accounts › Products matrix and audiences "has / doesn't have" — claimed 2026-12-02 |
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
@@ -215,6 +220,143 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-12-02 00:55 · Enterprise · Customer success › Accounts › Products: what each client has, and campaigns by it
+- files: src/components/pages/clients/ClientsPage.tsx, CsAudiences.tsx, useClientsData.ts; new: csOfferings.ts, CsOfferMatrix.tsx, CsOfferMatrix.css; sql/175_cs_offerings.sql; supabase/functions/cs-engine/index.ts
+- Accounts has a List / Products switch. Products: one row per account (name only), one column per thing we offer (from the catalog or custom: Consolidation, Data warehouse, Power BI reporting…). A click on a cell: has it → doesn't → not marked. A product can be tied to catalog products: clients with an active line of one count as having it unless marked otherwise. Column menu: campaign to those with / without it, tick all shown, clear, edit, move, remove.
+- Audiences: `audience.offers = [{ id, has }]` (all must hold) — new "Products" row in the campaign/sequence editor and in E-mails › Audiences; one filter per product in the Accounts filters ("What they have"). csFits and the cs-engine's csMatches apply the same rule.
+- tags: DB (175: cs_offerings + cs_client_offerings, tenant RLS) · edge function cs-engine: new optional audience.offers, reads product_id / ends_on of client_products (old audiences unchanged)
+- deploy: SQL applied in Supabase · written to the Mac · cs-engine to deploy by the user (supabase functions deploy cs-engine --no-verify-jwt) · user to commit
+
+### 2026-12-01 14:10 · Enterprise · Marketing › Social reorganised
+- files: src/components/pages/contacts/ContactExport.tsx (SocialTab), MarketingOverview.css
+- One strip on top: All / Scheduled / Drafts & ideas / Published (moved out of the page bar) and each network with its views as a filter — replaces the big per-network cards and "This month".
+- Posts in groups (Ready to publish · Coming up · Drafts & ideas · Published), one even grid, the same card for every post: picture shown whole (blurred fill) or the text as a quote, date, title, status, Publish. Side: Channels and Ideas only.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-01 13:50 · Enterprise · Lusha: wide and light window, one filter open at a time, company logos
+- files: src/components/pages/companies/LushaProspect.tsx, LushaProspect.css
+- The window uses the screen (up to 1760 px wide); a clean header (Lusha · underlined tabs · "credits left"); the filter rail is light again and only one section stays open (opening one closes the others).
+- Rows show the company's logo (from its website, initials until it loads), the industry next to the domain, a flag with city / country; the Marketing-list picker in the import bar is the app's own Select (framework/Select, modern menu) instead of the browser's.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-01 13:30 · Enterprise · Lusha: collapsible filter sections, premium look, verified e-mail / phone in the list
+- files: src/components/pages/companies/LushaProspect.tsx, LushaProspect.css
+- Filters (job title, seniority, department, location, company, size, contact data) are now sections you open and close (animated), each showing what's picked and a count; a deep-green rail with "Clear all", a glowing Search button.
+- Results: a header strip with the active filters, the total and the pager; coloured avatars; a new "E-mail · Phone" column with chips per person: Verified (green, tick), Available, or none. Search uses Lusha's has/canReveal data; an export uses its e-mail/phone status columns when present.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-01 13:10 · Enterprise · Lusha window redesigned; "From a Lusha export"
+- files: src/components/pages/companies/LushaProspect.tsx, src/components/pages/companies/LushaProspect.css
+- Three ways in, as tabs in the header: Search people · Search companies · From a Lusha export. Lusha has no API to read its saved lists (its native sync is Salesforce / HubSpot only; API: prospecting, enrich, webhooks for signals), so lists picked in Lusha's own dashboard come in as its CSV / Excel export: dropped here, columns matched automatically (first / last / full name, title, work e-mail, mobile / direct phone, LinkedIn, city, state, country, company name / domain / industry / size; or a companies export), everyone ticked except who's already in the CRM (e-mail / LinkedIn, or website / name), no credits used.
+- New look: filters with icons, active filters as removable chips over the results, the results as one table (sticky header, count, pager), lime selection with a left edge, the import bar as a floating dark pill (picked count, e-mails / phones toggles, Marketing list, Import), a clearer done screen (new · already there · new companies).
+- Same import as before (dedupe, companies found or created and linked, optional fixed Marketing list, import batch named after the file).
+- deploy: written to the Mac · user to commit
+
+### 2026-12-01 12:45 · Enterprise · Lusha: find and import new people and companies (prospecting)
+- files: src/components/pages/companies/LushaProspect.tsx + .css (new), src/components/api/lusha.ts, supabase/functions/lusha/index.ts, src/components/pages/contacts/ContactsPage.tsx, src/components/pages/companies/CompaniesPage.tsx, src/components/pages/contacts/ContactExport.tsx
+- Edge function lusha v2 (deployed): new actions `filters` (GET /v3/{kind}/prospecting/filters/{type}), `prospect` (POST /v3/{kind}/prospecting — a preview, no e-mails / phones), `reveal` (POST /v3/{kind}/enrich, ≤100 ids, polls async jobs ~20 s). Old actions unchanged.
+- "Find in Lusha" window (LushaProspect): People (job titles, seniority, department, country, company name/website, company size, must have work e-mail / phone) or Companies (name/website, keywords, country, size). Paged results (25), "In your CRM" tag (LinkedIn / website / name), tick across pages, then Import: reveal e-mails and/or phones (credits, only for those), skip people already there (same e-mail or LinkedIn), find or create their companies (website or name) and link them, optionally into a fixed Marketing list (existing or new). Logged as import batches ("Lusha search").
+- Opened from: Contacts › Actions › "Find people in Lusha", Companies › Actions › "Find companies in Lusha", Marketing › Actions › "Import from Lusha".
+- tags: PORT? (Contacts / Companies Actions items; Base may want the same window) 
+- deploy: written to the Mac · edge function lusha deployed (v2) · user to commit
+
+### 2026-12-01 12:25 · Enterprise · Marketing: the Actions menu on every page; "New campaign"
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/workflows/MkWorkflows.tsx
+- The page bar's Actions menu shows on every Marketing page (was only where a page had a tool): Quick create (new deal · contact · company, as on the other pages), then Marketing — New campaign (E), New post (S), New list (L), New workflow (W) — then the page's own tool (customize the overview / the wallet, columns of the campaigns list). New list / New workflow open that page on a new one (audNew flag; askNewWorkflow() exported from MkWorkflows; the body remounts via bodyKey).
+- "New e-mail" → "New campaign" on the bar's + button (title), the Overview's empty card and the empty campaigns list.
+- deploy: written to the Mac · user to commit
+
+### 2026-12-01 12:10 · Enterprise · Marketing opens faster; Workflows columns centred
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/workflows/MkWorkflows.css, sql/174_mk_send_agg.sql (new)
+- **DB** 174: `mk_send_agg()` — per-campaign send counts (total, sent, failed, opened, clicked, replied, bounced, unsub), security invoker so RLS applies; ~9 ms. Applied in Supabase.
+- loadSendAgg uses it (falls back to reading the sends before SQL 174) — the page no longer pages through 16 000 marketing_sends rows before showing the Overview.
+- The CRM world (33 000 contacts, 20 000 companies, deals) is read after the marketing data (or at once when the page opens on another tab, or after 2.5 s), so it no longer competes with what the Overview needs.
+- Workflows list: every column but the name has its header and values centred; rows in folders no longer indented (a thin yellow edge instead), so they line up with the header.
+- deploy: written to the Mac · SQL applied · user to commit
+
+### 2026-12-01 11:55 · Enterprise · Workflows: a list in folders, no second header
+- files: src/components/pages/contacts/workflows/MkWorkflows.tsx, src/components/pages/contacts/workflows/MkWorkflows.css, src/components/pages/contacts/ContactExport.tsx, sql/173_mk_workflow_folders.sql (new)
+- **DB** 173: `mk_workflows.folder` text (null = none). Additive; applied in Supabase. marketing-hub doesn't read it.
+- The list's own header ("Workflows" + back + New workflow) is gone: search, a new-folder button and "New workflow" sit in the page's bar (MkWorkflows takes `bar`; the bar is on for tab "workflows").
+- Cards → rows (WfList): trigger icon, name + what starts it, status, steps, in progress, e-mails, opened, replies; on hover folder · duplicate · delete (inline "Delete it?") · open. Folders as in Audiences: collapsible, drag rows onto a folder or "Not in a folder", rename / remove on hover, a folder menu per row (move, new folder). Empty folders and closed ones are remembered in this browser. New classes are wfl-* / mkw-r-*, clear of the flow editor's .mkw-list / .mkw-row.
+- deploy: written to the Mac · SQL applied · user to commit
+
+### 2026-12-01 10:45 · Enterprise · Campaigns: round row buttons
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- The actions column was 84 px for up to four buttons (copy · archive · delete on drafts · open), so they squeezed into ovals; now 134 px and the buttons can't shrink (30 × 30, round).
+- deploy: written to the Mac · user to commit
+
+### 2026-12-01 10:35 · Enterprise · Campaigns: archive and restore
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css, sql/172_mk_campaign_archive.sql (new)
+- **DB** 172: `marketing_campaigns.archived_at` timestamptz (null = not archived). Additive; applied in Supabase.
+- Campaigns list: an archive icon on each row (not while sending or scheduled); the status pick gains "Archived · n", which shows them with a note ("Back to all") and a lime "Restore" on each row. "All" leaves archived (and closed) out. The campaign report has Archive / Restore too. Sends, opens and clicks are kept; KPIs still count them.
+- deploy: written to the Mac · SQL applied · user to commit
+
+### 2026-12-01 10:20 · Enterprise · Audiences: no scrollbar on "Who's in"
+- files: src/components/pages/contacts/AudiencesModern.css
+- The rules column still scrolls (wheel / trackpad / keys); its scrollbar is hidden (scrollbar-width: none + ::-webkit-scrollbar).
+- deploy: written to the Mac · user to commit
+
+### 2026-12-01 10:15 · Enterprise · Audiences: the right column folds with an animation
+- files: src/components/pages/contacts/AudiencesModern.css
+- The column glides (grid-template-columns transition, 0.55 s ease-out); folding, the card shrinks into the rail and its arrow, count and label slide in one after the other; opening, the cards slide in from the right without squeezing (min-width while the column grows). Hover nudges on the arrows. Off with prefers-reduced-motion.
+- deploy: written to the Mac · user to commit
+
+### 2026-12-01 09:58 · Enterprise · Audiences: fold "Will receive it" and the preview to the right
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/AudiencesModern.css
+- A small › button on the "Will receive it" card folds the right column into a 58 px rail (the count, "will receive it" upright); click the rail to open it again. "Who's in" takes the room. Remembered in this browser (mk-aud-slim).
+- deploy: written to the Mac · user to commit
+
+### 2026-12-01 09:45 · Enterprise · Audiences: the plain-words line is just text
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/AudiencesModern.css
+- No quotes, no lime highlight, no accent bar: grey sentence, names and values in dark semibold; things still to fill in in amber italics.
+- deploy: written to the Mac · user to commit
+
+### 2026-12-01 09:10 · Enterprise · Audiences: list folders; the rules said as one plain text
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/AudiencesModern.css, sql/171_mk_list_folders.sql (new)
+- **DB** 171: `marketing_lists.folder` text (null = no folder) + index (tenant_id, folder). Additive; applied in Supabase. Base doesn't use marketing_lists.
+- Side list grouped by folder: collapsible folders (yellow icon, count; closed ones remembered in this browser), lists drag-and-drop onto a folder or onto "Not in a folder"; new-folder button in the header; rename (pencil / double-click) and remove (lists stay, out of the folder) on hover. Empty folders live in this browser until a list lands in them. Search also matches the folder name. The Dynamic / Fixed key moved to the panel's foot.
+- List header: a folder pick (move to a folder, out of any, or into a new one); icon-only at ≤1440. Duplicating a list keeps its folder.
+- Plain-words line rewritten (MkRulesSay): one flowing text, no pills — values bold with a soft lime highlight, connectors muted; rules on the same field + how joined by "or" are said once ("name contains “A”, “B” or “C”"); several multi-rule groups become a short numbered list; "All / Less" only when it's taller than three lines.
+- deploy: written to the Mac · SQL applied · user to commit
+
+### 2026-11-30 17:55 · Enterprise · Templates: a cleaner template window and e-mail preview
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- Template peek: one header — name, chips (Used n× / Not used yet, Edited …, Personalised), Edit, Use this template (lime), × — and the preview filling the rest (no side column of tiles, no wrapped name).
+- MailPreview (composer, campaign report, peek): no duplicate "notification" bar; the mail is one card — subject, preview line, from (lime avatar) / to, then the body. Phone: the same card in a slim dark bezel with a notch. Lime device switch.
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 17:35 · Enterprise · Audiences: each condition is one clean bar
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/AudiencesModern.css
+- MkCondRow rewritten for the list editor: "Where / and / or", then one white bar split in three (what · how · value) with thin dividers, then ×. What = a coloured icon for whose field it is (contact green, company blue, deal violet) + the field's own name; the picker lists fields under Contact / Company / Deal headings (SmfOption.group) instead of "Deal · …" prefixes. "How" in lighter text; rules without a value (is yes) let "how" take the value's room; whatever is still to fill in gets a warm tint.
+- "Pipeline · Stage" options show the stage, with the pipeline as heading in the menu. Entered phase: [phases] | [since ▾ · day], same first column as the other rows.
+- Plain-words line: yes/no rules read "is in a deal" / "not is in a deal".
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 17:15 · Enterprise · Audiences: lists told apart by icon and colour; names-only preview; clearer deal-phase rules
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/AudiencesModern.css
+- Side list: no "Dynamic · contacts" line any more — the icon says who's in (people / building), its colour how the list behaves (green dynamic, blue fixed; a small key in the header; the header's icon and chip use the same colours). Full name and kind on hover.
+- Preview: just the names (e-mail and company on hover), tighter rows. "1 contact matches · 1 person checked" grammar.
+- "Deal · Entered phase" now reads in order: which phases, then when (since / before / between… + the day). The plain-words line says "a deal entered Lead since 25 Nov 2026" (stage name; pipeline on hover). "Deals that count" → "Deal rules look at: Only deals they're on / Their company's deals too".
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 16:55 · Enterprise · Audiences: a lighter, easier list editor
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/AudiencesModern.css
+- Side list: one line per name (full name on hover), smaller rows; the picked list in neon green (lime-soft, lime icon, pine count).
+- Rules: one "Who's in" card. The rules in plain words on top (MkRulesSay: "Companies where Name contains … or …"). Groups are soft blocks joined by a small OR/AND switch (click flips it); conditions read "Where … / and … / or …" (click the and/or to flip the group's match) — replaces the source chip, the "match all/any" control and the big OR/AND cards. Add-condition chips are smaller; "Remove group" is an icon; "Deals that count" only shows when a rule is about deals; "Who gets the e-mail" is one row. The list's own fields go plain in the field picker ("Name"; others "Contact · Position"). MkCondRow gains an optional lead.
+- Will receive it: only the reasons that apply, "Everyone has a valid e-mail" when all do; Save is lime.
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 16:25 · Enterprise · Templates: copy one, designed HTML e-mails; the neon-green look on the bar and on Templates
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- Templates: a "Make a copy" icon on each row ("<name> (copy)").
+- Designed e-mails: the composer's HTML (</> HTML) takes a whole HTML document (pasted, or "Open an .html file"). isFullDoc() → buildMail sends it as it is (no wrapper div): preview line after <body>, the unsubscribe footer (styled) and the open pixel before </body>; mailDoc() previews it as it is. Such a body opens in code and stays in code (the visual editor would undo its layout) with the live preview beside it.
+- Look (neon green): the bar's current section is a lime pill, the page drop-down's icon a lime dot, New lime; Templates rows (lime avatar, "used" pill, lime Use, lime ring on hover); the template preview (lime Used tile and Use button, sentence-case labels); the editor (lime icon, eyebrow pill, Save buttons, active toolbar buttons). Campaign composer shares the editor styles.
+- deploy: written to the Mac · user to commit
 
 ### 2026-12-02 01:10 · Base · Billing › Agent: compact summary; add the mailbox the e-mails go out from (Gmail, Outlook or your own SMTP address)
 - `agent/BillingAgent.tsx` / `.css`: the summary card is half as tall (176 px): title + Fix everything / Review & send on one row, the bar and its key on one line, the instruction box 44 px; the suggestions open as a menu under it while it's empty and focused. In the rail, **"E-mails go out from <mailbox> · Change"** opens the settings on step 3.
@@ -370,10 +512,27 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Now: no extra elements; after the rows change, one read pass (a Range over each cell of the head and the first 16 rows) and one write: a `<style>` scoped to the list (`data-lefty`, useId) giving each column `padding-left: (track − widest) / 2` and `justify-content: flex-start`. Same look (head and values share one left edge, measured equal), cost ≈ the list without it (~0.17 s for 160 rows in the dev harness).
 - deploy: written to the Mac (front-end only).
 
+### 2026-11-30 15:50 · Enterprise · Templates as a list only
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- Marketing › E-mail › Templates shows the list (template · preview line · used · edited · actions) instead of cards; Used and Edited centred, headers in the same style as Campaigns.
+- deploy: written to the Mac · user to commit
+
 ### 2026-11-30 15:40 · Base · Billing › Invoiced / To invoice: columns centred as a block, values sharing one left edge
 - files: src/base/pages/billing/BillingPage.tsx, src/base/pages/billing/BillingModern.css
 - `BzList` gains `lefty` (with `center`): each column's head and values are wrapped in `.bz-cc`, measured after render (and on resize / fonts loaded) and given the widest one's width (`--cw-<key>`), so the block sits in the middle of its track and Number, dates, Total, Status… all start at the same x as their header. On for Invoiced and To invoice; Logged unchanged.
 - deploy: written to the Mac (front-end only).
+
+### 2026-11-30 15:40 · Enterprise · Campaigns list: columns centred
+- files: src/components/pages/contacts/MarketingOverview.css
+- Every column after the campaign's name is centred (headers and values: audience, status, figures, rates with a fixed-width bar, dates).
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 15:30 · Enterprise · KPI "Change this figure" takes the icon's place (every strip); Campaigns: list only, filters in the column headers
+- files: src/components/pages/sales/sales/DealKpis.css, src/components/pages/clients/ClientsPage.css, src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- KPI strips (DealKpis .dk-* — Deals, Marketing; and .cx-kpi — Clients, Contracts, Projects, CS): the swap button no longer squeezes in beside the icon. On hover the icon turns into the button in the same 32px circle (white, ink arrows, lime on hover); only on cards that have the button (:has). Touch screens show the button all the time.
+- Marketing › E-mail › Campaigns: the card view and the list/cards switch are gone (list only; Templates stay as cards, no switch). Every column header is the shared ColumnHead: sort plus filter (statuses / audiences / mailboxes as ticks, figures min–max, dates by period), counts per value; "Clear the filters" when nothing matches. Numeric columns a bit wider so their headers fit.
+- tags: PORT? (Base has its own DealKpis.css / kpiStrip)
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-30 15:25 · Base · Billing › Invoiced: no "Void invoice"
 - files: src/base/pages/billing/InvoiceModal.tsx
@@ -384,6 +543,12 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - files: src/base/pages/billing/BillingPage.tsx
 - Tabs now read To invoice · Invoiced · Logged · Workflows. With no ?view, Billing opens on To invoice; ?view=invoices (or invoiced) still opens Invoiced, the other links are unchanged.
 - deploy: written to the Mac (front-end only).
+
+### 2026-11-30 15:05 · Enterprise · Marketing bar: Workflows under E-mail, Ads its own section, sections on the left and search on the right
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- Sections: Overview · E-mail · Social · Ads · Landing. Ads (the wallet) left Social's drop-down and is its own section (no drop-down). E-mail's drop-down gains Workflows (MhTab "workflows"; count = workflows switched on); the old "Workflows" button on the Overview and its sessionStorage flag are gone. On that page the workflows list's back arrow is hidden (the drop-down takes you back); the editor keeps its own.
+- Bar order: Marketing · the sections (left) · the page drop-down · the page's own drop-downs and switches · search pushed to the right · New … · Actions. Forms' status counts hide under 1560 px so the search keeps room.
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-30 15:10 · Base · AI blueprints: final review fixes
 - files: supabase/functions/ai-gateway/index.ts, src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PillField.tsx}, i18n {en,es,de,nl}.json (variable names)
@@ -399,6 +564,17 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - While it works (`AiBusy`, replaces the request view): their invoice / picture being scanned by a lime beam, particles flowing through a pulsing AI core into two invoice pages that draw themselves (header, parties, cards, rows, total; a pen moving over them), and on the right the steps ticking by on a timer (reading → layout, colours, type → texts with variables → e-mail → both proposals), a progress bar and the seconds.
 - Large viewer (`AiViewer`, lifted to the pop-up): one full-screen panel with a switch between "Close to yours" / "A fresh take" (also ← →), the PDF page whole (sized to the screen height) beside the e-mail as a mail app shows it, the reason and the chips at the foot, "Use this one" top right, Esc closes. The cards hand their PDFs up (`onPdf`) so switching is instant. Old `.bpai-lb-*` styles removed.
 - deploy: written to the Mac (front-end only).
+
+### 2026-11-30 09:15 · Enterprise · Marketing always opens on the Overview
+- files: src/components/pages/contacts/ContactExport.tsx
+- The page no longer reopens the last tab it was left on (sessionStorage mk-tab): it starts on Overview every time. A campaign link (?campaign=) and the home page / calendar links (useHomeLink) still open their page directly; each section's tab still returns to the page last used in it.
+- deploy: written to the Mac · user to commit
+
+### 2026-11-30 09:05 · Enterprise · Lusha: its official logo
+- files: src/components/api/lusha.ts, src/components/pages/companies/LushaEnrich.tsx + .css, src/components/pages/companies/CompaniesPage.tsx, src/components/pages/contacts/ContactsPage.tsx, src/components/pages/settings/integrations/Integrations.tsx + IntegrationsModern.css
+- Lusha's own logo, as lusha.com serves it (LUSHA_LOGOS: Google's favicon service, then DuckDuckGo's; "Lu" if neither loads), on white: in Integrations (Logo gained `img`), the Lusha window's header and the "Enrich with Lusha" tile (LushaMark).
+- tags: PORT? (if Base adopts Lusha)
+- deploy: written to the Mac · user to commit
 
 ### 2026-11-30 09:10 · Base · Blueprint texts with variable pills (title too), drag & drop of logo / banner, AI fix for Sonnet ("tool_choice not supported")
 - files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PillField.tsx (new)}, supabase/functions/billing-flows/index.ts, supabase/functions/ai-gateway/index.ts, i18n {en,es,de,nl}.json (6 texts)

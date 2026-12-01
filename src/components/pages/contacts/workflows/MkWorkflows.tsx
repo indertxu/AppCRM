@@ -10,6 +10,7 @@
    every step a card on a rail, the days it happens on the rail, "+" between steps.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../../../api/supabase";
 import Select from "../../../framework/Select";
 import { NumInput } from "../../../framework/NumInput";
@@ -43,6 +44,8 @@ export interface MkWorkflow {
   sender_account: string | null; from_address: string | null; owner_id: string | null;
   activated_at: string | null; last_run_at: string | null; last_error: string | null;
   created_by: string | null; created_at: string; updated_at: string;
+  /** the folder it sits in, in the list (173_mk_workflow_folders.sql); null = none */
+  folder?: string | null;
 }
 /** What the page around it already has (Marketing): passed in, nothing is read twice. */
 export interface WfWorld {
@@ -116,6 +119,10 @@ const P: Record<string, string> = {
   send: "M22 2 11 13M22 2l-7 20-4-9-9-4z", users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   warn: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", check: "M5 12.5l4.5 4.5L19 7.5",
   copy: "M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9",
+  folder: "M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z",
+  folderPlus: "M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5zM12 10.5v6M9 13.5h6",
+  chev: "M9 6l6 6-6 6", arrow: "M5 12h14M13 6l6 6-6 6", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5", x: "M6 6l12 12M18 6L6 18",
+  pen: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
 };
 const Ico = ({ n, s = 16 }: { n: keyof typeof P; s?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
@@ -198,17 +205,21 @@ function notReady(wf: Pick<MkWorkflow, "trigger" | "flow" | "sender_account">, w
   return null;
 }
 
+/** "New workflow" from the page's Actions menu: the next time the list opens, it opens a new one */
+let wantNew = false;
+export const askNewWorkflow = () => { wantNew = true; };
+
 /* =====================================================================
    The list of workflows
    ===================================================================== */
-export default function MkWorkflows({ w, onBack }: { w: WfWorld; onBack: () => void }) {
+export default function MkWorkflows({ w, bar }: { w: WfWorld; /** kept for the callers; the list has no back button any more (the page's tabs are above it) */ onBack?: () => void; /** the page's bar: search, new folder and "New workflow" go there */ bar?: HTMLElement | null }) {
   const [rows, setRows] = useState<MkWorkflow[] | null>(null);
   const [missing, setMissing] = useState(false);
   const [tpls, setTpls] = useState<Tpl[]>([]);
   const [people, setPeople] = useState<Employee[]>([]);
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [sends, setSends] = useState<SendRow[]>([]);
-  const [open, setOpen] = useState<string | "new" | null>(() => { try { return sessionStorage.getItem("mk-wf-open"); } catch { return null; } });
+  const [open, setOpen] = useState<string | "new" | null>(() => { if (wantNew) { wantNew = false; return "new"; } try { return sessionStorage.getItem("mk-wf-open"); } catch { return null; } });
   const setOpenKeep = (v: string | "new" | null) => { setOpen(v); try { if (v && v !== "new") sessionStorage.setItem("mk-wf-open", v); else sessionStorage.removeItem("mk-wf-open"); } catch { /* private mode */ } };
   const load = async () => {
     const [wf, tp, rn, sd] = await Promise.all([
@@ -235,54 +246,235 @@ export default function MkWorkflows({ w, onBack }: { w: WfWorld; onBack: () => v
       onBack={() => { setOpenKeep(null); void load(); }} onSaved={async (id) => { await load(); setOpenKeep(id); }} onDeleted={async () => { setOpenKeep(null); await load(); }} />;
   }
   const shown = rows ?? [];
+  return <WfList rows={shown} loading={rows === null} missing={missing} w={w} bar={bar} statsOf={statsOf} onOpen={(id) => setOpenKeep(id)} onReload={load} />;
+}
+
+/* ---------- the list: rows, in folders (SQL 173), the page's bar holds search · new folder · new workflow ---------- */
+const LS_WF_EMPTY = "mk-wf-folders-empty", LS_WF_SHUT = "mk-wf-folders-shut";
+const lsGet = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const lsPut = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+function WfList({ rows, loading, missing, w, bar, statsOf, onOpen, onReload }: {
+  rows: MkWorkflow[]; loading: boolean; missing: boolean; w: WfWorld; bar?: HTMLElement | null;
+  statsOf: (id: string) => { live: number; done: number; total: number; sent: number; opened: number; replied: number };
+  onOpen: (id: string | "new") => void; onReload: () => Promise<void>;
+}) {
+  const [q, setQ] = useState("");
+  const [moved, setMoved] = useState<Map<string, string | null>>(() => new Map());
+  const [empties, setEmptiesRaw] = useState<string[]>(() => lsGet(LS_WF_EMPTY));
+  const [shut, setShutRaw] = useState<Set<string>>(() => new Set(lsGet(LS_WF_SHUT)));
+  const setEmpties = (fn: (e: string[]) => string[]) => setEmptiesRaw((e) => { const n = fn(e); lsPut(LS_WF_EMPTY, n); return n; });
+  const setShut = (fn: (s: Set<string>) => Set<string>) => setShutRaw((s) => { const n = fn(s); lsPut(LS_WF_SHUT, [...n]); return n; });
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [ask, setAsk] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const all = useMemo(() => rows.map((x) => (moved.has(x.id) ? { ...x, folder: moved.get(x.id)! } : x)), [rows, moved]);
+  useEffect(() => { setMoved((m) => { if (!m.size) return m; const n = new Map(m); rows.forEach((x) => { if (n.has(x.id) && (x.folder ?? null) === n.get(x.id)) n.delete(x.id); }); return n.size === m.size ? m : n; }); }, [rows]);
+  const folders = useMemo(() => [...new Set([...all.map((x) => x.folder).filter((f): f is string => !!f), ...empties])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })), [all, empties]);
+  // close the row menu on a click elsewhere
+  useEffect(() => {
+    if (!menu) return;
+    const h = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.(".mkw-fmenu, .mkw-act-f")) setMenu(null); };
+    document.addEventListener("mousedown", h); return () => document.removeEventListener("mousedown", h);
+  }, [menu]);
+  const moveTo = async (ids: string[], folder: string | null) => {
+    if (!ids.length) return;
+    setErr(null);
+    setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.set(id, folder)); return n; });
+    if (folder) setShut((s0) => { if (!s0.has(folder)) return s0; const n = new Set(s0); n.delete(folder); return n; });
+    const { error } = await supabase.from("mk_workflows").update({ folder }).in("id", ids);
+    if (error) { setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.delete(id)); return n; }); setErr(/folder/.test(error.message) ? "Folders need 173_mk_workflow_folders.sql in Supabase." : error.message); }
+  };
+  const inFolder = (f: string) => all.filter((x) => x.folder === f).map((x) => x.id);
+  const renameFolder = (from: string, raw: string) => {
+    setRenaming(null);
+    const to = raw.trim().slice(0, 60);
+    if (!to || to === from) return;
+    setEmpties((e) => [...new Set(e.map((x) => (x === from ? to : x)))]);
+    setShut((s0) => { if (!s0.has(from)) return s0; const n = new Set(s0); n.delete(from); n.add(to); return n; });
+    void moveTo(inFolder(from), to);
+  };
+  const removeFolder = (f: string) => { setEmpties((e) => e.filter((x) => x !== f)); void moveTo(inFolder(f), null); };
+  const newFolder = () => { let n = "New folder", i = 2; while (folders.includes(n)) n = `New folder ${i++}`; setEmpties((e) => [...e, n]); setRenaming(n); };
+  const toggle = (f: string) => setShut((s0) => { const n = new Set(s0); if (n.has(f)) n.delete(f); else n.add(f); return n; });
+  const dropOn = (key: string) => ({
+    onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (over !== key) setOver(key); },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === key ? null : o)); },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const id = drag || e.dataTransfer.getData("text/plain"); setOver(null); setDrag(null);
+      const x = all.find((y) => y.id === id); const to = key || null;
+      if (x && (x.folder ?? null) !== to) void moveTo([id], to);
+    },
+  });
+  const duplicate = async (x: MkWorkflow) => {
+    setBusy(x.id);
+    const row = { name: `${(x.name || "").trim() || autoName(x, w)} (copy)`, trigger: x.trigger, flow: x.flow, sender_account: x.sender_account || null, from_address: x.from_address || null,
+      owner_id: x.owner_id || null, status: "draft", updated_at: new Date().toISOString(), ...(x.folder ? { folder: x.folder } : {}) };
+    const { error } = await supabase.from("mk_workflows").insert(row);
+    setBusy(null);
+    if (error) { setErr(error.message); return; }
+    w.toast("Copy made — a draft, switched off"); await onReload();
+  };
+  const del = async (x: MkWorkflow) => {
+    setAsk(null); setBusy(x.id);
+    const { error } = await supabase.from("mk_workflows").delete().eq("id", x.id);
+    setBusy(null);
+    if (error) { setErr(error.message); return; }
+    w.toast(`“${x.name || autoName(x, w)}” deleted`); await onReload();
+  };
+
+  const searching = !!q.trim();
+  const shownRows = all.filter((x) => !searching || norm(`${x.name || autoName(x, w)} ${triggerText(x.trigger, w)} ${x.folder ?? ""}`).includes(norm(q)));
+  const loose = shownRows.filter((x) => !x.folder);
+
+  const tools = (
+    <div className="em-tools wfl-tools">
+      <label className={`em-search ${q ? "has-q" : ""}`}>
+        <Ico n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a workflow" />
+        {q && <button type="button" onClick={() => setQ("")} aria-label="Clear"><Ico n="x" s={13} /></button>}
+      </label>
+      <button type="button" className="mkw-barbtn" onClick={newFolder} disabled={missing} title="New folder — then drag workflows into it" aria-label="New folder"><Ico n="folderPlus" s={17} /></button>
+      <button type="button" className="em-new" onClick={() => onOpen("new")} disabled={missing} title="New workflow"><Ico n="plus" s={15} /><span>New workflow</span></button>
+    </div>
+  );
+
+  const row = (x: MkWorkflow, i: number) => {
+    const st = statsOf(x.id), c = countOf(x.flow);
+    return (
+      <div key={x.id} role="button" tabIndex={0} className={`wfl-row is-${x.status} ${drag === x.id ? "is-drag" : ""} ${menu === x.id || ask === x.id ? "is-hold" : ""}`} style={{ ["--i" as string]: Math.min(i, 14) } as CSSProperties}
+        draggable onDragStart={(e) => { setDrag(x.id); e.dataTransfer.setData("text/plain", x.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDrag(null); setOver(null); }}
+        onClick={() => onOpen(x.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(x.id); }}>
+        <span className="mkw-r-name">
+          <span className={`mkw-trig is-${x.trigger.kind ?? "none"}`}><Ico n={TRIG_ICO[x.trigger.kind ?? ""] ?? "bolt"} s={15} /></span>
+          <span><b title={x.name || autoName(x, w)}>{x.name || autoName(x, w)}</b><em title={triggerText(x.trigger, w)}>{triggerText(x.trigger, w)}</em></span>
+        </span>
+        <span className="mkw-r-st"><span className={`mkw-status is-${x.status}`}><i />{x.status === "active" ? "On" : x.status === "paused" ? "Paused" : "Draft"}</span></span>
+        <span className="mkw-r-steps">
+          {c.email > 0 && <em title={`${c.email} e-mail${c.email === 1 ? "" : "s"}`}><Ico n="mail" s={12} />{c.email}</em>}
+          {c.branch > 0 && <em title={`${c.branch} check${c.branch === 1 ? "" : "s"}`}><Ico n="split" s={12} />{c.branch}</em>}
+          {c.task > 0 && <em title={`${c.task} task${c.task === 1 ? "" : "s"}`}><Ico n="task" s={12} />{c.task}</em>}
+          {!x.flow.length && <span className="mkw-r-none">No steps</span>}
+        </span>
+        <span className="mkw-r-n">{st.live ? fmtN(st.live) : <i>—</i>}</span>
+        <span className="mkw-r-n">{st.sent ? fmtN(st.sent) : <i>—</i>}</span>
+        <span className="mkw-r-n">{st.sent ? pct(st.opened, st.sent) : <i>—</i>}</span>
+        <span className="mkw-r-n">{st.replied ? fmtN(st.replied) : <i>—</i>}</span>
+        <span className="mkw-r-acts" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {x.last_error && x.status === "active" && <span className="mkw-r-err" title={x.last_error}><Ico n="warn" s={14} /></span>}
+          {ask === x.id ? (
+            <span className="wfl-ask">
+              <span>{x.status === "active" ? "Delete? It stops." : "Delete it?"}</span>
+              <button type="button" className="is-yes" disabled={busy === x.id} onClick={() => void del(x)}>Delete</button>
+              <button type="button" onClick={() => setAsk(null)} aria-label="Keep it"><Ico n="x" s={12} /></button>
+            </span>
+          ) : (
+            <>
+              <span className="mkw-fwrap">
+                <button type="button" className={`mkw-act mkw-act-f ${x.folder ? "is-set" : ""}`} onClick={() => setMenu((m) => (m === x.id ? null : x.id))} title={x.folder ? `In “${x.folder}” — move it` : "Put it in a folder"} aria-label="Folder"><Ico n="folder" s={14} /></button>
+                {menu === x.id && (
+                  <WfFolderMenu value={x.folder ?? null} folders={folders} onPick={(f) => { setMenu(null); if ((x.folder ?? null) !== f) void moveTo([x.id], f); }} />
+                )}
+              </span>
+              <button type="button" className="mkw-act" onClick={() => void duplicate(x)} disabled={busy === x.id} title="Duplicate — a draft copy" aria-label="Duplicate"><Ico n="copy" s={14} /></button>
+              <button type="button" className="mkw-act is-del" onClick={() => setAsk(x.id)} title="Delete" aria-label="Delete"><Ico n="trash" s={14} /></button>
+            </>
+          )}
+          <i className="mkw-go"><Ico n="arrow" s={14} /></i>
+        </span>
+      </div>
+    );
+  };
+
   return (
     <section className="mkw">
-      <header className="mkw-head">
-        <button type="button" className="mkw-back" onClick={onBack} aria-label="Back to the overview"><Ico n="back" s={18} /></button>
-        <span className="mkw-head-ico"><Ico n="flow" s={20} /></span>
-        <div className="mkw-head-t"><h2>Workflows</h2><p>Steps that start by themselves when someone joins a list or submits a form</p></div>
-        <span className="mkw-sp" />
-        <button type="button" className="mkw-new" onClick={() => setOpenKeep("new")} disabled={missing}><Ico n="plus" s={15} />New workflow</button>
-      </header>
+      {bar ? createPortal(tools, bar) : null}
       {missing && <div className="mkw-note is-warn"><Ico n="warn" />Workflows need <b>149_mk_workflows.sql</b> in Supabase.</div>}
-      {rows === null ? <div className="mkw-loading"><i /><i /><i /></div> : !shown.length ? (
+      {err && <div className="mkw-note is-warn"><Ico n="warn" />{err}</div>}
+      {loading ? <div className="mkw-loading"><i /><i /><i /></div> : !rows.length ? (
         <div className="mkw-empty">
           <span className="mkw-empty-art"><Ico n="flow" s={30} /></span>
           <b>No workflows yet</b>
           <p>For example: when someone opens your newsletter, wait two days and send the case study; if they reply, give the sales team a task.</p>
-          {!missing && <button type="button" className="mkw-new" onClick={() => setOpenKeep("new")}><Ico n="plus" s={15} />Make the first one</button>}
+          {!missing && <button type="button" className="mkw-new" onClick={() => onOpen("new")}><Ico n="plus" s={15} />Make the first one</button>}
         </div>
       ) : (
-        <div className="mkw-grid">
-          {shown.map((x, i) => {
-            const st = statsOf(x.id), c = countOf(x.flow);
-            return (
-              <button type="button" key={x.id} className={`mkw-card is-${x.status}`} style={{ ["--i" as string]: i } as CSSProperties} onClick={() => setOpenKeep(x.id)}>
-                <span className="mkw-card-top">
-                  <span className={`mkw-trig is-${x.trigger.kind ?? "none"}`}><Ico n={TRIG_ICO[x.trigger.kind ?? ""] ?? "bolt"} s={15} /></span>
-                  <span className={`mkw-status is-${x.status}`}><i />{x.status === "active" ? "On" : x.status === "paused" ? "Paused" : "Draft"}</span>
-                </span>
-                <b className="mkw-card-name">{x.name || autoName(x, w)}</b>
-                <span className="mkw-card-when">{triggerText(x.trigger, w)}</span>
-                <span className="mkw-card-steps">
-                  {c.email > 0 && <em><Ico n="mail" s={12} />{c.email}</em>}
-                  {c.branch > 0 && <em><Ico n="split" s={12} />{c.branch}</em>}
-                  {c.task > 0 && <em><Ico n="task" s={12} />{c.task}</em>}
-                  {!x.flow.length && <em>No steps yet</em>}
-                </span>
-                <span className="mkw-card-figs">
-                  <span><b>{fmtN(st.live)}</b>in progress</span>
-                  <span><b>{fmtN(st.sent)}</b>e-mails</span>
-                  <span><b>{pct(st.opened, st.sent)}</b>opened</span>
-                  <span><b>{fmtN(st.replied)}</b>replies</span>
-                </span>
-                {x.last_error && x.status === "active" && <span className="mkw-card-err"><Ico n="warn" s={12} />{x.last_error}</span>}
-              </button>
-            );
-          })}
+        <div className={`wfl-list ${drag ? "is-dragging" : ""}`}>
+          <div className="wfl-row wfl-lh">
+            <span>Workflow</span><span>Status</span><span>Steps</span><span className="is-n">In progress</span><span className="is-n">E-mails</span><span className="is-n">Opened</span><span className="is-n">Replies</span><span />
+          </div>
+          <div className="wfl-lbody">
+            {folders.map((fd) => {
+              const inF = shownRows.filter((x) => x.folder === fd);
+              if (searching && !inF.length) return null;
+              const isShut = !searching && shut.has(fd);
+              const n = all.filter((x) => x.folder === fd).length;
+              return (
+                <div key={fd} className={`mkw-fold ${isShut ? "is-shut" : ""} ${over === fd ? "is-over" : ""}`} {...dropOn(fd)}>
+                  <div className="mkw-fold-h">
+                    {renaming === fd ? (
+                      <span className="mkw-fold-t is-edit">
+                        <span className="mkw-fold-ico"><Ico n="folder" s={15} /></span>
+                        <input autoFocus defaultValue={fd} maxLength={60} aria-label="Folder name" onFocus={(e) => e.currentTarget.select()}
+                          onBlur={(e) => renameFolder(fd, e.currentTarget.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = fd; e.currentTarget.blur(); } }} />
+                      </span>
+                    ) : (
+                      <button type="button" className="mkw-fold-t" onClick={() => toggle(fd)} onDoubleClick={() => setRenaming(fd)} aria-expanded={!isShut}>
+                        <span className="mkw-fold-chev"><Ico n="chev" s={12} /></span>
+                        <span className="mkw-fold-ico"><Ico n="folder" s={15} /></span>
+                        <b>{fd}</b><em>{n}</em>
+                      </button>
+                    )}
+                    {renaming !== fd && (
+                      <span className="mkw-fold-tools">
+                        <button type="button" onClick={() => setRenaming(fd)} title="Rename the folder" aria-label="Rename the folder"><Ico n="pen" s={13} /></button>
+                        <button type="button" onClick={() => removeFolder(fd)} title="Remove the folder — its workflows stay, outside any folder" aria-label="Remove the folder"><Ico n="x" s={13} /></button>
+                      </span>
+                    )}
+                  </div>
+                  {!isShut && (
+                    <div className="mkw-fold-b">
+                      {inF.length ? inF.map(row) : <p className="mkw-fold-empty">{drag ? "Drop it here" : "Empty — drag workflows here"}</p>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {folders.length > 0 && (loose.length > 0 || drag) && (
+              <div className={`mkw-loose ${over === "" ? "is-over" : ""}`} {...dropOn("")}>
+                <span className="mkw-loose-h">Not in a folder</span>
+                {loose.map(row)}
+                {!loose.length && <p className="mkw-fold-empty">Drop it here to take it out of its folder</p>}
+              </div>
+            )}
+            {!folders.length && loose.map(row)}
+            {searching && !shownRows.length && <div className="mkw-none"><Ico n="search" s={16} />Nothing matches “{q}”.</div>}
+          </div>
         </div>
       )}
     </section>
+  );
+}
+
+/** A workflow's folder: move it to another, out of any, or into a new one. */
+function WfFolderMenu({ value, folders, onPick }: { value: string | null; folders: string[]; onPick: (f: string | null) => void }) {
+  const [nw, setNw] = useState("");
+  return (
+    <div className="mkw-fmenu" role="menu">
+      <small>Move to</small>
+      <button type="button" className={!value ? "is-on" : ""} onClick={() => onPick(null)}><i className="is-none" /><span>No folder</span>{!value && <Ico n="check" s={14} />}</button>
+      {folders.map((f) => <button key={f} type="button" className={value === f ? "is-on" : ""} onClick={() => onPick(f)}><Ico n="folder" s={15} /><span>{f}</span>{value === f && <Ico n="check" s={14} />}</button>)}
+      <form onSubmit={(e) => { e.preventDefault(); const n = nw.trim().slice(0, 60); if (n) onPick(n); }}>
+        <input autoFocus value={nw} onChange={(e) => setNw(e.target.value)} placeholder="New folder…" aria-label="New folder name" />
+        <button type="submit" disabled={!nw.trim()} aria-label="Move to the new folder"><Ico n="plus" s={14} /></button>
+      </form>
+    </div>
   );
 }
 

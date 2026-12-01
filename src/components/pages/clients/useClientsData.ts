@@ -951,6 +951,8 @@ export interface CsAudience {
   quiet_stop?: boolean;
   /** start_mode "dates" (167_cs_start_dates.sql): the days it starts on ("YYYY-MM-DD"), every year unless dates_yearly is false */
   dates?: string[]; dates_yearly?: boolean;
+  /** what the client has (175_cs_offerings.sql, Customer success › Accounts › Products): every rule must hold */
+  offers?: { id: string; has: boolean }[];
 }
 export interface CsSequence {
   id: string; name: string; active: boolean; audience: CsAudience; steps: CsStep[];

@@ -9,6 +9,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "../../api/supabase";
 import type { CsAudience, CsMailLog, CsSequence, CsTemplate } from "./useClientsData";
+import { OfferRuleChips } from "./CsOfferMatrix";
+import { csOfferingName, useCsOfferings } from "./csOfferings";
 import "./CsAudiences.css";
 
 export interface CsAudienceMember { client_id: string | null; email: string; name?: string | null }
@@ -370,6 +372,7 @@ export function CsAudiencesView({ rows, ready, sequences, reach, priorities, hea
                     (r.rules.priorities ?? []).length ? `Priority: ${(r.rules.priorities ?? []).map((k) => priorities.find((p) => p.k === k)?.l ?? k).join(", ")}` : "",
                     (r.rules.health ?? []).length ? `Health: ${(r.rules.health ?? []).map((k) => health.find((p) => p.k === k)?.l ?? k).join(", ")}` : "",
                     (r.rules.types ?? []).length ? `Type: ${(r.rules.types ?? []).map((k) => types.find((p) => p.id === k)?.name ?? k).join(", ")}` : "",
+                    (r.rules.offers ?? []).length ? (r.rules.offers ?? []).map((x) => (x.has ? `Has ${csOfferingName(x.id)}` : `No ${csOfferingName(x.id)}`)).join(", ") : "",
                     (r.rules.clients ?? []).length ? `${(r.rules.clients ?? []).length} picked client${(r.rules.clients ?? []).length === 1 ? "" : "s"}` : "",
                   ].filter(Boolean).join(" · ") || "Every client"}</p>
                 ) : <p className="au-desc">{r.description || `${r.members.length} people`}</p>}
@@ -399,6 +402,7 @@ export function CsAudiencesView({ rows, ready, sequences, reach, priorities, hea
             {edit.kind !== "people" && <>
               <div className="au-r"><span className="au-k">Priority</span><div className="au-chips">{priorities.map((p) => <button key={p.k} type="button" className={`au-chip ${(er.priorities ?? []).includes(p.k) ? "is-on" : ""}`} onClick={() => togR("priorities", p.k)}>{p.l}</button>)}</div></div>
               <div className="au-r"><span className="au-k">Health</span><div className="au-chips">{health.map((p) => <button key={p.k} type="button" className={`au-chip ${(er.health ?? []).includes(p.k) ? "is-on" : ""}`} onClick={() => togR("health", p.k)}>{p.l}</button>)}</div></div>
+              <OfferRow value={er.offers} onChange={(v) => setR({ offers: v })} />
               {types.length > 0 && <div className="au-r"><span className="au-k">Type</span><div className="au-chips">{types.map((p) => <button key={p.id} type="button" className={`au-chip ${(er.types ?? []).includes(p.id) ? "is-on" : ""}`} onClick={() => togR("types", p.id)}>{p.name}</button>)}</div></div>}
               <div className="au-r"><span className="au-k">Clients</span><div className="au-v">
                 <select className="au-sel" value="" onChange={(e) => { const v = e.target.value; if (v && !(er.clients ?? []).includes(v)) setR({ clients: [...(er.clients ?? []), v] }); }}>
@@ -418,4 +422,10 @@ export function CsAudiencesView({ rows, ready, sequences, reach, priorities, hea
       )}
     </div>
   );
+}
+
+/** The products row of the audience dialog (only once there are products in Accounts › Products). */
+function OfferRow({ value, onChange }: { value?: { id: string; has: boolean }[]; onChange: (v: { id: string; has: boolean }[]) => void }) {
+  if (!useCsOfferings().offerings.length) return null;
+  return <div className="au-r"><span className="au-k">Products</span><div className="au-chips"><OfferRuleChips chip="au-chip" value={value} onChange={onChange} /></div></div>;
 }

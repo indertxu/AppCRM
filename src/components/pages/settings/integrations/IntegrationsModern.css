@@ -142,3 +142,6 @@
 .ig-lu-cred > small { font-size: 11.5px; color: #6f6497; }
 .ig-lu-act { display: flex; gap: 6px; flex-wrap: wrap; }
 .ig-mini.is-danger { background: #fde9e4 !important; color: #b2361f !important; }
+/* an app whose logo is its own image (Lusha): on white */
+.ig-logo.is-img { background: #fff !important; box-shadow: inset 0 0 0 1px #eceeed; }
+.ig-logo.is-img img { object-fit: contain; display: block; }

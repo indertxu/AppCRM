@@ -5,9 +5,19 @@
    ===================================================================== */
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { lushaCompany, lushaContact, lushaStatus, type LushaCompany, type LushaContact } from "../../api/lusha";
+import { LUSHA_LOGOS, lushaCompany, lushaContact, lushaStatus, type LushaCompany, type LushaContact } from "../../api/lusha";
 import { countryLabel, countryName, matchCountry, normalizeLinkedIn } from "../contacts/contactProfile";
 import "./LushaEnrich.css";
+
+/** Lusha's official logo (from lusha.com), "Lu" while it loads or if it can't. */
+export function LushaMark({ className = "" }: { className?: string }) {
+  const [i, setI] = useState(0);
+  return (
+    <span className={`lu-mark ${className}`} aria-label="Lusha">
+      {i < LUSHA_LOGOS.length ? <img src={LUSHA_LOGOS[i]} alt="" onError={() => setI((n) => n + 1)} /> : <b>Lu</b>}
+    </span>
+  );
+}
 
 /** Is Lusha connected for this company? (read once per session) */
 export function useLushaOn(): boolean {
@@ -135,7 +145,7 @@ export function LushaReview({ kind, record, companyName, companyWebsite, onApply
     <div className="lu-back" onMouseDown={onClose}>
       <div className="lu" role="dialog" aria-modal="true" aria-label="Lusha" onMouseDown={(e) => e.stopPropagation()}>
         <header className="lu-h">
-          <span className="lu-logo" aria-hidden="true">Lu</span>
+          <LushaMark className="lu-logo" />
           <div className="lu-h-t">
             <small>Lusha</small>
             <b>{state.loading ? `Looking up the ${kind}…` : state.error ? "Nothing to bring in" : state.who || "Found"}</b>

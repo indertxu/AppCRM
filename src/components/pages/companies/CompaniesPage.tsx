@@ -33,7 +33,8 @@ import { searchPlaces, lookupPostal, postalLooksComplete, provinceFromPostal, co
 import "../clients/ClientsPage.css";
 import "../sales/extras/TrackingFields.css";
 import CompanyImport from "./CompanyImport";
-import { LushaReview, useLushaOn } from "./LushaEnrich";
+import { LushaMark, LushaReview, useLushaOn } from "./LushaEnrich";
+import LushaProspect from "./LushaProspect";
 import { useDataScope, useNavSection } from "../../framework/pageAccess";
 import { PageLoader } from "../../framework/AppLayout";
 import ContactExport from "../contacts/ContactExport";
@@ -95,6 +96,8 @@ export default function CompaniesPage() {
   const [fields, setFields] = useState<CompanyField[]>([]);
   const [contactFields, setContactFields] = useState<ContactField[]>([]);
   const [showFieldSettings, setShowFieldSettings] = useState(false);
+  /** Find in Lusha: search Lusha's database and import new companies */
+  const [prospect, setProspect] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [rel, setRel] = useState<RelationshipSets | null>(null);
   // filters + sort (remembered on this browser), and the views you saved
@@ -700,6 +703,7 @@ export default function CompaniesPage() {
         <span className="co-kpi"><b>{listLen.toLocaleString("en-GB")}</b>{listLen !== allLen ? `of ${allLen.toLocaleString("en-GB")} ` : ""}{allLen === 1 ? "company" : "companies"}</span>
         <ActionsMenu items={[
           { key: "new", group: "Create", label: "New company", hint: "Add one company by hand", icon: AM_ICON.plus, primary: true, tone: "violet", shortcut: "N", quick: "company", onSelect: () => setEditing(empty()) },
+          { key: "lusha", group: "Data", label: "Find companies in Lusha", hint: "Search by country, size, keywords… and import them as new companies", icon: <LushaMark className="am-lusha" />, tone: "slate", shortcut: "U", onSelect: () => setProspect(true) },
           { key: "fields", group: "Setup", label: "Columns", hint: "What the list shows, and in which order", icon: AM_ICON.fields, tone: "amber", shortcut: "F", onSelect: () => setShowFieldSettings(true) },
         ]} />
       </header>
@@ -796,6 +800,7 @@ export default function CompaniesPage() {
       <BulkBar look="mod" count={bulk.ids.length} noun={["company", "companies"]} actions={bulkActions} onClear={bulk.clear}
         onSelectAll={toggleAllRows} allOn={bulk.allOn} total={listLen} />
 
+      {prospect && <LushaProspect start="companies" onClose={() => setProspect(false)} onImported={() => { void reload(); setSrvTick((x) => x + 1); }} />}
       {showFieldSettings && (
         <FieldSettings
           availableColumns={availableColumns}
@@ -1345,7 +1350,7 @@ function CompanyEditor({ company, companies, employees, fields, contacts, contac
               onClick={() => (linked.length === 1 && newContacts.length === 0 && linked[0].id ? leaveFor(() => onOpenContact(linked[0].id!)) : goTo("people"))}
               title={linked.length === 1 && newContacts.length === 0 ? `Open ${contactName(linked[0])}` : "Go to Contacts"} />
             {lushaOn && <button type="button" className="dw-fact is-lusha" onClick={() => setLusha(true)} title="Look this company up in Lusha: website, LinkedIn, location, size and industry">
-              <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></svg></i><span><small>Lusha</small><b>Enrich with Lusha</b></span></button>}
+              <i><LushaMark /></i><span><small>Lusha</small><b>Enrich with Lusha</b></span></button>}
           </div>
           {lusha && <LushaReview kind="company" record={c} onApply={(p) => set(p as Partial<Company>)} onClose={() => setLusha(false)} />}
         </header>

@@ -23,6 +23,9 @@ export type LushaCompany = {
   linkedin: string | null; logo: string | null;
 };
 
+/** Lusha's own logo, as lusha.com serves it (Google's favicon service first, DuckDuckGo's if that fails). */
+export const LUSHA_LOGOS = ["https://www.google.com/s2/favicons?domain=lusha.com&sz=128", "https://icons.duckduckgo.com/ip3/lusha.com.ico"];
+
 async function call(action: string, payload: object = {}): Promise<any> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return { error: "Your session ended — reload the page and sign in again." };
@@ -63,4 +66,42 @@ export async function lushaContact(q: { email?: string | null; linkedinUrl?: str
 export async function lushaCompany(q: { domain?: string | null; name?: string | null }): Promise<{ company?: LushaCompany | null; reason?: string | null; error?: string }> {
   const r = await call("company", q);
   return r?.error ? { error: r.error } : { company: r.company ?? null, reason: r.reason ?? null };
+}
+
+/* ---------- prospecting: find new people / companies in Lusha (search is a preview; e-mails and phones are revealed on import) ---------- */
+export type LushaKind = "contacts" | "companies";
+export type LushaPeek = {
+  id: string; firstName: string | null; lastName: string | null; fullName: string | null;
+  jobTitle: string | null; seniority: string | null; departments: string[];
+  company: { id: string | null; name: string | null; domain: string | null; industry: string | null } | null;
+  city: string | null; state: string | null; country: string | null; countryIso2: string | null; linkedin: string | null;
+  has: string[]; canReveal: any; error: string | null;
+};
+export type LushaCoPeek = {
+  id: string; name: string | null; domain: string | null; industry: string | null; subIndustry: string | null; employees: string | null;
+  city: string | null; state: string | null; country: string | null; countryIso2: string | null; linkedin: string | null; logo: string | null; description: string | null; error: string | null;
+};
+export type LushaFilterVal = { id: string; name: string; raw: any };
+
+/** A filter's values (seniority, departments, countries…; locations need a query). */
+export async function lushaFilters(kind: LushaKind, type: string, query?: string): Promise<{ values: LushaFilterVal[]; error?: string }> {
+  const r = await call("filters", { kind, type, query });
+  if (r?.error) return { values: [], error: r.error };
+  const vals: LushaFilterVal[] = (Array.isArray(r?.values) ? r.values : []).map((v: any) => {
+    if (typeof v === "string" || typeof v === "number") return { id: String(v), name: String(v), raw: v };
+    const name = v?.name ?? v?.label ?? v?.value ?? v?.displayName ?? [v?.city, v?.state, v?.country].filter(Boolean).join(", ");
+    return { id: String(v?.id ?? v?.value ?? v?.key ?? name), name: String(name ?? ""), raw: v };
+  }).filter((v: LushaFilterVal) => v.name);
+  return { values: vals };
+}
+export async function lushaProspect(kind: LushaKind, filters: object, page = 0, size = 25): Promise<{ results: (LushaPeek | LushaCoPeek)[]; total: number | null; totalDescription?: string | null; error?: string }> {
+  const r = await call("prospect", { kind, filters, page, size });
+  if (r?.error) return { results: [], total: null, error: r.error };
+  return { results: r.results ?? [], total: typeof r.total === "number" ? r.total : null, totalDescription: r.totalDescription ?? null };
+}
+/** The full records of up to 100 search results: e-mails / phones for people (credits), the details for companies. */
+export async function lushaReveal(kind: LushaKind, ids: string[], reveal?: ("emails" | "phones")[]): Promise<{ results: ((LushaContact | LushaCompany) & { id: string })[]; error?: string }> {
+  const r = await call("reveal", { kind, ids, reveal });
+  if (r?.error) return { results: [], error: r.error };
+  return { results: r.results ?? [] };
 }

@@ -30,7 +30,7 @@ import {
 } from "../../../api/connectedAccounts";
 import { createPortal } from "react-dom";
 import { BRANDS } from "./brandIcons";
-import { lushaConnect, lushaDisconnect, lushaStatus, type LushaStatus } from "../../../api/lusha";
+import { LUSHA_LOGOS, lushaConnect, lushaDisconnect, lushaStatus, type LushaStatus } from "../../../api/lusha";
 import "./Integrations.css";
 import "./IntegrationsModern.css";
 
@@ -43,8 +43,14 @@ export type OutlookProps = {
 };
 
 /* ---------- logos ---------- */
-function Logo({ k, color, letters, s = 34 }: { k?: string; color: string; letters?: string; s?: number }) {
+function Logo({ k, color, letters, img, s = 34 }: { k?: string; color: string; letters?: string; img?: string[]; s?: number }) {
   const b = k ? BRANDS[k] : undefined;
+  const [bad, setBad] = useState(0);
+  if (img && bad < img.length) return (
+    <span className="ig-logo is-img" style={{ ["--c" as string]: color, width: s, height: s }}>
+      <img src={img[bad]} alt="" width={s * 0.62} height={s * 0.62} onError={() => setBad((n) => n + 1)} />
+    </span>
+  );
   return (
     <span className="ig-logo" style={{ ["--c" as string]: b?.hex ?? color, width: s, height: s }}>
       {b ? <svg viewBox="0 0 24 24" width={s * 0.52} height={s * 0.52} aria-label={b.title} role="img"><path d={b.path} fill="currentColor" /></svg>
@@ -55,7 +61,7 @@ function Logo({ k, color, letters, s = 34 }: { k?: string; color: string; letter
 
 /* ---------- catalogue ---------- */
 type AppDef = {
-  k: string; name: string; what: string; logo: { k?: string; color: string; letters?: string };
+  k: string; name: string; what: string; logo: { k?: string; color: string; letters?: string; img?: string[] };
   live?: { provider: Provider; service: Service }; brings?: string[];
 };
 const LIVE: AppDef[] = [
@@ -84,7 +90,7 @@ const LIVE: AppDef[] = [
   { k: "mailrelay", name: "Mailrelay", what: "E-mail marketing: groups, subscribers and newsletters", logo: { color: "#1f6fd1", letters: "Mr" }, live: { provider: "mailrelay", service: "mailrelay" },
     brings: ["Your Mailrelay groups and how many subscribers each has", "New clients and contacts can go into a group", "Newsletters and their results in Growth", "Several Mailrelay accounts"] },
 ];
-LIVE.push({ k: "lusha", name: "Lusha", what: "Fill contacts and companies: e-mails, phones, job titles, company data", logo: { color: "#5b2be0", letters: "Lu" }, live: { provider: "lusha", service: "lusha" },
+LIVE.push({ k: "lusha", name: "Lusha", what: "Fill contacts and companies: e-mails, phones, job titles, company data", logo: { color: "#5b2be0", letters: "Lu", img: LUSHA_LOGOS }, live: { provider: "lusha", service: "lusha" },
   brings: ["A person's work e-mails, mobile and direct phones", "Their job title, LinkedIn and location", "A company's website, LinkedIn, location, size and industry", "From the contact's or company's panel — you tick what to keep", "One key for the whole company; each lookup uses Lusha credits"] });
 const SOON: AppDef[] = [
   { k: "messenger", name: "Messenger", what: "Facebook and Instagram DMs in one inbox", logo: { k: "messenger", color: "#0866ff" }, brings: ["Every DM in one inbox", "Replies kept on the client"] },

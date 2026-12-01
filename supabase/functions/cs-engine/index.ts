@@ -145,6 +145,8 @@ function csMatches(aud: any, c: any, health: Record<string, string>): boolean {
   if (Array.isArray(a.priorities) && a.priorities.length && !a.priorities.includes(c.cs_priority ?? "none")) return false;
   if (Array.isArray(a.types) && a.types.length && !a.types.includes(c.project_type_id)) return false;
   if (Array.isArray(a.health) && a.health.length && !a.health.includes(health[c.id] ?? "none")) return false;
+  // what the client has (175_cs_offerings.sql): every { id, has } must hold — c.cs_offers is filled by csTenantData
+  if (Array.isArray(a.offers) && a.offers.length && !a.offers.every((r: any) => !!c.cs_offers?.[r?.id] === !!r?.has)) return false;
   return true;
 }
 const csB64 = (buf: ArrayBuffer) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
@@ -340,7 +342,7 @@ async function csTenantData(tenant: string) {
   const ids = clients.map((c) => c.id);
   const lines: any[] = [];
   for (let i = 0; i < ids.length; i += 150) {
-    const { data } = await admin.from("client_products").select("client_id, tracking_id, status, recurring, start_date, signing_date, term_years, auto_renew, renew_years").in("client_id", ids.slice(i, i + 150));
+    const { data } = await admin.from("client_products").select("client_id, product_id, ends_on, tracking_id, status, recurring, start_date, signing_date, term_years, auto_renew, renew_years").in("client_id", ids.slice(i, i + 150));
     lines.push(...((data ?? []) as any[]));
   }
   const tids = [...new Set(lines.map((l) => l.tracking_id).filter(Boolean))];
@@ -348,6 +350,29 @@ async function csTenantData(tenant: string) {
   for (let i = 0; i < tids.length; i += 150) {
     const { data } = await admin.from("trackings").select("id, contract_terms").in("id", tids.slice(i, i + 150));
     ((data ?? []) as any[]).forEach((t) => { if (t.contract_terms) terms[t.id] = t.contract_terms; });
+  }
+  // what each client has (Customer success › Accounts › Products): a mark wins; no mark = has it when one of the
+  // offering's catalog products is on an active line (the same rule as the page, csOfferings.ts)
+  const [off, offM] = await Promise.all([
+    admin.from("cs_offerings").select("id, product_ids").eq("tenant_id", tenant),
+    admin.from("cs_client_offerings").select("client_id, offering_id, has").eq("tenant_id", tenant),
+  ]);
+  if (!off.error && (off.data ?? []).length) {
+    const today = new Date().toISOString().slice(0, 10);
+    const lineOk = (l: any) => { const st = String(l.status ?? ""); const end = l.ends_on ? String(l.ends_on).slice(0, 10) : ""; return (!st || /active|signed|live/i.test(st)) && !(end && end <= today); };
+    const marks: Record<string, Record<string, boolean>> = {};
+    ((offM.data ?? []) as any[]).forEach((m) => { (marks[m.client_id] ??= {})[m.offering_id] = !!m.has; });
+    const byClient: Record<string, any[]> = {};
+    lines.forEach((l) => { (byClient[l.client_id] ??= []).push(l); });
+    clients.forEach((c) => {
+      const x: Record<string, boolean> = {};
+      ((off.data ?? []) as any[]).forEach((o) => {
+        const m = marks[c.id]?.[o.id];
+        const pids: string[] = Array.isArray(o.product_ids) ? o.product_ids : [];
+        x[o.id] = m != null ? m : pids.length > 0 && (byClient[c.id] ?? []).some((l) => pids.includes(l.product_id) && lineOk(l));
+      });
+      c.cs_offers = x;
+    });
   }
   const owner: Record<string, string> = {};
   const owners: Record<string, string[]> = {};

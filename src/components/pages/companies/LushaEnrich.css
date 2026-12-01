@@ -4,7 +4,11 @@
 .lu { width: min(620px, 100%); max-height: min(720px, calc(100vh - 48px)); display: flex; flex-direction: column; border-radius: 26px; background: #fff; color: #101a15; font-family: "Inter", system-ui, sans-serif; box-shadow: 0 2px 4px rgba(16, 26, 21, 0.06), 0 40px 80px -30px rgba(16, 26, 21, 0.5); animation: lu-in 0.32s cubic-bezier(0.16, 1, 0.3, 1); overflow: hidden; }
 @keyframes lu-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
 .lu-h { display: flex; align-items: center; gap: 14px; padding: 20px 20px 14px 22px; }
-.lu-logo { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, #6c3cf0, #4b1fd1); color: #fff; font: 800 15px/1 "Space Grotesk", "Inter", sans-serif; letter-spacing: -0.02em; box-shadow: 0 10px 20px -12px rgba(75, 31, 209, 0.9); }
+/* Lusha's logo on white, in a soft tile */
+.lu-mark { flex: none; display: grid; place-items: center; overflow: hidden; background: #fff; }
+.lu-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lu-mark b { font: 800 13px/1 "Space Grotesk", "Inter", sans-serif; color: #101a15; }
+.lu-logo { width: 44px; height: 44px; padding: 8px; box-sizing: border-box; border-radius: 14px; box-shadow: inset 0 0 0 1px #eceeed, 0 10px 20px -14px rgba(16, 26, 21, 0.45); }
 .lu-h-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .lu-h-t small { font-size: 11.5px; font-weight: 600; color: #7c8883; }
 .lu-h-t b { font: 700 20px/1.2 "Space Grotesk", "Inter", sans-serif; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -45,5 +49,6 @@
 .lu-go { background: linear-gradient(120deg, #0c875f, #12a374); color: #fff; box-shadow: 0 12px 24px -14px rgba(12, 135, 95, 0.95); }
 .lu-go:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
 /* the tile in the panel's header */
-.dw-fact.is-lusha i { background: linear-gradient(135deg, #6c3cf0, #4b1fd1) !important; color: #fff !important; }
+.dw-fact.is-lusha i { padding: 5px; box-sizing: border-box; background: #fff !important; }
+.dw-fact.is-lusha i .lu-mark { width: 100%; height: 100%; border-radius: 50%; }
 @media (max-width: 560px) { .lu-row { grid-template-columns: 26px minmax(0, 1fr); } .lu-l { grid-column: 2; } .lu-v { grid-column: 2; } }

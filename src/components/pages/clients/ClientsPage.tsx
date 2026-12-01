@@ -46,6 +46,8 @@ import { CsCampaignBoard } from "./CsCampaigns";
 import { CsAudiencesView, csAudienceApply, loadCsAudiences, type CsAudienceRec } from "./CsAudiences";
 import CsFlowEditor, { CsFlowCalendar, flowOf, flowEmails, flowStats, flowHere, flowHasBranches, flowCount, flowDays, FIELD_CHIP, FIELD_GROUPS, type CsFlowNode } from "./CsFlow";
 import { NumInput } from "../../framework/NumInput";
+import { CsOfferMatrix, OfferRuleChips } from "./CsOfferMatrix";
+import { useCsOfferings, offersOf, offersFit, csOfferingName, type CsOffering } from "./csOfferings";
 import { ColumnHead } from "../../framework/ColumnHead";
 import { useDealPhaseIndex, usePhaseOptions } from "../../api/dealPhaseIndex";
 
@@ -1653,8 +1655,12 @@ interface CsClient {
   contacts: { name?: string; email?: string; billing?: boolean }[];
   /** what needs doing first, highest first */
   score: number;
+  /** offering id → has it (Accounts › Products; 175_cs_offerings.sql) */
+  offers: Record<string, boolean>;
 }
 type CsTab = "accounts" | "followups" | "upsells" | "qbr" | "revenue";
+/** what the page asks E-mails to open: a new sequence / template, or a campaign with its audience ready (from Accounts › Products) */
+type FuCmd = { k: "seq" | "tpl" | "camp"; n: number; name?: string; audience?: CsSequence["audience"] };
 /** Where a renewal date comes from: the product's own term, its deal's contract, or (no term on file) its yearly anniversary. */
 type CsTermKind = "term" | "deal" | "anniversary";
 const CS_DAY = 864e5;
@@ -1679,6 +1685,7 @@ function csFits(q: CsSequence, c: CsClient, _cs?: CsData | null, anyQuiet = fals
   if (a.priorities?.length && !a.priorities.includes(c.priority ?? "none")) return false;
   if (a.types?.length && !a.types.includes(c.typeId ?? "")) return false;
   if (a.health?.length && !a.health.includes(c.health ?? "none")) return false;
+  if (!offersFit(a.offers, c.offers)) return false;
   return true;
 }
 /** Who a sequence's e-mail goes to for a client. */
@@ -1903,6 +1910,7 @@ const audienceText = (q: CsSequence, types: { id: string; name: string }[], acco
     a.priorities?.length ? a.priorities.map((p) => (p === "none" ? "no priority" : `${p} priority`)).join(" or ") : "",
     a.types?.length ? a.types.map((t) => types.find((x) => x.id === t)?.name ?? "type").join(" or ") : "",
     a.health?.length ? a.health.map((h) => HEALTH_KEYS.find((x) => x.key === h)?.label.toLowerCase() ?? h).join(" or ") : "",
+    ...(a.offers ?? []).map((r) => (r.has ? csOfferingName(r.id) : `no ${csOfferingName(r.id)}`)),
   ].filter(Boolean);
   return bits.length ? `Clients with ${bits.join(" · ")}` : "Every client";
 };
@@ -1911,7 +1919,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   auto: CsAuto | null; setAuto: (f: (a: CsAuto | null) => CsAuto | null) => void;
   accounts: CsClient[]; cs: CsData | null; setCs: (f: (d: CsData | null) => CsData | null) => void;
   types: { id: string; name: string }[]; people: Employee[]; me: string | null;
-  say: (m: string) => void; cmd: { k: "seq" | "tpl"; n: number } | null;
+  say: (m: string) => void; cmd: FuCmd | null;
   onOpenClient: (id: string, fromReport?: boolean) => void; onSendDue: () => void; onRunTasks: () => void;
   /** The page header's slot: the tabs and buttons of this panel go up there (2026-11-26). */
   slot?: HTMLElement | null;
@@ -2000,7 +2008,8 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   useEffect(() => {
     if (!cmd || cmd.n === lastCmd.current) return;
     lastCmd.current = cmd.n;
-    if (cmd.k === "seq") { setView("sequences"); setSeq(newSeq()); } else { setView("blueprints"); setTpl(newTpl()); }
+    if (cmd.k === "camp") setSeq({ ...newCampaign(), name: cmd.name ?? "", audience: cmd.audience ?? {} });
+    else if (cmd.k === "seq") { setView("sequences"); setSeq(newSeq()); } else { setView("blueprints"); setTpl(newTpl()); }
   }, [cmd]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upTpl = (t: CsTemplate) => setAuto((a) => a ? { ...a, templates: a.templates.some((x) => x.id === t.id) ? a.templates.map((x) => (x.id === t.id ? t : x)) : [...a.templates, t] } : a);
@@ -3823,6 +3832,7 @@ function CsSequenceEditor({ initial, startStep, audiences = [], templates, folde
   const a = q.audience ?? {};
   const setA = (p: Partial<NonNullable<CsSequence["audience"]>>) => setQ((x) => ({ ...x, audience: { ...(x.audience ?? {}), ...p } }));
   const tog = (k: "priorities" | "types" | "health", v: string) => { const cur = a[k] ?? []; setA({ [k]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] }); };
+  const offerN = useCsOfferings().offerings.length;
   /** its e-mails, in order (for the summaries) */
   const steps: CsStep[] = flowEmails(nodes).map((n) => ({ id: n.id, template_id: n.template_id ?? "", wait_days: Number(n.wait_days) || 0 }));
   const audTag = (a as any).audience_id ? { audience_id: (a as any).audience_id, audience_name: (a as any).audience_name } : {};
@@ -4082,7 +4092,7 @@ function CsSequenceEditor({ initial, startStep, audiences = [], templates, folde
                     </div>
                   )}
                   <div className="cs5-seg2" role="radiogroup" aria-label="How clients are chosen">
-                    <button type="button" role="radio" aria-checked={who === "filters"} className={who === "filters" ? "is-on" : ""} onClick={() => setWho("filters")}><span className="cs5-seg2-i"><CsIco n="grid" s={15} /></span><b>Clients that match</b><i>By priority, type and health</i></button>
+                    <button type="button" role="radio" aria-checked={who === "filters"} className={who === "filters" ? "is-on" : ""} onClick={() => setWho("filters")}><span className="cs5-seg2-i"><CsIco n="grid" s={15} /></span><b>Clients that match</b><i>{offerN ? "By priority, type, health and products" : "By priority, type and health"}</i></button>
                     <button type="button" role="radio" aria-checked={who === "picked"} className={who === "picked" ? "is-on" : ""} onClick={() => setWho("picked")}><span className="cs5-seg2-i"><CsIco n="check" s={15} /></span><b>Only the clients I pick</b><i>A hand-made list</i></button>
                   </div>
                   {who === "filters" ? (
@@ -4098,6 +4108,9 @@ function CsSequenceEditor({ initial, startStep, audiences = [], templates, folde
                       <div className="cs4-chiprow"><span>Health</span>
                         {HEALTH_KEYS.map((h) => <button key={h.key} type="button" className={`cs4-chip is-h-${h.key} ${(a.health ?? []).includes(h.key) ? "is-on" : ""}`} onClick={() => tog("health", h.key)}><i />{h.label}</button>)}
                       </div>
+                      {offerN > 0 && <div className="cs4-chiprow"><span>Products</span>
+                        <OfferRuleChips chip="cs4-chip" value={a.offers} onChange={(v) => setA({ offers: v })} />
+                      </div>}
                       <p className="cs5-note">{camp ? "Nothing ticked in a row means any." : "Nothing ticked in a row means any. Clients join and leave by themselves as they start or stop matching."}</p>
                     </div>
                   ) : (
@@ -4440,7 +4453,11 @@ export function CustomerSuccessPage() {
   const [logCh, setLogCh] = useState("call");
   const [recEdit, setRecEdit] = useState<{ seq: string; value: string } | null>(null);
   /** The page's Actions menu asks the follow-ups tab for a new sequence / blueprint. */
-  const [fuCmd] = useState<{ k: "seq" | "tpl"; n: number } | null>(null);
+  const [fuCmd, setFuCmd] = useState<FuCmd | null>(null);
+  /** Accounts as a list, or as the products matrix (what each client has) — remembered on this browser */
+  const [acView, setAcView] = useState<"list" | "products">(() => { try { return localStorage.getItem("cs-accounts-mode") === "products" ? "products" : "list"; } catch { return "list"; } });
+  const pickAcView = (v: "list" | "products") => { setAcView(v); try { localStorage.setItem("cs-accounts-mode", v); } catch { /* private mode */ } };
+  const offer = useCsOfferings();
   const [logWhy, setLogWhy] = useState("");
   const [logDir, setLogDir] = useState<"out" | "in">("out");
   const [ownPick, setOwnPick] = useState(false);
@@ -4554,9 +4571,10 @@ export function CustomerSuccessPage() {
         owners: own.map((o) => o.profile_id), primary: own.find((o) => o.is_primary)?.profile_id ?? own[0]?.profile_id ?? null,
         ratio, cadence: cad, health, ren, ups: ups.length, upsValue: ups.reduce((t, u) => t + u.est_value, 0), score, priority,
         typeId: c.project_type_id ?? null, contacts: Array.isArray(c.contacts) ? c.contacts : [],
+        offers: offersOf(c.id, ls, offer.offerings, offer.marks),
       };
     });
-  }, [base, cs, cat.people]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [base, cs, cat.people, offer.offerings, offer.marks]); // eslint-disable-line react-hooks/exhaustive-deps
   const clients = useMemo(() => all.filter((c) => {
     if (scope === "mine" && cat.me && !c.owners.includes(cat.me)) return false;
     if (owner && !c.owners.includes(owner)) return false;
@@ -4608,6 +4626,9 @@ export function CustomerSuccessPage() {
     { key: "upsells", label: "Open upsells", group: "Revenue", type: "number", get: (c) => c.ups },
     { key: "upsValue", label: "Open upsell value", group: "Revenue", type: "number", get: (c) => c.upsValue },
     { key: "products", label: "Products", group: "Revenue", type: "multi", get: prodNames, options: () => [...new Set(all.flatMap(prodNames))].sort().map((n) => ({ value: n, label: n })) },
+    // what each client has (Accounts › Products): one filter per product
+    ...offer.offerings.map((o): FField<CsClient> => ({ key: `offer:${o.id}`, label: o.name, group: "What they have", type: "select", get: (c) => (c.offers[o.id] ? "yes" : "no"),
+      options: () => [{ value: "yes", label: "Has it" }, { value: "no", label: "Doesn't have it" }] })),
   ];
   const fOf = (k: string) => fields.find((f) => f.key === k);
   // the search box: the account, its owners or its products
@@ -5166,6 +5187,13 @@ export function CustomerSuccessPage() {
     <div className={`csa-acc ${side ? "is-split" : ""}`}>
       <div className="csa-acc-l">
       <FilterChips fields={fields} view={view} onView={setView} onEdit={() => setFiltersTick((x) => x + 1)} shown={list.length} total={clients.length} noun={["account", "accounts"]} />
+      {acView === "products" ? (
+        <CsOfferMatrix rows={list} onOpen={(id) => openAccount(id)} say={say}
+          onCampaign={(o: CsOffering, has: boolean) => {
+            setFuCmd({ k: "camp", n: Date.now(), name: `${has ? "Clients with" : "Clients without"} ${o.name}`, audience: { offers: [{ id: o.id, has }] } });
+            setOpenId(null); setTab("followups");
+          }} />
+      ) : <>
 
       <div className="cx-table-wrap csa-wrap">
         <div className={`cx-table csa-table ${dragCol ? "is-dragging" : ""}`} ref={listRef} role="grid" aria-rowcount={list.length} style={{ ["--cols" as any]: gridCols }}>
@@ -5212,6 +5240,7 @@ export function CustomerSuccessPage() {
       </div>
       <BulkBar look="mod" count={bulk.ids.length} noun={["account", "accounts"]} actions={bulkActions} onClear={bulk.clear}
         onSelectAll={bulk.toggleAll} allOn={bulk.allOn} total={list.length} />
+      </>}
       </div>
       {side && open && accountModal(open, true)}
     </div>
@@ -5305,6 +5334,12 @@ export function CustomerSuccessPage() {
         </div>
         {tab === "accounts" ? (
           <div className="cl-bar-tools csa-tools">
+            {/* List / Products: the accounts as a list, or what each client has (2026-12-02) */}
+            <div className={`csa-upv csa-acv ${acView === "products" ? "is-matrix" : ""}`} role="tablist" aria-label="Accounts view">
+              <span className="csa-upv-knob" aria-hidden="true" />
+              <button type="button" role="tab" aria-selected={acView === "list"} className={acView === "list" ? "is-on" : ""} onClick={() => pickAcView("list")} title="The accounts as a list" aria-label="List"><CsIco n="rows" s={14} />List</button>
+              <button type="button" role="tab" aria-selected={acView === "products"} className={acView === "products" ? "is-on" : ""} onClick={() => pickAcView("products")} title="What each client has" aria-label="Products"><CsIco n="grid" s={14} />Products</button>
+            </div>
             <div className="cx-tools">
               <label className="cx-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
