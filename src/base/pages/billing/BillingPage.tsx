@@ -385,6 +385,9 @@ export default function BillingPage() {
             saved={[invSaved, toSaved, timeSaved][T]} onSaved={[setInvSaved, setToSaved, setTimeSaved][T]} openSignal={filtersTick} />
         )}
         <span className="bz-sp" />
+        {view === "toinvoice" && drafts.length > 0 && (
+          <button className="bz-rts" onClick={() => setSending(true)} title="Every draft checked — fix what's needed and send them all in one go"><Ico d={IC.send} s={16} />Review & send<em>{drafts.length}</em></button>
+        )}
         {/* BASE 2026-11-29: "Auto · 1 Dec" (when invoices are made) lives in Settings › Billing now */}
         {view === "workflows" && <div className="bz-slot" ref={setFlowsR} />}
         {view === "time" && <MonthPick value={tAnchor} onChange={setTAnchor} />}
@@ -420,14 +423,6 @@ export default function BillingPage() {
         {view === "toinvoice" && (
           <>
             <BzKpis defs={TO_KPIS(auto)} rows={toShown} prefKey="billingToKpis" fallback={TO_KPI_DEFAULT} ready={!!invoices && !!unbilled} />
-            {drafts.length > 0 && (
-              <div className="rts-bar">
-                <i><Ico d={IC.send} s={17} /></i>
-                <span><b>{`${drafts.length} draft${drafts.length === 1 ? "" : "s"} waiting · ${money0(round2(drafts.reduce((a, i) => a + i.amount, 0)))} with tax`}</b>
-                  <small>Checked by simple rules: the ready ones are ticked, the rest tell you why. You send them all in one go.</small></span>
-                <button onClick={() => setSending(true)}><Ico d={IC.send} s={15} />Review & send all</button>
-              </div>
-            )}
             {/* the stage (Everything · Proposed automatic / manual · To bill) is a drop-down in the header now (2026-11-28) */}
             <FilterChips fields={TO_FIELDS} view={toView} onView={setToView} onEdit={() => setFiltersTick((x) => x + 1)} shown={toShown.length} total={toRows.length} noun={noun} />
             <BzList<ToRow> center lefty ready={!!invoices && !!unbilled} rows={toShown} all={toRows} fields={TO_FIELDS} cols={toCols} view={toView} onView={setToView}

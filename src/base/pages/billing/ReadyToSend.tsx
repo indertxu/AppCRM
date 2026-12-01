@@ -302,42 +302,49 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
         )}
 
         <div className="rts-main">
-          <div className="rts-list">
+          <div className="rts-lwrap">
             <div className="rts-head">
               <button className={`rts-ck ${allOn ? "is-on" : ""}`} onClick={toggleAll} aria-label="Tick all" disabled={locked || !can.length}><Ico d={IC.check} s={12} /></button>
-              <span>Invoice</span><span>Review</span><span className="is-r">Total</span>
+              <span>Client</span><span>Status</span><span>What to review</span><span>Goes to</span><span className="is-r">Total</span>
             </div>
-            {!checks && [0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="rts-skel" style={{ animationDelay: `${i * 0.08}s` }} />)}
-            {checks && shown.length === 0 && <p className="rts-none">{drafts.length ? "Nothing here." : "No drafts waiting."}</p>}
-            {shown.map(({ c, level, items }) => {
-              const r = res?.get(c.inv.id);
-              const on = !!sel?.has(c.inv.id) && level !== "blocked";
-              const nFix = items.filter((i) => i.fix).length;
-              return (
-                <div key={c.inv.id} className={`rts-row is-${r?.ok ? "sent" : level} ${on ? "is-on" : ""} ${cur === c.inv.id ? "is-cur" : ""} ${fixing.has(c.inv.id) ? "is-fixing" : ""}`} onClick={() => setCur(c.inv.id)}>
-                  <button className={`rts-ck ${on || r?.ok ? "is-on" : ""}`} disabled={level === "blocked" || locked || !!r?.ok} aria-label={on ? "Leave it out" : "Include it"}
-                    onClick={(e) => { e.stopPropagation(); tick(c.inv.id, level); }}>
-                    <Ico d={level === "blocked" && !r?.ok ? LOCK : IC.check} s={12} />
-                  </button>
-                  <span className="rts-inv">
-                    <ClientLogo name={nameOf(c.inv)} website={siteOf(c.inv.client_id, c.inv.bill_to?.email)} size={30} />
-                    <span><b>{nameOf(c.inv)}</b><small><span className="rts-num">{c.inv.number || "No number"}</span> · {fmtDate(c.inv.issue_date)}</small></span>
-                  </span>
-                  <span className="rts-st">
-                    {r ? (r.ok ? <span className="rts-st-l is-ok"><Ico d={IC.check} s={13} />E-mailed</span> : <span className="rts-st-l is-block"><Ico d={IC.x} s={13} /><span>{r.error}</span></span>)
-                      : level === "ready" ? <span className="rts-st-l is-ok"><Ico d={IC.check} s={13} />Ready to send</span>
-                        : <span className={`rts-st-l ${level === "blocked" ? "is-block" : "is-warn"}`}>
-                          <Ico d={level === "blocked" ? LOCK : WARN} s={13} />
-                          <span>{items.length ? items[0].text : "See the notice above"}</span>
-                          {items.length > 1 && <em>{`+${items.length - 1}`}</em>}
-                        </span>}
-                    {!r && nFix > 0 && <i className="rts-st-fix" title={`${nFix} can be fixed for you`}><Ico d={WAND} s={11} />{nFix}</i>}
-                    {!r && rev?.has(c.inv.id) && <i className="rts-st-ai" title="Reviewed by AI"><Ico d={SPARK} s={11} /></i>}
-                  </span>
-                  <span className="rts-amt"><b>{money(c.inv.amount)}</b><small>{`${c.inv.tax_rate}% VAT`}</small></span>
-                </div>
-              );
-            })}
+            <div className="rts-list">
+              {!checks && [0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="rts-skel" style={{ animationDelay: `${i * 0.08}s` }} />)}
+              {checks && shown.length === 0 && <p className="rts-none">{drafts.length ? "Nothing here." : "No drafts waiting."}</p>}
+              {shown.map(({ c, level, items }) => {
+                const r = res?.get(c.inv.id);
+                const on = !!sel?.has(c.inv.id) && level !== "blocked";
+                const nFix = items.filter((i) => i.fix).length;
+                const st = r ? (r.ok ? "sent" : "fail") : level;
+                const to = mailsOf(c.inv.bill_to?.email || (c.inv.client_id ? clientOf.get(c.inv.client_id)?.email : "")).join(", ");
+                return (
+                  <div key={c.inv.id} className={`rts-row is-${st} ${on ? "is-on" : ""} ${cur === c.inv.id ? "is-cur" : ""} ${fixing.has(c.inv.id) ? "is-fixing" : ""}`} onClick={() => setCur(c.inv.id)}>
+                    <button className={`rts-ck ${on || r?.ok ? "is-on" : ""}`} disabled={level === "blocked" || locked || !!r?.ok} aria-label={on ? "Leave it out" : "Include it"}
+                      onClick={(e) => { e.stopPropagation(); tick(c.inv.id, level); }}>
+                      <Ico d={level === "blocked" && !r?.ok ? LOCK : IC.check} s={12} />
+                    </button>
+                    <span className="rts-inv">
+                      <ClientLogo name={nameOf(c.inv)} website={siteOf(c.inv.client_id, c.inv.bill_to?.email)} size={32} />
+                      <span><b>{nameOf(c.inv)}</b><small><span className="rts-num">{c.inv.number || "No number"}</span> · {fmtDate(c.inv.issue_date)}</small></span>
+                    </span>
+                    <span><i className={`rts-pill is-${st}`}>
+                      <Ico d={st === "ready" || st === "sent" ? IC.check : st === "blocked" ? LOCK : st === "fail" ? IC.x : WARN} s={12} />
+                      {st === "sent" ? "E-mailed" : st === "fail" ? "Not sent" : st === "ready" ? "Ready" : st === "blocked" ? "Blocked" : `${items.length} to review`}
+                    </i></span>
+                    <span className="rts-what">
+                      {r && !r.ok ? <span className="is-err">{r.error}</span>
+                        : r?.ok ? <span className="is-mute">{r.to ? `to ${r.to}` : ""}</span>
+                          : items.length ? <span>{items[0].text}</span>
+                            : <span className="is-mute">{level === "ready" ? "Nothing to change" : "See the notice above"}</span>}
+                      {!r && items.length > 1 && <em>{`+${items.length - 1}`}</em>}
+                      {!r && nFix > 0 && <i className="rts-st-fix" title={`${nFix} can be fixed for you`}><Ico d={WAND} s={11} />{nFix}</i>}
+                      {!r && rev?.has(c.inv.id) && <i className="rts-st-ai" title="Reviewed by AI"><Ico d={SPARK} s={11} /></i>}
+                    </span>
+                    <span className="rts-to"><b>{to || "—"}</b><small>{c.route.box ? c.route.box.email : "no mailbox"}</small></span>
+                    <span className="rts-amt"><b>{money(c.inv.amount)}</b><small>{`${c.inv.tax_rate}% VAT`}</small></span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <aside className="rts-pane">

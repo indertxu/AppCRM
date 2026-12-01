@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 13:45 · Base · "Send invoices": the call in Billing's header, a full-width pop-up, the list like Billing's own
+- files: src/base/pages/billing/{BillingPage.tsx, ReadyToSend.tsx, ReadyToSend.css}, i18n {en,es}.json
+- The "N drafts waiting · Review & send all" bar above the To invoice list is gone: "Review & send [N]" is a dark pill in Billing's header (To invoice only, when there are drafts), before the Actions button.
+- The pop-up takes the whole window (24 px margin). The list is drawn like Billing's lists: column names on the canvas (Client · Status · What to review · Goes to · Total), rows of 62 px in one white card; the client with its number in green and the date; the status as a stage-like pill (Ready / N to review / Blocked / E-mailed / Not sent); the first point (+N), the wand count and the AI dot; to / from; total and VAT. The chosen row has a green edge. The review pane stays on the right (500 px; 440 px and no "Goes to" column under 1 500 px).
+- deploy: written to the Mac (md5 checked).
+
 ### 2026-12-01 13:20 · Base · "Send invoices": one review per invoice (rules + AI), how to fix each point, Fix / Fix all
 - files: src/base/pages/billing/{readyCheck.ts, ReadyToSend.tsx, ReadyToSend.css, BillingPage.tsx}, supabase/functions/ai-gateway/index.ts, i18n {en,es}.json
 - Asked by the user: per invoice, say what to review and how to fix it, and offer to fix it by itself; with AI, ONE answer (not rules + an AI box); an invoice with something to review is never in Ready.
