@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 09:35 · Base · Billing › Workflows: table columns centred
+- files: src/base/pages/billing/flows/BillingFlows.css
+- Workflows table and "Who gets what": every column after the first (heads and values) centred; status column wider (170 px) so "En pausa" doesn't wrap (badge nowrap); company mark + name and reminder chips centred as a block.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-12-01 09:15 · Base · Billing › Workflows / Blueprints / Issuing companies: overview redone (more professional)
 - files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PdfThumb.tsx (new)}, i18n {en,es}.json
 - New `PdfThumb`: a blueprint's real first page (billing-flows PDF → pdf.js → JPEG), cached in memory + localStorage (`bf.thumbs.v1`, 24 kept, keyed by a hash of design + company), asked one at a time; the BpThumb sketch stands in while it's drawn. Class `.bf-pthumb` (`.bf-thumb` is the sketch's).
