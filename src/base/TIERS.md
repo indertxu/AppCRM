@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 10:10 · Base · Orbit › Clients: list only (KPI cards back)
+- files: src/base/pages/clients/ClientsPage.tsx
+- The 10:00 change was a misunderstanding and is undone: the KPI cards are back.
+- What the user meant: clients can't be shown as cards any more — always the list. `layout` starts as "list" (the stored `cl.view` is ignored) and the Cards / List switch in the bar is gone. The grid code stays unused.
+- deploy: written to the Mac (front-end only).
+
 ### 2026-12-01 10:00 · Base · Orbit › Clients: no KPI cards
 - files: src/base/pages/clients/ClientsPage.tsx
 - Asked by the user: the figures strip over the clients is gone in Orbit (`noKpis={!!orbit}` on ClientList — the prop already existed). The list starts right under the bar, like All / Contacts / Companies. The KPI code and its saved prefs stay (one prop to bring it back).

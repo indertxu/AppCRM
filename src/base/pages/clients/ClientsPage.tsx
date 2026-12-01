@@ -135,7 +135,8 @@ export function ClientList({
   const [view, setView] = useStoredView("np-clients-view", emptyView());
   const [savedViews, setSavedViews] = useSavedViews("clientViews");
   const [filtersOpenTick, setFiltersOpenTick] = useState(0);
-  const [layout, setLayout] = useState<"grid" | "list">(() => { try { return localStorage.getItem("cl.view") === "list" ? "list" : "grid"; } catch { return "grid"; } });
+  // BASE 2026-12-01: clients are shown as a list only (the cards view and its switch are gone, asked by the user)
+  const [layout, setLayout] = useState<"grid" | "list">("list");
   const setLayoutP = (v: "grid" | "list") => { setLayout(v); try { localStorage.setItem("cl.view", v); } catch { /* private mode */ } };
   /** The figures on top: one card per slot; a slot with two keys alternates on click. */
   const [slots, setSlots] = useState<string[][]>(KPI_DEFAULT.map((k) => [k]));
@@ -424,14 +425,6 @@ export function ClientList({
       </label>
       <FilterBar fields={fields} view={view} onView={setView} total={rows.length} shown={shown.length} noun={["client", "clients"]}
         saved={savedViews} onSaved={setSavedViews} openSignal={filtersOpenTick} />
-      <div className="cx-view" role="group" aria-label="View">
-        <button className={layout === "grid" ? "is-on" : ""} onClick={() => setLayoutP("grid")} aria-label="Cards" title="Cards">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></svg>
-        </button>
-        <button className={layout === "list" ? "is-on" : ""} onClick={() => setLayoutP("list")} aria-label="List" title="List">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
-        </button>
-      </div>
     </div>
   );
   return (
@@ -873,7 +866,6 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
         loaded={loaded}
         colsSignal={colsTick}
         toolsSlot={toolsSlot}
-        noKpis={!!orbit}
       />
 
       {detailClient && (
