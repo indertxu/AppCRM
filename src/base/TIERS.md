@@ -216,6 +216,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 09:15 · Base · Billing › Workflows / Blueprints / Issuing companies: overview redone (more professional)
+- files: src/base/pages/billing/flows/{BillingFlows.tsx, BillingFlows.css, PdfThumb.tsx (new)}, i18n {en,es}.json
+- New `PdfThumb`: a blueprint's real first page (billing-flows PDF → pdf.js → JPEG), cached in memory + localStorage (`bf.thumbs.v1`, 24 kept, keyed by a hash of design + company), asked one at a time; the BpThumb sketch stands in while it's drawn. Class `.bf-pthumb` (`.bf-thumb` is the sketch's).
+- Workflows tab: a strip of four figures (`Kpis`: active workflows, clients covered with a bar, sent · 30 days, failed · 30 days); the list is a table with column heads (Workflow · Clients · Sent by · What they get · Sent · Status): the mini invoice of each workflow, name + trigger, company + mailbox, blueprint / template, count, a status badge (Active / Paused / Draft) beside the switch; order arrows only on hover. "Who gets what": neutral rows, trigger icon by the workflow, "Sent by hand" as an amber pill, neutral reminder chips.
+- Blueprints tab: cards with the real page on a soft "desk" (lifts on hover, "Edit"), name with its colour dot, layout · language · e-mail kind, "Used by n workflows".
+- Issuing companies: cleaner card (tax ID, masked IBAN, address, billing e-mail, workflows) with a foot "Ready to invoice" or "Missing: …".
+- Old classes `.bf-list .bf-row*`, `.bf-bpcard`, `.bf-entcard`, `.bf-grid` stay in the CSS (unused here now).
+- deploy: written to the Mac (front-end only). The thumbnails call billing-flows once per blueprint + company, then come from the browser.
+
 ### 2026-11-30 17:15 · Base · Workflow review as plain text · AI pop-up: attached files fill their column
 - files: src/base/pages/billing/flows/{Guided.tsx, Guided.css, BillingFlows.tsx, BillingFlows.css}, i18n {en,es}.json
 - Workflow editor › Review: the sentence is plain text (no green chips or icons); each part still opens its step, underlined on hover; a missing mailbox shows in the warning colour.

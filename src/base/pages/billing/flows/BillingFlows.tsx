@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import { myConnections, type MailAcct } from "../../../../components/api/marketingHub";
 import ClientLogo from "../ClientLogo";
 import PdfPaper from "./PdfPaper";
+import { PdfThumb } from "./PdfThumb";
 import { aiCall, aiFileOf, aiStatus, aiWhyNot, type AiFile, type AiStatus } from "../../../api/ai";
 import { money, type BClient, type Invoice } from "../billingApi";
 import {
@@ -136,10 +137,12 @@ export default function BillingFlows({ clients, invoices, siteOf, active, slotL,
         ) : (
           <>
             <Setup compact hasEnt={ents.length > 0} hasBp={bps.length > 0} boxes={boxes} hasFlow onNew={newFlow} onEnt={() => { setTab("companies"); setEditEnt({ ...ENTITY_EMPTY, is_default: ents.length === 0 }); }} onBp={() => { setTab("blueprints"); newBp(); }} />
-            <section className="bf-card bf-list">
-              <header className="bf-card-h">
-                <div><b>Your workflows</b><small>Checked from the top: for each invoice and step, the first one that fits sends it — so put the specific ones above the general ones.</small></div>
+            <Kpis flows={flows} sends={sends} clients={clients} />
+            <section className="bf-card bfw">
+              <header className="bfw-h">
+                <div><b>Workflows</b><small>Checked from the top: for each invoice and step, the first one that fits sends it — so put the specific ones above the general ones.</small></div>
               </header>
+              <div className="bfw-head" aria-hidden="true"><span /><span>Workflow</span><span>Clients</span><span>Sent by</span><span>What they get</span><span>Sent</span><span>Status</span></div>
               {flows.map((f, i) => {
                 const st = stats.get(f.id) ?? { sent: 0, failed: 0 };
                 const ent = (f.entity_id && entOf.get(f.entity_id)) || defEnt;
@@ -148,41 +151,32 @@ export default function BillingFlows({ clients, invoices, siteOf, active, slotL,
                 const tpl = f.template_id ? tpls.find((t) => t.id === f.template_id) : null;
                 const n = f.audience.client_ids.length;
                 return (
-                  <div key={f.id} className={`bf-row is-${f.status}`}>
-                    <div className="bf-ord">
-                      <button onClick={() => void move(f.id, -1)} disabled={i === 0} aria-label="Move up"><Ico d={I.up} s={13} /></button>
+                  <div key={f.id} className={`bfw-row is-${f.status}`}>
+                    <div className="bfw-ord">
+                      <button onClick={() => void move(f.id, -1)} disabled={i === 0} aria-label="Move up"><Ico d={I.up} s={12} /></button>
                       <em>{i + 1}</em>
-                      <button onClick={() => void move(f.id, 1)} disabled={i === flows.length - 1} aria-label="Move down"><Ico d={I.down} s={13} /></button>
+                      <button onClick={() => void move(f.id, 1)} disabled={i === flows.length - 1} aria-label="Move down"><Ico d={I.down} s={12} /></button>
                     </div>
-                    <button className={`bf-sw ${f.status === "active" ? "is-on" : ""}`} role="switch" aria-checked={f.status === "active"} onClick={() => void toggle(f)} title={f.status === "active" ? "On — click to pause" : "Off — click to switch on"}><i /></button>
-                    <button className="bf-row-main" onClick={() => setEditFlow(f)}>
-                      <span className={`bf-trig is-${f.trigger}`}><Ico d={TRIG_ICON[f.trigger]} s={16} /></span>
-                      <span className="bf-row-name">
-                        <b>{f.name || "Untitled workflow"}</b>
-                        <small>{triggerText(f)}</small>
+                    <button className="bfw-main" onClick={() => setEditFlow(f)}>
+                      <span className="bfw-wf">
+                        <span className="bfw-paper">{f.attach_pdf ? <PdfThumb d={bp?.design ?? DESIGN_DEFAULT} ent={ent} /> : <span className="bfw-nopdf"><Ico d={I.mail} s={16} /></span>}</span>
+                        <span className="bfw-name">
+                          <b>{f.name || "Untitled workflow"}</b>
+                          <small><span className={`bfw-tic is-${f.trigger}`}><Ico d={TRIG_ICON[f.trigger]} s={11} /></span>{triggerText(f)}</small>
+                        </span>
                       </span>
-                      <span className="bf-row-cell">
-                        <small>Clients</small>
-                        <b>{f.audience.mode === "all" ? "All clients" : f.audience.mode === "only" ? `${n} client${n === 1 ? "" : "s"}` : `All but ${n}`}</b>
-                      </span>
-                      <span className="bf-row-cell">
-                        <small>Issued by</small>
-                        <b className="bf-ent">{ent ? <><EntMark e={ent} />{ent.name || ent.legal_name}</> : <em>Billing settings</em>}</b>
-                      </span>
-                      <span className="bf-row-cell">
-                        <small>From</small>
-                        <b>{box ? box.email : f.sender_account ? <em className="is-warn">Mailbox not found</em> : <em className="is-warn">No mailbox</em>}</b>
-                      </span>
-                      <span className="bf-row-cell">
-                        <small>E-mail · PDF</small>
-                        <b>{tpl ? tpl.name : bp?.name ? `${bp.name}'s e-mail` : "Standard e-mail"}{f.attach_pdf ? <i className="bf-pdf">PDF</i> : null}</b>
-                      </span>
-                      <span className="bf-row-stat">
-                        <b>{st.sent}</b><small>sent{st.failed ? <em> · {st.failed} failed</em> : null}</small>
-                        <small className="bf-row-when">{f.status === "active" ? `checked ${ago(f.last_run_at)}` : f.status === "draft" ? "Draft" : "Paused"}</small>
-                      </span>
-                      <Ico d={I.right} s={16} />
+                      <span className="bfw-cell"><b>{f.audience.mode === "all" ? "All clients" : f.audience.mode === "only" ? `${n} client${n === 1 ? "" : "s"}` : `All but ${n}`}</b>
+                        <em>{f.audience.mode === "all" ? "Everyone billed" : f.audience.mode === "only" ? "Chosen clients" : "Some left out"}</em></span>
+                      <span className="bfw-cell"><b className="bf-ent">{ent ? <><EntMark e={ent} />{ent.name || ent.legal_name}</> : "Billing settings"}</b>
+                        <em className={box ? "" : "is-warn"}>{box ? box.email : f.sender_account ? "Mailbox not found" : "No mailbox"}</em></span>
+                      <span className="bfw-cell"><b>{tpl ? tpl.name : bp?.name ?? "Standard"}</b>
+                        <em>{`${tpl ? "Marketing template" : "Blueprint e-mail"}${f.attach_pdf ? " + PDF" : ""}`}</em></span>
+                      <span className="bfw-num"><b>{st.sent}</b>{st.failed ? <em className="is-warn">{`${st.failed} failed`}</em> : <em>{f.last_run_at ? <><span>checked</span> {ago(f.last_run_at)}</> : "not run yet"}</em>}</span>
                     </button>
+                    <div className="bfw-st">
+                      <i className={`bfw-badge is-${f.status}`}>{f.status === "active" ? "Active" : f.status === "paused" ? "Paused" : "Draft"}</i>
+                      <button className={`bf-sw ${f.status === "active" ? "is-on" : ""}`} role="switch" aria-checked={f.status === "active"} onClick={() => void toggle(f)} title={f.status === "active" ? "On — click to pause" : "Off — click to switch on"}><i /></button>
+                    </div>
                     {f.last_error && f.status === "active" && <p className="bf-row-err"><Ico d={I.alert} s={13} />{f.last_error}</p>}
                   </div>
                 );
@@ -194,32 +188,56 @@ export default function BillingFlows({ clients, invoices, siteOf, active, slotL,
         ))}
 
         {tab === "blueprints" && (flows === null ? <FlowsSkel /> : (
-          <div className="bf-grid">
-            {bps.map((b) => (
-              <button key={b.id} className="bf-bpcard" onClick={() => setEditBp(b)}>
-                <BpThumb d={b.design} ent={defEnt} />
-                <span className="bf-bpcard-t"><b>{b.name || "Untitled blueprint"}</b>{b.is_default && <i className="bf-def"><Ico d={I.star} s={11} />Default</i>}</span>
-                <small>{b.design.layout === "band" ? "Colour band" : b.design.layout === "minimal" ? "Minimal" : "Classic"} · {b.design.lang === "es" ? "Spanish" : "English"} · used by {flows.filter((f) => (f.blueprint_id ?? defBp?.id) === b.id).length}</small>
-              </button>
-            ))}
-            <button className="bf-bpcard is-new" onClick={onNew}><span className="bf-plus"><Ico d={I.plus} s={26} /></span><b>New blueprint</b><small>Layout, colour, language and the e-mail that carries it</small></button>
+          <div className="bfb-grid">
+            {bps.map((b) => {
+              const used = flows.filter((f) => (f.blueprint_id ?? defBp?.id) === b.id).length;
+              return (
+                <button key={b.id} className="bfb-card" onClick={() => setEditBp(b)}>
+                  <span className="bfb-stage">
+                    <PdfThumb d={b.design} ent={defEnt} className="bfb-paper" />
+                    {b.is_default && <i className="bfb-def"><Ico d={I.star} s={11} />Default</i>}
+                    <span className="bfb-open"><Ico d={I.brush} s={13} />Edit</span>
+                  </span>
+                  <span className="bfb-meta">
+                    <span className="bfb-t"><i style={{ background: b.design.accent || "#0a6f4d" }} /><b>{b.name || "Untitled blueprint"}</b></span>
+                    <small>{`${b.design.layout === "band" ? "Colour band" : b.design.layout === "minimal" ? "Minimal" : "Classic"} · ${b.design.lang === "es" ? "Spanish" : "English"} · ${b.design.mail_style === "styled" ? "styled e-mail" : "plain e-mail"}`}</small>
+                  </span>
+                  <span className="bfb-foot"><Ico d={I.flow} s={13} />{used ? `Used by ${used} workflow${used === 1 ? "" : "s"}` : "Not used yet"}</span>
+                </button>
+              );
+            })}
+            <button className="bfb-card is-new" onClick={onNew}>
+              <span className="bfb-stage"><span className="bfb-blank"><Ico d={I.plus} s={22} /></span></span>
+              <span className="bfb-meta"><span className="bfb-t"><b>New blueprint</b></span><small>Layout, colour, language and the e-mail that carries it</small></span>
+            </button>
           </div>
         ))}
 
         {tab === "companies" && (flows === null ? <FlowsSkel /> : (
-          <div className="bf-grid is-ent">
-            {ents.map((e) => (
-              <button key={e.id} className="bf-entcard" onClick={() => setEditEnt(e)}>
-                <span className="bf-entcard-h"><EntMark e={e} big /><span><b>{e.name || e.legal_name || "Unnamed"}</b><small>{e.legal_name && e.legal_name !== e.name ? e.legal_name : e.tax_id || "—"}</small></span>{e.is_default && <i className="bf-def"><Ico d={I.star} s={11} />Default</i>}</span>
-                <dl>
-                  <div><dt>Tax ID</dt><dd>{e.tax_id || <em>missing</em>}</dd></div>
-                  <div><dt>Address</dt><dd>{[e.street, [e.postal_code, e.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || <em>missing</em>}</dd></div>
-                  <div><dt>IBAN</dt><dd>{e.iban ? `•••• ${e.iban.replace(/\s/g, "").slice(-4)}` : <em>—</em>}</dd></div>
-                  <div><dt>Workflows</dt><dd>{flows.filter((f) => (f.entity_id ?? defEnt?.id) === e.id).length}</dd></div>
-                </dl>
-              </button>
-            ))}
-            <button className="bf-entcard is-new" onClick={onNew}><span className="bf-plus"><Ico d={I.plus} s={26} /></span><b>New issuing company</b><small>Each workflow can invoice from a different one</small></button>
+          <div className="bfe-grid">
+            {ents.map((e) => {
+              const used = flows.filter((f) => (f.entity_id ?? defEnt?.id) === e.id).length;
+              const missing = [!e.tax_id && "tax ID", !(e.street && e.city) && "address", !e.iban && "IBAN"].filter(Boolean) as string[];
+              const iban = (e.iban ?? "").replace(/\s/g, "");
+              return (
+                <button key={e.id} className="bfe-card" onClick={() => setEditEnt(e)}>
+                  <span className="bfe-top">
+                    <EntMark e={e} big />
+                    <span className="bfe-n"><b>{e.name || e.legal_name || "Unnamed"}</b><small>{e.legal_name && e.legal_name !== e.name ? e.legal_name : e.tax_id || "—"}</small></span>
+                    {e.is_default && <i className="bfb-def"><Ico d={I.star} s={11} />Default</i>}
+                  </span>
+                  <dl className="bfe-dl">
+                    <div><dt>Tax ID</dt><dd>{e.tax_id || <em className="is-warn">Missing</em>}</dd></div>
+                    <div><dt>IBAN</dt><dd className="is-mono">{iban ? `${iban.slice(0, 4)} •••• ${iban.slice(-4)}` : <em className="is-warn">Missing</em>}</dd></div>
+                    <div className="is-wide"><dt>Address</dt><dd>{[e.street, [e.postal_code, e.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || <em className="is-warn">Missing</em>}</dd></div>
+                    <div><dt>Billing e-mail</dt><dd>{e.email || "—"}</dd></div>
+                    <div><dt>Workflows</dt><dd>{used}</dd></div>
+                  </dl>
+                  <span className={`bfe-foot ${missing.length ? "is-warn" : "is-ok"}`}><Ico d={missing.length ? I.alert : I.check} s={13} />{missing.length ? `Missing: ${missing.join(", ")}` : "Ready to invoice"}</span>
+                </button>
+              );
+            })}
+            <button className="bfe-card is-new" onClick={onNew}><span className="bfb-blank"><Ico d={I.plus} s={22} /></span><b>New issuing company</b><small>Each workflow can invoice from a different one</small></button>
           </div>
         ))}
       </div>
@@ -301,6 +319,28 @@ function Setup({ hasEnt, hasBp, boxes, hasFlow, onEnt, onBp, onNew, compact }: {
   );
 }
 
+const fitsClient = (f: BillFlow, cid: string) => (f.audience.mode === "all" ? true : f.audience.mode === "only" ? f.audience.client_ids.includes(cid) : !f.audience.client_ids.includes(cid));
+
+/** The four figures over the list: what's on, who's covered, what went out and what failed (last 30 days). */
+function Kpis({ flows, sends, clients }: { flows: BillFlow[]; sends: FlowSend[]; clients: BClient[] }) {
+  const live = flows.filter((f) => f.status === "active");
+  const main = live.filter((f) => f.trigger === "billing_day" || f.trigger === "issued");
+  const covered = clients.filter((c) => main.some((f) => fitsClient(f, c.id))).length;
+  const since = Date.now() - 30 * 864e5;
+  const recent = sends.filter((x) => +new Date(x.created_at) >= since);
+  const sent = recent.filter((x) => x.status === "sent").length;
+  const failed = recent.length - sent;
+  const pct = clients.length ? Math.round((covered / clients.length) * 100) : 0;
+  return (
+    <section className="bfk">
+      <div><small>Active workflows</small><b>{live.length}<em>{`of ${flows.length}`}</em></b><span className="bfk-sub">{live.length === flows.length ? "All switched on" : `${flows.length - live.length} paused or draft`}</span></div>
+      <div><small>Clients covered</small><b>{covered}<em>{`of ${clients.length}`}</em></b><span className="bfk-bar"><i style={{ width: `${pct}%` }} /></span></div>
+      <div><small>Sent · 30 days</small><b>{sent}</b><span className="bfk-sub">invoices and reminders</span></div>
+      <div className={failed ? "is-warn" : ""}><small>Failed · 30 days</small><b>{failed}</b><span className="bfk-sub">{failed ? "Retried on the next run" : "Everything delivered"}</span></div>
+    </section>
+  );
+}
+
 /** Which workflow takes each client's invoices (the first that fits, by step). */
 function Routing({ flows, clients, invoices, entOf, defEnt, boxes, siteOf }: {
   flows: BillFlow[]; clients: BClient[]; invoices: Invoice[] | null; entOf: Map<string, Entity>; defEnt: Entity | null; boxes: MailAcct[];
@@ -343,7 +383,7 @@ function Routing({ flows, clients, invoices, entOf, defEnt, boxes, siteOf }: {
           return (
             <div key={c.id} className={`bf-route-row ${main ? "" : "is-none"}`}>
               <span className="bf-route-c"><ClientLogo name={c.name} website={siteOf(c.id, c.email)} size={28} /><span><b>{c.name}</b><small>{c.email || <em className="is-warn">no billing e-mail</em>}</small></span></span>
-              <span>{main ? <><b>{main.name || "Untitled"}</b><small>{triggerText(main)}{main.status === "draft" ? " · draft" : ""}</small></> : <em>Sent by hand</em>}</span>
+              <span className="bfr-wf">{main ? <><span className={`bfw-tic is-${main.trigger}`}><Ico d={TRIG_ICON[main.trigger]} s={11} /></span><span><b>{main.name || "Untitled"}</b><small>{`${triggerText(main)}${main.status === "draft" ? " · draft" : ""}`}</small></span></> : <i className="bfr-manual">Sent by hand</i>}</span>
               <span className="bf-ent">{ent ? <><EntMark e={ent} />{ent.name || ent.legal_name}</> : "—"}</span>
               <span className="bf-ell">{box?.email ?? "—"}</span>
               <span className="bf-rems">{reminders.length ? reminders.map((f) => <i key={f.id} className={`is-${f.trigger}`} title={f.name}>{f.trigger === "before_due" ? `−${f.trigger_days}d` : `+${f.trigger_days}d`}</i>) : <em>—</em>}</span>
