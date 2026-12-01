@@ -36,14 +36,25 @@ const DL = "M12 3v12M7 10l5 5 5-5M5 21h14";
 const LEVELS: { k: ReadyLevel; t: string }[] = [{ k: "ready", t: "Ready" }, { k: "check", t: "To review" }, { k: "blocked", t: "Blocked" }];
 const ORDER: Record<ReadyLevel, number> = { blocked: 0, check: 1, ready: 2 };
 
-type AiFixRaw = { type: "line" | "notes" | "vat"; line?: number; value: string };
+type AiFixRaw = { type: "line" | "notes" | "vat" | "issue_date" | "due_date"; line?: number; value: string };
 type AiVerdict = { id: string; verdict: "ok" | "attention" | "stop"; findings: { text: string; fix?: AiFixRaw }[] };
 type AiReview = { summary: string; invoices: AiVerdict[]; model?: string };
 type AnyFix = ReadyFix | { kind: "ai"; label: string; raw: AiFixRaw };
 /** One thing to review on one invoice — from the rules or from the AI, shown the same way. */
 type Item = { key: string; src: "rule" | "ai"; lv: "block" | "warn"; text: string; how?: string; fix?: AnyFix };
 
-const aiLabel = (f: AiFixRaw) => (f.type === "line" ? "Rewrite the line" : f.type === "notes" ? "Use the corrected notes" : `Set VAT to ${f.value}%`);
+const aiLabel = (f: AiFixRaw) => (f.type === "line" ? "Rewrite the line" : f.type === "notes" ? "Use the corrected notes"
+  : f.type === "issue_date" ? `Date it ${fmtDate(f.value)}` : f.type === "due_date" ? `Due ${fmtDate(f.value)}` : `Set VAT to ${f.value}%`);
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+/** A fingerprint of what the AI reads of a draft: while it's the same, the last review still holds. */
+function sigOf(inv: Invoice, ls: InvLine[]) {
+  const t = JSON.stringify([inv.number, inv.issue_date, inv.due_date, Number(inv.tax_rate), inv.notes ?? "", inv.client_id, inv.bill_to ?? {},
+    ls.map((l) => [l.description, Number(l.quantity), l.unit ?? "", Number(l.unit_price)])]);
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${(h >>> 0).toString(36)}.${t.length.toString(36)}`;
+}
 
 interface Props {
   drafts: Invoice[]; all: Invoice[]; clientOf: Map<string, BClient>; unbilled: WorkEntry[];
@@ -76,9 +87,13 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
   const [res, setRes] = useState<Map<string, SendResult> | null>(null);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [rev, setRev] = useState<Map<string, AiVerdict> | null>(null);
+  const [revAt, setRevAt] = useState<string | null>(null);
   const [revBusy, setRevBusy] = useState(false);
   const [revErr, setRevErr] = useState<string | null>(null);
-  const [aiDone, setAiDone] = useState<Set<string>>(new Set());
+  // the reviews kept in base_invoice_reviews: the fingerprint each one was made (or re-signed) on
+  const [sigs, setSigs] = useState<Map<string, string>>(new Map());
+  // drafts changed here by a Fix: the review still holds, it's re-signed on their new content
+  const [resign, setResign] = useState<Set<string>>(new Set());
   const [fixing, setFixing] = useState<Set<string>>(new Set());
   const [fixAllBusy, setFixAllBusy] = useState<{ done: number; of: number } | null>(null);
   // the invoice as the client gets it: page 1 of its PDF, drawn again after a fix
@@ -92,6 +107,27 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
     return () => window.removeEventListener("keydown", k);
   });
 
+  const loadKept = async (ids: string[]) => {
+    const out = new Map<string, { sig: string; verdict: AiVerdict["verdict"]; findings: AiVerdict["findings"] }>() as Map<string, { sig: string; verdict: AiVerdict["verdict"]; findings: AiVerdict["findings"] }> & { at?: string | null };
+    let at: string | null = null;
+    try {
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data, error } = await supabase.from("base_invoice_reviews").select("invoice_id, sig, verdict, findings, reviewed_at").in("invoice_id", ids.slice(i, i + 200));
+        if (error) break; // not set up yet (SQL 176): no kept reviews
+        (data ?? []).forEach((r: any) => {
+          out.set(r.invoice_id, { sig: r.sig, verdict: r.verdict, findings: Array.isArray(r.findings) ? r.findings : [] });
+          if (!at || r.reviewed_at > at) at = r.reviewed_at;
+        });
+      }
+    } catch { /* none kept */ }
+    out.at = at;
+    return out;
+  };
+  const keep = (rows: { id: string; sig: string; v: AiVerdict; model?: string; fresh: boolean }[]) => {
+    if (!rows.length) return;
+    void supabase.from("base_invoice_reviews").upsert(rows.map((r) => ({ invoice_id: r.id, sig: r.sig, verdict: r.v.verdict, findings: r.v.findings, model: r.model ?? null, ...(r.fresh ? { reviewed_at: new Date().toISOString() } : {}) })), { onConflict: "invoice_id" })
+      .then(({ error }: { error: { message: string } | null }) => { if (error) console.warn("[send invoices] review not kept:", error.message); });
+  };
   const loadLinesOf = async (ids: string[]) => {
     const ls: any[] = [];
     for (let i = 0; i < ids.length; i += 200) {
@@ -109,7 +145,14 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
     (async () => {
       try {
         const m = await loadLinesOf(drafts.map((d) => d.id));
-        const [fa, mc, s] = await Promise.all([loadFlowsAll().catch(() => null), myConnections().catch(() => null), loadSeller().catch(() => null)]);
+        const [fa, mc, s, kept] = await Promise.all([loadFlowsAll().catch(() => null), myConnections().catch(() => null), loadSeller().catch(() => null), loadKept(drafts.map((d) => d.id))]);
+        // the last AI review of each draft that hasn't changed since: shown again, no new call
+        const got = new Map<string, AiVerdict>(), sg = new Map<string, string>();
+        drafts.forEach((d) => {
+          const k = kept.get(d.id);
+          if (k && k.sig === sigOf(d, m.get(d.id) ?? [])) { got.set(d.id, { id: d.id, verdict: k.verdict, findings: k.findings }); sg.set(d.id, k.sig); }
+        });
+        if (got.size) { setRev(got); setSigs(sg); setRevAt(kept.at ?? null); }
         setFlows(fa?.flows ?? []); setEnts(fa?.entities ?? []);
         const mail = (mc?.mail ?? []).filter((b) => b.status !== "error");
         setBoxes(mail); setFb(mail[0]?.id ?? null);
@@ -134,7 +177,6 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
     const out: Item[] = c.issues.filter((x) => !common.some((y) => y.t === x.t)).map((x, i) => ({ key: `r${i}`, src: "rule", lv: x.lv, text: x.t, how: x.how, fix: x.fix }));
     const a = rev?.get(c.inv.id);
     a?.findings.forEach((f, i) => {
-      if (aiDone.has(`${c.inv.id}:${i}`)) return;
       out.push({ key: `a${i}`, src: "ai", lv: a.verdict === "stop" ? "block" : "warn", text: f.text, fix: f.fix ? { kind: "ai", label: aiLabel(f.fix), raw: f.fix } : undefined });
     });
     return out;
@@ -148,7 +190,7 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
   const rows = useMemo(() => (checks ?? []).map((c) => ({ c, level: levelOf(c), items: itemsOf(c) }))
     .sort((a, b) => ORDER[a.level] - ORDER[b.level] || nameOf(a.c.inv).localeCompare(nameOf(b.c.inv))),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [checks, rev, aiDone, common, nameOf]);
+  [checks, rev, common, nameOf]);
 
   // ticked: the ready ones; when a review adds something to one, it's unticked (you can tick it back)
   useEffect(() => {
@@ -175,16 +217,21 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
   /* ---------- fixes ---------- */
   const change = (c: ReadyCheck, fixes: AnyFix[]) => (d: Draft): Draft => {
     const n: Draft = { ...d, lines: d.lines.map((l) => ({ ...l })), bill_to: { ...d.bill_to }, entry_ids: [...d.entry_ids] };
+    let due: string | null = null;
     for (const f of fixes) {
       if (f.kind === "ai") {
         const { type, line, value } = f.raw;
         if (type === "line" && line !== undefined && n.lines[line]) n.lines[line].description = value;
         if (type === "notes") n.notes = value;
         if (type === "vat") { const v = Number(String(value).replace(",", ".")); if (v >= 0 && v <= 30) n.tax_rate = v; }
+        if (type === "issue_date" && ISO.test(value)) n.issue_date = value;
+        if (type === "due_date" && ISO.test(value)) due = value;
       } else if (f.kind === "date_today") n.issue_date = todayIso();
       else if (f.kind === "due_terms") n.payment_days = f.days;
       else if (f.kind === "bill_to") n.bill_to = { ...n.bill_to, ...f.patch };
     }
+    // a due date is kept as days after the issue date (after a new issue date, if both change)
+    if (due) n.payment_days = Math.max(0, dayDiff(n.issue_date, due));
     // work left out goes last (the AI's line numbers stay right)
     fixes.forEach((f) => {
       if (f.kind !== "add_work") return;
@@ -200,7 +247,14 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
     setFixing((s) => new Set(s).add(c.inv.id)); setErr(null);
     try {
       await fixDraft(c.inv, change(c, fx.map((i) => i.fix!)));
-      setAiDone((s) => { const n = new Set(s); fx.filter((i) => i.src === "ai").forEach((i) => n.add(`${c.inv.id}:${i.key.slice(1)}`)); return n; });
+      // the AI's points just fixed leave its review; the rest stay, re-signed on the new content (effect below)
+      const gone = new Set(fx.filter((i) => i.src === "ai").map((i) => Number(i.key.slice(1))));
+      if (gone.size) setRev((m) => {
+        const v = m?.get(c.inv.id); if (!m || !v) return m;
+        const findings = v.findings.filter((_, k) => !gone.has(k));
+        return new Map(m).set(c.inv.id, { ...v, findings, verdict: findings.length ? v.verdict : "ok" });
+      });
+      if (rev?.has(c.inv.id)) setResign((x) => new Set(x).add(c.inv.id));
       setVer((v) => new Map(v).set(c.inv.id, (v.get(c.inv.id) ?? 0) + 1));
       const m = await loadLinesOf([c.inv.id]);
       setLines((ls) => new Map([...(ls ?? new Map()), ...m]));
@@ -217,12 +271,32 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
     setFixAllBusy(null);
   };
 
+  // a kept review follows its draft: re-signed after a Fix made here, dropped when the draft changed some other way
+  useEffect(() => {
+    if (!rev || !lines) return;
+    const again: { id: string; sig: string; v: AiVerdict; fresh: boolean }[] = [];
+    const stale: string[] = [];
+    rev.forEach((v, id) => {
+      const inv = drafts.find((d) => d.id === id);
+      if (!inv || res?.get(id)?.ok) return;
+      const now = sigOf(inv, lines.get(id) ?? []);
+      const was = sigs.get(id);
+      if (resign.has(id)) { if (now !== was) again.push({ id, sig: now, v, fresh: false }); }
+      else if (was && now !== was) stale.push(id);
+    });
+    if (again.length) { keep(again); setSigs((m) => { const n = new Map(m); again.forEach((r) => n.set(r.id, r.sig)); return n; }); }
+    if (stale.length) setRev((m) => { if (!m) return m; const n = new Map(m); stale.forEach((id) => n.delete(id)); return n; });
+  }, [rev, lines, drafts, resign]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* ---------- the AI review ---------- */
   const aiOk = !!ai?.has_key && !!ai.allowance?.allowed;
+  // the drafts the AI hasn't read yet, or that changed since: only those are sent (all of them again if none)
+  const unread = (checks ?? []).filter((c) => !res?.get(c.inv.id)?.ok && !rev?.has(c.inv.id));
   const review = async () => {
     if (!checks || revBusy) return;
     setRevBusy(true); setRevErr(null);
-    const invoices = checks.filter((c) => !res?.get(c.inv.id)?.ok).slice(0, 60).map((c) => {
+    const todo = unread.length ? unread : checks.filter((c) => !res?.get(c.inv.id)?.ok);
+    const invoices = todo.slice(0, 60).map((c) => {
       const cl = c.inv.client_id ? clientOf.get(c.inv.client_id) : undefined;
       const past = all.filter((x) => x.id !== c.inv.id && x.client_id && x.client_id === c.inv.client_id && (x.status === "sent" || x.status === "paid"))
         .sort((a, b) => b.issue_date.localeCompare(a.issue_date)).slice(0, 4).map((x) => [x.issue_date, x.amount]);
@@ -235,18 +309,29 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
     // 8 drafts a call (the answer stays short and whole), three calls at a time — the brief is cached, so extra calls cost little
     const chunks: (typeof invoices)[] = [];
     for (let i = 0; i < invoices.length; i += 8) chunks.push(invoices.slice(i, i + 8));
-    const got = new Map<string, AiVerdict>(); let firstErr: string | null = null;
+    const got = new Map<string, AiVerdict>(); let firstErr: string | null = null; let model: string | undefined;
     for (let i = 0; i < chunks.length; i += 3) {
       const rs = await Promise.all(chunks.slice(i, i + 3).map((ch) => aiCall<AiReview>("invoice_review", { invoices: ch, lang: getLang(), issuer: checks[0]?.route.ent?.name ?? "" })));
       rs.forEach((r) => {
         if ("error" in r) { firstErr = firstErr ?? r.error; return; }
+        model = model ?? r.model;
         r.invoices.forEach((x: any) => got.set(x.id, { id: x.id, verdict: x.verdict, findings: Array.isArray(x.findings) ? x.findings : (x.points ?? []).map((t: string) => ({ text: t })) }));
       });
       if (firstErr && !got.size) break;
     }
     setRevBusy(false);
     if (!got.size) { setRevErr(firstErr ?? "The AI gave no review — try again."); return; }
-    setAiDone(new Set()); setRev(got);
+    // kept, each with the fingerprint of what was read: next time it shows again while the draft stays the same
+    const sg = new Map(sigs);
+    const rows = [...got.values()].map((v) => {
+      const c = checks.find((x) => x.inv.id === v.id)!;
+      const sig = sigOf(c.inv, lines?.get(v.id) ?? []);
+      sg.set(v.id, sig);
+      return { id: v.id, sig, v, model, fresh: true };
+    });
+    keep(rows); setSigs(sg); setRevAt(new Date().toISOString());
+    setResign((x) => { const n = new Set(x); got.forEach((_, id) => n.delete(id)); return n; });
+    setRev((m) => new Map([...(m ?? new Map()), ...got]));
     if (firstErr) setRevErr(firstErr);
   };
 
@@ -309,8 +394,8 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
             </span>
           </div>
           <button className={`rts-ai ${rev ? "is-done" : ""} ${revBusy ? "is-busy" : ""}`} onClick={() => void review()} disabled={!aiOk || !checks || revBusy || locked}
-            title={!ai ? "" : aiOk ? "The AI reads every draft — descriptions, prices, VAT, dates, notes — and adds what to fix to each one (about 0.1 cent per 8)" : aiWhyNot(ai.allowance)}>
-            <Ico d={SPARK} s={15} />{revBusy ? "Reading the invoices…" : rev ? "Review again with AI" : "Review with AI"}
+            title={!ai ? "" : aiOk ? rev?.size && unread.length ? "Only the drafts the AI hasn't read, or that changed since its last review, are sent — the rest keep their review" : "The AI reads every draft — descriptions, prices, VAT, dates, notes — and adds what to fix to each one (about 0.1 cent per 8)" : aiWhyNot(ai.allowance)}>
+            <Ico d={SPARK} s={15} />{revBusy ? "Reading the invoices…" : rev?.size && unread.length ? `Review ${unread.length} new with AI` : rev?.size ? "Review again with AI" : "Review with AI"}
           </button>
           <button className="rts-x" onClick={close} disabled={locked} aria-label="Close"><Ico d={IC.x} s={17} /></button>
         </header>
@@ -326,7 +411,7 @@ export default function ReadyToSend({ drafts: draftsIn, all, clientOf, unbilled,
               </div>
               <span className="rts-sp" />
               {revErr && <span className="rts-aierr" title={revErr}><Ico d={WARN} s={13} />{revErr}</span>}
-              {rev && !revErr && <span className="rts-aitag"><Ico d={SPARK} s={12} />Rules + AI</span>}
+              {!!rev?.size && !revErr && <span className="rts-aitag" title="The AI's last review is kept: it shows again while the drafts stay the same"><Ico d={SPARK} s={12} />{revAt ? `AI review · ${fmtDate(revAt.slice(0, 10))} ${new Date(revAt).toTimeString().slice(0, 5)}` : "Rules + AI"}</span>}
               {fixable > 0 && !res && (
                 <button className="rts-fixall" onClick={() => void fixAll()} disabled={locked || fixing.size > 0}>
                   <Ico d={WAND} s={14} />{fixAllBusy ? `Fixing ${fixAllBusy.done} of ${fixAllBusy.of}…` : "Fix all for me"}{!fixAllBusy && <em>{fixable}</em>}

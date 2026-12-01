@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 14:55 · Base · "Send invoices": the last AI review is kept; every text / date / VAT point comes with a fix
+- **SQL 176 (applied)** `src/base/sql/176_base_invoice_reviews.sql`: new table `base_invoice_reviews` (invoice_id PK → invoices, tenant_id default current_tenant(), sig, verdict, findings jsonb, model, reviewed_at), RLS tenant_isolation. Additive only.
+- `ReadyToSend.tsx`: on open, each draft's kept review is shown again when its fingerprint (`sigOf`: number, dates, VAT, notes, client, bill_to, lines) still matches — no AI call. "Review with AI" now sends only the drafts not read yet or changed ("Review N new with AI"); with none left it re-reads all. A Fix removes that point and re-signs the review on the new content (the rest stays); a draft changed some other way loses its review. Header tag "AI review · date time". New AI fixes applied: `issue_date`, `due_date` (kept as payment_days).
+- `supabase/functions/ai-gateway/index.ts` (invoice_review): every finding about wording, dates or VAT must carry a fix (line / notes / vat / **issue_date / due_date**); only points about the amount itself (unusual total, price, possible duplicate) are left without one. Dates validated YYYY-MM-DD; empty notes allowed (placeholder removed); max_tokens 4500. **Needs deploy.**
+- i18n: 3 strings + 3 patterns (en/es).
+
 ### 2026-12-01 14:30 · Base · "Send invoices": a new look — one working surface, the real PDF, the app's own mailbox menu
 - `src/base/pages/billing/ReadyToSend.tsx` / `.css`: redrawn. White list on the left (sticky column names, soft status chips, "Recipient" column), the chosen invoice on a grey side panel on the right: the verdict in one line with Fix / Fix all, the numbered points (Rule / AI, a Fix link each), then **What the client gets** — From / To / Attached and **page 1 of the real PDF** (billing-flows `pdf` with `invoiceId` + the route's flow; drawn with pdf.js, redrawn after a fix; click = larger over the whole pop-up, with Download the PDF). A "N of M ready" bar in the header; the AI button with a gradient edge.
 - The mailbox for invoices no workflow covers is no longer the browser's `<select>`: `MailPicker` (provider mark, e-mail, Gmail/Outlook/SMTP · name, check), opens upwards; Esc closes the menu (or the larger page) before the pop-up.

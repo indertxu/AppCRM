@@ -327,7 +327,8 @@ async function blueprintImprove(b: any, meter: Spend[]) {
    accountant would and says, per invoice, whether it makes sense and what to improve. Cheap by design: Haiku, a fixed
    brief cached (0.1× on a repeat within 5 min), the drafts sent as compact arrays, at most 25 per call, output capped.
    A call with ~8 drafts ≈ 3–5k tokens in + ~1k out ≈ $0.001 (0.1 cent). Each finding may carry a safe fix the app applies
-   (a line's description, the notes, the VAT rate).
+   (a line's description, the notes, the VAT rate, the issue or due date) — every point about wording, dates or VAT has
+   one since 2026-12-01; only points about the amount itself are left to the user.
    --------------------------------------------------------------------- */
 const REVIEW_MODEL = Deno.env.get("AI_MODEL_REVIEW") || "claude-haiku-5-5";
 const REVIEW_BRIEF = `You are Next's invoice checker. Next is a Spanish billing app for consultancies and small product companies. Before a batch of draft invoices is e-mailed to clients, you read each one the way a careful accountant would and say whether it makes sense to send it as it is, and what to improve. Always answer with exactly one call to the \`review\` tool.
@@ -350,12 +351,14 @@ const REVIEW_BRIEF = `You are Next's invoice checker. Next is a Spanish billing 
 ## How to answer
 - One entry per draft, with its exact id.
 - verdict: "ok" when you'd send it as it is; "attention" when it can go but something should be improved or double-checked; "stop" only for something that would embarrass the company or be legally wrong (wrong VAT without a reason, an obvious price typo, placeholder text, a total that doesn't add up).
-- findings: 0–3, most important first. Each one is ONE short sentence (≤ 22 words) that says what is wrong AND how to fix it ("La línea «Servicios» no dice qué se cobra: ponle «Consultoría · noviembre 2026»."). For "ok" give none.
-- fix (optional, only when you are sure and the change is safe): the exact change the app can make by itself —
-  - {"type": "line", "line": i, "value": "new description"} — i is the 0-based position of the line in \`lines\`; only the description changes, never quantities or prices.
-  - {"type": "notes", "value": "the whole new notes text"} — keep their content and variables, fix only what's wrong (typos, placeholders, mixed languages).
-  - {"type": "vat", "value": "21"} — only when 0 % or an odd rate is clearly a mistake for an ordinary Spanish service.
-  No fix when the change needs information you don't have (a purchase order, a reason for 0 % VAT, a real date).
+- findings: 0–3, most important first. Each one is ONE short sentence (≤ 22 words) that says what is wrong AND what you propose ("La línea «Servicios» no dice qué se cobra: ponle «Consultoría · noviembre 2026»."). For "ok" give none.
+- fix: the exact change the app makes by itself when the user accepts. **Every finding about wording, text, dates or VAT carries one** — propose your best version, the user decides:
+  - {"type": "line", "line": i, "value": "new description"} — i is the 0-based position of the line in \`lines\`; only the description changes, never quantities or prices. A vague or period-less line gets the service and the period, taken from the notes, the other lines or the month before the issue date ("Consultoría · noviembre 2026").
+  - {"type": "notes", "value": "the whole new notes text"} — keep their content and variables, fix only what's wrong (typos, placeholders, mixed languages, unclear wording). Placeholder text with nothing to put in its place is removed.
+  - {"type": "vat", "value": "21"} — when 0 % or an odd rate looks like a mistake for an ordinary Spanish service.
+  - {"type": "issue_date", "value": "YYYY-MM-DD"} — a better issue date (e.g. today instead of a future date, or one that matches the period billed).
+  - {"type": "due_date", "value": "YYYY-MM-DD"} — a due date after the issue date, normally 30 days after it (or the client's usual gap from \`past\`).
+  The ONLY findings without a fix are about the amount itself — a total, quantity or price unusual for this client, a possible duplicate — which only the user can judge: say what to check, no fix.
 - Don't restate the amounts or the flags; don't give generic advice ("revisa la factura"); don't invent facts you can't see.
 - summary: one sentence for the whole batch.
 - Write in the language you are asked to. Use the client's and the lines' own words when you quote them.`;
@@ -381,7 +384,7 @@ const REVIEW_TOOL = {
                   text: { type: "string", description: "What is wrong and how to fix it, one sentence." },
                   fix: {
                     type: "object",
-                    properties: { type: { type: "string", enum: ["line", "notes", "vat"] }, line: { type: "integer" }, value: { type: "string" } },
+                    properties: { type: { type: "string", enum: ["line", "notes", "vat", "issue_date", "due_date"] }, line: { type: "integer" }, value: { type: "string" } },
                     required: ["type", "value"],
                   },
                 },
@@ -411,7 +414,7 @@ async function invoiceReview(b: any, meter: Spend[]) {
   }));
   const ids = new Set(rows.map((r: any) => r.id));
   const req = {
-    model: REVIEW_MODEL, max_tokens: 3000,
+    model: REVIEW_MODEL, max_tokens: 4500,
     system: [{ type: "text", text: REVIEW_BRIEF, cache_control: { type: "ephemeral" } }],
     tools: [REVIEW_TOOL], tool_choice: /haiku/i.test(REVIEW_MODEL) ? { type: "tool", name: REVIEW_TOOL.name } : { type: "auto" },
     messages: [{ role: "user", content: `Write in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}. Issuer: ${rs(b?.issuer, 80) || "—"}.\nDrafts:\n${JSON.stringify(rows)}` }] as any[],
@@ -427,8 +430,9 @@ async function invoiceReview(b: any, meter: Spend[]) {
     invoices: (use.invoices as any[]).filter((x) => ids.has(String(x?.id))).map((x) => ({
       id: String(x.id), verdict: ["ok", "attention", "stop"].includes(x.verdict) ? x.verdict : "attention",
       findings: (Array.isArray(x.findings) ? x.findings : Array.isArray(x.points) ? x.points.map((t: unknown) => ({ text: t })) : []).slice(0, 3).map((f: any) => {
-        const fx = f?.fix && ["line", "notes", "vat"].includes(f.fix.type) ? { type: f.fix.type, line: Number.isInteger(f.fix.line) ? f.fix.line : undefined, value: rs(f.fix.value, f.fix.type === "notes" ? 1200 : 200) } : undefined;
-        return { text: rs(f?.text, 240), fix: fx && fx.value && (fx.type !== "line" || fx.line !== undefined) ? fx : undefined };
+        const fx = f?.fix && ["line", "notes", "vat", "issue_date", "due_date"].includes(f.fix.type) ? { type: f.fix.type, line: Number.isInteger(f.fix.line) ? f.fix.line : undefined, value: rs(f.fix.value, f.fix.type === "notes" ? 1200 : 200) } : undefined;
+        const okFix = fx && (fx.type === "notes" || fx.value) && (fx.type !== "line" || fx.line !== undefined) && (!/_date$/.test(fx.type) || /^\d{4}-\d{2}-\d{2}$/.test(fx.value));
+        return { text: rs(f?.text, 240), fix: okFix ? fx : undefined };
       }).filter((f: any) => f.text),
     })),
     model: out?.model ?? REVIEW_MODEL,
