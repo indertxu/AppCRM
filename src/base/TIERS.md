@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-02 00:55 · Base · Billing › Agent: the page redrawn — the agent and its reports on the left, the report on the right, both scroll
+- `agent/BillingAgent.tsx` / `.css` (v2, classes `bag2-*`): left rail = the agent (animated orb, status + schedule), **three buttons** (Run now · Run & send · Adjust) and **every report by day** (Today / Yesterday / date: time, Manual/Scheduled, e-mailed icon, a ready/to-review/blocked bar); click one to see it (an older one is read-only, with "Back to the latest"). Right = the report: a dark summary in the agent's words ("24 of 38 drafts are ready to send — 14 need a look, I can fix 31 things"), a bar with Ready € / To review / Blocked / Total, **Review & send N** and **Fix everything I can**, the instruction box + suggestions, the plan to approve, then "What I found" grouped by rule (Fix / Ignore / Bring them in; per draft Fix / Ignore / Open). While it runs: the orb spins and "Checking every draft…".
+- **Scroll fixed**: Billing's page doesn't scroll (`.bz-stage > *` don't shrink); `.bz.bm .bz-stage > .bag` now takes the room left, the grid row is `minmax(0, 1fr)` and the rail and the report scroll on their own. The setup card / KPI tiles / side column of v1 are gone (setup lives in Adjust).
+- i18n: 33 strings and patterns (en/es).
+
 ### 2026-12-01 22:05 · Base · billing-flows: fix "(intermediate value).eq is not a function"
 - `supabase/functions/billing-flows/index.ts`: `invoiceQuery()` is async and returned the Supabase query bare — a query is a thenable, so the async function RAN it and callers got `{data, error}`, not the query (`.eq` / `.in` undefined). It now returns `{ q }`; the 5 callers use `(await invoiceQuery(t)).q…` (agent_run data, the workflows cron run, `send`, `test`). This also broke "Send invoices" and the scheduled workflow runs. **Needs deploy.**
 
