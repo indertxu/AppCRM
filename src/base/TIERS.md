@@ -216,6 +216,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 14:30 · Base · "Send invoices": a new look — one working surface, the real PDF, the app's own mailbox menu
+- `src/base/pages/billing/ReadyToSend.tsx` / `.css`: redrawn. White list on the left (sticky column names, soft status chips, "Recipient" column), the chosen invoice on a grey side panel on the right: the verdict in one line with Fix / Fix all, the numbered points (Rule / AI, a Fix link each), then **What the client gets** — From / To / Attached and **page 1 of the real PDF** (billing-flows `pdf` with `invoiceId` + the route's flow; drawn with pdf.js, redrawn after a fix; click = larger over the whole pop-up, with Download the PDF). A "N of M ready" bar in the header; the AI button with a gradient edge.
+- The mailbox for invoices no workflow covers is no longer the browser's `<select>`: `MailPicker` (provider mark, e-mail, Gmail/Outlook/SMTP · name, check), opens upwards; Esc closes the menu (or the larger page) before the pop-up.
+- i18n: 16 strings + 7 patterns (en/es). Nothing else changed (no SQL, no edge function).
+
 ### 2026-12-01 13:45 · Base · "Send invoices": the call in Billing's header, a full-width pop-up, the list like Billing's own
 - files: src/base/pages/billing/{BillingPage.tsx, ReadyToSend.tsx, ReadyToSend.css}, i18n {en,es}.json
 - The "N drafts waiting · Review & send all" bar above the To invoice list is gone: "Review & send [N]" is a dark pill in Billing's header (To invoice only, when there are drafts), before the Actions button.
