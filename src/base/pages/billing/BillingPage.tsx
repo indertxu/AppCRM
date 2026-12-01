@@ -31,7 +31,7 @@ import ClientLogo from "./ClientLogo";
 import "../orbit/Orbit.css";
 import {
   STATE_LABEL, mailDomain, autoTick, loadAutoSettings, nextCutoff, addDays, daysBetween, draftFor, fmtDate, fmtShort, hourlyRate, hrs, iso, linesFromWork, loadCatalog, loadClients,
-  loadInvoices, loadInvoiceOpens, loadProjects, projectName, loadLines, loadPeople, loadSeller, markPaid, setExpectedDate, loadUnbilled, loadWork, money, money0, nextNumber, round2, stateOf, todayIso,
+  loadInvoices, loadInvoiceOpens, loadProjects, projectName, loadLines, loadPeople, loadSeller, markPaid, saveInvoice, setExpectedDate, loadUnbilled, loadWork, money, money0, nextNumber, round2, stateOf, todayIso,
   SELLER_EMPTY, type AutoSettings, type BClient, type BProject, type CatItem, type Draft, type InvState, type Invoice, type Person, type Seller, type WorkEntry,
 } from "./billingApi";
 import "./Billing.css";
@@ -161,14 +161,22 @@ export default function BillingPage() {
   const siteOf = useCallback((id: string | null, email?: string | null) => (id && clientOf.get(id)?.website) || mailDomain(email ?? ""), [clientOf]);
 
   /* ---------- open / new ---------- */
-  const openInvoice = async (inv: Invoice) => {
+  /** An invoice as a Draft (to open it, or to change it from "Send invoices"). */
+  const draftOf = async (inv: Invoice): Promise<Draft> => {
     const { lines, entryIds } = await loadLines(inv.id);
-    setOpen({
+    return {
       id: inv.id, number: inv.number, client_id: inv.client_id ?? "", status: inv.status, issue_date: inv.issue_date,
       payment_days: inv.due_date ? Math.max(0, daysBetween(inv.issue_date, inv.due_date)) : 30, tax_rate: inv.tax_rate,
       notes: inv.notes, bill_to: inv.bill_to?.name ? inv.bill_to : (inv.client_id && clientOf.get(inv.client_id) ? { name: nameOf(inv.client_id) } : { name: "" }),
       lines, entry_ids: entryIds, sent_date: inv.sent_date, paid_date: inv.paid_date, source: inv.source, created_at: inv.created_at,
-    });
+    };
+  };
+  const openInvoice = async (inv: Invoice) => setOpen(await draftOf(inv));
+  /** "Send invoices" › Fix: change a draft and save it (lines, entries, notes, dates…), then reload. */
+  const fixDraft = async (inv: Invoice, change: (d: Draft) => Draft) => { await saveInvoice(change(await draftOf(inv))); };
+  const workLines = (entries: WorkEntry[], clientId: string | null) => {
+    const c = clientId ? clientOf.get(clientId) : undefined;
+    return linesFromWork(entries, people, catalog, hourlyRate(c, catalog), (pid) => projectName(projects, catalog, pid));
   };
   const newInvoice = async (clientId?: string, entries: WorkEntry[] = []) => {
     const c = clientId ? clientOf.get(clientId) : undefined;
@@ -472,6 +480,7 @@ export default function BillingPage() {
       )}
       {sending && invoices && (
         <ReadyToSend drafts={drafts} all={invoices} clientOf={clientOf} unbilled={unbilled ?? []} nameOf={cnameOf} siteOf={siteOf}
+          fixDraft={fixDraft} workLines={workLines} reload={reload}
           onOpen={(inv) => { setSending(false); void openInvoice(inv); }} onSent={() => void reload()} onClose={() => setSending(false)} />
       )}
       {exporting && <ExportModal invoices={exporting} seller={seller} nameOf={nameOf} siteOf={siteOf} onSeller={setSeller} onClose={() => setExporting(null)} />}

@@ -216,6 +216,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 13:20 · Base · "Send invoices": one review per invoice (rules + AI), how to fix each point, Fix / Fix all
+- files: src/base/pages/billing/{readyCheck.ts, ReadyToSend.tsx, ReadyToSend.css, BillingPage.tsx}, supabase/functions/ai-gateway/index.ts, i18n {en,es}.json
+- Asked by the user: per invoice, say what to review and how to fix it, and offer to fix it by itself; with AI, ONE answer (not rules + an AI box); an invoice with something to review is never in Ready.
+- readyCheck: every issue has `how` (what to do) and, when the app can do it, `fix`: add the work left out (lines from the entries + entries linked), copy the client's e-mail / tax ID / address onto the invoice, date it today, due on the client's terms.
+- ai-gateway invoice_review: findings [{ text (what + how, one sentence), fix? { type line | notes | vat, line, value } }] instead of points; only safe changes (a line's description, the notes, the VAT rate). Old `points` still read.
+- Panel: list on the left (tick, client, the first point + N, a wand with how many can be fixed, an AI dot, total), the chosen invoice on the right: total, to / from, "What to review" — numbered, rule and AI points the same way, each with how to fix it, a Rule / AI tag and its Fix button — "Fix all N" for that invoice, its lines, Open the invoice, Include it in this send. Top: filters (All · Ready · To review · Blocked) counted on the unified review, "Rules + AI" when reviewed, "Fix all for me · N" (every fix on every invoice, one save per invoice, then one reload). Fixes save through the page's own `saveInvoice` (BillingPage `fixDraft` / `workLines`); the panel reloads that invoice's lines.
+- deploy: front written to the Mac (md5 checked). **The user must deploy ai-gateway again.**
+
 ### 2026-12-01 12:40 · Base · "Send invoices": AI review fixed (was cut off) + a calmer list
 - files: src/base/pages/billing/{ReadyToSend.tsx, ReadyToSend.css}, supabase/functions/ai-gateway/index.ts, i18n {en,es}.json
 - "The AI gave no review": the first real call sent 25 drafts and the answer hit max_tokens (1 800 out of 1 800, logged in platform_ai_usage) so the tool call came back cut. Now the app sends 8 drafts per call, three calls at a time (the brief is cached), and ai-gateway takes ≤ 10 per call with max_tokens 3 000. Several calls → the batch line is the app's own count ("N make sense · N worth a look · N not like this"). One failed call doesn't lose the others.

@@ -13,7 +13,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
    POST { action: "blueprint_improve", current, company, instructions, files[] }
                                              → { observations, faithful, fresh, model }   Billing › blueprint "Improve with AI"
    POST { action: "invoice_review", invoices[], lang, issuer }
-                                             → { summary, invoices[{ id, verdict, points }], model }   Billing › To invoice › Send invoices
+                                             → { summary, invoices[{ id, verdict, findings[{ text, fix? }] }], model }   Billing › To invoice › Send invoices
    More actions (the features) are added here, each with its own prompt built on the server.
 
    Secrets: ANTHROPIC_API_KEY (required), AI_MODEL (optional, else ai_platform.default_model).
@@ -326,7 +326,8 @@ async function blueprintImprove(b: any, meter: Spend[]) {
    The app's own rules (readyCheck.ts) already caught the mechanical problems; this reads each draft like a careful
    accountant would and says, per invoice, whether it makes sense and what to improve. Cheap by design: Haiku, a fixed
    brief cached (0.1× on a repeat within 5 min), the drafts sent as compact arrays, at most 25 per call, output capped.
-   A call with ~10 drafts ≈ 3–5k tokens in + ~1k out ≈ $0.001 (0.1 cent).
+   A call with ~8 drafts ≈ 3–5k tokens in + ~1k out ≈ $0.001 (0.1 cent). Each finding may carry a safe fix the app applies
+   (a line's description, the notes, the VAT rate).
    --------------------------------------------------------------------- */
 const REVIEW_MODEL = Deno.env.get("AI_MODEL_REVIEW") || "claude-haiku-5-5";
 const REVIEW_BRIEF = `You are Next's invoice checker. Next is a Spanish billing app for consultancies and small product companies. Before a batch of draft invoices is e-mailed to clients, you read each one the way a careful accountant would and say whether it makes sense to send it as it is, and what to improve. Always answer with exactly one call to the \`review\` tool.
@@ -349,8 +350,14 @@ const REVIEW_BRIEF = `You are Next's invoice checker. Next is a Spanish billing 
 ## How to answer
 - One entry per draft, with its exact id.
 - verdict: "ok" when you'd send it as it is; "attention" when it can go but something should be improved or double-checked; "stop" only for something that would embarrass the company or be legally wrong (wrong VAT without a reason, an obvious price typo, placeholder text, a total that doesn't add up).
-- points: 0–3 short, concrete sentences (≤ 18 words each), most important first, each saying what to change ("Pon el periodo en la línea: «Consultoría · noviembre 2026»."). For "ok" give no points, or one useful tip at most. Don't restate the amounts or the flags; don't give generic advice ("revisa la factura"); don't invent facts you can't see.
-- summary: one sentence for the whole batch (e.g. "8 de 10 listas; dos con IVA al 0 % sin motivo.").
+- findings: 0–3, most important first. Each one is ONE short sentence (≤ 22 words) that says what is wrong AND how to fix it ("La línea «Servicios» no dice qué se cobra: ponle «Consultoría · noviembre 2026»."). For "ok" give none.
+- fix (optional, only when you are sure and the change is safe): the exact change the app can make by itself —
+  - {"type": "line", "line": i, "value": "new description"} — i is the 0-based position of the line in \`lines\`; only the description changes, never quantities or prices.
+  - {"type": "notes", "value": "the whole new notes text"} — keep their content and variables, fix only what's wrong (typos, placeholders, mixed languages).
+  - {"type": "vat", "value": "21"} — only when 0 % or an odd rate is clearly a mistake for an ordinary Spanish service.
+  No fix when the change needs information you don't have (a purchase order, a reason for 0 % VAT, a real date).
+- Don't restate the amounts or the flags; don't give generic advice ("revisa la factura"); don't invent facts you can't see.
+- summary: one sentence for the whole batch.
 - Write in the language you are asked to. Use the client's and the lines' own words when you quote them.`;
 const REVIEW_TOOL = {
   name: "review",
@@ -366,9 +373,23 @@ const REVIEW_TOOL = {
           properties: {
             id: { type: "string" },
             verdict: { type: "string", enum: ["ok", "attention", "stop"] },
-            points: { type: "array", items: { type: "string" }, maxItems: 3 },
+            findings: {
+              type: "array", maxItems: 3,
+              items: {
+                type: "object",
+                properties: {
+                  text: { type: "string", description: "What is wrong and how to fix it, one sentence." },
+                  fix: {
+                    type: "object",
+                    properties: { type: { type: "string", enum: ["line", "notes", "vat"] }, line: { type: "integer" }, value: { type: "string" } },
+                    required: ["type", "value"],
+                  },
+                },
+                required: ["text"],
+              },
+            },
           },
-          required: ["id", "verdict", "points"],
+          required: ["id", "verdict", "findings"],
         },
       },
     },
@@ -405,7 +426,10 @@ async function invoiceReview(b: any, meter: Spend[]) {
     summary: rs(use.summary, 300),
     invoices: (use.invoices as any[]).filter((x) => ids.has(String(x?.id))).map((x) => ({
       id: String(x.id), verdict: ["ok", "attention", "stop"].includes(x.verdict) ? x.verdict : "attention",
-      points: (Array.isArray(x.points) ? x.points : []).slice(0, 3).map((p: unknown) => rs(p, 200)).filter(Boolean),
+      findings: (Array.isArray(x.findings) ? x.findings : Array.isArray(x.points) ? x.points.map((t: unknown) => ({ text: t })) : []).slice(0, 3).map((f: any) => {
+        const fx = f?.fix && ["line", "notes", "vat"].includes(f.fix.type) ? { type: f.fix.type, line: Number.isInteger(f.fix.line) ? f.fix.line : undefined, value: rs(f.fix.value, f.fix.type === "notes" ? 1200 : 200) } : undefined;
+        return { text: rs(f?.text, 240), fix: fx && fx.value && (fx.type !== "line" || fx.line !== undefined) ? fx : undefined };
+      }).filter((f: any) => f.text),
     })),
     model: out?.model ?? REVIEW_MODEL,
     tokens: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0, cache_read: u.cache_read_input_tokens ?? 0 },
