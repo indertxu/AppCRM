@@ -216,6 +216,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-01 10:45 · Base · Orbit / Billing / Growth: the same frame as Tasks (tighter, wider)
+- files: src/base/pages/orbit/OrbitModern.css, src/base/pages/billing/BillingModern.css, src/base/pages/growth/campaigns/MarketingOverview.css, src/base/pages/billing/flows/BillingFlows.css
+- Asked by the user, with Tasks as the model: 16 px over the bar, 20 px at the sides (was 2.6rem ≈ 42 px; Growth 32 px), 14 px from the bar to the page. Every Orbit tab alike: Clients' bar no longer sits higher (was 6 px from the top vs 14) and its switch no longer shifts 10 px left (`.ob-nav` margin −10 px) nor its search 4 px (gap 14 like the others). Billing's scroll areas (`.bz-scroll`, `.bz-time`, `.bf-scroll`) bleed by 20 px to match. Growth keeps its own look (no white bar), only its margins change.
+- Also re-applied: the Workflows tables centred (09:35) — that write hadn't landed on the Mac (the copy tool read a stale file of the same name); the TIERS entry was right, the CSS wasn't there. From now on every deploy uses a new file name and the Mac's md5 is checked after writing.
+- deploy: written to the Mac (front-end only), md5 checked.
+
 ### 2026-12-01 10:30 · Base · Undone: "one rhythm and the same bar" (10:25)
 - files: src/base/pages/orbit/OrbitModern.css, src/base/pages/billing/BillingModern.css, src/base/pages/growth/campaigns/MarketingOverview.css
 - The user didn't like it: the three files are back as they were before 10:25 (Orbit, Billing and Growth spacing and Growth's bar / background as before).

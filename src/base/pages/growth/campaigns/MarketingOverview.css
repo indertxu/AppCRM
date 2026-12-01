@@ -1613,3 +1613,7 @@
 .pe-as-help { flex-basis: 100%; margin: 2px 0 0; padding: 10px 12px; border-radius: 14px; background: #f0f6fd; color: var(--m-ink2); font-size: 12px; line-height: 1.5; }
 .pe-as-help .msc-link { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
 .pe-as-help .msc-link svg { width: 12px; height: 12px; }
+
+/* BASE 2026-12-01 · the same frame as Tasks, Orbit and Billing: 20 px at the sides, 14 px from the bar to the page */
+.mk.mkh.mk-mod { padding-left: 20px !important; padding-right: 20px !important; }
+.mk.mk-mod > .mkh-bar { padding-top: 22px !important; padding-bottom: 0 !important; margin-bottom: 14px !important; }

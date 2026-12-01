@@ -1079,3 +1079,26 @@
 .bf-pthumb > .bf-thumb .bf-thumb-pg { border-radius: 0; box-shadow: none; }
 .bfb-card.is-new .bfb-stage { flex: 1; aspect-ratio: auto; min-height: 150px; }
 .bfb-card.is-new .bfb-meta { padding-top: 0; }
+
+/* BASE 2026-12-01 · both tables: every column after the first centred, heads included */
+.bfw-head, .bfw-main { grid-template-columns: minmax(260px, 2fr) minmax(130px, 1fr) minmax(180px, 1.3fr) minmax(170px, 1.3fr) 110px; }
+.bfw-head { grid-template-columns: 44px minmax(260px, 2fr) minmax(130px, 1fr) minmax(180px, 1.3fr) minmax(170px, 1.3fr) 110px 170px; }
+.bfw-row { grid-template-columns: 44px minmax(0, 1fr) 170px; }
+.bfw-head span:nth-child(n + 3) { text-align: center; padding-left: 0; }
+.bfw-cell, .bfw-num { align-items: center; text-align: center; }
+.bfw-cell b { justify-content: center; max-width: 100%; }
+.bfw-cell em, .bfw-num em { max-width: 100%; }
+.bfw-st { justify-content: center; gap: 12px; padding-left: 0; }
+.bfw-badge { white-space: nowrap; flex-shrink: 0; }
+.bf-route .bf-route-head > span:nth-child(n + 2) { text-align: center; }
+.bf-route .bf-route-row > span:nth-child(n + 2) { align-items: center; text-align: center; }
+.bf-route .bf-route-row > .bfr-wf { justify-content: center; }
+.bf-route .bf-route-row > .bfr-wf > span:last-child { align-items: flex-start; text-align: left; }
+.bf-route .bf-route-row > .bf-ent, .bf-route .bf-route-row > .bf-rems { flex-direction: row; justify-content: center; }
+@media (max-width: 1280px) {
+  .bfw-head, .bfw-main { grid-template-columns: minmax(220px, 2fr) minmax(110px, 1fr) minmax(160px, 1.3fr) 90px; }
+  .bfw-head { grid-template-columns: 44px minmax(220px, 2fr) minmax(110px, 1fr) minmax(160px, 1.3fr) 90px 170px; }
+}
+.bf-route .bf-route-row > .bf-ent { justify-self: center; }
+.bf-route .bf-route-row > .bf-rems { justify-content: center !important; }
+.bf-route .bf-route-row > .bf-ell { justify-self: stretch; }

@@ -569,3 +569,8 @@
 /* BASE 2026-11-30 · Invoiced / To invoice: head and values of a column share one left edge (BzList "lefty" writes the paddings) */
 .bz.bm .bz-scroll.is-lefty .ch-cell.is-c .fx-sort { margin: -2px -4px; }
 .bz.bm .bz-scroll.is-lefty .bz-lrow > .is-c { white-space: nowrap; }
+
+/* BASE 2026-12-01 · the same frame as Tasks: 16 px over the bar, 20 px at the sides, 14 px from the bar to the page */
+.bz.bm { padding: 16px 20px 0 !important; }
+.bz.bm .bz-head { margin-bottom: 14px !important; }
+.bz.bm :is(.bz-scroll, .bz-time, .bf-scroll) { margin-left: -20px !important; margin-right: -20px !important; padding-left: 20px !important; padding-right: 20px !important; }

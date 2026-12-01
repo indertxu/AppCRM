@@ -359,3 +359,12 @@ html .ob-stage .ob-pane :is(.ct-head, .co-head) .fx-btn.is-active { background: 
 
 /* BASE 2026-12-01 · the figures line up with the bar above (both edges), as in Billing */
 html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis { padding-left: 42px; padding-right: 42px; }
+
+/* BASE 2026-12-01 · the same frame as Tasks: 16 px over the bar, 20 px at the sides, 14 px from the bar to the page — every tab alike (Clients included) */
+html .ob-stage :is(.ct, .co) { padding: 16px 20px 20px !important; }
+html .ob-stage :is(.ct-head, .co-head) { margin-bottom: 14px !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod > .cl-bar { margin: 16px 20px 14px !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-kpis { padding-left: 20px !important; padding-right: 20px !important; padding-top: 0 !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cx-sheet { margin-left: 20px !important; margin-right: 20px !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod .cl-bar .ob-nav { margin: 0 !important; }
+html .ob-stage .cl.cl-ov.fh.cl-mod > .cl-bar { gap: 14px !important; }
