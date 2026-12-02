@@ -15,7 +15,9 @@ export interface GoogleCalAccount { id: string; email: string }
 /** Your Google accounts with Calendar on. */
 export async function googleCalendarAccounts(): Promise<GoogleCalAccount[]> {
   const r = await listAccounts();
-  return r.accounts.filter((a) => a.provider === "google" && a.services.includes("calendar") && a.status !== "error").map((a) => ({ id: a.id, email: a.email }));
+  // (2026-12-02) an account marked "error" is still tried: the server refreshes its token and marks it active again when
+  // it works — skipping it meant one failed refresh hid the calendar for good and asked for a new sign-in
+  return r.accounts.filter((a) => a.provider === "google" && a.services.includes("calendar")).map((a) => ({ id: a.id, email: a.email }));
 }
 
 const cache = new Map<string, { at: number; p: Promise<OutlookEvent[]> }>();

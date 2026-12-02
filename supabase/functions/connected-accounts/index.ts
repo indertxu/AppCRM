@@ -458,18 +458,30 @@ async function freshToken(accountId: string, userId: string): Promise<{ token: s
     catch (e) { await mark("error", String((e as Error).message ?? e)); throw e; }
   }
   if ((t as any).access_token && (t as any).expires_at && new Date((t as any).expires_at).getTime() - Date.now() > 120_000) return out((t as any).access_token);
+  if (!(t as any).refresh_token) { await mark("error", "Access expired — sign in again."); throw new Error("Access expired — sign in again."); }
+  // (2026-12-02) Only a real "this sign-in is gone" answer (invalid_grant: revoked / expired refresh token) marks the
+  // account as needing a new sign-in. A network blip, a timeout or a Google 5xx used to mark it too, and the Calendar
+  // then hid the account and asked to sign in again although the refresh token was fine. Now those are retried once
+  // and, if they still fail, reported for this call only (the account stays active).
+  const refreshOnce = () => tokenRequest(provider as "google" | "microsoft", { grant_type: "refresh_token", refresh_token: (t as any).refresh_token });
+  const gone = (m: string) => /invalid_grant|expired or revoked|been revoked|invalid_client|unauthorized_client|AADSTS(50173|700082|70008|50076|65001)/i.test(m);
+  let tok: Tok;
   try {
-    const tok = await tokenRequest(provider as "google" | "microsoft", { grant_type: "refresh_token", refresh_token: (t as any).refresh_token });
-    await admin.from("connected_account_tokens").update({
-      access_token: tok.access_token, refresh_token: tok.refresh_token ?? (t as any).refresh_token,
-      expires_at: new Date(Date.now() + (tok.expires_in ?? 3600) * 1000).toISOString(), updated_at: new Date().toISOString(),
-    }).eq("account_id", accountId);
-    await mark("active", null);
-    return out(tok.access_token);
+    try { tok = await refreshOnce(); }
+    catch (e) { const m = String((e as Error).message ?? e); if (gone(m)) throw e; await new Promise((r) => setTimeout(r, 800)); tok = await refreshOnce(); }
   } catch (e) {
-    await mark("error", String((e as Error).message ?? e));
+    const m = String((e as Error).message ?? e);
+    console.error(`[token] ${provider} ${(acc as any).email} (${accountId}) refresh failed: ${m}`);
+    if (gone(m)) await mark("error", `${m} — sign in again.`);
+    else await admin.from("connected_accounts").update({ last_error: m, updated_at: new Date().toISOString() }).eq("id", accountId);
     throw e;
   }
+  await admin.from("connected_account_tokens").update({
+    access_token: tok.access_token, refresh_token: tok.refresh_token ?? (t as any).refresh_token,
+    expires_at: new Date(Date.now() + (tok.expires_in ?? 3600) * 1000).toISOString(), updated_at: new Date().toISOString(),
+  }).eq("account_id", accountId);
+  await mark("active", null);
+  return out(tok.access_token);
 }
 
 /* ---------- Calendar: entries deleted in Outlook / Google go in Next too ---------- */
@@ -711,8 +723,14 @@ Deno.serve(async (req) => {
       if (!acc || (acc as any).user_id !== me.id) return json({ error: "Account not found." }, 404);
       const { data: t } = await admin.from("connected_account_tokens").select("refresh_token, access_token").eq("account_id", p.id).maybeSingle();
       if ((acc as any).provider === "google") {
+        // (2026-12-02) Revoking at Google ends the whole grant of that Google account for our app — every other
+        // Next user (or tenant) linked to the same Gmail lost its access too and was asked to sign in again.
+        // So revoke only when this is the last link to that Google account.
+        const { data: em } = await admin.from("connected_accounts").select("email").eq("id", p.id).maybeSingle();
+        const { count: others } = await admin.from("connected_accounts").select("id", { count: "exact", head: true })
+          .eq("provider", "google").eq("email", (em as any)?.email ?? "").neq("id", p.id);
         const tk = (t as any)?.refresh_token || (t as any)?.access_token;
-        if (tk) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tk)}`, { method: "POST" }).catch(() => {});
+        if (tk && !others) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(tk)}`, { method: "POST" }).catch(() => {});
       }
       const { data: sc } = await admin.from("connected_accounts").select("scopes").eq("id", p.id).maybeSingle();
       if ((acc as any).provider === "meta" && (t as any)?.access_token && (sc as any)?.scopes !== "system_user") {   // a system user's token stays valid elsewhere
