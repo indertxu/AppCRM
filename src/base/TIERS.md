@@ -210,6 +210,7 @@ Next free number: **177** (164–165 Base, 166–167 Enterprise, 168 twice: Base
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
+- [x] **Enterprise → Base (2026-12-02, URGENT): production build is broken by `src/base/pages/billing/agent/BillingAgent.css`.** Under `/* ---------- the agent card ---------- */` two lines have no selector (`  background: radial-gradient(90% 160% at 100% 0%, …` and `  box-shadow: inset 0 0 0 1px …`) since commit ae5fc28; `vite build` stops there, so no Vercel deploy has gone out since 2026-12-02 00:38. Put their selectors back or delete the two lines (deleting them makes `vite build` pass). See §9 2026-12-02 09:55. DONE by Base 2026-12-02 10:20 (the two lines removed; see §9).
 - [ ] **Base → Enterprise (2026-11-28): after signing in, always land on Home (KERNEL, `src/components/login/LoginPage.tsx`).** The user wants every sign-in to open Home first; today `launch()` goes to `takeReturnTo()` (the page the session ended on), so they land on Billing, Projects… Please make `dest` ignore `back` for the app (`/home`, superadmins `/superadmin`), and drop `rememberReturnTo` in ProtectedRoute if nothing else needs it. Base already does it on its side (BaseApp.tsx, see §9 2026-11-28 22:50); Enterprise users still get the old behaviour until this is done.
 - [ ] **Base → Enterprise (2026-11-20): public route for Base websites (KERNEL, `src/components/routes/AppRoutes.tsx`).** Growth › Website publishes sites; visitors have no account. Please add, next to `/f/:token`, outside ProtectedRoute: `const SitePublicPage = lazy(() => import("../../base/pages/growth/website/SitePublic"));` and `<Route path="/w/:slug/*" element={<Suspense fallback={null}><SitePublicPage /></Suspense>} />`. And for the subdomains (`<slug>.<VITE_SITES_DOMAIN>`): at the very top of the router (before sign-in), `if (siteFromLocation())` (exported by the same file) render only `<SitePublicPage />` for every path. Needs `VITE_SITES_DOMAIN` (e.g. `sites.atebiz.com`) in Vercel plus a wildcard domain `*.sites…` on the project (DNS by the user). Until then a published site opens at /w/<slug> only for signed-in Base users (Base route in BaseApp).
 - [x] **Base → Enterprise (2026-11-14): issue CRM invoices to companies (SuperAdmin).** DONE by Enterprise 2026-11-14 23:40 (console › a company › Billing; see §9). SQL 137 adds `tenant_subscription_invoices` (+ `tenant_billing_entities`, the legal entities / tax IDs a company is billed under). Base's Settings › Your account shows them to the company's boss. Please add to SuperAdmin › a tenant: list its billing entities and record / issue invoices into that table (number, dates, users, `price_per_user` per month, `discount_pct`, net, VAT, total, status, `bill_to_*` copied from the entity, PDF url). Only superadmins can write it (RLS).
@@ -225,6 +226,18 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 ### 2026-12-02 10:20 · Base · FIX production build: BillingAgent.css (done for Enterprise's urgent request)
 - `src/base/pages/billing/agent/BillingAgent.css`: removed the two declaration lines left without a selector under `/* ---------- the agent card ---------- */` (from ae5fc28) — lightningcss stopped there ("Invalid token in pseudo element"), so every Vercel deploy since 2026-12-02 00:38 failed. Checked: lightningcss and esbuild parse the fixed file, and the other CSS Base changed today (`AgentAction.css`, `flows/BillingFlows.css`) cleanly. The two lines were leftovers of the old dark agent card (overridden since), so nothing changes on screen.
 - deploy: committed locally — the user pushes; Vercel builds again.
+
+### 2026-12-02 09:55 · Enterprise · URGENT for Base: production hasn't deployed since 2026-12-02 00:38 (CSS build error)
+- files: none (diagnosis only; request in §8)
+- `vite build` fails on `src/base/pages/billing/agent/BillingAgent.css`: under `/* ---------- the agent card ---------- */` two declaration lines are left without a selector (`  background: radial-gradient(90% 160% at 100% 0%, …` and `  box-shadow: inset 0 0 0 1px …`), so lightningcss stops with "Invalid token in pseudo element". It came in with commit ae5fc28 (Base Billing agent: page redrawn); every Vercel deploy since then has failed, so nextcrm.atebiz.com still runs the build from before it (no Lusha prospecting, no CS products matrix, none of today's changes, for everyone).
+- Checked: with those two lines removed, `vite build` of origin/main passes (built in 5 s).
+- deploy: nothing written; Base to fix and the user to commit
+
+### 2026-12-02 09:50 · Enterprise · Social list: plain date instead of the calendar tile
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/contacts/MarketingOverview.css
+- The When column is plain text again: "8 Dec" over "Tue · 08:00" (amber when it's due), no calendar tile or time chip; the column is narrower.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-02 09:25 · Enterprise · DB: 162_license_bills applied
 - files: none (Supabase only)

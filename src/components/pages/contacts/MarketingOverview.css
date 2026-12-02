@@ -2552,3 +2552,12 @@
 .spl-row.is-draft .spl-cal > i, .spl-row.is-idea .spl-cal > i { background: #e6ddfd; color: #5b37b0; }
 .spl-cal.is-none > i { background: #eef1ef; color: #8c9792; }
 .spl-wt small { background: var(--m-lime-soft); color: #3f6406; }
+
+/* ---- Social list v4.3 (2026-12-02): the date is plain text again — "8 Dec" over "Tue · 10:00", no tile ---- */
+.spl-head, .spl-row { grid-template-columns: 96px 112px minmax(0, 1fr) minmax(150px, 210px) 170px; }
+.spl-when { flex-direction: column; align-items: flex-start; gap: 3px; }
+.spl-when > b { font-size: 15px; font-weight: 750; letter-spacing: -0.015em; color: var(--m-ink); white-space: nowrap; }
+.spl-when > small { font-size: 12.5px; font-weight: 550; color: var(--m-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spl-when.is-none > b { color: #a9b3ae; font-weight: 650; }
+.spl-row.is-due .spl-when > small { color: #b86e00; }
+@media (max-width: 1360px) { .spl-head, .spl-row { grid-template-columns: 84px 92px minmax(0, 1fr) minmax(120px, 150px) 150px; } }
