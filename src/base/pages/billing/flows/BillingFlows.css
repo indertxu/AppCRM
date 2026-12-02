@@ -1113,3 +1113,28 @@
 .bf-route.is-folded .bf-fold-w { grid-template-rows: minmax(0, 0fr); }
 .bf-fold-w > div { min-height: 0; transition: opacity 0.22s ease; }
 .bf-route.is-folded .bf-fold-w > div { opacity: 0; }
+
+/* Who gets what: a proper header (BASE 2026-12-02) — icon, title over its line, coverage chip, client count;
+   search and the switch when open; the fold button on the right; the whole bar opens / closes it */
+.bf-route .bf-route-h { gap: 12px; padding: 14px 16px 14px 18px; cursor: pointer; user-select: none; border-radius: inherit; transition: background 0.2s; }
+.bf-route.is-folded .bf-route-h:hover { background: #fafbfa; }
+.bf-route.is-open .bf-route-h { padding-bottom: 14px; border-bottom: 1px solid var(--f-line); border-radius: 0; }
+.bf-route-ic { width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; color: #fff;
+  background: linear-gradient(145deg, #2a9d74, #0c6b4b); box-shadow: 0 8px 16px -8px rgba(12, 107, 75, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.bf-route .bf-route-h > .bf-fold-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bf-route .bf-route-h > .bf-fold-t b { font-size: 15px; font-weight: 720; letter-spacing: -0.015em; }
+.bf-route .bf-route-h > .bf-fold-t small { font-size: 12.5px; color: var(--f-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bf-route-st { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; flex-shrink: 0; border-radius: 999px; background: #e9f6ef; color: #0b6a48; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 0 0 1px #cfe7d9; }
+.bf-route-st.is-warn { background: #fdf3dc; color: #8a5a06; box-shadow: inset 0 0 0 1px #f1dcab; }
+.bf-route-n { height: 28px; display: inline-flex; align-items: center; padding: 0 11px; flex-shrink: 0; border-radius: 999px; background: #f3f5f4; color: #4f5b56; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.bf-route-q { position: relative; display: inline-flex; align-items: center; }
+.bf-route-q svg { position: absolute; left: 12px; color: #8b9590; pointer-events: none; }
+.bf-route-q input { width: 220px; height: 38px; padding: 0 14px 0 34px; background: #f3f5f4; }
+.bf-route .bf-mini-seg { padding: 3px; background: #f3f5f4; }
+.bf-route .bf-mini-seg button { height: 32px; }
+.bf-route .bf-fold { width: 34px; height: 34px; margin-left: 2px; background: #f3f5f4; }
+.bf-route.is-open .bf-fold { background: #101a15; color: #d6f46c; }
+.bf-route.is-folded .bf-fold { transform: rotate(-90deg); }
+.bf-route-warn { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 22px; background: #fffaf0; border-bottom: 1px solid var(--f-line); font-size: 12.5px; color: #6b4a05; }
+.bf-route-warn svg { color: #c98a0c; flex-shrink: 0; }
+@media (max-width: 1100px) { .bf-route .bf-route-h > .bf-fold-t small { display: none; } .bf-route-q input { width: 160px; } }

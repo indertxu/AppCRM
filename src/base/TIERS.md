@@ -223,6 +223,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-02 11:15 · Base · Workflows › "Who gets what" header redone
+- `flows/BillingFlows.tsx` / `.css`: the header had title and line glued together ("Who gets whatEvery client…"). Now: green icon tile · **Who gets what** over its line · a coverage chip (**All covered** / **N not covered**, amber) · **N clients** · search (with icon) and Invoiced / All clients when open · the fold button on the right (dark with lime when open). The whole bar opens / closes it; when open, a line under it lists the clients no workflow covers. Checked with lightningcss.
+- i18n: 6 strings (en/es).
+
 ### 2026-12-02 10:20 · Base · FIX production build: BillingAgent.css (done for Enterprise's urgent request)
 - `src/base/pages/billing/agent/BillingAgent.css`: removed the two declaration lines left without a selector under `/* ---------- the agent card ---------- */` (from ae5fc28) — lightningcss stopped there ("Invalid token in pseudo element"), so every Vercel deploy since 2026-12-02 00:38 failed. Checked: lightningcss and esbuild parse the fixed file, and the other CSS Base changed today (`AgentAction.css`, `flows/BillingFlows.css`) cleanly. The two lines were leftovers of the old dark agent card (overridden since), so nothing changes on screen.
 - deploy: committed locally — the user pushes; Vercel builds again.

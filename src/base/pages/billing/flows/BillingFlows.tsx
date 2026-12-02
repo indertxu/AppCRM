@@ -341,6 +341,8 @@ function Kpis({ flows, sends, clients }: { flows: BillFlow[]; sends: FlowSend[];
   );
 }
 
+const SEARCH_IC = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3";
+const ROUTE_IC = "M6 3v12M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9";
 /** Which workflow takes each client's invoices (the first that fits, by step). */
 function Routing({ flows, clients, invoices, entOf, defEnt, boxes, siteOf }: {
   flows: BillFlow[]; clients: BClient[]; invoices: Invoice[] | null; entOf: Map<string, Entity>; defEnt: Entity | null; boxes: MailAcct[];
@@ -368,18 +370,28 @@ function Routing({ flows, clients, invoices, entOf, defEnt, boxes, siteOf }: {
   const none = rows.filter((r) => !r.main).length;
   return (
     <section className={`bf-card bf-route ${unfold ? "is-open" : "is-folded"}`}>
-      <header className="bf-card-h">
-        <button className="bf-fold" onClick={toggle} aria-expanded={unfold} aria-label={unfold ? "Fold" : "Unfold"}><Ico d={I.down} s={15} /></button>
-        <div className="bf-fold-t" onClick={toggle}><b>Who gets what</b><small>{none ? <><em className="is-warn">{none} client{none === 1 ? "" : "s"}</em> not covered by a workflow — their invoices stay for you to send.</> : "Every client below is covered by a workflow."}</small></div>
+      <header className="bf-card-h bf-route-h" onClick={(e) => { if (!(e.target as HTMLElement).closest("input, .bf-mini-seg, .bf-q")) toggle(); }}>
+        <span className="bf-route-ic"><Ico d={ROUTE_IC} s={17} /></span>
+        <div className="bf-fold-t">
+          <b>Who gets what</b>
+          <small>{unfold ? "Which workflow sends each client's invoices, and its reminders" : "Open it to see which workflow sends each client's invoices"}</small>
+        </div>
+        <span className={`bf-route-st ${none ? "is-warn" : ""}`}>
+          <Ico d={none ? I.alert : I.check} s={13} />
+          {none ? `${none} not covered` : "All covered"}
+        </span>
+        <span className="bf-route-n">{`${rows.length} client${rows.length === 1 ? "" : "s"}`}</span>
         <span className="bf-sp" />
         {unfold && <>
-        <label className="bf-q"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a client…" /></label>
+        <label className="bf-q bf-route-q"><Ico d={SEARCH_IC} s={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a client…" /></label>
         <div className="bf-mini-seg">
           <button className={!all ? "is-on" : ""} onClick={() => setAll(false)}>Invoiced</button>
           <button className={all ? "is-on" : ""} onClick={() => setAll(true)}>All clients</button>
         </div>
         </>}
+        <button className="bf-fold" onClick={(e) => { e.stopPropagation(); toggle(); }} aria-expanded={unfold} aria-label={unfold ? "Fold" : "Unfold"}><Ico d={I.down} s={15} /></button>
       </header>
+      {unfold && none > 0 && <p className="bf-route-warn"><Ico d={I.alert} s={13} /><span><em className="is-warn">{`${none} client${none === 1 ? "" : "s"}`}</em>{" not covered by a workflow — their invoices stay for you to send."}</span></p>}
       <div className="bf-fold-w" inert={!unfold}><div>
       <div className="bf-route-head"><span>Client</span><span>Invoice goes out with</span><span>Issued by</span><span>From</span><span>Reminders</span></div>
       <div className="bf-route-body">
