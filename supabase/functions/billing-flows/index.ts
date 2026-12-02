@@ -24,7 +24,10 @@
 //   agent_run { email? }         caller's JWT — the billing agent checks every draft now (agent.ts) and stores the
 //                                report; email: true also e-mails it (BASE 2026-12-01, SQL 177)
 //   agent_due {}                 header x-cs-cron (pg_cron "base-billing-agent", every 10 min): the agents whose
-//                                next_run_at has come run and e-mail their report
+//                                next_run_at has come run and e-mail their report; since SQL 178 also billing day
+//                                (the ready drafts go out by themselves / once approved) and the summary e-mails
+//   agent_preview { kind, every? }  caller's JWT — the e-mail a report would send now (review | billing | digest),
+//                                with the company's real figures, for the agent's settings (BASE 2026-12-02)
 //
 // Triggers: billing_day (the invoices the cutoff made — drafts are sent and marked sent when the
 // workflow says so), issued (any invoice once marked sent), before_due N days, overdue N days.
@@ -37,7 +40,7 @@ import { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, r
 import fontkit from "https://esm.sh/@pdf-lib/fontkit@1.1.1";
 import { GALLERY } from "./gallery.ts";
 import { FONTS } from "./fonts.ts";
-import { checkAll, nextRun, reportHtml, rulesOf, type AClient, type AData, type AInv, type ALine, type AWork } from "./agent.ts";
+import { advance, billingHtml, checkAll, digestHtml, nextRun, reportHtml, rulesOf, windowOf, type AClient, type AData, type AInv, type ALine, type AWork, type BillingOut, type DigestData, type Every } from "./agent.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -1101,7 +1104,7 @@ async function agentRun(tenant: string, o: { trigger: "manual" | "schedule"; ema
       const lang = d.lang;
       const when = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: String(agent.schedule?.tz || "Europe/Madrid") }).format(new Date());
       const url = agent.schedule?.app ? `${String(agent.schedule.app).replace(/\/$/, "")}/billing?view=agent` : null;
-      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang, summary, items, url, when });
+      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang, summary, items, url, when, billing: billNote(agent) });
       const subject = lang === "es"
         ? `Agente de facturación · ${summary.ready} listas, ${summary.check} por revisar${summary.blocked ? `, ${summary.blocked} bloqueadas` : ""}`
         : `Billing agent · ${summary.ready} ready, ${summary.check} to review${summary.blocked ? `, ${summary.blocked} blocked` : ""}`;
@@ -1117,6 +1120,186 @@ async function agentRun(tenant: string, o: { trigger: "manual" | "schedule"; ema
   const { data: old } = await admin.from("base_billing_agent_runs").select("id").eq("tenant_id", tenant).order("started_at", { ascending: false }).range(60, 200);
   if (old?.length) await admin.from("base_billing_agent_runs").delete().in("id", (old as any[]).map((x) => x.id));
   return run;
+}
+
+/** These drafts go out now (BASE 2026-12-01 "Send invoices"; since 2026-12-02 also the agent on billing day). Each one the
+ *  way its workflow would send it; one no workflow covers goes from `fb`. Sent → "sent" today, logged as its "invoice" step. */
+async function sendDrafts(tenant: string, ids: string[], fb: string | null, budgetMs = 100_000): Promise<{ id: string; ok: boolean; error: string | null; to?: string; retry?: boolean }[]> {
+  const [{ data: invs }, { data: fl }, { data: done }] = await Promise.all([
+    (await invoiceQuery(tenant)).q.in("id", ids),
+    admin.from("base_billing_flows").select("*").eq("tenant_id", tenant).eq("status", "active").order("position").order("created_at"),
+    admin.from("base_billing_flow_sends").select("invoice_id").eq("tenant_id", tenant).eq("step", "invoice").eq("status", "sent").in("invoice_id", ids),
+  ]);
+  const flows = ((fl ?? []) as Flow[]).filter((f) => f.trigger === "billing_day" || f.trigger === "issued");
+  const mailed = new Set(((done ?? []) as any[]).map((r) => r.invoice_id));
+  const c = await ctxOf(tenant);
+  const t = today(), started = Date.now();
+  const results: { id: string; ok: boolean; error: string | null; to?: string; retry?: boolean }[] = [];
+  for (const id of ids) {
+    const inv = ((invs ?? []) as Inv[]).find((i) => i.id === id);
+    if (!inv) { results.push({ id, ok: false, error: "Invoice not found." }); continue; }
+    if (inv.status !== "draft") { results.push({ id, ok: false, error: "It isn't a draft any more." }); continue; }
+    if (mailed.has(id)) { results.push({ id, ok: false, error: "It was e-mailed already." }); continue; }
+    if (Date.now() - started > budgetMs) { results.push({ id, ok: false, error: "Not sent yet — try again.", retry: true }); continue; }
+    const match = flows.find((f) => inAudience(f, inv)) ?? null;
+    const f: Flow = match ?? {
+      id: "", tenant_id: tenant, name: "", status: "active", position: 0, trigger: "issued", trigger_days: 0, audience: null,
+      entity_id: null, blueprint_id: null, template_id: null, sender_account: fb, from_address: null, cc: [], attach_pdf: true,
+      send_drafts: true, activated_at: null, created_at: inv.created_at,
+    };
+    if (!f.sender_account) { results.push({ id, ok: false, error: match ? `“${match.name}” has no mailbox.` : "No mailbox to send from." }); continue; }
+    const r = await sendOne(c, f, inv, "invoice").catch((e) => ({ ok: false, error: errMsg(e), to: "" }));
+    await admin.from("base_billing_flow_sends").insert({ tenant_id: tenant, flow_id: match?.id ?? null, invoice_id: inv.id, step: "invoice", to_address: r.to || null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error });
+    if (r.ok) {
+      const patch: Record<string, unknown> = { status: "sent", sent_date: t };
+      const ent = entityFor(c, inv.entity_id, f.entity_id);
+      if (!inv.entity_id && ent?.id) patch.entity_id = ent.id;
+      await admin.from("invoices").update(patch).eq("id", inv.id);
+    }
+    results.push({ id, ok: r.ok, error: r.ok ? null : r.error, to: r.to });
+  }
+  return results;
+}
+
+/* ---------- BASE 2026-12-02 · billing day and summary e-mails (SQL 178, agent.ts) — plain figures, no AI ---------- */
+const tzOf = (agent: any) => String(agent?.schedule?.tz || "Europe/Madrid");
+/** The date (YYYY-MM-DD) a moment falls on in the company's time zone. */
+const localDay = (iso: string, tz: string) => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)); } catch { return iso.slice(0, 10); } };
+const appUrl = (agent: any) => (agent?.schedule?.app ? `${String(agent.schedule.app).replace(/\/$/, "")}/billing?view=agent` : null);
+/** The next billing day, as the review e-mail mentions it. */
+function billNote(agent: any): { date: string; send: string; approved: boolean } | null {
+  const b = agent?.billing ?? {};
+  if (!b.on || !b.next_at || !b.send || b.send === "off") return null;
+  const date = localDay(String(b.next_at), tzOf(agent));
+  return { date, send: String(b.send), approved: b.approved === date };
+}
+/** The earliest moment the cron has something to do for this agent (billing day, a summary, a billing day half sent). */
+function dueOf(b: any, reports: any[]): string | null {
+  const xs: number[] = [];
+  if (b?.on && b.next_at) xs.push(Date.parse(b.next_at));
+  if (b?.cont) xs.push(Date.now() + 5 * 60_000);
+  (reports ?? []).forEach((r: any) => { if (r?.on && r.next_at) xs.push(Date.parse(r.next_at)); });
+  const ok = xs.filter((x) => Number.isFinite(x));
+  return ok.length ? new Date(Math.min(...ok)).toISOString() : null;
+}
+async function mailReport(agent: any, m: { subject: string; html: string }): Promise<string | null> {
+  const to = ((agent.report_to ?? []) as string[]).map(cleanAddr).filter(okAddr);
+  if (!agent.sender_account) return "The agent has no mailbox to send from.";
+  if (!to.length) return "Nobody to send it to.";
+  const r = await sendVia(agent.sender_account, { to, cc: [], subject: m.subject, html: m.html, from: null, attachments: [] });
+  return r.ok ? null : r.error;
+}
+
+/** A summary: what was invoiced in the period and this month, the drafts and their rules, billing day, what's overdue. */
+async function digestOf(tenant: string, agent: any, every: Every): Promise<{ subject: string; html: string }> {
+  const tz = tzOf(agent);
+  const t = localDay(new Date().toISOString(), tz);
+  const w = windowOf(every, t);
+  const monthStart = `${t.slice(0, 8)}01`;
+  const since = w.from < monthStart ? w.from : monthStart;
+  const { data: dd, ctx } = await agentData(tenant, agent);
+  const { items, summary } = checkAll(dd, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
+  const keep = keepFor(await planOf(tenant));
+  const [{ data: sr }, { data: od }] = await Promise.all([
+    (await invoiceQuery(tenant)).q.in("status", ["sent", "paid"]).gte("sent_date", since).limit(5000),
+    (await invoiceQuery(tenant)).q.eq("status", "sent").lt("due_date", t).limit(3000),
+  ]);
+  const nameOf = (i: Inv) => String(i.bill_to?.legal_name || i.bill_to?.name || (i.client_id && dd.clients.get(i.client_id)?.name) || "—");
+  const day = (i: Inv) => String(i.sent_date ?? i.issue_date).slice(0, 10);
+  const sentAll = ((sr ?? []) as Inv[]).filter(keep);
+  const sent = sentAll.filter((i) => day(i) >= w.from && day(i) <= w.to).sort((a, b) => day(b).localeCompare(day(a)) || (Number(b.amount) || 0) - (Number(a.amount) || 0))
+    .map((i) => ({ number: i.number, client: nameOf(i), amount: Number(i.amount) || 0, date: day(i) }));
+  const month = sentAll.filter((i) => day(i) >= monthStart && day(i) <= t);
+  const over = ((od ?? []) as Inv[]).filter(keep).map((i) => ({ number: i.number, client: nameOf(i), amount: Number(i.amount) || 0, days: Math.max(1, Math.round((Date.parse(`${t}T12:00:00Z`) - Date.parse(`${i.due_date}T12:00:00Z`)) / 864e5)) }))
+    .sort((a, b) => b.amount - a.amount);
+  const bill = agent?.billing ?? {};
+  const bDate = bill.on && bill.next_at ? localDay(String(bill.next_at), tz) : null;
+  const d: DigestData = {
+    every, from: w.from, to: w.to, sent,
+    month: { count: month.length, total: Math.round(month.reduce((a, i) => a + (Number(i.amount) || 0), 0) * 100) / 100 },
+    drafts: summary, items,
+    billing: { date: bDate, days: bDate ? Math.round((Date.parse(`${bDate}T12:00:00Z`) - Date.parse(`${t}T12:00:00Z`)) / 864e5) : null, send: String(bill.send ?? "off") },
+    overdue: { count: over.length, total: Math.round(over.reduce((a, x) => a + x.amount, 0) * 100) / 100, top: over.slice(0, 5) },
+  };
+  const ent = entityFor(ctx, agent.entity_id);
+  return digestHtml({ company: ent?.name || ent?.legal_name || "", lang: dd.lang, url: appUrl(agent), d });
+}
+
+/** Billing day: the drafts with nothing to review go out (by themselves, or once that date was approved).
+ *  `dry`: only what would happen (the settings' preview). `more`: time ran out — the cron goes on in a few minutes. */
+async function billingOf(tenant: string, agent: any, date: string, dry = false): Promise<{ out: BillingOut[]; more: boolean; send: boolean; lang: "es" | "en"; company: string; left: any }> {
+  const b = agent?.billing ?? {};
+  const send = b.send === "auto" || (b.send === "approve" && b.approved === date);
+  const { data: dd, ctx } = await agentData(tenant, agent);
+  const { items, summary } = checkAll(dd, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
+  const ready = items.filter((i) => i.level === "ready");
+  const out: BillingOut[] = []; let more = false;
+  if (send && dry) ready.forEach((i) => out.push({ number: i.number, client: i.client, amount: i.total, ok: true, error: null }));
+  else if (send) {
+    const started = Date.now();
+    for (let k = 0; k < ready.length && !more; k += 25) {
+      const left = 100_000 - (Date.now() - started);
+      if (left < 8000) { more = true; break; }
+      const rs = await sendDrafts(tenant, ready.slice(k, k + 25).map((i) => i.id), agent.sender_account ?? null, left);
+      for (const r of rs) {
+        if (r.retry) { more = true; continue; }
+        const it = ready.find((i) => i.id === r.id)!;
+        out.push({ number: it.number, client: it.client, amount: it.total, ok: r.ok, error: r.error });
+      }
+    }
+  }
+  const ent = entityFor(ctx, agent.entity_id);
+  return { out, more, send, lang: dd.lang, company: ent?.name || ent?.legal_name || "", left: summary };
+}
+
+/** What agent_due does for one company: the month-end review, billing day, the summaries that are due. */
+async function agentDue(a: any, now: Date): Promise<{ ok: boolean; error?: string }[]> {
+  const res: { ok: boolean; error?: string }[] = [];
+  const tz = tzOf(a);
+  // the month-end review (SQL 177)
+  if (a.next_run_at && Date.parse(a.next_run_at) <= +now) {
+    await admin.from("base_billing_agent").update({ next_run_at: nextRun(a.schedule, now) }).eq("tenant_id", a.tenant_id);
+    try { const r: any = await agentRun(a.tenant_id, { trigger: "schedule", email: true }); res.push({ ok: !r?.email_error, error: r?.email_error ?? undefined }); }
+    catch (e) { res.push({ ok: false, error: errMsg(e) }); }
+  }
+  const b: any = { ...(a.billing ?? {}) };
+  const reports: any[] = (Array.isArray(a.reports) ? a.reports : []).map((r: any) => ({ ...r }));
+  const jobs: (() => Promise<void>)[] = [];
+  // billing day (or one that ran out of time)
+  if (b.on && (b.cont || (b.next_at && Date.parse(b.next_at) <= +now))) {
+    const date: string = b.cont?.date ?? localDay(String(b.next_at), tz);
+    const prev: BillingOut[] = Array.isArray(b.cont?.out) ? b.cont.out : [];
+    if (!b.cont) { b.next_at = advance(String(b.next_at), "monthly", Number(b.day) || 0, now); b.cont = { date, out: [] }; }
+    jobs.push(async () => {
+      try {
+        const r = await billingOf(a.tenant_id, a, date);
+        const all = [...prev, ...r.out];
+        if (r.more) { b.cont = { date, out: all }; return; }
+        delete b.cont;
+        b.last = date; b.waiting = b.send === "approve" && !r.send ? date : null;
+        const err = await mailReport(a, billingHtml({ company: r.company, lang: r.lang, url: appUrl(a), date, send: b.send, approved: r.send, out: all, left: r.left }));
+        res.push({ ok: !err, error: err ?? undefined });
+      } catch (e) { delete b.cont; res.push({ ok: false, error: errMsg(e) }); }
+    });
+  }
+  // the summaries
+  for (const r of reports) {
+    if (!r?.on || !r.next_at || Date.parse(r.next_at) > +now) continue;
+    r.next_at = advance(String(r.next_at), r.every as Every, Number(r.day) || 0, now);
+    jobs.push(async () => {
+      try { const err = await mailReport(a, await digestOf(a.tenant_id, a, r.every as Every)); res.push({ ok: !err, error: err ?? undefined }); }
+      catch (e) { res.push({ ok: false, error: errMsg(e) }); }
+    });
+  }
+  if (!jobs.length) {
+    await admin.from("base_billing_agent").update({ due_at: dueOf(b, reports) }).eq("tenant_id", a.tenant_id);
+    return res;
+  }
+  // moved on first, so a failure doesn't fire every 10 minutes
+  await admin.from("base_billing_agent").update({ billing: b, reports, due_at: dueOf(b, reports) }).eq("tenant_id", a.tenant_id);
+  for (const j of jobs) await j();
+  await admin.from("base_billing_agent").update({ billing: b, due_at: dueOf(b, reports) }).eq("tenant_id", a.tenant_id);
+  return res;
 }
 
 /* ---------- requests ---------- */
@@ -1137,13 +1320,11 @@ Deno.serve(async (req) => {
       const key = req.headers.get("x-cs-cron") ?? "";
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!key || !k || (k as any).key !== key) return json({ error: "Not allowed." }, 403);
-      const now = new Date();
-      const { data: due } = await admin.from("base_billing_agent").select("tenant_id, schedule, next_run_at").eq("enabled", true).lte("next_run_at", now.toISOString()).limit(20);
+      const now = new Date(), iso = now.toISOString();
+      const { data: due } = await admin.from("base_billing_agent").select("*").eq("enabled", true).or(`next_run_at.lte.${iso},due_at.lte.${iso}`).limit(20);
       const out: { tenant: string; ok: boolean; error?: string }[] = [];
       for (const a of (due ?? []) as any[]) {
-        // moved on first, so a failure doesn't fire every 10 minutes
-        await admin.from("base_billing_agent").update({ next_run_at: nextRun(a.schedule, now) }).eq("tenant_id", a.tenant_id);
-        try { const r: any = await agentRun(a.tenant_id, { trigger: "schedule", email: true }); out.push({ tenant: a.tenant_id, ok: !r?.email_error, error: r?.email_error ?? undefined }); }
+        try { (await agentDue(a, now)).forEach((r) => out.push({ tenant: a.tenant_id, ...r })); }
         catch (e) { out.push({ tenant: a.tenant_id, ok: false, error: errMsg(e) }); }
       }
       return json({ ran: out });
@@ -1151,6 +1332,30 @@ Deno.serve(async (req) => {
 
     const me = await caller(req);
     if (!me) return json({ error: "Sign in first." }, 401);
+
+    /* BASE 2026-12-02 · the e-mail a report would send now, for the agent's settings (nothing is sent) */
+    if (action === "agent_preview") {
+      const { data: ag } = await admin.from("base_billing_agent").select("*").eq("tenant_id", me.tenant).maybeSingle();
+      const over = p.agent && typeof p.agent === "object" ? p.agent : {};
+      const agent: any = { ...(ag ?? {}) };
+      for (const k of ["rules", "billing", "entity_id", "blueprint_id", "schedule", "report_to"]) if (k in over) agent[k] = over[k];
+      const kind = String(p.kind ?? "digest");
+      if (kind === "digest") return json(await digestOf(me.tenant, agent, (["daily", "weekly", "biweekly", "monthly"].includes(p.every) ? p.every : "daily") as Every));
+      const tz = tzOf(agent);
+      if (kind === "billing") {
+        const date = agent.billing?.next_at ? localDay(String(agent.billing.next_at), tz) : today();
+        const r = await billingOf(me.tenant, agent, date, true);
+        return json(billingHtml({ company: r.company, lang: r.lang, url: appUrl(agent), date, send: agent.billing?.send ?? "approve", approved: r.send, out: r.out, left: r.left }));
+      }
+      const { data: dd, ctx } = await agentData(me.tenant, agent);
+      const { items, summary } = checkAll(dd, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
+      const ent = entityFor(ctx, agent.entity_id);
+      const when = new Intl.DateTimeFormat(dd.lang === "es" ? "es-ES" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: tz }).format(new Date());
+      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang: dd.lang, summary, items, url: appUrl(agent), when, billing: billNote(agent) });
+      const subject = dd.lang === "es" ? `Agente de facturación · ${summary.ready} listas, ${summary.check} por revisar${summary.blocked ? `, ${summary.blocked} bloqueadas` : ""}`
+        : `Billing agent · ${summary.ready} ready, ${summary.check} to review${summary.blocked ? `, ${summary.blocked} blocked` : ""}`;
+      return json({ subject, html });
+    }
 
     if (action === "agent_run") {
       const run = await agentRun(me.tenant, { trigger: "manual", email: !!p.email, by: me.id, fallbackTo: me.email });
@@ -1176,40 +1381,7 @@ Deno.serve(async (req) => {
         const { data: a } = await admin.from("connected_accounts").select("id, tenant_id").eq("id", fb).maybeSingle();
         if (!a || (a as any).tenant_id !== me.tenant) return json({ error: "That mailbox isn't one of this company's." }, 400);
       }
-      const [{ data: invs }, { data: fl }, { data: done }] = await Promise.all([
-        (await invoiceQuery(me.tenant)).q.in("id", ids),
-        admin.from("base_billing_flows").select("*").eq("tenant_id", me.tenant).eq("status", "active").order("position").order("created_at"),
-        admin.from("base_billing_flow_sends").select("invoice_id").eq("tenant_id", me.tenant).eq("step", "invoice").eq("status", "sent").in("invoice_id", ids),
-      ]);
-      const flows = ((fl ?? []) as Flow[]).filter((f) => f.trigger === "billing_day" || f.trigger === "issued");
-      const mailed = new Set(((done ?? []) as any[]).map((r) => r.invoice_id));
-      const c = await ctxOf(me.tenant);
-      const t = today(), started = Date.now();
-      const results: { id: string; ok: boolean; error: string | null; to?: string; retry?: boolean }[] = [];
-      for (const id of ids) {
-        const inv = ((invs ?? []) as Inv[]).find((i) => i.id === id);
-        if (!inv) { results.push({ id, ok: false, error: "Invoice not found." }); continue; }
-        if (inv.status !== "draft") { results.push({ id, ok: false, error: "It isn't a draft any more." }); continue; }
-        if (mailed.has(id)) { results.push({ id, ok: false, error: "It was e-mailed already." }); continue; }
-        if (Date.now() - started > 100_000) { results.push({ id, ok: false, error: "Not sent yet — try again.", retry: true }); continue; }
-        const match = flows.find((f) => inAudience(f, inv)) ?? null;
-        const f: Flow = match ?? {
-          id: "", tenant_id: me.tenant, name: "", status: "active", position: 0, trigger: "issued", trigger_days: 0, audience: null,
-          entity_id: null, blueprint_id: null, template_id: null, sender_account: fb, from_address: null, cc: [], attach_pdf: true,
-          send_drafts: true, activated_at: null, created_at: inv.created_at,
-        };
-        if (!f.sender_account) { results.push({ id, ok: false, error: match ? `“${match.name}” has no mailbox.` : "No mailbox to send from." }); continue; }
-        const r = await sendOne(c, f, inv, "invoice").catch((e) => ({ ok: false, error: errMsg(e), to: "" }));
-        await admin.from("base_billing_flow_sends").insert({ tenant_id: me.tenant, flow_id: match?.id ?? null, invoice_id: inv.id, step: "invoice", to_address: r.to || null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error });
-        if (r.ok) {
-          const patch: Record<string, unknown> = { status: "sent", sent_date: t };
-          const ent = entityFor(c, inv.entity_id, f.entity_id);
-          if (!inv.entity_id && ent?.id) patch.entity_id = ent.id;
-          await admin.from("invoices").update(patch).eq("id", inv.id);
-        }
-        results.push({ id, ok: r.ok, error: r.ok ? null : r.error, to: r.to });
-      }
-      return json({ results });
+      return json({ results: await sendDrafts(me.tenant, ids, fb) });
     }
 
     if (action === "pdf") {

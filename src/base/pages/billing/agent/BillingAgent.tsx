@@ -19,7 +19,7 @@ import { I, Ico } from "../flows/flowsUi";
 import "../flows/BillingFlows.css";
 import AgentSetup, { Stepper } from "./AgentSetup";
 import {
-  AGENT_EMPTY, RULE_META, applyFixes, askAgent, findingKey, findingText, fixText, loadAgent, loadRuns, planOf, ruleName, rulesOf, runAgent, saveAgent,
+  AGENT_EMPTY, RULE_META, applyFixes, askAgent, dayOf, findingKey, findingText, fixText, loadAgent, loadRuns, planOf, ruleName, rulesOf, runAgent, saveAgent,
   type Agent, type AgentFix, type Item, type Op, type RuleKey, type Run, type Step,
 } from "./agentApi";
 import "./BillingAgent.css";
@@ -158,6 +158,17 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
     const a = await saveAgent(merged, !!agent);
     const next = a && a.schedule ? a : merged;
     setAgent(next); return next;
+  };
+  // billing day (SQL 178): approve the date the ready drafts go out on — or, one that already waited for you, now
+  const bill = agent?.billing;
+  const billDate = bill?.on && bill.next_at ? dayOf(bill.next_at) : null;
+  const waitDate = bill?.on && bill.send === "approve" && bill.waiting && bill.approved !== bill.waiting ? bill.waiting : null;
+  const approve = async (date: string | null, now = false) => {
+    if (!bill) return;
+    try {
+      await save(now && date ? { billing: { ...bill, approved: date, waiting: null, cont: { date, out: [] } }, due_at: new Date().toISOString() } : { billing: { ...bill, approved: date } });
+      toast(date ? (now ? "Approved — they go out in the next few minutes" : `Approved — the ready ones go out on ${fmtDate(date)}`) : "Approval taken back");
+    } catch (e) { setErr((e as Error).message); }
   };
   const ask = async (text: string) => {
     const t = text.trim();
@@ -334,6 +345,21 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
               </span>
             </header>
 
+            {isLatest && bill?.on && bill.send !== "off" && (waitDate || billDate) && (
+              <div className={`bag3-appr ${waitDate ? "is-wait" : bill.send === "auto" ? "is-auto" : bill.approved === billDate ? "is-ok" : ""}`}>
+                <span className="bag3-appr-ic"><Ico d={waitDate ? I.alert : bill.send === "auto" || bill.approved === billDate ? I.check : I.cal} s={15} /></span>
+                <span className="bag3-appr-t">
+                  <b>{waitDate ? `Billing day ${fmtDate(waitDate)} is waiting for you` : `Billing day · ${fmtDate(billDate!)}`}</b>
+                  <small>{waitDate ? `Nothing went out. ${nReady} ready (${money0(readyTotal)}) go out as soon as you approve.`
+                    : bill.send === "auto" ? `The ${nReady} ready ones go out by themselves that day; the rest stay as drafts.`
+                    : bill.approved === billDate ? `Approved: the ready ones go out that day — ${nReady} right now.` : `The ${nReady} ready ones (${money0(readyTotal)}) go out that day once you approve.`}</small>
+                </span>
+                {waitDate ? <button className="bag3-appr-b" disabled={!nReady} onClick={() => void approve(waitDate, true)}><Ico d={I.send} s={14} />Approve & send now</button>
+                  : bill.send === "approve" && (bill.approved === billDate
+                    ? <button className="bag3-appr-b is-ghost" onClick={() => void approve(null)}>Undo</button>
+                    : <button className="bag3-appr-b" onClick={() => void approve(billDate)}><Ico d={I.check} s={14} />Approve</button>)}
+              </div>
+            )}
             <div className="bag3-sum">
               <div className="bag3-figs">
                 <span className="bag3-fig is-main"><b>{nReady}<small>{`/${items.length}`}</small></b><em>ready to send</em></span>

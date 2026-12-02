@@ -4,12 +4,13 @@
    2 What the invoices look like (a blueprint: pick one or design it, with AI too)
    3 How they go out (the workflows; the mailbox for the ones no workflow covers)
    4 The rules it checks the drafts with
-   5 The report: who gets it, and when it runs (on request, once, weekly, monthly)
+   5 Billing & reports (BASE 2026-12-02): who gets them; billing day (sends nothing / once you approve / by itself);
+     the month-end review on its own day; summary e-mails (daily, weekly, every two weeks, monthly) from templates;
+     on the right, the e-mail as it arrives — real figures, plain rules, no AI
    The company and blueprint picked become the defaults (what a draft no workflow covers uses).
    Each "New …" opens the same editor as Billing › Workflows, on top of this one.
    ===================================================================== */
-import { useMemo, useState } from "react";
-import DatePicker from "../../../framework/DatePicker";
+import { useEffect, useMemo, useRef, useState } from "react";
 import TimePicker from "../../../framework/TimePicker";
 import { NumInput } from "../../../framework/NumInput";
 import type { MailAcct } from "../../../../components/api/marketingHub";
@@ -20,7 +21,10 @@ import { PdfThumb } from "../flows/PdfThumb";
 import { DESIGN_DEFAULT, ENTITY_EMPTY, flowEmpty, makeDefault, type BillFlow, type Blueprint, type Entity, type MkTpl } from "../flows/flowsApi";
 import { EntMark, I, Ico, TRIG_ICON, acctLabel } from "../flows/flowsUi";
 import AddMailbox from "./AddMailbox";
-import { RULE_META, rulesOf, scheduleText, withNext, type Agent, type AgentRules, type RuleKey, type Schedule } from "./agentApi";
+import {
+  BILLING_DEFAULT, DIGEST_TPL, RULE_META, dayOf, digestName, everyText, ordinal, previewReport, rulesOf, scheduleText, withNext, withPlan,
+  type Agent, type AgentRules, type Billing, type Digest, type Every, type RuleKey, type Schedule,
+} from "./agentApi";
 
 const BOT = "M12 8V4H8M4 12a8 8 0 0 1 8-8M8 14h.01M16 14h.01M5 10h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z";
 const okMail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
@@ -28,20 +32,46 @@ const fits = (f: BillFlow, cid: string) => (f.audience.mode === "all" ? true : f
 const TRIG_TXT: Record<string, string> = { billing_day: "On billing day", issued: "When marked sent", before_due: "Before it's due", overdue: "When overdue" };
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const todayISO = () => iso(new Date());
-const tomorrowISO = () => { const d = new Date(); d.setDate(d.getDate() + 1); return iso(d); };
-/** The next date (today included) on weekday i (0 = Monday). */
-const nextDow = (i: number) => { const d = new Date(); d.setDate(d.getDate() + ((i - ((d.getDay() + 6) % 7) + 7) % 7)); return iso(d); };
 /** The next date (today included) on day n of the month. */
 const nextDom = (n: number) => { const d = new Date(); if (d.getDate() > n) d.setMonth(d.getMonth() + 1, 1); d.setDate(n); return iso(d); };
 const WD_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WD_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const MODES: [Schedule["mode"], string, string, string][] = [
-  ["manual", "When I ask", "Press Run in the app", I.play],
-  ["once", "Once", "On a day you pick", I.cal],
-  ["weekly", "Every week", "Same day and time", I.flow],
-  ["monthly", "Every month", "Same day of the month", I.cal],
-];
+
+const EVERY_TXT: [Every, string][] = [["daily", "Daily"], ["weekly", "Weekly"], ["biweekly", "Every 2 weeks"], ["monthly", "Monthly"]];
+const EVERY_IC: Record<Every, string> = {
+  daily: "M12 3v2M12 19v2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M3 12h2M19 12h2M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z",
+  weekly: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 14h8",
+  biweekly: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 14h3M13 14h3M8 18h3",
+  monthly: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 14v4",
+};
+const BILL_IC = "M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2zM8 8h8M8 12h8M8 16h5";
+const REVIEW_IC = "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9";
+
+/** "a · b · c" as separate pieces, so each one is translated on its own. */
+const dots = (t: string) => t.split(" · ").map((x, i) => <span key={i}>{i > 0 && <i className="agr-dot"> · </i>}<span>{x}</span></span>);
+
+/** A day of the month (1-28, or the last day when `last`), from a small calendar. */
+function DayPick({ value, onChange, last = true }: { value: number; onChange: (d: number) => void; last?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener("mousedown", off);
+    return () => window.removeEventListener("mousedown", off);
+  }, [open]);
+  return (
+    <span className="agr-dp" ref={ref}>
+      <button type="button" className={`agr-dp-b ${open ? "is-open" : ""}`} onClick={() => setOpen(!open)}><Ico d={I.cal} s={14} /><b>{!value ? "Last day" : `${ordinal(value)}`}</b><Ico d={I.down} s={13} /></button>
+      {open && (
+        <span className="agr-dp-m">
+          {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <button type="button" key={d} className={value === d ? "is-on" : ""} onClick={() => { onChange(d); setOpen(false); }}>{d}</button>)}
+          {last && <button type="button" className={`is-last ${!value ? "is-on" : ""}`} onClick={() => { onChange(0); setOpen(false); }}>Last day</button>}
+        </span>
+      )}
+    </span>
+  );
+}
 
 /** − value + : a number you nudge or type, with its unit. */
 export function Stepper({ value, onChange, min, max, step = 1, unit }: { value: number; onChange: (v: number) => void; min: number; max: number; step?: number; unit?: string }) {
@@ -83,6 +113,25 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [to, setTo] = useState("");
+  // billing day, the summaries, the preview on the right (step 5)
+  const bill: Billing = { ...BILLING_DEFAULT, ...(a.billing ?? {}) };
+  const reps: Digest[] = a.reports ?? [];
+  const setBill = (p: Partial<Billing>) => set({ billing: { ...bill, ...p } });
+  const setRep = (id: string, p: Partial<Digest>) => set({ reports: reps.map((r) => (r.id === id ? { ...r, ...p } : r)) });
+  const [pv, setPv] = useState<string>(() => (init.reports?.[0]?.id ?? "review"));
+  const [pvMail, setPvMail] = useState<{ subject: string; html: string } | { error: string } | null>(null);
+  const [pvBusy, setPvBusy] = useState(false);
+  const [pvH, setPvH] = useState(900);
+  // the e-mail is drawn at 680 px wide (as in a mail app) and scaled to the panel
+  const [pvK, setPvK] = useState(0.75);
+  const pvBox = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = pvBox.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setPvK(Math.min(1, el.clientWidth / 680)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [at]);
   // the editors from Billing › Workflows, on top
   const [editEnt, setEditEnt] = useState<Partial<Entity> | null>(null);
   const [editBp, setEditBp] = useState<Partial<Blueprint> | null>(null);
@@ -109,8 +158,9 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
       summary: box ? `${live.length} workflow${live.length === 1 ? "" : "s"} · ${box.email}` : `${live.length} workflow${live.length === 1 ? "" : "s"}`, done: !!box },
     { key: "rules", label: "The rules", icon: I.check, q: "What should the agent check?", hint: "Plain rules, the same every time — no AI. It flags what breaks them and proposes a fix; you decide what to fix, ignore or send.",
       summary: `${nOn} of ${RULE_META.length} rules on`, done: true },
-    { key: "report", label: "The report", icon: I.mail, q: "Who gets the report, and when?", hint: "The report comes to the app and by e-mail. The agent runs when you ask — and, if you like, on a date you set.",
-      summary: a.report_to.length ? `${a.report_to.length} recipient${a.report_to.length === 1 ? "" : "s"} · ${scheduleText(sched, nx)}` : "Not yet", done: a.report_to.length > 0 && schedOk },
+    { key: "report", label: "Billing & reports", icon: I.mail, q: "When do you bill, and what should reach you?", hint: "Your billing day, the month-end review and the summaries you want by e-mail. Plain figures from the app — no AI.",
+      summary: a.report_to.length ? dots([bill.on ? `Bills on the ${ordinal(bill.day)}` : null, sched.mode !== "manual" ? "review" : null, reps.filter((r) => r.on).length ? `${reps.filter((r) => r.on).length} summar${reps.filter((r) => r.on).length === 1 ? "y" : "ies"}` : null].filter(Boolean).join(" · ") || "Only when you ask") : "Not yet",
+      done: a.report_to.length > 0 && schedOk },
   ];
   const can = at === 0 ? !!ent : at === 1 ? !!bp : at === 2 ? !!box : at === 4 ? a.report_to.length > 0 && schedOk : true;
   const why = at === 0 ? "Pick or add a company" : at === 1 ? "Pick or design a blueprint" : at === 2 ? (boxes.length ? "Pick the mailbox" : "Connect a mailbox in Settings › Integrations") : at === 4 ? (!a.report_to.length ? "Add who gets the report" : "Pick a date in the future") : null;
@@ -121,7 +171,8 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
       if (ent && !ent.is_default) await makeDefault("base_billing_entities", ent.id).catch(() => {});
       if (bp && !bp.is_default) await makeDefault("base_billing_blueprints", bp.id).catch(() => {});
       const s = withNext(sched);
-      await onSave({ ...a, rules, schedule: s.schedule, next_run_at: s.next_run_at, enabled: true }, runNow);
+      const plan = withPlan(bill, reps);
+      await onSave({ ...a, rules, schedule: s.schedule, next_run_at: s.next_run_at, ...plan, enabled: true }, runNow);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
   const addTo = () => {
@@ -132,19 +183,68 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
   const setSched = (p: Partial<Schedule>) => set({ schedule: { ...sched, ...p } });
   // the schedule, in parts: day (once), weekday (weekly), day of the month (monthly), time
   const sAt = sched.at ? new Date(sched.at) : null;
-  const sDate = sched.at ? sched.at.slice(0, 10) : "";
   const sTime = sched.at ? sched.at.slice(11, 16) : "09:00";
-  const sDow = sAt ? (sAt.getDay() + 6) % 7 : -1;
   const sDom = sAt ? sAt.getDate() : -1;
-  const setAtParts = (d: string, t: string) => setSched({ at: `${d}T${t || "09:00"}` });
-  const pickMode = (m: Schedule["mode"]) => {
-    if (m === "manual") return setSched({ mode: m });
-    const t = sTime || "09:00";
-    const d = m === "weekly" ? nextDow(sDow >= 0 ? sDow : 0) : m === "monthly" ? nextDom(sDom > 0 && sDom <= 28 ? sDom : 1) : sDate && sDate >= todayISO() ? sDate : tomorrowISO();
-    setSched({ mode: m, at: `${d}T${t}` });
-  };
 
-  const side = (
+  // the review: monthly on a day, or only when you ask
+  const reviewOn = sched.mode !== "manual";
+  // by default a few days before billing day (billing on the 1st → the 26th)
+  const setReview = (on: boolean, d = sDom > 0 && sDom <= 28 ? sDom : bill.day > 3 ? bill.day - 3 : bill.day === 0 ? 25 : 26, t = sTime || "09:00") =>
+    setSched(on ? { mode: "monthly", at: `${nextDom(d)}T${t}` } : { mode: "manual" });
+  const addRep = (e: Every) => {
+    const tpl = DIGEST_TPL.find((x) => x.every === e)!;
+    const r: Digest = { id: `${e}-${Math.random().toString(36).slice(2, 7)}`, on: true, every: e, at: tpl.at, weekday: 0, day: 1 };
+    set({ reports: [...reps, r] }); setPv(r.id);
+  };
+  // the e-mail on the right, as it would arrive now (fetched a moment after a change)
+  const pvRep = reps.find((r) => r.id === pv) ?? null;
+  const pvKind: "review" | "billing" | "digest" = pvRep ? "digest" : pv === "billing" ? "billing" : "review";
+  const pvKey = JSON.stringify([pvKind, pvRep?.every ?? null, pvKind === "billing" || pvKind === "review" ? withPlan(bill, []).billing : null, pvKind !== "digest" ? a.rules : null, a.entity_id, a.blueprint_id]);
+  useEffect(() => {
+    if (at !== 4) return;
+    let live = true;
+    setPvBusy(true);
+    const t = window.setTimeout(async () => {
+      const plan = withPlan(bill, reps);
+      const pb = plan.billing.send === "approve" && pvKind === "billing" && plan.billing.next_at ? { ...plan.billing, approved: dayOf(plan.billing.next_at) } : plan.billing;
+      const r = await previewReport(pvKind, pvRep?.every ?? null, { rules, billing: pb, entity_id: a.entity_id, blueprint_id: a.blueprint_id, schedule: withNext(sched).schedule });
+      if (live) { setPvMail(r); setPvBusy(false); }
+    }, 350);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [pvKey, at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pvTitle = pvRep ? digestName(pvRep.every) : pvKind === "billing" ? "Billing day" : "Month-end review";
+  const pvWhen = pvRep ? everyText(pvRep) : pvKind === "billing" ? (bill.on ? `On the ${ordinal(bill.day)} at ${bill.at}` : "Off") : reviewOn ? scheduleText(sched, nx) : "When you press Run";
+  const preview = (
+    <div className="agr-pv">
+      <div className="agr-pv-h">
+        <span className="agr-pv-t"><small>How it arrives</small><b>{pvTitle}</b></span>
+        <span className="agr-pv-w"><Ico d={I.cal} s={13} />{dots(pvWhen)}</span>
+      </div>
+      <div className="agr-mail">
+        <div className="agr-mail-h">
+          <span className="agr-mail-av">{(box?.email ?? "A")[0]?.toUpperCase()}</span>
+          <span className="agr-mail-m">
+            <b className="notranslate">{box?.display_name || box?.email || "The agent's mailbox"}</b>
+            <small>To: <span className="notranslate">{a.report_to.join(", ") || "…"}</span></small>
+          </span>
+          {pvBusy && <span className="agr-mail-sp" aria-label="Loading" />}
+        </div>
+        <div className="agr-mail-s notranslate">{pvMail && "subject" in pvMail ? pvMail.subject : pvBusy ? "…" : ""}</div>
+        <div className="agr-mail-b" ref={pvBox}>
+          {pvMail && "html" in pvMail
+            ? <div className="agr-mail-f" style={{ height: pvH * pvK }}>
+                <iframe title="E-mail preview" className="notranslate" sandbox="allow-same-origin" srcDoc={pvMail.html} style={{ width: 680, height: pvH, transform: `scale(${pvK})` }}
+                  onLoad={(e) => { const d = (e.target as HTMLIFrameElement).contentDocument; if (d?.body) setPvH(Math.max(400, d.body.scrollHeight + 4)); }} />
+              </div>
+            : pvMail && "error" in pvMail ? <p className="agr-mail-err"><Ico d={I.alert} s={15} />{pvMail.error}</p>
+            : <span className="agr-mail-sk"><i /><i /><i /><i /></span>}
+        </div>
+      </div>
+      <p className="agr-pv-n"><Ico d={I.check} s={12} />Real figures from your drafts and invoices, checked with your rules — no AI, no tokens.</p>
+    </div>
+  );
+
+  const side = at === 4 ? preview : (
     <div className="ags-side">
       <span className="ags-side-bot"><Ico d={BOT} s={22} /></span>
       <b>Your billing agent</b>
@@ -162,7 +262,7 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
   return (
     <>
       <Wizard icon={BOT} eyebrow="Billing agent" title={<b>{exists ? "Agent settings" : "Set up your billing agent"}</b>} steps={steps} at={at} onAt={setAt} onClose={onClose}
-        canNext={can} why={can ? null : why} side={side} className="is-agent"
+        canNext={can} why={can ? null : why} side={side} className={`is-agent ${at === 4 ? "is-rep" : ""}`}
         foot={<>
           {err && <span className="gw-why is-err"><Ico d={I.alert} s={14} />{err}</span>}
           {exists && <button className="bf-btn" onClick={() => void finish(false)} disabled={busy || !can}>{busy ? "Saving…" : "Save"}</button>}
@@ -279,9 +379,9 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
           </div>
         )}
         {at === 4 && (
-          <div className="ags-col is-report">
-            <section className="ags-blk">
-              <div className="ags-blk-h"><span className="ags-blk-ic"><Ico d={I.mail} s={15} /></span><span><b>Who gets it</b><small>{`Sent from ${box?.email ?? "the agent's mailbox"} — and always in the app.`}</small></span></div>
+          <div className="ags-col is-report agr">
+            <section className="ags-blk agr-who">
+              <div className="ags-blk-h"><span className="ags-blk-ic"><Ico d={I.mail} s={15} /></span><span><b>Who gets them</b><small>{`From ${box?.email ?? "the agent's mailbox"} — and always in the app.`}</small></span></div>
               <div className="ags-to">
                 {a.report_to.map((m) => <span key={m} className="ags-chip"><span className="ags-chip-av">{m[0]?.toUpperCase()}</span>{m}<button onClick={() => set({ report_to: a.report_to.filter((x) => x !== m) })} aria-label="Remove"><Ico d={I.x} s={11} /></button></span>)}
                 <input value={to} placeholder={a.report_to.length ? "Add someone…" : "name@company.com"} onChange={(e) => setTo(e.target.value)}
@@ -289,38 +389,77 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
               </div>
               {meEmail && !a.report_to.includes(meEmail) && <button className="ags-ghost is-add" onClick={() => set({ report_to: [...a.report_to, meEmail] })}><Ico d={I.plus} s={12} />{`Add me (${meEmail})`}</button>}
             </section>
-            <section className="ags-blk">
-              <div className="ags-blk-h"><span className="ags-blk-ic"><Ico d={I.cal} s={15} /></span><span><b>When it runs</b><small>Besides every time you press Run in the app.</small></span></div>
-              <div className="ags-modes" role="radiogroup">
-                {MODES.map(([m, l, sub, ic]) => (
-                  <button key={m} role="radio" aria-checked={sched.mode === m} className={sched.mode === m ? "is-on" : ""} onClick={() => pickMode(m)}>
-                    <span className="ags-mode-ic"><Ico d={ic} s={15} /></span><b>{l}</b><small>{sub}</small><i className="ags-tick"><Ico d={I.check} s={11} /></i>
-                  </button>
-                ))}
+
+            {/* billing day */}
+            <section className={`agr-card is-bill ${pv === "billing" ? "is-pv" : ""} ${bill.on ? "" : "is-off"}`} onClick={() => setPv("billing")}>
+              <div className="agr-card-h">
+                <span className="agr-ic"><Ico d={BILL_IC} s={16} /></span>
+                <span className="agr-card-t"><b>Billing day</b><small>{bill.on ? dots(`On the ${ordinal(bill.day)} at ${bill.at} · ${bill.send === "auto" ? "goes out by itself" : bill.send === "approve" ? "goes out once you approve" : "you send them"}`) : "The day the invoices go out"}</small></span>
+                <button className={`ags-sw ${bill.on ? "is-on" : ""}`} role="switch" aria-checked={bill.on} aria-label="Billing day" onClick={(e) => { e.stopPropagation(); setBill({ on: !bill.on }); setPv("billing"); }}><i /></button>
               </div>
-              {sched.mode !== "manual" && (
-                <div className="ags-when">
-                  {sched.mode === "once" && (
-                    <div className="ags-when-r"><span>Day</span><DatePicker value={sDate} onChange={(d) => setAtParts(d, sTime)} minDate={todayISO()} placeholder="Pick a day" /></div>
-                  )}
-                  {sched.mode === "weekly" && (
-                    <div className="ags-when-r"><span>Day</span>
-                      <div className="ags-days">{WD_SHORT.map((w, i) => <button key={w} className={sDow === i ? "is-on" : ""} onClick={() => setAtParts(nextDow(i), sTime)} aria-label={WD_LONG[i]}>{w}</button>)}</div>
+              {bill.on && (
+                <div className="agr-card-b" onClick={(e) => e.stopPropagation()}>
+                  <div className="agr-r"><span>Day</span><DayPick value={bill.day} onChange={(d) => setBill({ day: d })} /><TimePicker value={bill.at} onChange={(t) => setBill({ at: t })} step={15} quick={["08:00", "09:00", "12:00"]} ariaLabel="Time" /></div>
+                  <div className="agr-r is-top"><span>That day</span>
+                    <div className="agr-opts" role="radiogroup">
+                      {([["approve", "Sends once I approve", "The review asks you; nothing goes out until you say so", I.check], ["auto", "Sends by itself", "Every draft with nothing to review goes out", I.send], ["off", "I send them", "Nothing goes out by itself — only a reminder", I.mail]] as const).map(([k, t, d, ic]) => (
+                        <button key={k} role="radio" aria-checked={bill.send === k} className={bill.send === k ? "is-on" : ""} onClick={() => setBill({ send: k })}>
+                          <i><Ico d={ic} s={14} /></i><span><b>{t}</b><small>{d}</small></span>
+                        </button>
+                      ))}
                     </div>
-                  )}
-                  {sched.mode === "monthly" && (
-                    <div className="ags-when-r is-top"><span>Day of the month</span>
-                      <div className="ags-dom">{Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <button key={d} className={sDom === d ? "is-on" : ""} onClick={() => setAtParts(nextDom(d), sTime)}>{d}</button>)}</div>
-                    </div>
-                  )}
-                  <div className="ags-when-r"><span>Time</span><TimePicker value={sTime} onChange={(t) => setAtParts(sDate || todayISO(), t)} step={15} quick={["08:00", "09:00", "12:00", "18:00"]} ariaLabel="Time" /></div>
-                  <div className={`ags-next ${schedOk ? "" : "is-warn"}`}>
-                    <Ico d={schedOk ? I.cal : I.alert} s={15} />
-                    {schedOk && nx ? <span>Next report <b>{new Date(nx).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</b></span> : <span>That moment has passed — pick a later one</span>}
                   </div>
+                  <p className="agr-note"><Ico d={I.alert} s={13} />Only drafts with nothing to review go out; the rest stay as drafts for you. You get an e-mail with what went out.</p>
                 </div>
               )}
             </section>
+
+            {/* the month-end review */}
+            <section className={`agr-card is-review ${pv === "review" ? "is-pv" : ""} ${reviewOn ? "" : "is-off"}`} onClick={() => setPv("review")}>
+              <div className="agr-card-h">
+                <span className="agr-ic"><Ico d={REVIEW_IC} s={16} /></span>
+                <span className="agr-card-t"><b>Month-end review</b><small>{reviewOn ? dots(`${scheduleText(sched, nx)}${bill.on && bill.send === "approve" ? " · you approve billing day from it" : ""}`) : "Every draft checked with your rules, before billing day"}</small></span>
+                <button className={`ags-sw ${reviewOn ? "is-on" : ""}`} role="switch" aria-checked={reviewOn} aria-label="Month-end review" onClick={(e) => { e.stopPropagation(); setReview(!reviewOn); setPv("review"); }}><i /></button>
+              </div>
+              {reviewOn && (
+                <div className="agr-card-b" onClick={(e) => e.stopPropagation()}>
+                  <div className="agr-r"><span>Day</span><DayPick value={sDom > 0 ? sDom : 1} last={false} onChange={(d) => setReview(true, d)} /><TimePicker value={sTime} onChange={(t) => setReview(true, sDom > 0 ? sDom : 1, t)} step={15} quick={["08:00", "09:00", "12:00"]} ariaLabel="Time" /></div>
+                  {bill.on && sDom > 0 && (sDom === bill.day || (bill.day === 0 && sDom === 28)) && <p className="agr-note is-warn"><Ico d={I.alert} s={13} />{`It comes on billing day itself (the ${ordinal(bill.day)}) — set it a few days before, so you have time to approve.`}</p>}
+                </div>
+              )}
+            </section>
+
+            {/* the summaries */}
+            <div className="ags-sub agr-sub"><b>Summaries</b><small>What you invoiced, the month so far, the drafts, billing day and what's overdue.</small></div>
+            {reps.map((r) => (
+              <section key={r.id} className={`agr-card is-dig ${pv === r.id ? "is-pv" : ""} ${r.on ? "" : "is-off"}`} onClick={() => setPv(r.id)}>
+                <div className="agr-card-h">
+                  <span className="agr-ic"><Ico d={EVERY_IC[r.every]} s={16} /></span>
+                  <span className="agr-card-t"><b>{digestName(r.every)}</b><small>{r.on ? everyText(r) : "Off"}</small></span>
+                  <button className="agr-x" aria-label="Remove" title="Remove" onClick={(e) => { e.stopPropagation(); set({ reports: reps.filter((x) => x.id !== r.id) }); if (pv === r.id) setPv("review"); }}><Ico d={I.x} s={13} /></button>
+                  <button className={`ags-sw ${r.on ? "is-on" : ""}`} role="switch" aria-checked={r.on} aria-label={digestName(r.every)} onClick={(e) => { e.stopPropagation(); setRep(r.id, { on: !r.on }); setPv(r.id); }}><i /></button>
+                </div>
+                {r.on && pv === r.id && (
+                  <div className="agr-card-b" onClick={(e) => e.stopPropagation()}>
+                    <div className="agr-seg" role="radiogroup">{EVERY_TXT.map(([e, l]) => <button key={e} role="radio" aria-checked={r.every === e} className={r.every === e ? "is-on" : ""} onClick={() => setRep(r.id, { every: e })}>{l}</button>)}</div>
+                    {(r.every === "weekly" || r.every === "biweekly") && (
+                      <div className="agr-r"><span>Day</span><div className="ags-days">{WD_SHORT.map((w, i) => <button key={w} className={r.weekday === i ? "is-on" : ""} onClick={() => setRep(r.id, { weekday: i })} aria-label={WD_LONG[i]}>{w}</button>)}</div></div>
+                    )}
+                    {r.every === "monthly" && <div className="agr-r"><span>Day</span><DayPick value={r.day} onChange={(d) => setRep(r.id, { day: d })} /></div>}
+                    <div className="agr-r"><span>Time of day</span><TimePicker value={r.at} onChange={(t) => setRep(r.id, { at: t })} step={15} quick={["07:00", "08:00", "09:00", "18:00"]} ariaLabel="Time" /></div>
+                  </div>
+                )}
+              </section>
+            ))}
+            <div className="agr-tpl">
+              {DIGEST_TPL.filter((t) => !reps.some((r) => r.every === t.every)).map((t) => (
+                <button key={t.every} className="agr-tpl-c" onClick={() => addRep(t.every)}>
+                  <span className="agr-ic is-ghost"><Ico d={EVERY_IC[t.every]} s={15} /></span>
+                  <span><b>{t.t}</b><small>{t.d}</small></span>
+                  <i><Ico d={I.plus} s={13} /></i>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </Wizard>

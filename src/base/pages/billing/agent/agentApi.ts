@@ -65,8 +65,64 @@ export interface Schedule { mode: "manual" | "once" | "weekly" | "monthly"; at?:
 export interface Agent {
   tenant_id?: string; enabled: boolean; entity_id: string | null; blueprint_id: string | null; sender_account: string | null; report_to: string[];
   rules: Partial<Record<RuleKey, Partial<RuleCfg>>>; schedule: Schedule; next_run_at: string | null; ignored: { invoice_id: string; rule: string }[]; last_run_at: string | null;
+  /** SQL 178: billing day, the summary e-mails, and when the cron next has something to do for them */
+  billing?: Billing; reports?: Digest[]; due_at?: string | null;
 }
 export const AGENT_EMPTY: Agent = { enabled: false, entity_id: null, blueprint_id: null, sender_account: null, report_to: [], rules: {}, schedule: { mode: "manual" }, next_run_at: null, ignored: [], last_run_at: null };
+
+/* ---------- BASE 2026-12-02 · billing day and summary e-mails (SQL 178) — plain figures, no AI ---------- */
+export type Every = "daily" | "weekly" | "biweekly" | "monthly";
+/** A summary e-mail. weekday: 0 = Monday (weekly / every two weeks); day: 1-28, 0 = the last day (monthly). */
+export interface Digest { id: string; on: boolean; every: Every; at: string; weekday: number; day: number; next_at?: string | null }
+/** Billing day: the drafts with nothing to review go out — never ("off"), once you approve that date, or by themselves. */
+export interface Billing {
+  on: boolean; day: number; at: string; send: "off" | "approve" | "auto";
+  /** the billing date you approved; the last one that ran; one that waited for you; one half sent (server) */
+  approved?: string | null; last?: string | null; waiting?: string | null; cont?: unknown; next_at?: string | null;
+}
+export const BILLING_DEFAULT: Billing = { on: false, day: 1, at: "09:00", send: "approve" };
+export const DIGEST_TPL: { every: Every; t: string; d: string; at: string }[] = [
+  { every: "daily", t: "Daily summary", d: "Every morning: what went out yesterday, the month so far, the drafts and what already looks off.", at: "08:00" },
+  { every: "weekly", t: "Weekly summary", d: "Once a week: the last 7 days invoiced, the month so far, billing day and what's overdue.", at: "08:00" },
+  { every: "biweekly", t: "Every two weeks", d: "The last 14 days, the month so far and the drafts waiting.", at: "08:00" },
+  { every: "monthly", t: "Monthly summary", d: "Once a month: the last 30 days, what's waiting and what's overdue.", at: "08:00" },
+];
+export const digestName = (e: Every) => DIGEST_TPL.find((x) => x.every === e)?.t ?? "Summary";
+const WD_L = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const ordinal = (d: number) => (!d ? "last day" : `${d}${[, "st", "nd", "rd"][d % 10 > 3 || [11, 12, 13].includes(d) ? 0 : d % 10] ?? "th"}`);
+export function everyText(r: Pick<Digest, "every" | "at" | "weekday" | "day">): string {
+  if (r.every === "daily") return `Every day at ${r.at}`;
+  if (r.every === "weekly") return `Every ${WD_L[r.weekday] ?? "Monday"} at ${r.at}`;
+  if (r.every === "biweekly") return `Every other ${WD_L[r.weekday] ?? "Monday"} at ${r.at}`;
+  return `Every month on the ${ordinal(r.day)} at ${r.at}`;
+}
+/** The next moment (local time) a repeating time comes, after `from`. */
+export function firstAt(every: Every, at: string, weekday: number, day: number, from = new Date()): string {
+  const [h, m] = (at || "09:00").split(":").map(Number);
+  const t = new Date(from); t.setSeconds(0, 0); t.setHours(h || 0, m || 0);
+  const onDay = (x: Date) => { const last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); x.setDate(!day ? last : Math.min(day, last)); };
+  if (every === "daily") { if (t <= from) t.setDate(t.getDate() + 1); }
+  else if (every === "weekly" || every === "biweekly") { t.setDate(t.getDate() + ((weekday - ((t.getDay() + 6) % 7) + 7) % 7)); if (t <= from) t.setDate(t.getDate() + 7); }
+  else { onDay(t); if (t <= from) { t.setDate(1); t.setMonth(t.getMonth() + 1); onDay(t); } }
+  return t.toISOString();
+}
+/** Billing day and the summaries with their next moment, and the agent's due_at (what the cron looks at). */
+export function withPlan(b: Billing, reports: Digest[]): { billing: Billing; reports: Digest[]; due_at: string | null } {
+  const billing: Billing = { ...b, next_at: b.on ? firstAt("monthly", b.at, 0, b.day) : null };
+  const rs = reports.map((r) => ({ ...r, next_at: r.on ? firstAt(r.every, r.at, r.weekday, r.day) : null }));
+  const xs = [billing.next_at, ...rs.map((r) => r.next_at)].filter(Boolean).map((x) => Date.parse(x as string));
+  return { billing, reports: rs, due_at: xs.length ? new Date(Math.min(...xs)).toISOString() : null };
+}
+/** The local date (YYYY-MM-DD) of a moment. */
+export const dayOf = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** The e-mail a report would send now, with the company's real figures (nothing is sent). */
+export async function previewReport(kind: "review" | "billing" | "digest", every: Every | null, agent: Partial<Agent>): Promise<{ subject: string; html: string } | { error: string }> {
+  const { data, error } = await supabase.functions.invoke("billing-flows", { body: { action: "agent_preview", kind, every, agent } });
+  if (!error && (data as any)?.html) return data as { subject: string; html: string };
+  try { const b = await (error as any)?.context?.json?.(); if (b?.error) return { error: String(b.error) }; } catch { /* not JSON */ }
+  const m = String((error as any)?.message ?? error ?? "");
+  return { error: /Unknown action|Failed to send|fetch|404|not found/i.test(m) || !m ? "The preview needs billing-flows deployed again." : m };
+}
 
 export async function loadAgent(): Promise<Agent | null> {
   const { data, error } = await supabase.from("base_billing_agent").select("*").maybeSingle();

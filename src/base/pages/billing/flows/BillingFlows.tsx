@@ -348,6 +348,9 @@ function Routing({ flows, clients, invoices, entOf, defEnt, boxes, siteOf }: {
 }) {
   const [all, setAll] = useState(false);
   const [q, setQ] = useState("");
+  // folded by default, remembered: it's a reference, not something to see every time
+  const [unfold, setUnfold] = useState(() => { try { return localStorage.getItem("bf.route.open") === "1"; } catch { return false; } });
+  const toggle = () => setUnfold((v) => { try { localStorage.setItem("bf.route.open", v ? "0" : "1"); } catch { /* private mode */ } return !v; });
   const live = flows.filter((f) => f.status !== "paused");
   const fitsC = (f: BillFlow, cid: string) => (f.audience.mode === "all" ? true : f.audience.mode === "only" ? f.audience.client_ids.includes(cid) : !f.audience.client_ids.includes(cid));
   const billed = useMemo(() => new Set((invoices ?? []).map((i) => i.client_id).filter(Boolean) as string[]), [invoices]);
@@ -364,16 +367,20 @@ function Routing({ flows, clients, invoices, entOf, defEnt, boxes, siteOf }: {
     }), [clients, all, billed, q, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const none = rows.filter((r) => !r.main).length;
   return (
-    <section className="bf-card bf-route">
+    <section className={`bf-card bf-route ${unfold ? "is-open" : "is-folded"}`}>
       <header className="bf-card-h">
-        <div><b>Who gets what</b><small>{none ? <><em className="is-warn">{none} client{none === 1 ? "" : "s"}</em> not covered by a workflow — their invoices stay for you to send.</> : "Every client below is covered by a workflow."}</small></div>
+        <button className="bf-fold" onClick={toggle} aria-expanded={unfold} aria-label={unfold ? "Fold" : "Unfold"}><Ico d={I.down} s={15} /></button>
+        <div className="bf-fold-t" onClick={toggle}><b>Who gets what</b><small>{none ? <><em className="is-warn">{none} client{none === 1 ? "" : "s"}</em> not covered by a workflow — their invoices stay for you to send.</> : "Every client below is covered by a workflow."}</small></div>
         <span className="bf-sp" />
+        {unfold && <>
         <label className="bf-q"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a client…" /></label>
         <div className="bf-mini-seg">
           <button className={!all ? "is-on" : ""} onClick={() => setAll(false)}>Invoiced</button>
           <button className={all ? "is-on" : ""} onClick={() => setAll(true)}>All clients</button>
         </div>
+        </>}
       </header>
+      <div className="bf-fold-w" inert={!unfold}><div>
       <div className="bf-route-head"><span>Client</span><span>Invoice goes out with</span><span>Issued by</span><span>From</span><span>Reminders</span></div>
       <div className="bf-route-body">
         {rows.length === 0 && <p className="bf-none">No clients to show.</p>}
@@ -391,6 +398,7 @@ function Routing({ flows, clients, invoices, entOf, defEnt, boxes, siteOf }: {
           );
         })}
       </div>
+      </div></div>
     </section>
   );
 }

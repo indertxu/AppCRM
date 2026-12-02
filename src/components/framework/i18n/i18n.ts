@@ -99,7 +99,14 @@ function build(en: { s: string[]; p: string[] }, tr: { s: (string | null)[]; p: 
     const parts = k.split(/\{(\d+)\}/);
     let src = "^";
     let n = 0;
-    parts.forEach((part, j) => { if (j % 2) { src += "([\\s\\S]*?)"; n++; } else src += esc(norm(part)).replace(/ /g, "\\s+"); });
+    // the text between the values keeps its spaces ("On {0}" needs one after "On": it isn't "Once…"); only the ends are trimmed
+    parts.forEach((part, j) => {
+      if (j % 2) { src += "([\\s\\S]*?)"; n++; return; }
+      let t = part.replace(/[\s\u00a0]+/g, " ");
+      if (j === 0) t = t.replace(/^ /, "");
+      if (j === parts.length - 1) t = t.replace(/ $/, "");
+      src += esc(t).replace(/ /g, "\\s+");
+    });
     src += "$";
     let re: RegExp;
     try { re = new RegExp(src); } catch { return; }
@@ -124,9 +131,16 @@ export function lookup(text: string, depth = 0): string | null {
   // a bullet in front or punctuation behind: translate what's in between
   const m = /^([·•–—\-(\s]*)(.*?)([\s:.…!?),]*)$/.exec(k);
   const trim = !!(m && (m[1] || m[3]) && m[2] && m[2] !== k);
+  // the ways to cut it: "Invoice no.:" is "Invoice no." + ":" — the longest known middle first
+  const cuts: [string, string, string][] = [];
   if (trim) {
-    const t = STR.get(m![2]);
-    if (t != null) out = m![1] + t + m![3];
+    const [, pre, body, post] = m!;
+    for (let j = 0; j <= pre.length; j++) for (let i = post.length; i >= 0; i--) {
+      const raw = pre.slice(j) + body + post.slice(0, i), mid = raw.trim();
+      const lead = raw.slice(0, raw.length - raw.trimStart().length), tail = raw.slice(raw.trimEnd().length);
+      if (mid && mid !== k && /[A-Za-z]/.test(mid)) cuts.push([pre.slice(0, j) + lead, mid, tail + post.slice(i)]);
+    }
+    for (const [a, mid, z] of cuts) { const t = STR.get(mid); if (t != null) { out = a + t + z; break; } }
   }
   // a date written by hand ("November 2026", "Nov 9 – 13, 2026", "Mon 16"): its month and day names
   if (out == null && DATEW.size) {
@@ -153,8 +167,7 @@ export function lookup(text: string, depth = 0): string | null {
   }
   // a bullet in front or punctuation behind, when no pattern covers the whole text: what's in between, as it would be alone
   if (out == null && trim && depth < 2) {
-    const t = lookup(m![2], depth + 1);
-    if (t != null) out = m![1] + t + m![3];
+    for (const [a, mid, z] of cuts) { const t = lookup(mid, depth + 1); if (t != null) { out = a + t + z; break; } }
   }
   // a number in front ("20 bills", "3 open"): the words after it
   if (out == null && depth < 2) {

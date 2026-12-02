@@ -1102,3 +1102,14 @@
 .bf-route .bf-route-row > .bf-ent { justify-self: center; }
 .bf-route .bf-route-row > .bf-rems { justify-content: center !important; }
 .bf-route .bf-route-row > .bf-ell { justify-self: stretch; }
+
+/* Who gets what: folds (BASE 2026-12-02) */
+.bf-route .bf-fold { width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: #f3f5f4; color: #6f7a75; cursor: pointer; transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s, color 0.2s; }
+.bf-route .bf-fold:hover { background: #e9eeeb; color: #0f1714; }
+.bf-route.is-folded .bf-fold { transform: rotate(-90deg); }
+.bf-route .bf-fold-t { cursor: pointer; min-width: 0; }
+.bf-route.is-folded .bf-card-h { padding-bottom: 16px; }
+.bf-fold-w { display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; transition: grid-template-rows 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bf-route.is-folded .bf-fold-w { grid-template-rows: minmax(0, 0fr); }
+.bf-fold-w > div { min-height: 0; transition: opacity 0.22s ease; }
+.bf-route.is-folded .bf-fold-w > div { opacity: 0; }

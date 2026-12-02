@@ -245,7 +245,7 @@ export function findingText(f: Finding, lang: "es" | "en"): string {
 }
 
 /** The styled report: figures, what needs you (by rule), the drafts with something to look at, a button to the agent. */
-export function reportHtml(o: { company: string; lang: "es" | "en"; summary: Summary; items: Item[]; url: string | null; when: string }): string {
+export function reportHtml(o: { company: string; lang: "es" | "en"; summary: Summary; items: Item[]; url: string | null; when: string; billing?: { date: string; send: string; approved: boolean } | null }): string {
   const { lang, summary: s } = o; const es = lang === "es";
   const T = (a: string, b: string) => (es ? a : b);
   const kpi = (label: string, v: string, tone: string) => `<td style="padding:0 5px"><div style="background:#fff;border:1px solid #e6ebe8;border-radius:14px;padding:14px 16px"><div style="font-size:11px;color:#6f7a75;text-transform:uppercase;letter-spacing:.06em">${label}</div><div style="font-size:22px;font-weight:700;color:${tone};margin-top:4px">${v}</div></div></td>`;
@@ -273,6 +273,10 @@ export function reportHtml(o: { company: string; lang: "es" | "en"; summary: Sum
     ${kpi(T("Listas", "Ready"), String(s.ready), "#0b7a52")}${kpi(T("Por revisar", "To review"), String(s.check), "#a66d00")}${kpi(T("Bloqueadas", "Blocked"), String(s.blocked), "#b23a20")}${kpi(T("Listas para enviar", "Ready to send"), eur(s.ready_total, lang), "#0f1714")}
   </tr></table>
 </td></tr>
+${o.billing && o.billing.send !== "off" ? `<tr><td style="background:${o.billing.send === "approve" && !o.billing.approved ? "#fdf3dc" : "#eef8d2"};padding:13px 28px;border-left:1px solid #e6ebe8;border-right:1px solid #e6ebe8;font-size:14px;color:${o.billing.send === "approve" && !o.billing.approved ? "#6b4a05" : "#2e450a"}">
+  <b>${T("Día de facturación", "Billing day")}: ${dmy(o.billing.date, lang)}.</b> ${o.billing.send === "auto" ? T(`Las ${s.ready} listas salen solas ese día; el resto se queda en borrador.`, `The ${s.ready} ready ones go out by themselves that day; the rest stay as drafts.`)
+    : o.billing.approved ? T(`Aprobado: las listas salen ese día.`, `Approved: the ready ones go out that day.`) : T(`Las ${s.ready} listas salen ese día cuando las apruebes en el agente.`, `The ${s.ready} ready ones go out that day once you approve them in the agent.`)}
+</td></tr>` : ""}
 <tr><td style="background:#fff;padding:22px 28px;border:1px solid #e6ebe8;border-top:0">
   ${rules.length ? `<div style="font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:#8b9590;font-weight:700;margin-bottom:6px">${T("Lo que necesita tu mirada", "What needs you")}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${ruleRows}</table>` : `<div style="font-size:15px;color:#0b7a52;font-weight:600">${T("Todo en orden: ningún borrador tiene nada que revisar.", "All clear: no draft has anything to review.")}</div>`}
@@ -298,4 +302,134 @@ export function nextRun(s: any, from: Date): string | null {
     else { const d = at.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + 1); t.setUTCDate(Math.min(d, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate())); }
   }
   return t.toISOString();
+}
+
+/* =====================================================================
+   BASE 2026-12-02 · billing day and summary reports (SQL 178). Plain figures, no AI.
+   ===================================================================== */
+export type Every = "daily" | "weekly" | "biweekly" | "monthly";
+const isoD = (d: Date) => d.toISOString().slice(0, 10);
+const addD = (s: string, n: number) => isoD(new Date(Date.parse(`${s}T12:00:00Z`) + n * 864e5));
+
+/** The next time after `iso` for a report / billing day repeating `every` (monthly: on `day`, 0 = the last day). */
+export function stepNext(iso: string, every: Every, day = 1): string {
+  const t = new Date(iso);
+  if (every === "daily") t.setUTCDate(t.getUTCDate() + 1);
+  else if (every === "weekly") t.setUTCDate(t.getUTCDate() + 7);
+  else if (every === "biweekly") t.setUTCDate(t.getUTCDate() + 14);
+  else {
+    const y = t.getUTCFullYear(), m = t.getUTCMonth() + 1;
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    t.setUTCFullYear(y, m, !day ? last : Math.min(day, last));
+  }
+  return t.toISOString();
+}
+/** `iso`, moved on until it's after `now`. */
+export function advance(iso: string, every: Every, day: number, now: Date): string {
+  let t = iso; let n = 0;
+  while (Date.parse(t) <= +now && n++ < 500) t = stepNext(t, every, day);
+  return t;
+}
+/** The days a summary covers, up to yesterday: one day, 7, 14 or 30. */
+export function windowOf(every: Every, today: string): { from: string; to: string } {
+  const n = every === "daily" ? 1 : every === "weekly" ? 7 : every === "biweekly" ? 14 : 30;
+  return { from: addD(today, -n), to: addD(today, -1) };
+}
+
+export type DigestData = {
+  every: Every; from: string; to: string;
+  sent: { number: string; client: string; amount: number; date: string }[];
+  month: { count: number; total: number };
+  drafts: Summary; items: Item[];
+  billing: { date: string | null; days: number | null; send: string };
+  overdue: { count: number; total: number; top: { number: string; client: string; amount: number; days: number }[] };
+};
+
+const shell = (o: { eyebrow: string; title: string; sub: string; body: string; foot: string }) => `<!doctype html><html><body style="margin:0;background:#f3f5f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f5f4;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%">
+<tr><td style="background:#0f1714;border-radius:20px 20px 0 0;padding:26px 28px">
+  <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#d6f46c;font-weight:700">${o.eyebrow}</div>
+  <div style="font-size:24px;font-weight:700;color:#fff;margin-top:6px">${o.title}</div>
+  <div style="font-size:13px;color:#a9b5af;margin-top:4px">${o.sub}</div>
+</td></tr>
+${o.body}
+<tr><td style="padding:14px 6px;font-size:11px;color:#9aa39f;text-align:center">${o.foot}</td></tr>
+</table></td></tr></table></body></html>`;
+const kpiCell = (label: string, v: string, sub: string, tone: string) => `<td style="padding:0 5px;width:25%;vertical-align:top"><div style="background:#fff;border:1px solid #e6ebe8;border-radius:14px;padding:14px 14px">
+  <div style="font-size:11px;color:#6f7a75;text-transform:uppercase;letter-spacing:.06em">${label}</div>
+  <div style="font-size:21px;font-weight:700;color:${tone};margin-top:4px;white-space:nowrap">${v}</div>${sub ? `<div style="font-size:12px;color:#8b9590;margin-top:2px">${sub}</div>` : ""}</div></td>`;
+const secT = (t: string, first = false) => `<div style="font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:#8b9590;font-weight:700;margin:${first ? 0 : 24}px 0 6px">${t}</div>`;
+const rowTd = "padding:10px 0;border-top:1px solid #eef1ef;";
+const btn = (url: string, t: string) => `<a href="${esc(url)}" style="display:inline-block;background:#0f1714;color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:13px 22px;border-radius:999px">${t} &nbsp;→</a>`;
+
+/** A summary e-mail: what was invoiced in the period, the month so far, the drafts and what already breaks a rule,
+ *  billing day, what's overdue. */
+export function digestHtml(o: { company: string; lang: "es" | "en"; url: string | null; d: DigestData }): { subject: string; html: string } {
+  const { lang, d } = o; const es = lang === "es";
+  const T = (a: string, b: string) => (es ? a : b);
+  const name = { daily: T("Resumen diario", "Daily summary"), weekly: T("Resumen semanal", "Weekly summary"), biweekly: T("Resumen quincenal", "Fortnightly summary"), monthly: T("Resumen mensual", "Monthly summary") }[d.every];
+  const period = d.from === d.to ? dmy(d.from, lang) : `${dmy(d.from, lang)} – ${dmy(d.to, lang)}`;
+  const sentTot = r2(d.sent.reduce((a, s) => a + s.amount, 0));
+  const s = d.drafts;
+  const bill = d.billing.date
+    ? kpiCell(T("Día de facturación", "Billing day"), d.billing.days === 0 ? T("Hoy", "Today") : d.billing.days === 1 ? T("Mañana", "Tomorrow") : T(`En ${d.billing.days} días`, `In ${d.billing.days} days`), dmy(d.billing.date, lang), "#0f1714")
+    : kpiCell(T("Día de facturación", "Billing day"), "—", T("Sin fijar", "Not set"), "#9aa39f");
+  const kpis = `<tr><td style="background:#f7f8f7;padding:18px 23px;border-left:1px solid #e6ebe8;border-right:1px solid #e6ebe8">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+    ${kpiCell(d.every === "daily" ? T("Facturado ayer", "Invoiced yesterday") : T("Facturado", "Invoiced"), eur(sentTot, lang), T(`${d.sent.length} facturas`, `${d.sent.length} invoices`), "#0b7a52")}
+    ${kpiCell(T("Este mes", "This month"), eur(d.month.total, lang), T(`${d.month.count} facturas`, `${d.month.count} invoices`), "#0f1714")}
+    ${kpiCell(T("Borradores", "Drafts"), eur(s.total, lang), T(`${s.drafts} · ${s.ready} listos`, `${s.drafts} · ${s.ready} ready`), "#0f1714")}
+    ${bill}
+  </tr></table></td></tr>`;
+  const sentRows = d.sent.slice(0, 8).map((x) => `<tr><td style="${rowTd}"><div style="font-size:14px;font-weight:600;color:#0f1714">${esc(x.client)}</div><div style="font-size:12px;color:#6f7a75">${esc(x.number)} · ${dmy(x.date, lang)}</div></td>
+    <td style="${rowTd}text-align:right;font-size:14px;font-weight:700;color:#0f1714;white-space:nowrap">${eur(x.amount, lang)}</td></tr>`).join("");
+  const rules = Object.entries(s.by_rule).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const ruleRows = rules.map(([r, n]) => `<tr><td style="${rowTd}font-size:14px;color:#0f1714">${esc(RULE_NAME[lang][r as RuleKey] ?? r)}</td>
+    <td style="${rowTd}font-size:14px;font-weight:700;text-align:right;color:#0f1714">${T(`${n} borrador${n === 1 ? "" : "es"}`, `${n} draft${n === 1 ? "" : "s"}`)}</td></tr>`).join("");
+  const odRows = d.overdue.top.slice(0, 5).map((x) => `<tr><td style="${rowTd}"><div style="font-size:14px;font-weight:600;color:#0f1714">${esc(x.client)}</div><div style="font-size:12px;color:#b23a20">${esc(x.number)} · ${T(`vencida hace ${x.days} días`, `${x.days} days overdue`)}</div></td>
+    <td style="${rowTd}text-align:right;font-size:14px;font-weight:700;color:#0f1714;white-space:nowrap">${eur(x.amount, lang)}</td></tr>`).join("");
+  const body = `${kpis}
+<tr><td style="background:#fff;padding:22px 28px;border:1px solid #e6ebe8;border-top:0;border-radius:0 0 20px 20px">
+  ${secT(d.every === "daily" ? T("Facturas enviadas ayer", "Invoices sent yesterday") : T("Facturas enviadas", "Invoices sent"), true)}
+  ${d.sent.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${sentRows}</table>${d.sent.length > 8 ? `<div style="font-size:12px;color:#8b9590;margin-top:8px">${T(`y ${d.sent.length - 8} más`, `and ${d.sent.length - 8} more`)}</div>` : ""}`
+    : `<div style="font-size:14px;color:#6f7a75">${T("Ninguna en este periodo.", "None in this period.")}</div>`}
+  ${secT(T("Lo que ya chirría en los borradores", "What already looks off in the drafts"))}
+  ${rules.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${ruleRows}</table>
+  <div style="font-size:12px;color:#8b9590;margin-top:8px">${T(`Con tus reglas, sin IA. ${s.fixable ? `El agente puede arreglar ${s.fixable} cosas.` : ""}`, `With your rules, no AI. ${s.fixable ? `The agent can fix ${s.fixable} things.` : ""}`)}</div>`
+    : `<div style="font-size:14px;color:#0b7a52;font-weight:600">${s.drafts ? T("Todo en orden: ningún borrador rompe tus reglas.", "All clear: no draft breaks your rules.") : T("No hay borradores todavía.", "No drafts yet.")}</div>`}
+  ${d.overdue.count ? `${secT(T(`Pendiente de cobro · ${d.overdue.count} vencidas · ${eur(d.overdue.total, lang)}`, `Waiting to be paid · ${d.overdue.count} overdue · ${eur(d.overdue.total, lang)}`))}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${odRows}</table>` : ""}
+  ${o.url ? `<div style="margin-top:26px">${btn(o.url, T("Abrir el agente", "Open the agent"))}</div>` : ""}
+</td></tr>`;
+  const html = shell({ eyebrow: `${T("Agente de facturación", "Billing agent")} · ${name}`, title: esc(o.company) || name, sub: `${period} · ${T(`${eur(sentTot, lang)} facturados`, `${eur(sentTot, lang)} invoiced`)}`, body,
+    foot: T("Informe automático con cifras de la app y tus reglas — sin IA. Nada se ha cambiado ni enviado.", "An automatic report with the app's figures and your rules — no AI. Nothing was changed or sent.") });
+  const subject = T(`${name} · ${eur(sentTot, lang)} facturados · ${s.drafts} borradores${rules.length ? ` · ${s.check + s.blocked} por revisar` : ""}`,
+    `${name} · ${eur(sentTot, lang)} invoiced · ${s.drafts} drafts${rules.length ? ` · ${s.check + s.blocked} to review` : ""}`);
+  return { subject, html };
+}
+
+export type BillingOut = { number: string; client: string; amount: number; ok: boolean; error: string | null };
+/** Billing day: what went out (by itself / approved), or that it's waiting for the approval; what stays to review. */
+export function billingHtml(o: { company: string; lang: "es" | "en"; url: string | null; date: string; send: "auto" | "approve" | "off"; approved: boolean; out: BillingOut[]; left: Summary }): { subject: string; html: string } {
+  const { lang } = o; const es = lang === "es";
+  const T = (a: string, b: string) => (es ? a : b);
+  const ok = o.out.filter((x) => x.ok), bad = o.out.filter((x) => !x.ok);
+  const tot = r2(ok.reduce((a, x) => a + x.amount, 0));
+  const waiting = o.send === "approve" && !o.approved;
+  const head = waiting
+    ? `<div style="background:#fdf3dc;border:1px solid #f1dfb0;border-radius:14px;padding:14px 16px;font-size:14px;color:#6b4a05"><b>${T("No se ha enviado nada.", "Nothing was sent.")}</b> ${T(`Hay ${o.left.ready} listas (${eur(o.left.ready_total, lang)}) esperando tu aprobación: apruébalas en el agente y salen en la próxima pasada.`, `${o.left.ready} are ready (${eur(o.left.ready_total, lang)}) and wait for your approval: approve them in the agent and they go out on the next pass.`)}</div>`
+    : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${kpiCell(T("Enviadas", "Sent"), String(ok.length), eur(tot, lang), "#0b7a52")}${kpiCell(T("Fallaron", "Failed"), String(bad.length), bad.length ? T("se reintentan", "tried again") : "", bad.length ? "#b23a20" : "#9aa39f")}${kpiCell(T("Por revisar", "To review"), String(o.left.check + o.left.blocked), T("se quedan en borrador", "stay as drafts"), "#a66d00")}</tr></table>`;
+  const rows = [...bad, ...ok].slice(0, 20).map((x) => `<tr><td style="${rowTd}"><div style="font-size:14px;font-weight:600;color:#0f1714">${esc(x.client)}</div><div style="font-size:12px;color:${x.ok ? "#6f7a75" : "#b23a20"}">${esc(x.number)}${x.ok ? "" : ` · ${esc(x.error ?? "")}`}</div></td>
+    <td style="${rowTd}text-align:right;font-size:14px;font-weight:700;color:#0f1714;white-space:nowrap">${eur(x.amount, lang)}</td></tr>`).join("");
+  const body = `<tr><td style="background:#fff;padding:22px 28px;border:1px solid #e6ebe8;border-top:0;border-radius:0 0 20px 20px">
+  ${head}
+  ${o.out.length ? `${secT(T("Lo que ha salido", "What went out"))}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>` : ""}
+  ${o.url ? `<div style="margin-top:26px">${btn(o.url, waiting ? T("Aprobar en el agente", "Approve in the agent") : T("Abrir el agente", "Open the agent"))}</div>` : ""}
+</td></tr>`;
+  const html = shell({ eyebrow: `${T("Agente de facturación", "Billing agent")} · ${T("Día de facturación", "Billing day")}`, title: esc(o.company) || T("Día de facturación", "Billing day"),
+    sub: `${dmy(o.date, lang)} · ${o.send === "auto" ? T("envío automático", "sent by itself") : T("con tu aprobación", "with your approval")}`, body,
+    foot: T("Solo salen los borradores sin nada que revisar; el resto se queda para ti.", "Only the drafts with nothing to review go out; the rest stay for you.") });
+  const subject = waiting ? T(`Día de facturación · ${o.left.ready} esperan tu aprobación`, `Billing day · ${o.left.ready} wait for your approval`)
+    : T(`Día de facturación · ${ok.length} enviadas (${eur(tot, lang)})${bad.length ? ` · ${bad.length} fallaron` : ""}`, `Billing day · ${ok.length} sent (${eur(tot, lang)})${bad.length ? ` · ${bad.length} failed` : ""}`);
+  return { subject, html };
 }
