@@ -53,6 +53,7 @@ import { NumInput } from "../../../framework/NumInput";
 import { CustomerSuccessPage } from "../../clients/ClientsPage";
 import { usePageAccess } from "../../../framework/pageAccess";
 import "./GrowthCs.css";
+import Clickstein from "./brain/Clickstein";
 
 type RowMode = "contact" | "company" | "deal";
 interface XRow { ctx: Ctx; key: string }
@@ -1267,7 +1268,7 @@ type MhTab = "overview" | "email" | "social" | "calendar" | "audiences" | "forms
 type MhTop = "overview" | "email" | "social" | "ads" | "landing";
 const TOP_OF: Record<MhTab, MhTop> = { overview: "overview", email: "email", audiences: "email", workflows: "email", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
 const TOP_FIRST: Record<MhTop, MhTab> = { overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
-type EmView = "campaigns" | "templates";
+type EmView = "campaigns" | "templates" | "brain";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
 interface CampAgg { total: number; sent: number; failed: number; opened: number; clicked: number; replied: number; bounced: number; unsub: number }
@@ -1323,7 +1324,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   const [tab, setTabRaw] = useState<MhTab>(() => (only ? only : urlParam("campaign") ? "email" : "overview"));
   const setTab = (t: MhTab) => { if (only) return; setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); sessionStorage.setItem(`mk-last-${TOP_OF[t]}`, t); } catch { /* private mode */ } };
   /** E-mail › Campaigns or Templates */
-  const [emView, setEmViewRaw] = useState<EmView>(() => { try { return sessionStorage.getItem("mk-email-view") === "templates" ? "templates" : "campaigns"; } catch { return "campaigns"; } });
+  const [emView, setEmViewRaw] = useState<EmView>(() => { try { const v = sessionStorage.getItem("mk-email-view"); return v === "templates" || v === "brain" ? v : "campaigns"; } catch { return "campaigns"; } });
   const setEmView = (v: EmView) => { setEmViewRaw(v); try { sessionStorage.setItem("mk-email-view", v); } catch { /* private mode */ } };
   const [missing, setMissing] = useState(false);
   const [hubMissing, setHubMissing] = useState(false);
@@ -1510,6 +1511,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
       { k: "templates", ico: MhIco.tpl, label: "Templates", hint: "Saved e-mails to start campaigns and workflows from", on: tab === "email" && emView === "templates", pick: () => { setEmView("templates"); go("email"); } },
       { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
       { k: "workflows", ico: MhIco.flow, label: "Workflows", hint: "Steps that start by themselves after an e-mail, a post or a form", count: flowsOn || undefined, on: tab === "workflows", pick: () => go("workflows") },
+      // BASE: the marketing brain (brain/Clickstein.tsx)
+      { k: "brain", ico: MhIco.spark, label: "Clickstein", hint: "AI: why campaigns win or flop — and your next campaign, built from what worked", on: tab === "email" && emView === "brain", pick: () => { setEmView("brain"); go("email"); } },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
       { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
@@ -1579,7 +1582,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
           : cs ? <CustomerSuccessPage embed={{ bar, onTemplates: () => { setEmView("templates"); go("email"); } }} />
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
-          : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab key={emView} x={ctx} view={emView} />)
+          : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : emView === "brain" ? <Clickstein x={ctx} onTemplates={() => setEmView("templates")} /> : <EmailTab key={emView} x={ctx} view={emView} />)
           : tab === "social" ? <SocialTab x={ctx} />
           : tab === "calendar" ? (only && camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <CalendarTab x={ctx} />)
           : !w || !eng ? <MkLoading /> : <AudiencesTab x={ctx} />}

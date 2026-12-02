@@ -14,6 +14,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
                                              → { observations, faithful, fresh, model }   Billing › blueprint "Improve with AI"
    POST { action: "invoice_review", invoices[], lang, issuer }
                                              → { summary, invoices[{ id, verdict, findings[{ text, fix? }] }], model }   Billing › To invoice › Send invoices
+   POST { action: "mk_brain", mode: "explain" | "plan", data, brief?, make?, use_history?, lang }
+                                             → explain: { headline, wins[], flops[], next[], watch[] } · plan: { plan }   Marketing › E-mail › Clickstein
    More actions (the features) are added here, each with its own prompt built on the server.
 
    Secrets: ANTHROPIC_API_KEY (required), AI_MODEL (optional, else ai_platform.default_model).
@@ -537,6 +539,164 @@ async function agentCommand(b: any, meter: Spend[]) {
   return { reply: rs(use.reply, 300), ops, model: out?.model ?? REVIEW_MODEL };
 }
 
+/* ---------------------------------------------------------------------
+   Feature: marketing_brain — Marketing › E-mail › Clickstein (BASE 2026-12-03).
+   mode "explain": the app has already measured the e-mail history (rates, drivers with lifts and sample sizes, best and
+     worst campaigns with flags, templates, audiences, segments, A/B tests, send times, workflows) → why winners win,
+     why flops flop, what to do next.  → { headline, wins[], flops[], next[], watch[] }
+   mode "plan": a brief ("a campaign to …"), what to make (campaign | template | audience), whether to learn from the
+     history, the company's catalogue (fields and exact values, lists, templates, senders) → a plan the app can create
+     as drafts: template, audience, campaign, follow-up workflow.  → { plan }
+   One call each, Sonnet by default (AI_MODEL_MARKETING); the long brief is cached.
+   --------------------------------------------------------------------- */
+const MK_MODEL = Deno.env.get("AI_MODEL_MARKETING") || "claude-sonnet-5-5";
+const MK_BRIEF = `You are Clickstein, the e-mail marketing brain inside Next, a business app (CRM, billing, marketing) used by B2B companies, mostly in Spain and Portugal. You work on numbers the app has already measured; you never see raw e-mails or people. Always answer with exactly one call to the tool you are given.
+
+HOW TO READ THE NUMBERS
+- Rates are per delivered e-mail (sent minus bounced): open, click, reply, unsubscribe; bounce is per sent.
+- "drivers" compare campaigns that have a feature with those that don't (lift in percentage points, n = campaigns, people = e-mails). Small n means a hint, not proof — say so.
+- "index" is a campaign's engagement against the company's average (100 = average; open + 3×click + 6×reply).
+- Follow-ups ("Re:", E2/E3, bumps to non-openers) are expected to open less: judge them by replies.
+- Client and investor e-mails (onboarding, renewals, account reviews) open far more than prospecting: never compare them as if they were the same audience.
+- A/B tests: trust a winner only when marked clear.
+
+EXPLAIN (tool "insight")
+- headline: one sentence, the single most useful truth about their e-mail.
+- wins / flops: 3–5 each. Each names a concrete cause (timing, subject style, audience fit, list quality, language, sequence position, offer, sender, fatigue…), with the evidence from the data (cite the figures and campaign / template / list names). Never invent a number.
+- next: 3–5 concrete actions: what to send, to whom (an existing list or a segment), when, which subject style, which follow-up.
+- watch: up to 3 risks (deliverability, unsubscribes, fatigue, data quality).
+
+PLAN (tool "plan")
+- Build what the user asked for so it has the best chance to work.
+- With history: choose day and time, audience, subject style, template structure and follow-ups that did best for similar goals and audiences, and avoid what failed. Every reasoning point cites its evidence. Without history: use sound B2B e-mail practice and say the plan is not based on their data.
+- Audience: reuse an existing list (by id) only when it fits the brief well; otherwise define a new dynamic list with conditions on the catalogue fields, values copied EXACTLY from the catalogue. Combine sensibly (e.g. position + sector + country). Avoid lists with high bounces unless the goal is to clean them.
+- Template: reuse an existing template (by id) only when it matches the brief closely; otherwise write a new one in the audience's language (Spanish for Spain, Portuguese for Portugal, English for the UK/Germany/France unless the catalogue says otherwise). Subject under 60 characters; merge tags allowed: {{first_name}}, {{company}}, {{position}}, {{city}} — nothing else. 2–3 short paragraphs, plain and specific, no hype, no ALL CAPS, no "!!". One call to action; its URL on the company's own site if you know it, else empty. "plain": true for short personal notes (follow-ups, bumps) — no button, reads like a 1:1 e-mail.
+- Campaign: a clear internal name, the subject and preheader, the day of the week and time (Madrid) to send, the sender e-mail from the list given (or null), 1–4 tags.
+- Workflow: when a follow-up helps, a trigger on the new campaign (opened / clicked / replied / not_opened with days) and up to 6 steps: e-mail (short, its own subject or a reply in the same thread), task for a person (title, due days), branch (wait days, then replied / opened / none paths, one level deep). use=false when no follow-up makes sense.
+- expected: realistic open / click / reply % for this plan given their history (or typical B2B figures without it).
+- Write every text the person will read in the language asked for, except e-mail content, which follows the audience's language.`;
+const MK_TPL_PROPS = {
+  mode: { type: "string", enum: ["reuse", "new"] },
+  template_id: { type: "string", description: "existing template id when mode is reuse" },
+  name: { type: "string" }, lang: { type: "string", enum: ["es", "en", "pt", "it", "de", "fr"] },
+  subject: { type: "string" }, preheader: { type: "string" }, kicker: { type: "string", description: "tiny label above the heading, may be empty" },
+  heading: { type: "string" }, paragraphs: { type: "array", items: { type: "string" }, maxItems: 4 },
+  cta_label: { type: "string" }, cta_url: { type: "string" }, plain: { type: "boolean" },
+};
+const MK_STEP = {
+  type: "object",
+  properties: {
+    type: { type: "string", enum: ["email", "task", "branch"] },
+    wait_days: { type: "number" }, subject: { type: "string" }, body: { type: "string", description: "email: 2–4 short sentences, may use the merge tags" },
+    thread: { type: "boolean", description: "email: a reply in the same thread as the e-mail before" },
+    title: { type: "string", description: "task title" }, due_days: { type: "number" }, days: { type: "number", description: "branch: days to wait for the e-mail before it" },
+    replied: { type: "array", items: { type: "object" } }, opened: { type: "array", items: { type: "object" } }, none: { type: "array", items: { type: "object" } },
+  },
+  required: ["type"],
+};
+const MK_PLAN_TOOL = {
+  name: "plan",
+  description: "The plan for the user's brief, ready to be created as drafts.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string" }, summary: { type: "string" }, used_history: { type: "boolean" },
+      reasoning: { type: "array", items: { type: "object", properties: { point: { type: "string" }, evidence: { type: "string" } }, required: ["point"] }, maxItems: 7 },
+      campaign: { type: "object", properties: { name: { type: "string" }, subject: { type: "string" }, preheader: { type: "string" }, send_day: { type: "string", enum: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+        send_time: { type: "string", description: "HH:MM, Madrid" }, sender: { type: ["string", "null"] }, tags: { type: "array", items: { type: "string" } } } },
+      template: { type: "object", properties: MK_TPL_PROPS },
+      audience: { type: "object", properties: {
+        mode: { type: "string", enum: ["reuse", "new"] }, list_id: { type: "string" }, name: { type: "string" }, description: { type: "string" },
+        entity: { type: "string", enum: ["contacts", "companies"] }, who: { type: "string", enum: ["all", "one"] },
+        conditions: { type: "array", items: { type: "object", properties: { field: { type: "string", enum: ["position", "sector", "country", "city", "language", "relationship", "source"] },
+          values: { type: "array", items: { type: "string" } } }, required: ["field", "values"] }, maxItems: 5 } } },
+      workflow: { type: "object", properties: { use: { type: "boolean" }, name: { type: "string" },
+        trigger: { type: "string", enum: ["opened", "clicked", "replied", "not_opened", "sent"] }, days: { type: "number" }, steps: { type: "array", items: MK_STEP, maxItems: 6 } } },
+      expected: { type: "object", properties: { open: { type: "number" }, click: { type: "number" }, reply: { type: "number" } } },
+      risks: { type: "array", items: { type: "string" }, maxItems: 4 },
+    },
+    required: ["title", "summary", "used_history", "reasoning"],
+  },
+};
+const MK_INSIGHT_TOOL = {
+  name: "insight",
+  description: "Why their e-mails win and flop, and what to do next.",
+  input_schema: {
+    type: "object",
+    properties: {
+      headline: { type: "string" },
+      wins: { type: "array", items: { type: "object", properties: { title: { type: "string" }, detail: { type: "string" }, evidence: { type: "string" } }, required: ["title", "detail"] }, maxItems: 5 },
+      flops: { type: "array", items: { type: "object", properties: { title: { type: "string" }, detail: { type: "string" }, evidence: { type: "string" } }, required: ["title", "detail"] }, maxItems: 5 },
+      next: { type: "array", items: { type: "object", properties: { action: { type: "string" }, why: { type: "string" } }, required: ["action"] }, maxItems: 5 },
+      watch: { type: "array", items: { type: "string" }, maxItems: 3 },
+    },
+    required: ["headline", "wins", "flops", "next"],
+  },
+};
+const MK_FIELDS = ["position", "sector", "country", "city", "language", "relationship", "source"];
+const mkNum = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : undefined; };
+const mkStep = (s: any, depth: number): any => {
+  const t = String(s?.type ?? "");
+  if (t === "email") return { type: "email", wait_days: mkNum(s.wait_days, 0, 60) ?? 2, subject: rs(s.subject, 120), body: String(s.body ?? "").trim().slice(0, 900), thread: !!s.thread };
+  if (t === "task") return { type: "task", wait_days: mkNum(s.wait_days, 0, 60) ?? 0, title: rs(s.title, 160) || "Follow up with {{full_name}}", due_days: mkNum(s.due_days, 0, 30) ?? 2 };
+  if (t === "branch" && depth === 0) {
+    const lane = (xs: unknown) => (Array.isArray(xs) ? xs : []).slice(0, 3).map((x) => mkStep(x, 1)).filter(Boolean);
+    return { type: "branch", days: mkNum(s.days, 1, 30) ?? 3, replied: lane(s.replied), opened: lane(s.opened), none: lane(s.none) };
+  }
+  return null;
+};
+async function mkBrain(b: any, meter: Spend[]) {
+  const lang = ({ es: "Spanish", pt: "Portuguese", de: "German", nl: "Dutch", fr: "French", it: "Italian" } as Record<string, string>)[String(b?.lang)] ?? "English";
+  const data = JSON.stringify(b?.data ?? {});
+  if (data.length > 90000) throw new Error("Too much history to send at once.");
+  const explain = b?.mode === "explain";
+  const tool = explain ? MK_INSIGHT_TOOL : MK_PLAN_TOOL;
+  const what = String(b?.make ?? "campaign");
+  const ask = explain
+    ? `Explain this e-mail history.`
+    : `Make: ${what === "template" ? "only the template (plus reasoning and expected)" : what === "audience" ? "only the audience (plus reasoning)" : "the full campaign: template, audience, campaign and, if useful, a follow-up workflow"}.\n` +
+      `Learn from the history: ${b?.use_history ? "yes — the history is in the data" : "no — ignore any history, use best practice"}.\nBrief: ${rs(b?.brief, 1200)}`;
+  const out = await claude(meter, {
+    model: MK_MODEL, max_tokens: explain ? 1800 : 2600,
+    system: [{ type: "text", text: MK_BRIEF, cache_control: { type: "ephemeral" } }],
+    tools: [tool], tool_choice: { type: "tool", name: tool.name },
+    messages: [{ role: "user", content: `Reply in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}.\nData: ${data}\n\n${ask}` }],
+  });
+  const u = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === tool.name)?.input;
+  if (!u) throw new Error("Clickstein didn't answer — try again.");
+  if (explain) {
+    const item = (x: any) => ({ title: rs(x?.title, 140), detail: rs(x?.detail, 420), evidence: rs(x?.evidence, 260) });
+    return {
+      headline: rs(u.headline, 240),
+      wins: (Array.isArray(u.wins) ? u.wins : []).slice(0, 5).map(item).filter((x: any) => x.title),
+      flops: (Array.isArray(u.flops) ? u.flops : []).slice(0, 5).map(item).filter((x: any) => x.title),
+      next: (Array.isArray(u.next) ? u.next : []).slice(0, 5).map((x: any) => ({ action: rs(x?.action, 300), why: rs(x?.why, 300) })).filter((x: any) => x.action),
+      watch: (Array.isArray(u.watch) ? u.watch : []).slice(0, 3).map((x: unknown) => rs(x, 240)).filter(Boolean),
+      model: out?.model ?? MK_MODEL,
+    };
+  }
+  const c = u.campaign ?? {}, t = u.template ?? {}, a = u.audience ?? {}, w = u.workflow ?? {};
+  const plan = {
+    title: rs(u.title, 120), summary: rs(u.summary, 400), used_history: !!u.used_history,
+    reasoning: (Array.isArray(u.reasoning) ? u.reasoning : []).slice(0, 7).map((x: any) => ({ point: rs(x?.point, 260), evidence: rs(x?.evidence, 260) })).filter((x: any) => x.point),
+    campaign: u.campaign ? { name: rs(c.name, 120), subject: rs(c.subject, 150), preheader: rs(c.preheader, 160), send_day: rs(c.send_day, 3), send_time: /^\d{1,2}:\d{2}$/.test(String(c.send_time ?? "")) ? String(c.send_time) : "09:30",
+      sender: c.sender ? rs(c.sender, 120) : null, tags: (Array.isArray(c.tags) ? c.tags : []).slice(0, 4).map((x: unknown) => rs(x, 30).toLowerCase()).filter(Boolean) } : null,
+    template: u.template ? { mode: t.mode === "reuse" && t.template_id ? "reuse" : "new", template_id: t.mode === "reuse" ? rs(t.template_id, 40) : undefined, name: rs(t.name, 120), lang: rs(t.lang, 2) || "es",
+      subject: rs(t.subject, 150), preheader: rs(t.preheader, 160), kicker: rs(t.kicker, 40), heading: rs(t.heading, 140),
+      paragraphs: (Array.isArray(t.paragraphs) ? t.paragraphs : []).slice(0, 4).map((x: unknown) => String(x ?? "").trim().slice(0, 700)).filter(Boolean),
+      cta_label: rs(t.cta_label, 40), cta_url: /^https?:\/\//.test(String(t.cta_url ?? "")) ? rs(t.cta_url, 300) : "", plain: !!t.plain } : null,
+    audience: u.audience ? { mode: a.mode === "reuse" && a.list_id ? "reuse" : "new", list_id: a.mode === "reuse" ? rs(a.list_id, 40) : undefined, name: rs(a.name, 120), description: rs(a.description, 240),
+      entity: a.entity === "companies" ? "companies" : "contacts", who: a.who === "one" ? "one" : "all",
+      conditions: (Array.isArray(a.conditions) ? a.conditions : []).slice(0, 5).filter((x: any) => MK_FIELDS.includes(String(x?.field)))
+        .map((x: any) => ({ field: String(x.field), values: (Array.isArray(x.values) ? x.values : []).slice(0, 30).map((v: unknown) => rs(v, 80)).filter(Boolean) })).filter((x: any) => x.values.length) } : null,
+    workflow: w && w.use ? { use: true, name: rs(w.name, 120), trigger: ["opened", "clicked", "replied", "not_opened", "sent"].includes(String(w.trigger)) ? String(w.trigger) : "not_opened",
+      days: mkNum(w.days, 1, 30) ?? 4, steps: (Array.isArray(w.steps) ? w.steps : []).slice(0, 6).map((s: any) => mkStep(s, 0)).filter(Boolean) } : { use: false },
+    expected: u.expected ? { open: mkNum(u.expected.open, 0, 100), click: mkNum(u.expected.click, 0, 100), reply: mkNum(u.expected.reply, 0, 100) } : null,
+    risks: (Array.isArray(u.risks) ? u.risks : []).slice(0, 4).map((x: unknown) => rs(x, 240)).filter(Boolean),
+  };
+  return { plan, model: out?.model ?? MK_MODEL };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -589,6 +749,10 @@ Deno.serve(async (req) => {
     if (action === "agent_command") {
       feature = "agent_command";
       return json(await agentCommand(b, meter));
+    }
+    if (action === "mk_brain") {
+      feature = "marketing_brain";
+      return json(await mkBrain(b, meter));
     }
     if (action === "blueprint_improve") {
       feature = "invoice_blueprint";
