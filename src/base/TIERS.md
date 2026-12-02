@@ -223,6 +223,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-02 · Base · Growth (Marketing) = Enterprise Marketing, ported 1:1
+- Asked: "the Growth page must be exactly the Marketing Enterprise page". Enterprise `src/components/pages/contacts/*` copied into `src/base/pages/growth/campaigns/*` with imports remapped; Base keeps its own spots.
+- files: campaigns/MarketingHub.tsx (= Enterprise ContactExport.tsx), AdsTab.tsx, AudiencesModern.css, MarketingCalendar.css (+ `.mkn-ico.is-ai`), MarketingOverview.css, exportCatalog.ts, forms/{MarketingForms.tsx, formsKit.tsx, FormView.css, NEW FormStudio.tsx/.css}, workflows/{MkWorkflows.tsx/.css, NEW WfJourney.tsx}; NEW campaigns/noDeals.ts; NEW src/base/framework/urlPanel.ts; NEW src/base/pages/companies/LushaProspect.*, LushaEnrich.*; REMOVED campaigns/SocialOne.css (nothing imported it).
+- Import map: website → Base growth/website; contactProfile → base/pages/contacts; salesReportEngine → reports/reportsEngine; DealKpis → campaigns/kpiStrip; SalesMultiFilter → base/framework/MultiFilter; framework/AppLayout → components/framework/PageCube; framework/* → base/framework/*; components/api/* stays shared.
+- Base has no deals: `noDeals.ts` gives empty trackings / pipelines / owners / potential totals, so the deal bits of Enterprise's hub show nothing.
+- Base spots kept in MarketingHub: `MarketingPage({ only, barSlot, calNav })` (Calendar page embeds the calendar tab), the "Customer success" button + `CustomerSuccessPage embed`, `useHomeLink("/growth")`, MkNewMenu "Plan posts with AI" when `calNav`.
+- Ads is now Enterprise's (sample wallet, store key `next-ads-ent-v1`). Forms use Enterprise's FormStudio: pictures need Enterprise's `sql/177_mk_form_assets.sql` (bucket `form-assets`) and the public page is the shared FormPublic (Enterprise's uncommitted change). Lusha import needs the shared `lusha` function.
+- Checked: Base-only tsc (13 pre-existing errors, none new), lightningcss on all CSS, harness screenshots of Overview, E-mail, Social, Ads, Forms, Customer success, New workflow, Lusha.
+
 ### 2026-12-02 11:25 · Base · AI: "the chat needs AI switched on" when the real problem is an ended session
 - Cause (from the logs): ai-gateway's `auth.getUser()` answered **Session not found** (auth 403 → the function's 401) for the user's browser since 10:03 UTC — the sign-in that token belongs to was ended elsewhere. Other functions only check the token's signature, so everything else kept working; `aiStatus()` read any error as "AI off". Brazo's AI is on (5 € limit, 0,02 € used).
 - `src/base/api/ai.ts`: `aiStatus()` on a 401 refreshes the session and asks again; if it's still 401 → `session: false`. `agent/BillingAgent.tsx`: the composer says "Your session has ended — sign in again to use the chat" (or "The AI isn't answering right now" for other errors) instead of "needs AI switched on".

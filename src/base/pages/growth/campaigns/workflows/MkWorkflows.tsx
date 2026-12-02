@@ -10,6 +10,7 @@
    every step a card on a rail, the days it happens on the rail, "+" between steps.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
 import { NumInput } from "../../../../framework/NumInput";
@@ -17,12 +18,17 @@ import { listEmployees, type Employee } from "../../../companies/companiesApi";
 import { ChipField, flowDays, dayText, type CsDayRange } from "../../../clients/CsFlow";
 import type { MailAcct } from "../../../../../components/api/marketingHub";
 import "./MkWorkflows.css";
+import WfJourney from "./WfJourney";
 
 /* ---------- the data ---------- */
 export type WfLane = "replied" | "opened" | "none";
 export interface WfNode {
   id: string; type: "email" | "branch" | "task" | "stop";
   template_id?: string; wait_days?: number;
+  /** e-mail: goes as a reply to the e-mail before it — same thread, "RE: <first subject>", the earlier ones quoted below */
+  thread?: boolean;
+  /** e-mail: never on a Saturday or Sunday — it moves to the Monday after */
+  weekdays?: boolean;
   days?: number; paths?: Partial<Record<WfLane, WfNode[]>>;
   title?: string; notes?: string; assign?: string; due_days?: number;
 }
@@ -38,6 +44,8 @@ export interface MkWorkflow {
   sender_account: string | null; from_address: string | null; owner_id: string | null;
   activated_at: string | null; last_run_at: string | null; last_error: string | null;
   created_by: string | null; created_at: string; updated_at: string;
+  /** the folder it sits in, in the list (173_mk_workflow_folders.sql); null = none */
+  folder?: string | null;
 }
 /** What the page around it already has (Marketing): passed in, nothing is read twice. */
 export interface WfWorld {
@@ -55,7 +63,18 @@ export interface WfWorld {
   onConnect: () => void;
 }
 interface Tpl { id: string; name: string; subject: string; updated_at: string }
-interface RunRow { workflow_id: string; status: string; node: string }
+interface RunRow { id?: string; workflow_id: string; status: string; node: string; name?: string | null; email?: string | null; updated_at?: string | null }
+/** Every row of a query, 1000 at a time: the API hands back at most 1000 rows per request, so one
+ *  big read silently cut the figures off (a workflow showed 0 e-mails though it had sent them all). */
+async function pageAll(q: () => any, page = 1000): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; ; from += page) {
+    const { data, error } = await q().range(from, from + page - 1);
+    if (error || !data) return out;
+    out.push(...data);
+    if (data.length < page) return out;
+  }
+}
 interface SendRow { workflow_id: string; wf_node: string | null; status: string; opened_at: string | null; clicked_at: string | null; replied_at: string | null }
 interface EvRow { id: string; workflow_id: string; run_id: string | null; node: string | null; kind: string; detail: any; created_at: string }
 
@@ -99,6 +118,11 @@ const P: Record<string, string> = {
   eyeoff: "M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10.6 10.6 0 0 0 5.4-1.6M9.9 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1",
   send: "M22 2 11 13M22 2l-7 20-4-9-9-4z", users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   warn: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", check: "M5 12.5l4.5 4.5L19 7.5",
+  copy: "M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9",
+  folder: "M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z",
+  folderPlus: "M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5zM12 10.5v6M9 13.5h6",
+  chev: "M9 6l6 6-6 6", arrow: "M5 12h14M13 6l6 6-6 6", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5", x: "M6 6l12 12M18 6L6 18",
+  pen: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
 };
 const Ico = ({ n, s = 16 }: { n: keyof typeof P; s?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
@@ -181,30 +205,34 @@ function notReady(wf: Pick<MkWorkflow, "trigger" | "flow" | "sender_account">, w
   return null;
 }
 
+/** "New workflow" from the page's Actions menu: the next time the list opens, it opens a new one */
+let wantNew = false;
+export const askNewWorkflow = () => { wantNew = true; };
+
 /* =====================================================================
    The list of workflows
    ===================================================================== */
-export default function MkWorkflows({ w, onBack }: { w: WfWorld; onBack: () => void }) {
+export default function MkWorkflows({ w, bar }: { w: WfWorld; /** kept for the callers; the list has no back button any more (the page's tabs are above it) */ onBack?: () => void; /** the page's bar: search, new folder and "New workflow" go there */ bar?: HTMLElement | null }) {
   const [rows, setRows] = useState<MkWorkflow[] | null>(null);
   const [missing, setMissing] = useState(false);
   const [tpls, setTpls] = useState<Tpl[]>([]);
   const [people, setPeople] = useState<Employee[]>([]);
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [sends, setSends] = useState<SendRow[]>([]);
-  const [open, setOpen] = useState<string | "new" | null>(() => { try { return sessionStorage.getItem("mk-wf-open"); } catch { return null; } });
+  const [open, setOpen] = useState<string | "new" | null>(() => { if (wantNew) { wantNew = false; return "new"; } try { return sessionStorage.getItem("mk-wf-open"); } catch { return null; } });
   const setOpenKeep = (v: string | "new" | null) => { setOpen(v); try { if (v && v !== "new") sessionStorage.setItem("mk-wf-open", v); else sessionStorage.removeItem("mk-wf-open"); } catch { /* private mode */ } };
   const load = async () => {
     const [wf, tp, rn, sd] = await Promise.all([
       supabase.from("mk_workflows").select("*").order("updated_at", { ascending: false }),
       supabase.from("mk_templates").select("id, name, subject, updated_at").order("name"),
-      supabase.from("mk_workflow_runs").select("workflow_id, status, node").range(0, 49999),
-      supabase.from("marketing_sends").select("workflow_id, wf_node, status, opened_at, clicked_at, replied_at").not("workflow_id", "is", null).range(0, 49999),
+      pageAll(() => supabase.from("mk_workflow_runs").select("id, workflow_id, status, node, name, email, updated_at").order("id")),
+      pageAll(() => supabase.from("marketing_sends").select("workflow_id, wf_node, status, opened_at, clicked_at, replied_at").not("workflow_id", "is", null).order("id")),
     ]);
     if (wf.error) { setMissing(MISSING.test(wf.error.message)); setRows([]); return; }
     setRows(((wf.data ?? []) as any[]).map((x) => ({ ...x, trigger: x.trigger ?? {}, flow: Array.isArray(x.flow) ? x.flow : [] })));
     setTpls((tp.data ?? []) as Tpl[]);
-    setRuns((rn.data ?? []) as RunRow[]);
-    setSends((sd.data ?? []) as SendRow[]);
+    setRuns(rn as RunRow[]);
+    setSends(sd as SendRow[]);
   };
   useEffect(() => { void load(); listEmployees().then(setPeople).catch(() => {}); }, []);
   const statsOf = (id: string) => {
@@ -218,54 +246,235 @@ export default function MkWorkflows({ w, onBack }: { w: WfWorld; onBack: () => v
       onBack={() => { setOpenKeep(null); void load(); }} onSaved={async (id) => { await load(); setOpenKeep(id); }} onDeleted={async () => { setOpenKeep(null); await load(); }} />;
   }
   const shown = rows ?? [];
+  return <WfList rows={shown} loading={rows === null} missing={missing} w={w} bar={bar} statsOf={statsOf} onOpen={(id) => setOpenKeep(id)} onReload={load} />;
+}
+
+/* ---------- the list: rows, in folders (SQL 173), the page's bar holds search · new folder · new workflow ---------- */
+const LS_WF_EMPTY = "mk-wf-folders-empty", LS_WF_SHUT = "mk-wf-folders-shut";
+const lsGet = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const lsPut = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+function WfList({ rows, loading, missing, w, bar, statsOf, onOpen, onReload }: {
+  rows: MkWorkflow[]; loading: boolean; missing: boolean; w: WfWorld; bar?: HTMLElement | null;
+  statsOf: (id: string) => { live: number; done: number; total: number; sent: number; opened: number; replied: number };
+  onOpen: (id: string | "new") => void; onReload: () => Promise<void>;
+}) {
+  const [q, setQ] = useState("");
+  const [moved, setMoved] = useState<Map<string, string | null>>(() => new Map());
+  const [empties, setEmptiesRaw] = useState<string[]>(() => lsGet(LS_WF_EMPTY));
+  const [shut, setShutRaw] = useState<Set<string>>(() => new Set(lsGet(LS_WF_SHUT)));
+  const setEmpties = (fn: (e: string[]) => string[]) => setEmptiesRaw((e) => { const n = fn(e); lsPut(LS_WF_EMPTY, n); return n; });
+  const setShut = (fn: (s: Set<string>) => Set<string>) => setShutRaw((s) => { const n = fn(s); lsPut(LS_WF_SHUT, [...n]); return n; });
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [ask, setAsk] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const all = useMemo(() => rows.map((x) => (moved.has(x.id) ? { ...x, folder: moved.get(x.id)! } : x)), [rows, moved]);
+  useEffect(() => { setMoved((m) => { if (!m.size) return m; const n = new Map(m); rows.forEach((x) => { if (n.has(x.id) && (x.folder ?? null) === n.get(x.id)) n.delete(x.id); }); return n.size === m.size ? m : n; }); }, [rows]);
+  const folders = useMemo(() => [...new Set([...all.map((x) => x.folder).filter((f): f is string => !!f), ...empties])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })), [all, empties]);
+  // close the row menu on a click elsewhere
+  useEffect(() => {
+    if (!menu) return;
+    const h = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.(".mkw-fmenu, .mkw-act-f")) setMenu(null); };
+    document.addEventListener("mousedown", h); return () => document.removeEventListener("mousedown", h);
+  }, [menu]);
+  const moveTo = async (ids: string[], folder: string | null) => {
+    if (!ids.length) return;
+    setErr(null);
+    setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.set(id, folder)); return n; });
+    if (folder) setShut((s0) => { if (!s0.has(folder)) return s0; const n = new Set(s0); n.delete(folder); return n; });
+    const { error } = await supabase.from("mk_workflows").update({ folder }).in("id", ids);
+    if (error) { setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.delete(id)); return n; }); setErr(/folder/.test(error.message) ? "Folders need 173_mk_workflow_folders.sql in Supabase." : error.message); }
+  };
+  const inFolder = (f: string) => all.filter((x) => x.folder === f).map((x) => x.id);
+  const renameFolder = (from: string, raw: string) => {
+    setRenaming(null);
+    const to = raw.trim().slice(0, 60);
+    if (!to || to === from) return;
+    setEmpties((e) => [...new Set(e.map((x) => (x === from ? to : x)))]);
+    setShut((s0) => { if (!s0.has(from)) return s0; const n = new Set(s0); n.delete(from); n.add(to); return n; });
+    void moveTo(inFolder(from), to);
+  };
+  const removeFolder = (f: string) => { setEmpties((e) => e.filter((x) => x !== f)); void moveTo(inFolder(f), null); };
+  const newFolder = () => { let n = "New folder", i = 2; while (folders.includes(n)) n = `New folder ${i++}`; setEmpties((e) => [...e, n]); setRenaming(n); };
+  const toggle = (f: string) => setShut((s0) => { const n = new Set(s0); if (n.has(f)) n.delete(f); else n.add(f); return n; });
+  const dropOn = (key: string) => ({
+    onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (over !== key) setOver(key); },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === key ? null : o)); },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const id = drag || e.dataTransfer.getData("text/plain"); setOver(null); setDrag(null);
+      const x = all.find((y) => y.id === id); const to = key || null;
+      if (x && (x.folder ?? null) !== to) void moveTo([id], to);
+    },
+  });
+  const duplicate = async (x: MkWorkflow) => {
+    setBusy(x.id);
+    const row = { name: `${(x.name || "").trim() || autoName(x, w)} (copy)`, trigger: x.trigger, flow: x.flow, sender_account: x.sender_account || null, from_address: x.from_address || null,
+      owner_id: x.owner_id || null, status: "draft", updated_at: new Date().toISOString(), ...(x.folder ? { folder: x.folder } : {}) };
+    const { error } = await supabase.from("mk_workflows").insert(row);
+    setBusy(null);
+    if (error) { setErr(error.message); return; }
+    w.toast("Copy made — a draft, switched off"); await onReload();
+  };
+  const del = async (x: MkWorkflow) => {
+    setAsk(null); setBusy(x.id);
+    const { error } = await supabase.from("mk_workflows").delete().eq("id", x.id);
+    setBusy(null);
+    if (error) { setErr(error.message); return; }
+    w.toast(`“${x.name || autoName(x, w)}” deleted`); await onReload();
+  };
+
+  const searching = !!q.trim();
+  const shownRows = all.filter((x) => !searching || norm(`${x.name || autoName(x, w)} ${triggerText(x.trigger, w)} ${x.folder ?? ""}`).includes(norm(q)));
+  const loose = shownRows.filter((x) => !x.folder);
+
+  const tools = (
+    <div className="em-tools wfl-tools">
+      <label className={`em-search ${q ? "has-q" : ""}`}>
+        <Ico n="search" s={15} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a workflow" />
+        {q && <button type="button" onClick={() => setQ("")} aria-label="Clear"><Ico n="x" s={13} /></button>}
+      </label>
+      <button type="button" className="mkw-barbtn" onClick={newFolder} disabled={missing} title="New folder — then drag workflows into it" aria-label="New folder"><Ico n="folderPlus" s={17} /></button>
+      <button type="button" className="em-new" onClick={() => onOpen("new")} disabled={missing} title="New workflow"><Ico n="plus" s={15} /><span>New workflow</span></button>
+    </div>
+  );
+
+  const row = (x: MkWorkflow, i: number) => {
+    const st = statsOf(x.id), c = countOf(x.flow);
+    return (
+      <div key={x.id} role="button" tabIndex={0} className={`wfl-row is-${x.status} ${drag === x.id ? "is-drag" : ""} ${menu === x.id || ask === x.id ? "is-hold" : ""}`} style={{ ["--i" as string]: Math.min(i, 14) } as CSSProperties}
+        draggable onDragStart={(e) => { setDrag(x.id); e.dataTransfer.setData("text/plain", x.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDrag(null); setOver(null); }}
+        onClick={() => onOpen(x.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(x.id); }}>
+        <span className="mkw-r-name">
+          <span className={`mkw-trig is-${x.trigger.kind ?? "none"}`}><Ico n={TRIG_ICO[x.trigger.kind ?? ""] ?? "bolt"} s={15} /></span>
+          <span><b title={x.name || autoName(x, w)}>{x.name || autoName(x, w)}</b><em title={triggerText(x.trigger, w)}>{triggerText(x.trigger, w)}</em></span>
+        </span>
+        <span className="mkw-r-st"><span className={`mkw-status is-${x.status}`}><i />{x.status === "active" ? "On" : x.status === "paused" ? "Paused" : "Draft"}</span></span>
+        <span className="mkw-r-steps">
+          {c.email > 0 && <em title={`${c.email} e-mail${c.email === 1 ? "" : "s"}`}><Ico n="mail" s={12} />{c.email}</em>}
+          {c.branch > 0 && <em title={`${c.branch} check${c.branch === 1 ? "" : "s"}`}><Ico n="split" s={12} />{c.branch}</em>}
+          {c.task > 0 && <em title={`${c.task} task${c.task === 1 ? "" : "s"}`}><Ico n="task" s={12} />{c.task}</em>}
+          {!x.flow.length && <span className="mkw-r-none">No steps</span>}
+        </span>
+        <span className="mkw-r-n">{st.live ? fmtN(st.live) : <i>—</i>}</span>
+        <span className="mkw-r-n">{st.sent ? fmtN(st.sent) : <i>—</i>}</span>
+        <span className="mkw-r-n">{st.sent ? pct(st.opened, st.sent) : <i>—</i>}</span>
+        <span className="mkw-r-n">{st.replied ? fmtN(st.replied) : <i>—</i>}</span>
+        <span className="mkw-r-acts" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {x.last_error && x.status === "active" && <span className="mkw-r-err" title={x.last_error}><Ico n="warn" s={14} /></span>}
+          {ask === x.id ? (
+            <span className="wfl-ask">
+              <span>{x.status === "active" ? "Delete? It stops." : "Delete it?"}</span>
+              <button type="button" className="is-yes" disabled={busy === x.id} onClick={() => void del(x)}>Delete</button>
+              <button type="button" onClick={() => setAsk(null)} aria-label="Keep it"><Ico n="x" s={12} /></button>
+            </span>
+          ) : (
+            <>
+              <span className="mkw-fwrap">
+                <button type="button" className={`mkw-act mkw-act-f ${x.folder ? "is-set" : ""}`} onClick={() => setMenu((m) => (m === x.id ? null : x.id))} title={x.folder ? `In “${x.folder}” — move it` : "Put it in a folder"} aria-label="Folder"><Ico n="folder" s={14} /></button>
+                {menu === x.id && (
+                  <WfFolderMenu value={x.folder ?? null} folders={folders} onPick={(f) => { setMenu(null); if ((x.folder ?? null) !== f) void moveTo([x.id], f); }} />
+                )}
+              </span>
+              <button type="button" className="mkw-act" onClick={() => void duplicate(x)} disabled={busy === x.id} title="Duplicate — a draft copy" aria-label="Duplicate"><Ico n="copy" s={14} /></button>
+              <button type="button" className="mkw-act is-del" onClick={() => setAsk(x.id)} title="Delete" aria-label="Delete"><Ico n="trash" s={14} /></button>
+            </>
+          )}
+          <i className="mkw-go"><Ico n="arrow" s={14} /></i>
+        </span>
+      </div>
+    );
+  };
+
   return (
     <section className="mkw">
-      <header className="mkw-head">
-        <button type="button" className="mkw-back" onClick={onBack} aria-label="Back to the overview"><Ico n="back" s={18} /></button>
-        <span className="mkw-head-ico"><Ico n="flow" s={20} /></span>
-        <div className="mkw-head-t"><h2>Workflows</h2><p>Steps that start by themselves when someone joins a list or submits a form</p></div>
-        <span className="mkw-sp" />
-        <button type="button" className="mkw-new" onClick={() => setOpenKeep("new")} disabled={missing}><Ico n="plus" s={15} />New workflow</button>
-      </header>
+      {bar ? createPortal(tools, bar) : null}
       {missing && <div className="mkw-note is-warn"><Ico n="warn" />Workflows need <b>149_mk_workflows.sql</b> in Supabase.</div>}
-      {rows === null ? <div className="mkw-loading"><i /><i /><i /></div> : !shown.length ? (
+      {err && <div className="mkw-note is-warn"><Ico n="warn" />{err}</div>}
+      {loading ? <div className="mkw-loading"><i /><i /><i /></div> : !rows.length ? (
         <div className="mkw-empty">
           <span className="mkw-empty-art"><Ico n="flow" s={30} /></span>
           <b>No workflows yet</b>
           <p>For example: when someone opens your newsletter, wait two days and send the case study; if they reply, give the sales team a task.</p>
-          {!missing && <button type="button" className="mkw-new" onClick={() => setOpenKeep("new")}><Ico n="plus" s={15} />Make the first one</button>}
+          {!missing && <button type="button" className="mkw-new" onClick={() => onOpen("new")}><Ico n="plus" s={15} />Make the first one</button>}
         </div>
       ) : (
-        <div className="mkw-grid">
-          {shown.map((x, i) => {
-            const st = statsOf(x.id), c = countOf(x.flow);
-            return (
-              <button type="button" key={x.id} className={`mkw-card is-${x.status}`} style={{ ["--i" as string]: i } as CSSProperties} onClick={() => setOpenKeep(x.id)}>
-                <span className="mkw-card-top">
-                  <span className={`mkw-trig is-${x.trigger.kind ?? "none"}`}><Ico n={TRIG_ICO[x.trigger.kind ?? ""] ?? "bolt"} s={15} /></span>
-                  <span className={`mkw-status is-${x.status}`}><i />{x.status === "active" ? "On" : x.status === "paused" ? "Paused" : "Draft"}</span>
-                </span>
-                <b className="mkw-card-name">{x.name || autoName(x, w)}</b>
-                <span className="mkw-card-when">{triggerText(x.trigger, w)}</span>
-                <span className="mkw-card-steps">
-                  {c.email > 0 && <em><Ico n="mail" s={12} />{c.email}</em>}
-                  {c.branch > 0 && <em><Ico n="split" s={12} />{c.branch}</em>}
-                  {c.task > 0 && <em><Ico n="task" s={12} />{c.task}</em>}
-                  {!x.flow.length && <em>No steps yet</em>}
-                </span>
-                <span className="mkw-card-figs">
-                  <span><b>{fmtN(st.live)}</b>in progress</span>
-                  <span><b>{fmtN(st.sent)}</b>e-mails</span>
-                  <span><b>{pct(st.opened, st.sent)}</b>opened</span>
-                  <span><b>{fmtN(st.replied)}</b>replies</span>
-                </span>
-                {x.last_error && x.status === "active" && <span className="mkw-card-err"><Ico n="warn" s={12} />{x.last_error}</span>}
-              </button>
-            );
-          })}
+        <div className={`wfl-list ${drag ? "is-dragging" : ""}`}>
+          <div className="wfl-row wfl-lh">
+            <span>Workflow</span><span>Status</span><span>Steps</span><span className="is-n">In progress</span><span className="is-n">E-mails</span><span className="is-n">Opened</span><span className="is-n">Replies</span><span />
+          </div>
+          <div className="wfl-lbody">
+            {folders.map((fd) => {
+              const inF = shownRows.filter((x) => x.folder === fd);
+              if (searching && !inF.length) return null;
+              const isShut = !searching && shut.has(fd);
+              const n = all.filter((x) => x.folder === fd).length;
+              return (
+                <div key={fd} className={`mkw-fold ${isShut ? "is-shut" : ""} ${over === fd ? "is-over" : ""}`} {...dropOn(fd)}>
+                  <div className="mkw-fold-h">
+                    {renaming === fd ? (
+                      <span className="mkw-fold-t is-edit">
+                        <span className="mkw-fold-ico"><Ico n="folder" s={15} /></span>
+                        <input autoFocus defaultValue={fd} maxLength={60} aria-label="Folder name" onFocus={(e) => e.currentTarget.select()}
+                          onBlur={(e) => renameFolder(fd, e.currentTarget.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = fd; e.currentTarget.blur(); } }} />
+                      </span>
+                    ) : (
+                      <button type="button" className="mkw-fold-t" onClick={() => toggle(fd)} onDoubleClick={() => setRenaming(fd)} aria-expanded={!isShut}>
+                        <span className="mkw-fold-chev"><Ico n="chev" s={12} /></span>
+                        <span className="mkw-fold-ico"><Ico n="folder" s={15} /></span>
+                        <b>{fd}</b><em>{n}</em>
+                      </button>
+                    )}
+                    {renaming !== fd && (
+                      <span className="mkw-fold-tools">
+                        <button type="button" onClick={() => setRenaming(fd)} title="Rename the folder" aria-label="Rename the folder"><Ico n="pen" s={13} /></button>
+                        <button type="button" onClick={() => removeFolder(fd)} title="Remove the folder — its workflows stay, outside any folder" aria-label="Remove the folder"><Ico n="x" s={13} /></button>
+                      </span>
+                    )}
+                  </div>
+                  {!isShut && (
+                    <div className="mkw-fold-b">
+                      {inF.length ? inF.map(row) : <p className="mkw-fold-empty">{drag ? "Drop it here" : "Empty — drag workflows here"}</p>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {folders.length > 0 && (loose.length > 0 || drag) && (
+              <div className={`mkw-loose ${over === "" ? "is-over" : ""}`} {...dropOn("")}>
+                <span className="mkw-loose-h">Not in a folder</span>
+                {loose.map(row)}
+                {!loose.length && <p className="mkw-fold-empty">Drop it here to take it out of its folder</p>}
+              </div>
+            )}
+            {!folders.length && loose.map(row)}
+            {searching && !shownRows.length && <div className="mkw-none"><Ico n="search" s={16} />Nothing matches “{q}”.</div>}
+          </div>
         </div>
       )}
     </section>
+  );
+}
+
+/** A workflow's folder: move it to another, out of any, or into a new one. */
+function WfFolderMenu({ value, folders, onPick }: { value: string | null; folders: string[]; onPick: (f: string | null) => void }) {
+  const [nw, setNw] = useState("");
+  return (
+    <div className="mkw-fmenu" role="menu">
+      <small>Move to</small>
+      <button type="button" className={!value ? "is-on" : ""} onClick={() => onPick(null)}><i className="is-none" /><span>No folder</span>{!value && <Ico n="check" s={14} />}</button>
+      {folders.map((f) => <button key={f} type="button" className={value === f ? "is-on" : ""} onClick={() => onPick(f)}><Ico n="folder" s={15} /><span>{f}</span>{value === f && <Ico n="check" s={14} />}</button>)}
+      <form onSubmit={(e) => { e.preventDefault(); const n = nw.trim().slice(0, 60); if (n) onPick(n); }}>
+        <input autoFocus value={nw} onChange={(e) => setNw(e.target.value)} placeholder="New folder…" aria-label="New folder name" />
+        <button type="submit" disabled={!nw.trim()} aria-label="Move to the new folder"><Ico n="plus" s={14} /></button>
+      </form>
+    </div>
   );
 }
 
@@ -279,6 +488,15 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
   const [d, setD] = useState(() => (wf ? { ...wf } : { ...blankWorkflow(w.meId), id: "", created_at: "", updated_at: "" } as MkWorkflow));
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  // a test: the e-mails to one address, seconds apart
+  const [testTo, setTestTo] = useState("");
+  const [testGap, setTestGap] = useState(10);
+  const [testLane, setTestLane] = useState<WfLane>("none");
+  const [testing, setTesting] = useState<{ until: number; n: number } | null>(null);
+  const [testRes, setTestRes] = useState<{ error?: string; gap?: number; results?: { step: number; subject: string | null; ok: boolean; error: string | null }[] } | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => { supabase.auth.getUser().then(({ data }) => setTestTo((v) => v || data.user?.email || "")); }, []);
+  useEffect(() => { if (!testing) return; const t = window.setInterval(() => setTick((x) => x + 1), 500); return () => clearInterval(t); }, [testing]);
   const [events, setEvents] = useState<EvRow[]>([]);
   const [askDel, setAskDel] = useState(false);
   const saved = useRef(JSON.stringify(wf ?? null));
@@ -301,6 +519,19 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
     const nx = { ...(res.data as any), trigger: (res.data as any).trigger ?? {}, flow: (res.data as any).flow ?? [] } as MkWorkflow;
     setD(nx); saved.current = JSON.stringify(nx);
     return nx.id;
+  };
+  /** A copy to build another workflow from: a draft, off, with nobody in it. */
+  const duplicate = async () => {
+    setBusy("dup");
+    const row = { name: `${(d.name || "").trim() || autoName(d, w)} (copy)`, trigger: d.trigger, flow: d.flow, sender_account: d.sender_account || null, from_address: d.from_address || null,
+      owner_id: d.owner_id || null, status: "draft", updated_at: new Date().toISOString() };
+    const res = await supabase.from("mk_workflows").insert(row).select("*").single();
+    setBusy(null);
+    if (res.error) { setMsg({ tone: "err", text: res.error.message }); return; }
+    const nx = { ...(res.data as any), trigger: (res.data as any).trigger ?? {}, flow: (res.data as any).flow ?? [] } as MkWorkflow;
+    setD(nx); saved.current = JSON.stringify(nx);
+    setMsg({ tone: "ok", text: "Copy made — a draft, switched off" });
+    await onSaved(nx.id);
   };
   const doSave = async () => { setBusy("save"); const id = await save(); setBusy(null); if (id) { setMsg({ tone: "ok", text: "Saved" }); await onSaved(id); } };
   const runNow = async (id: string) => {
@@ -339,7 +570,38 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
     return o;
   }, [sends, runs]);
   const live = runs.filter((r) => r.status === "active").length;
+  // the e-mail steps along the path a test follows, and whether there's a check to choose a lane for
+  const testSteps = useMemo(() => {
+    let n = 0, branch = false;
+    const go = (list: WfNode[]): boolean => {
+      for (const x of list) {
+        if (x.type === "stop") return true;
+        if (x.type === "email") n++;
+        if (x.type === "branch") { branch = true; const l = x.paths?.[testLane] ?? []; if (l.length && go(l)) return true; }
+      }
+      return false;
+    };
+    go(d.flow);
+    return { n, branch };
+  }, [d.flow, testLane]);
+  const runTest = async () => {
+    const to = testTo.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { setTestRes({ error: "Write the e-mail address to send the test to." }); return; }
+    if (!testSteps.n) { setTestRes({ error: "Add an e-mail step with a template first." }); return; }
+    const gap = Math.max(0, Math.min(120, testGap || 0));
+    const eff = testSteps.n > 1 && gap * (testSteps.n - 1) > 120 ? Math.floor(120 / (testSteps.n - 1)) : gap;
+    setTestRes(null); setTesting({ until: Date.now() + eff * Math.max(0, testSteps.n - 1) * 1000 + 3000, n: testSteps.n });
+    const { data, error } = await supabase.functions.invoke("marketing-hub", { body: { action: "wf_test", to, gap, lane: testLane, flow: d.flow,
+      sender_account: d.sender_account || null, from_address: d.from_address || null, name: (d.name || "").trim() || autoName(d, w) } });
+    setTesting(null);
+    if (error || (data as any)?.error) { setTestRes({ error: (data as any)?.error ?? error?.message ?? "The test couldn't run." }); return; }
+    setTestRes(data as any);
+  };
   const sent = sends.filter((s) => s.status === "sent");
+  // the canvas: the steps (to edit) or the journey (where everyone is)
+  const [view, setView] = useState<"steps" | "journey">(() => { try { return (sessionStorage.getItem("mk-wf-view") as "journey") || "steps"; } catch { return "steps"; } });
+  const pickView = (v: "steps" | "journey") => { setView(v); try { sessionStorage.setItem("mk-wf-view", v); } catch { /* private mode */ } };
+  const showJourney = view === "journey" && !!d.id;
 
   return (
     <section className="mkw is-ed">
@@ -353,6 +615,7 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
         {askDel ? (
           <span className="mkw-ask">Delete it?<button type="button" className="is-danger" onClick={() => void del()} disabled={!!busy}>Delete</button><button type="button" onClick={() => setAskDel(false)}>Keep</button></span>
         ) : <button type="button" className="mkw-ghost is-ico" onClick={() => setAskDel(true)} aria-label="Delete this workflow" title="Delete"><Ico n="trash" s={15} /></button>}
+        {d.id && <button type="button" className="mkw-ghost is-ico" onClick={() => void duplicate()} disabled={!!busy} aria-label="Duplicate this workflow" title="Duplicate — a copy to build another one from"><Ico n="copy" s={15} /></button>}
         {d.status === "active" && d.id && <button type="button" className="mkw-ghost" onClick={async () => { setBusy("run"); if (dirty) await save(); await runNow(d.id); setBusy(null); }} disabled={!!busy}><Ico n="bolt" s={14} />Run now</button>}
         <button type="button" className="mkw-ghost" onClick={() => void doSave()} disabled={!!busy || (!dirty && !!d.id)}>{busy === "save" ? "Saving…" : dirty || !d.id ? "Save" : "Saved"}</button>
         <button type="button" className={`mkw-switch ${d.status === "active" ? "is-on" : ""}`} onClick={() => void toggle()} disabled={!!busy}
@@ -361,7 +624,7 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
         </button>
       </header>
 
-      <div className="mkw-ed">
+      <div className={`mkw-ed ${showJourney ? "is-wide" : ""}`}>
         <aside className="mkw-side">
           <TriggerCard t={d.trigger} onChange={setTrig} w={w} />
           <div className="mkw-box">
@@ -373,6 +636,33 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
               ]} />
             {!w.outlookMail && !w.accounts.length && <button type="button" className="mkw-link" onClick={w.onConnect}>Connect Gmail, Outlook or IONOS →</button>}
             <input className="mkw-in" value={d.from_address ?? ""} onChange={(e) => set({ from_address: e.target.value })} placeholder="Another address of that mailbox (optional)" />
+          </div>
+          <div className="mkw-box is-test">
+            <span className="mkw-box-k"><Ico n="bolt" s={14} />Test it</span>
+            <p className="mkw-hint">Every e-mail of this workflow to one address, seconds apart instead of days — as it is now, saved or not.</p>
+            <input className="mkw-in" type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="Send the test to…" aria-label="Test address" />
+            <span className="mkw-test-gap">
+              <NumInput type="number" min={0} max={120} value={testGap} onChange={(e) => setTestGap(Math.max(0, Math.min(120, Number(e.target.value) || 0)))} aria-label="Seconds between e-mails" />
+              seconds between e-mails
+            </span>
+            {testSteps.branch && (
+              <Select size="sm" value={testLane} onChange={(v) => setTestLane(v as WfLane)}
+                options={LANES.map((l) => ({ value: l.k, label: `At a check: ${l.label.toLowerCase()}` }))} />
+            )}
+            <button type="button" className="mkw-test-go" onClick={() => void runTest()} disabled={!!testing}>
+              <Ico n="send" s={14} />{testing ? `Sending… ${Math.max(0, Math.ceil((testing.until - Date.now()) / 1000))}s` : `Send ${testSteps.n || ""} test e-mail${testSteps.n === 1 ? "" : "s"}`}
+            </button>
+            {testRes?.error && <p className="mkw-test-res is-err">{testRes.error}</p>}
+            {testRes?.results && (
+              <ol className="mkw-test-res">
+                {testRes.results.map((r) => (
+                  <li key={r.step} className={r.ok ? "is-ok" : "is-err"}>
+                    <Ico n={r.ok ? "check" : "warn"} s={13} />
+                    <span><b>{r.subject ?? `E-mail ${r.step}`}</b>{r.ok ? "" : <em>{r.error}</em>}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </div>
           <div className="mkw-box">
             <span className="mkw-box-k"><Ico n="users" s={14} />Marketing owner</span>
@@ -400,7 +690,16 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
           )}
         </aside>
 
-        <div className="mkw-canvas">
+        <div className={`mkw-canvas ${showJourney ? "is-journey" : ""}`}>
+          {d.id && (
+            <div className="mkw-views" role="tablist" aria-label="Show">
+              <button type="button" role="tab" aria-selected={!showJourney} className={!showJourney ? "is-on" : ""} onClick={() => pickView("steps")}><Ico n="flow" s={14} />Steps</button>
+              <button type="button" role="tab" aria-selected={showJourney} className={showJourney ? "is-on" : ""} onClick={() => pickView("journey")}><Ico n="users" s={14} />Journey<em>{runs.length}</em></button>
+            </div>
+          )}
+          {showJourney ? (
+            <WfJourney flow={d.flow} runs={runs} sends={sends} startText={triggerText(d.trigger, w)} tplName={(id) => tpls.find((t) => t.id === id)?.name ?? "An e-mail"} />
+          ) : (<>
           <div className="mkw-start">
             <span className={`mkw-trig is-${d.trigger.kind ?? "none"}`}><Ico n={TRIG_ICO[d.trigger.kind ?? ""] ?? "bolt"} s={16} /></span>
             <span><em>Starts when</em><b>{triggerText(d.trigger, w)}</b></span>
@@ -408,6 +707,7 @@ function WorkflowEditor({ w, wf, tpls, people, runs, sends, onBack, onSaved, onD
           </div>
           <FlowEditor nodes={d.flow} onChange={(flow) => set({ flow })} tpls={tpls} people={people} stats={nodeStats} onTemplates={async () => { if (dirty) await save(); w.onTemplates(); }} />
           {blocker && d.flow.length > 0 && <p className="mkw-note"><Ico n="warn" s={14} />{blocker}</p>}
+          </>)}
         </div>
       </div>
     </section>
@@ -510,7 +810,7 @@ function TriggerCard({ t, onChange, w }: { t: WfTrigger; onChange: (t: WfTrigger
               options={w.lists.map((l) => ({ value: l.id, label: l.name, hint: l.kind === "static" ? `${fmtN(l.member_count ?? 0)} · fixed list` : `${fmtN(l.member_count ?? 0)} · dynamic list` }))} />
           </label>
           <p className="mkw-trig-note">{w.lists.find((l) => l.id === t.list_id)?.kind === "dynamic"
-            ? "Starts for each person who comes into it: whenever a contact or company changes and the list's rules take someone new in, or you change the rules (checked on the server every 5 minutes, even with Next closed). Someone who leaves the list and comes back starts again."
+            ? "Starts for each person who comes into it: whenever a contact, company or deal changes and the list's rules take someone new in, or you change the rules (checked on the server every 5 minutes, even with Next closed). Someone who leaves the list and comes back starts again."
             : "Starts for each person added to it — by hand, an import, or a form that adds people to this list."}</p>
           <Check on={!!t.backfill} onChange={(v) => onChange({ ...t, backfill: v })} label="Also the people already in it" />
         </div>
@@ -623,6 +923,15 @@ function FlowEditor({ nodes, onChange, tpls, people, stats, onTemplates }: {
                     </div>
                     {waitIn(n, lp, i, "Sent", from)}
                     <Select value={n.template_id ?? ""} onChange={(v) => (v === "__new" ? onTemplates() : setNode(lp, i, { template_id: v }))} placeholder="Pick a template…" searchable options={tplOpts} />
+                    <div className={`mkw-thread ${n.weekdays ? "is-on" : ""}`}>
+                      <Check on={!!n.weekdays} onChange={(v) => setNode(lp, i, { weekdays: v || undefined })} label="Not on weekends — if it falls on a Saturday or Sunday, send it the Monday after" />
+                    </div>
+                    {!(top && i === 0) && (
+                      <div className={`mkw-thread ${n.thread ? "is-on" : ""}`}>
+                        <Check on={!!n.thread} onChange={(v) => setNode(lp, i, { thread: v || undefined })} label="Send as a reply to the previous e-mail" />
+                        {n.thread && <em>It arrives in the same conversation as the one before (Outlook, Gmail…), as “RE: subject of the first one”, with the earlier e-mails quoted below. The template's own subject isn't used.</em>}
+                      </div>
+                    )}
                     {st?.sent ? <span className="mkw-step-figs"><em>{fmtN(st.sent)} sent</em><em>{pct(st.opened, st.sent)} opened</em><em>{fmtN(st.replied)} replied</em></span> : null}
                   </div>
                 )}

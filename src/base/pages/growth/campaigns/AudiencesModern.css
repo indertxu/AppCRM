@@ -175,3 +175,355 @@
 }
 /* many lists: the rows don't queue up one after another when the tab opens */
 .mk.mk-mod .mka .mk-lcard { animation-delay: calc(min(var(--i, 0), 8) * 25ms); }
+
+/* a fixed list turned back into a dynamic one */
+.mk.mk-mod .mka .mk-card.mk-todyn, .mk-todyn { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 14px 16px; border-radius: 18px; background: linear-gradient(135deg, rgba(214, 244, 108, 0.32), rgba(31, 185, 138, 0.12)); box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14); }
+.mk-todyn b { font-size: 13.5px; font-weight: 750; color: #0b241a; }
+.mk-todyn em { font-style: normal; font-size: 12.5px; line-height: 1.5; color: #3f564c; }
+.mk-todyn strong { color: #0a6f4d; }
+
+/* =====================================================================
+   Audiences v2 — lighter and easier to follow: one-line lists with the
+   neon-green pick, the rules in one card (groups as soft blocks, "where /
+   and / or" read like a sentence, the rules said in plain words), and only
+   the delivery reasons that apply.
+   ===================================================================== */
+/* the side list: one line per name, the picked one in lime */
+.mk.mk-mod .mka .mk-side { padding: 16px 10px 10px; }
+.mk.mk-mod .mka .mk-side-list { gap: 2px; }
+.mk.mk-mod .mka .mk-lcard { gap: 10px; padding: 7px 10px 7px 7px; border-radius: 16px; }
+.mk.mk-mod .mka .mk-lcard-ico { width: 34px; height: 34px; }
+.mk.mk-mod .mka .mk-lcard-ico svg { width: 16px; height: 16px; }
+.mk.mk-mod .mka .mk-lcard-txt b { display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; font-size: 13px; line-height: 1.35; }
+.mk.mk-mod .mka .mk-lcard-txt em { font-size: 11.5px; }
+.mk.mk-mod .mka .mk-lcard-n { min-width: 28px; padding: 2px 8px; font-size: 11px; }
+.mk.mk-mod .mka .mk-lcard.is-on { background: var(--m-lime-soft); color: var(--m-ink); box-shadow: inset 0 0 0 1.5px rgba(150, 196, 30, 0.55); }
+.mk.mk-mod .mka .mk-lcard.is-on .mk-lcard-ico:not(.is-new) { background: var(--m-lime); color: var(--m-lime-ink); }
+.mk.mk-mod .mka .mk-lcard.is-on .mk-lcard-txt em { color: #5f7531; }
+.mk.mk-mod .mka .mk-lcard.is-on .mk-lcard-n { background: var(--m-pine); color: var(--m-lime); }
+.mk.mk-mod .mka .mk-lcard.is-on:hover { background: var(--m-lime-soft); }
+
+/* the header: saving in neon green */
+.mk.mk-mod .mka .mk-ed-actions .mk-btn.is-primary { background: var(--m-lime); color: var(--m-lime-ink); box-shadow: 0 10px 22px -14px rgba(140, 180, 30, 0.95); }
+.mk.mk-mod .mka .mk-ed-actions .mk-btn.is-primary:hover:not(:disabled) { background: #cbee52; color: var(--m-lime-ink); box-shadow: 0 14px 26px -14px rgba(140, 180, 30, 1); }
+.mk.mk-mod .mka .mk-ed-actions .mk-btn.is-ghost:not(.is-danger-text):hover:not(:disabled) { background: var(--m-lime-soft); color: var(--m-ink); }
+
+/* the rules: one card */
+.mk.mk-mod .mka .mka-rules { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 14px; }
+.mka-rules-h { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.mka-rules-h > b { font: 700 15px/1.2 "Inter", system-ui, sans-serif; letter-spacing: -0.01em; color: var(--m-ink); }
+.mka-rules-h > em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--m-mute); }
+/* …said in plain words */
+.mka-say { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 14px; border-radius: 16px; background: linear-gradient(120deg, rgba(214, 244, 108, 0.3), rgba(214, 244, 108, 0.1)); font-size: 13px; line-height: 1.6; color: var(--m-ink2); }
+.mka-say > svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: #6f8f12; }
+.mka-say > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.mka-say strong { font-weight: 700; color: var(--m-ink); }
+.mka-say-c b { font-weight: 650; color: var(--m-ink); }
+.mka-say q { quotes: none; padding: 1px 8px; border-radius: 999px; background: #fff; font-weight: 600; color: var(--m-ink); box-shadow: inset 0 0 0 1px rgba(16, 26, 21, 0.08); white-space: nowrap; }
+.mka-say :is(q, i).is-gap { color: #a06a00; font-style: normal; }
+.mka-say-j { font-style: normal; font-weight: 750; color: #4d6b12; }
+
+/* the groups: soft blocks, joined by a small "or / and" switch */
+.mka-grps { display: flex; flex-direction: column; }
+.mka-join { display: flex; align-items: center; gap: 10px; height: 30px; }
+.mka-join::before, .mka-join::after { content: ""; flex: 1; height: 0; border-top: 1.5px dashed #dbe3df; }
+.mka-join-b, .mka-lead.is-btn { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; font: 750 11.5px/1 "Inter", system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s; }
+.mka-join-b { height: 24px; padding: 0 9px 0 11px; background: var(--m-pine); color: var(--m-lime); }
+.mka-join-b svg, .mka-lead.is-btn svg { width: 11px; height: 11px; opacity: 0.6; }
+.mka-join-b:hover { background: var(--m-lime); color: var(--m-lime-ink); }
+.mka-grp { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 18px; background: var(--m-soft); animation: mk-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(min(var(--i, 0), 6) * 40ms); }
+.mka-grp-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: 6px 0 0 2px; border-radius: 50%; background: var(--m-pine); color: var(--m-lime); font-size: 11.5px; font-weight: 750; }
+.mka-grp > .cx-conds { flex: 1; min-width: 0; gap: 6px; }
+.mk.mk-mod .mka .mka-grp .mk-group-empty { padding: 9px 14px; border-radius: 14px; background: #fff; font-size: 12.5px; }
+/* a condition reads "Where Name contains …", "and City is …" */
+.mk.mk-mod .mka .mka-grp .cx-cond { gap: 6px; padding: 0; border-radius: 999px; background: none; animation: none; }
+.mk.mk-mod .mka .mka-grp .cx-cond:hover { background: none; }
+.mk.mk-mod .mka .mka-grp .cx-cond.has-lead { grid-template-areas: none; row-gap: 0; }
+.mk.mk-mod .mka .mka-grp .cx-cond.has-lead > * { grid-area: auto; }
+.mk.mk-mod .mka .mka-grp .cx-cond.has-lead { grid-template-columns: 62px minmax(160px, 1.2fr) minmax(120px, 0.8fr) minmax(160px, 1.2fr) 32px; }
+.mk.mk-mod .mka .mka-grp .cx-cond.is-incomplete .cx-cond-val :is(.smf-trigger, .cx-input, .dp-trigger) { box-shadow: inset 0 0 0 1.5px #f3d48a; }
+.mk.mk-mod .mka .mka-grp .cx-cond .smf-trigger { min-height: 36px; padding: 7px 14px; }
+.mk.mk-mod .mka .mka-grp .cx-cond :is(.cx-input, .cx-two input, .dp-trigger) { height: 36px; }
+.mk.mk-mod .mka .mka-grp .cx-cond-x { width: 30px; height: 30px; background: none; }
+.mka-lead { justify-self: start; padding-left: 8px; font-size: 12px; font-weight: 700; color: var(--m-mute); }
+.mka-lead.is-btn { height: 26px; padding: 0 8px 0 10px; background: #fff; color: var(--m-ink); box-shadow: inset 0 0 0 1px #e1e7e4; }
+.mka-lead.is-btn:hover { background: var(--m-lime); color: var(--m-lime-ink); box-shadow: none; }
+/* add a condition: small chips under the conditions */
+.mk.mk-mod .mka .mka-grp .cx-add { gap: 6px; padding: 2px 0 0 6px; font-size: 12px; }
+.mka-grp .cx-add > span { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.mka-grp .cx-add > span svg { width: 13px; height: 13px; }
+.mk.mk-mod .mka .mka-grp .cx-add button { height: 26px; padding: 0 11px; font-size: 12px; }
+.mk.mk-mod .mka .mka-grp .cx-add .mka-grp-x { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; background: none; color: var(--m-mute); font-weight: 600; }
+.mka-grp-x svg { width: 13px; height: 13px; }
+.mka-grp-x > span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width 0.2s; }
+.mka-grp:hover .mka-grp-x > span, .mka-grp-x:focus-visible > span { max-width: 110px; }
+.mk.mk-mod .mka .mka-grp .cx-add .mka-grp-x:hover { background: #fde9e4; color: #c2412d; transform: none; filter: none; }
+/* the card's foot: another group, and which deals count when a rule is about deals */
+.mka-rules-f { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.mka-addgrp { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 10px; border: 1.5px dashed #cfd8d3; border-radius: 999px; background: none; font: 650 12.5px "Inter", system-ui, sans-serif; color: var(--m-ink2); cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.mka-addgrp svg { width: 15px; height: 15px; }
+.mka-addgrp:hover { border: 1.5px solid rgba(150, 196, 30, 0.7); background: var(--m-lime-soft); color: var(--m-ink); }
+.mk.mk-mod .mka .mka-rules-f .cx-scope { height: 36px; margin-left: auto; padding: 3px 3px 3px 14px; background: var(--m-soft); box-shadow: none; font-size: 12px; }
+.mk.mk-mod .mka .mka-rules-f .cx-scope .cx-seg { background: #fff; }
+.mk.mk-mod .mka .mka-rules-f .cx-scope .cx-seg button { height: 26px; font-size: 12px; }
+.mk.mk-mod .mka .mka-rules-f .cx-scope .cx-seg button.is-on { background: var(--m-lime); color: var(--m-lime-ink); box-shadow: none; }
+/* who gets it at each company: one compact row */
+.mk.mk-mod .mka .mk-who { padding: 10px 12px 10px 18px; gap: 10px; }
+.mk.mk-mod .mka .mk-who > b { font-size: 13px; }
+.mk.mk-mod .mka .mk-who { flex-wrap: nowrap; }
+.mk.mk-mod .mka .mk-who > b { flex: none; }
+.mk.mk-mod .mka .mk-who em { flex: 1 1 0; min-width: 0; order: 3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk.mk-mod .mka .mk-who .cx-seg { flex: none; order: 4; }
+.mk.mk-mod .mka .mk-who .cx-seg button.is-on, .mk.mk-mod .mka .mk-rules-h .cx-seg button.is-on { background: var(--m-lime); color: var(--m-lime-ink); box-shadow: none; }
+.mk.mk-mod .mka .mka-rules-h .mk-seg .mk-seg-ink { background: var(--m-lime); box-shadow: none; }
+.mk.mk-mod .mka .mka-rules-h .mk-seg button { color: var(--m-ink2); }
+
+/* will receive it: only the reasons that apply */
+.mk.mk-mod .mka .mk-bar.is-on { background: var(--m-lime-soft); }
+.mka-allok { display: flex; align-items: center; gap: 6px; margin: 4px 10px 2px; font-size: 12px; font-weight: 600; color: #4d6b12; }
+.mka-allok svg { width: 14px; height: 14px; }
+.mk.mk-mod .mka .mk-stack > .is-ok { background: linear-gradient(90deg, #9fd431, var(--m-lime)); }
+
+@media (max-width: 1440px) {
+  .mk.mk-mod .mka .mka-grp .cx-cond.has-lead { grid-template-columns: 50px minmax(0, 1.15fr) minmax(104px, 0.8fr) minmax(0, 1fr) 28px; gap: 5px; }
+  .mk.mk-mod .mka .mka-grp .cx-cond .smf-trigger { padding: 7px 12px; }
+}
+/* the list's name gets most of the header's line */
+.mk.mk-mod .mka .mk-name { flex: 2 1 0; }
+@media (max-width: 1440px) {
+  .mk.mk-mod .mka-body > .mk-lists { grid-template-columns: 250px minmax(0, 1fr); }
+  .mk.mk-mod .mka .mk-ed-grid { grid-template-columns: minmax(0, 1fr) 280px; }
+}
+
+/* ---- v3: the side list by icon and colour; names-only preview; "entered phase" in reading order ---- */
+/* colour = how the list behaves (dynamic green, fixed blue); icon = who's in (people / companies) */
+.mka-key { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-size: 11px; font-weight: 600; color: var(--m-mute); cursor: help; }
+.mka-key i { width: 8px; height: 8px; border-radius: 50%; }
+.mka-key i + i, .mka-key i:not(:first-child) { margin-left: 6px; }
+.mka-key i.is-dynamic { background: #1fb98a; }
+.mka-key i.is-static { background: #4f7bd8; }
+.mk.mk-mod .mka .mk-side-h { display: flex; align-items: center; gap: 8px; }
+.mk.mk-mod .mka .mk-lcard { padding: 6px 10px 6px 6px; }
+.mk.mk-mod .mka .mk-lcard-ico { width: 32px; height: 32px; }
+.mk.mk-mod .mka :is(.mk-lcard-ico, .mk-ed-ico).is-k-dynamic, .mk.mk-mod .mka .mk-lcard.is-on .mk-lcard-ico.is-k-dynamic { background: #dcf5ea; color: #0a7a55; }
+.mk.mk-mod .mka :is(.mk-lcard-ico, .mk-ed-ico).is-k-static, .mk.mk-mod .mka .mk-lcard.is-on .mk-lcard-ico.is-k-static { background: #e4ebfb; color: #3a63bd; }
+.mk.mk-mod .mka .mk-lcard.is-on .mk-lcard-ico:is(.is-k-dynamic, .is-k-static) { box-shadow: 0 0 0 2px #fff; }
+.mk.mk-mod .mka .mk-chip.is-static { background: #e4ebfb; color: #3a63bd; }
+.mk.mk-mod .mka .mk-chip.is-dynamic { background: #dcf5ea; color: #0a7a55; }
+
+/* preview: just the names (e-mail and company on hover) */
+.mk.mk-mod .mka .mk-prow { padding: 5px 10px; gap: 10px; }
+.mk.mk-mod .mka .mk-prow > i { width: 28px; height: 28px; font-size: 10.5px; }
+
+/* "Entered phase": which phases, then when */
+.mk.mk-mod .mka .cx-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.mk.mk-mod .mka .cx-when > .smf { flex: 1 1 120px; width: auto; min-width: 0; }
+.mk.mk-mod .mka .cx-when > .dp-trigger { flex: 1 1 130px; min-width: 0; }
+.mk.mk-mod .mka .cx-when > .cx-two { flex: 1 1 100%; }
+.mk.mk-mod .mka .mka-rules-f .cx-scope > span { cursor: help; }
+.mk.mk-mod .mka .mk-side-h > b { white-space: nowrap; }
+.mk.mk-mod .mka .mka-grp .cx-cond.has-lead.is-phase { grid-template-columns: 62px minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1.5fr) 32px; }
+.mk.mk-mod .mka .cx-when > .smf { flex: 0 1 112px; }
+.mk.mk-mod .mka .mka-grp .cx-cond.is-phase.is-incomplete .cx-cond-val :is(.smf-trigger, .cx-input) { box-shadow: none; }
+.mk.mk-mod .mka .mka-grp .cx-cond.is-phase.is-incomplete .cx-cond-val .dp-trigger:not(.is-empty) { box-shadow: none; }
+.mk.mk-mod .mka .mka-grp .cx-cond.need-phase .cx-cond-op .smf-trigger { box-shadow: inset 0 0 0 1.5px #f3d48a; }
+@media (max-width: 1440px) {
+  .mk.mk-mod .mka .mka-grp .cx-cond.has-lead.is-phase { grid-template-columns: 50px minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.45fr) 28px; }
+  .mka-key { gap: 4px; font-size: 10.5px; }
+}
+
+/* ---- v4: each condition is one white bar — [icon what | how | value] — on the group's grey ---- */
+.mk.mk-mod .mka .mka-grp .cx-cond.has-lead, .mk.mk-mod .mka .mka-grp .cx-cond.has-lead.is-phase { grid-template-columns: 58px minmax(0, 1fr) 30px; grid-template-areas: none; gap: 6px; padding: 0; background: none; box-shadow: none; }
+.mk.mk-mod .mka .cx-bar { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.75fr) minmax(0, 1.15fr); align-items: stretch; min-height: 40px; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), inset 0 0 0 1px #e3e9e6; transition: box-shadow 0.15s; }
+.mk.mk-mod .mka .cx-cond:hover .cx-bar { box-shadow: 0 6px 16px -12px rgba(16, 26, 21, 0.45), inset 0 0 0 1px #d6dfdb; }
+.mk.mk-mod .mka .cx-bar.is-noval > .cx-cond-op { grid-column: span 2; }
+.mk.mk-mod .mka .cx-bar.is-nofield > .cx-cond-field { grid-column: 1 / -1; }
+.mk.mk-mod .mka .cx-bar > * { grid-area: auto; position: relative; display: flex; align-items: center; min-width: 0; }
+.mk.mk-mod .mka .cx-bar > * + *::before { content: ""; position: absolute; z-index: 1; left: 0; top: 10px; bottom: 10px; width: 1px; background: #e6ece9; pointer-events: none; }
+.mk.mk-mod .mka .cx-bar .smf { flex: 1 1 auto; width: 100%; min-width: 0; align-self: stretch; display: flex; }
+.mk.mk-mod .mka .mka-grp .cx-bar .smf-trigger { flex: 1; min-width: 0; min-height: 40px; height: auto; padding: 0 12px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 13px; font-weight: 650; color: var(--m-ink); }
+.mk.mk-mod .mka .mka-grp .cx-bar .smf-trigger:hover { background: #f5f8f6; box-shadow: none; }
+.mk.mk-mod .mka .mka-grp .cx-bar .smf-trigger.is-open { background: var(--m-lime-soft); box-shadow: none; }
+.mk.mk-mod .mka .mka-grp .cx-bar .smf-trigger.is-empty { color: var(--m-mute); font-weight: 500; }
+.mk.mk-mod .mka .cx-bar > :first-child .smf-trigger { border-radius: 0; }
+.mk.mk-mod .mka .cx-bar > :last-child :is(.smf-trigger, .cx-input, .dp-trigger):last-child { border-radius: 0 14px 14px 0; }
+/* "how" reads as the joining words: lighter */
+.mk.mk-mod .mka .mka-grp .cx-bar > .cx-cond-op:not(.is-need) .smf-trigger.is-single { font-weight: 500; color: #4f5d57; }
+/* what: the source's icon, then the field */
+.mk.mk-mod .mka .cx-bar > .cx-cond-field { padding-left: 7px; border-radius: 14px 0 0 14px; }
+.mk.mk-mod .mka .cx-bar > .cx-cond-field .smf-trigger { padding-left: 8px; }
+.cx-src { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; }
+.cx-src svg { width: 14px; height: 14px; }
+.cx-src.is-contact { background: #dcf5ea; color: #0a7a55; }
+.cx-src.is-company { background: #e3eefa; color: #2b6ea3; }
+.cx-src.is-deal { background: #efe8fd; color: #6d3fd6; }
+.cx-src.is-none { background: var(--m-soft); color: var(--m-mute); }
+/* values typed or picked */
+.mk.mk-mod .mka .mka-grp .cx-bar :is(.cx-input, .cx-two input) { flex: 1; width: 100%; min-width: 0; height: 40px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 13px; font-weight: 650; color: var(--m-ink); }
+.mk.mk-mod .mka .mka-grp .cx-bar :is(.cx-input, .cx-two input)::placeholder { color: #9aa6a1; font-weight: 500; }
+.mk.mk-mod .mka .mka-grp .cx-bar :is(.cx-input, .cx-two input):focus { background: var(--m-lime-soft); box-shadow: none; }
+.mk.mk-mod .mka .mka-grp .cx-bar .dp-trigger { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 13px; font-weight: 650; }
+.mk.mk-mod .mka .mka-grp .cx-bar .dp-trigger:hover { background: #f5f8f6; }
+.mk.mk-mod .mka .cx-bar .cx-two { flex: 1; display: flex; align-items: center; gap: 0; min-width: 0; }
+.mk.mk-mod .mka .cx-bar .cx-two > span { flex: none; color: #9aa6a1; }
+/* entered phase: [phases] | [since ▾ · day] */
+.mk.mk-mod .mka .cx-bar .cx-when { display: flex; flex-wrap: nowrap; gap: 0; }
+.mk.mk-mod .mka .cx-bar .cx-when > .smf { flex: 0 0 auto; width: auto; min-width: 96px; }
+.mk.mk-mod .mka .cx-bar .cx-when > .smf .smf-trigger { font-weight: 500; color: #4f5d57; }
+.mk.mk-mod .mka .cx-bar .cx-when > .dp-trigger { flex: 1 1 auto; box-shadow: inset 1px 0 0 #eef2f0; }
+.mk.mk-mod .mka .cx-bar .cx-when > .cx-two { flex: 1 1 auto; box-shadow: inset 1px 0 0 #eef2f0; }
+/* still to fill in: a warm tint on just that part */
+.mk.mk-mod .mka .mka-grp .cx-bar .is-need :is(.smf-trigger.is-empty, .cx-input:placeholder-shown),
+.mk.mk-mod .mka .mka-grp .cx-cond.is-incomplete .cx-bar .dp-trigger.is-empty { background: #fff6df; box-shadow: none; }
+.mk.mk-mod .mka .mka-grp .cx-cond.is-incomplete .cx-bar .cx-cond-val :is(.smf-trigger, .cx-input, .dp-trigger) { box-shadow: none; }
+.mk.mk-mod .mka .mka-grp .cx-cond-x { width: 30px; height: 30px; font-size: 17px; }
+@media (max-width: 1440px) {
+  .mk.mk-mod .mka .mka-grp .cx-cond.has-lead, .mk.mk-mod .mka .mka-grp .cx-cond.has-lead.is-phase { grid-template-columns: 50px minmax(0, 1fr) 28px; gap: 5px; }
+  .mk.mk-mod .mka .cx-bar { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 1.1fr); }
+  .mk.mk-mod .mka .mka-grp .cx-bar .smf-trigger { padding: 0 10px; }
+}
+/* entered phase: the same first column, more room for "since · day" */
+.mk.mk-mod .mka .cx-cond.is-phase .cx-bar { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.65fr) minmax(0, 1.25fr); }
+.mk.mk-mod .mka .mka-grp .cx-bar .dp-trigger { white-space: nowrap; overflow: hidden; }
+@media (max-width: 1440px) {
+  .mk.mk-mod .mka .cx-cond.is-phase .cx-bar { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr); }
+  .mk.mk-mod .mka .cx-bar .cx-when > .smf { min-width: 82px; }
+  .mk.mk-mod .mka .cx-bar .cx-when .dp-trigger svg { display: none; }
+}
+
+/* ---- v5: the rules in plain words — one quiet text, values highlighted, no pills ---- */
+.mk.mk-mod .mka .mka-say { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 11px 12px 11px 14px; border-radius: 16px; background: #f6f8f7; box-shadow: inset 3px 0 0 var(--m-lime); font-size: 13.5px; line-height: 1.65; color: #5b6862; }
+.mk.mk-mod .mka .mka-say > svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: #7fa316; }
+.mka-say-t { flex: 1 1 auto; min-width: 0; }
+.mka-say-t p { margin: 0; }
+.mka-say-t ol { margin: 2px 0 0; padding-left: 20px; }
+.mka-say-t li { padding-left: 2px; }
+.mka-say-t li::marker { color: #9aa6a1; font-size: 12px; font-weight: 700; }
+.mka-say.is-long:not(.is-open) .mka-say-t { max-height: calc(1.65em * 3); overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.mka-say > button { flex: none; height: 24px; margin-top: 1px; padding: 0 10px; border: 0; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px #e1e7e4; font: 650 11.5px "Inter", system-ui, sans-serif; color: var(--m-ink2); cursor: pointer; }
+.mka-say > button:hover { background: var(--m-lime); color: var(--m-lime-ink); box-shadow: none; }
+.mka-say .is-n { font-weight: 700; color: var(--m-ink); }
+.mka-say .is-f { font-weight: 600; color: var(--m-ink); }
+.mka-say b { font-weight: 650; color: var(--m-ink); }
+.mka-say .is-v { padding: 0 1px; background: linear-gradient(transparent 62%, rgba(214, 244, 108, 0.5) 62%); }
+.mka-say .is-v.is-gap { color: #9a6200; font-weight: 600; background: linear-gradient(transparent 60%, rgba(255, 212, 128, 0.55) 60%); }
+.mka-say .is-gap { color: #9a6200; }
+.mka-say .is-j { color: #95a19b; }
+.mka-say .is-more { font-weight: 600; color: var(--m-ink2); text-decoration: underline dotted #b9c3be; text-underline-offset: 3px; cursor: help; }
+
+/* ---- v5: folders in the side list ---- */
+.mk.mk-mod .mka .mk-side { display: flex; flex-direction: column; }
+.mka-newf { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: var(--m-soft); color: var(--m-ink2); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.mka-newf svg { width: 16px; height: 16px; }
+.mka-newf:hover { background: var(--m-lime); color: var(--m-lime-ink); }
+.mka-ferr { margin: 0 8px 6px; padding: 7px 10px; border-radius: 12px; background: #fdecea; color: #b42318; font-size: 12px; }
+.mk.mk-mod .mka p.mka-key { flex: none; display: flex; justify-content: center; align-items: center; gap: 5px; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid #eef1ef; }
+.mka-fold { border-radius: 16px; transition: background 0.15s, box-shadow 0.15s; }
+.mka-fold.is-over, .mka-loose.is-over { background: var(--m-lime-soft); box-shadow: inset 0 0 0 1.5px rgba(150, 196, 30, 0.6); }
+.mka-fold-h { position: relative; display: flex; align-items: center; min-width: 0; }
+.mka-fold-t { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px 0 4px; border: 0; border-radius: 12px; background: none; font: inherit; color: var(--m-ink); text-align: left; cursor: pointer; }
+button.mka-fold-t:hover { background: var(--m-soft); }
+.mka-fold-chev { flex: none; display: grid; place-items: center; width: 16px; color: #9aa6a1; transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); transform: rotate(90deg); }
+.mka-fold.is-shut .mka-fold-chev { transform: none; }
+.mka-fold-chev svg { width: 12px; height: 12px; }
+.mka-fold-ico { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: #fdf0c8; color: #9a6d00; }
+.mka-fold-ico svg { width: 15px; height: 15px; }
+.mka-fold-t > b { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mka-fold-t > em { flex: none; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--m-soft); font-style: normal; font-size: 11px; font-weight: 650; color: var(--m-ink2); text-align: center; }
+.mka-fold-t.is-edit { padding-left: 24px; }
+.mka-fold-t.is-edit input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: #fff; box-shadow: inset 0 0 0 1.5px rgba(150, 196, 30, 0.8); font: 650 13px "Inter", system-ui, sans-serif; color: var(--m-ink); outline: none; }
+.mka-fold-tools { position: absolute; right: 4px; top: 50%; display: none; gap: 2px; padding-left: 8px; transform: translateY(-50%); background: linear-gradient(90deg, transparent, var(--m-soft) 8px); border-radius: 0 12px 12px 0; }
+.mka-fold-h:hover .mka-fold-tools, .mka-fold-tools:focus-within { display: flex; }
+.mka-fold-h:hover .mka-fold-t > em { visibility: hidden; }
+.mka-fold-tools button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: #fff; color: var(--m-ink2); cursor: pointer; }
+.mka-fold-tools button svg { width: 12px; height: 12px; }
+.mka-fold-tools button:hover { background: var(--m-lime); color: var(--m-lime-ink); }
+.mka-fold-b { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 12px; padding-left: 8px; border-left: 1.5px solid #e4eae7; animation: mk-up 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.mka-fold.has-sel .mka-fold-b { border-left-color: rgba(150, 196, 30, 0.7); }
+.mka-fold-empty { margin: 2px 4px 6px; padding: 8px 10px; border: 1.5px dashed #dbe2de; border-radius: 12px; font-size: 12px; color: var(--m-mute); }
+.mka-loose { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; border-radius: 16px; transition: background 0.15s, box-shadow 0.15s; }
+.mka-loose-h { padding: 8px 8px 4px; font-size: 11.5px; font-weight: 650; color: var(--m-mute); }
+.mk.mk-mod .mka .mk-lcard.is-drag { opacity: 0.4; }
+.mk.mk-mod .mka .mk-lcard[draggable="true"] { cursor: grab; }
+.mk-side-list.is-dragging .mk-lcard { pointer-events: none; }
+
+/* the list's folder, in its header */
+.mk.mk-mod .mka .mk-ed-kind { display: flex; align-items: center; gap: 6px; }
+.mka-fpick { position: relative; }
+.mka-fpick-b { display: inline-flex; align-items: center; gap: 6px; max-width: 170px; height: 30px; padding: 0 11px 0 9px; border: 0; border-radius: 999px; background: var(--m-soft); font: 600 12px "Inter", system-ui, sans-serif; color: var(--m-ink2); cursor: pointer; transition: background 0.15s; }
+.mka-fpick-b svg { flex: none; width: 14px; height: 14px; }
+.mka-fpick-b span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mka-fpick-b.is-set { background: #fdf0c8; color: #6f5000; }
+.mka-fpick-b:hover, .mka-fpick.is-open .mka-fpick-b { background: var(--m-lime-soft); color: var(--m-ink); }
+.mka-fpick-m { position: absolute; z-index: 60; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 1px; width: 250px; max-height: 360px; overflow-y: auto; padding: 6px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1px rgba(16, 26, 21, 0.06), 0 22px 44px -18px rgba(16, 26, 21, 0.4); animation: mk-up 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.mka-fpick-m > small { padding: 6px 10px 4px; font-size: 11px; font-weight: 650; color: var(--m-mute); }
+.mka-fpick-m > button { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: none; font: 500 13px "Inter", system-ui, sans-serif; color: var(--m-ink); text-align: left; cursor: pointer; }
+.mka-fpick-m > button > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mka-fpick-m > button > svg { flex: none; width: 15px; height: 15px; color: #9a6d00; }
+.mka-fpick-m > button > svg:last-child:not(:first-child) { margin-left: auto; color: #1a8f62; }
+.mka-fpick-m > button:hover { background: var(--m-soft); }
+.mka-fpick-m > button.is-on { font-weight: 650; }
+.mka-fpick-m > button > i.is-none { flex: none; width: 13px; height: 13px; margin: 0 1px; border: 1.5px dashed #b9c3be; border-radius: 4px; }
+.mka-fpick-m > button:first-of-type { margin-right: 0; }
+.mka-fpick-m > button:first-of-type:not(.is-on) > svg:last-child { display: none; }
+.mka-fpick-m form { display: flex; gap: 6px; margin-top: 4px; padding-top: 6px; border-top: 1px solid #eef1ef; }
+.mka-fpick-m input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--m-soft); font: 500 13px "Inter", system-ui, sans-serif; color: var(--m-ink); outline: none; }
+.mka-fpick-m input:focus { box-shadow: inset 0 0 0 1.5px rgba(150, 196, 30, 0.8); background: #fff; }
+.mka-fpick-m form button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--m-lime); color: var(--m-lime-ink); cursor: pointer; }
+.mka-fpick-m form button:disabled { opacity: 0.4; cursor: default; }
+.mka-fpick-m form button svg { width: 15px; height: 15px; }
+@media (max-width: 1440px) {
+  /* narrow screens: the folder pick is just its icon (yellow when in a folder; the name on hover) */
+  .mka-fpick-b { width: 30px; padding: 0; justify-content: center; }
+  .mka-fpick-b span { display: none; }
+}
+
+/* ---- v6: the plain-words line is just text — no quotes, no highlight, no accent bar ---- */
+.mk.mk-mod .mka .mka-say { padding: 10px 14px; box-shadow: none; background: #f6f8f7; font-size: 13.5px; line-height: 1.6; color: #6b7772; }
+.mk.mk-mod .mka .mka-say > svg { color: #9aa6a1; }
+.mka-say .is-n, .mka-say .is-f, .mka-say b { font-weight: 600; color: var(--m-ink); }
+.mka-say .is-v { padding: 0; background: none; font-weight: 600; color: var(--m-ink); }
+.mka-say .is-v.is-gap { background: none; color: #a46a00; font-weight: 500; font-style: italic; }
+.mka-say .is-j { color: #6b7772; }
+
+/* ---- the right column folds to a slim rail ---- */
+.mka-count-r { display: inline-flex; align-items: center; gap: 6px; }
+.mka-hide { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--m-soft); color: var(--m-ink2); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.mka-hide svg { width: 13px; height: 13px; }
+.mka-hide:hover { background: var(--m-lime); color: var(--m-lime-ink); }
+.mk.mk-mod .mka .mk-ed-grid.is-slim { grid-template-columns: minmax(0, 1fr) 58px; }
+.mk.mk-mod .mka .mk-ed-side.is-slim { display: flex; }
+.mka-rail { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; padding: 12px 0 16px; border: 0; border-radius: 22px; background: #fff; box-shadow: var(--m-shadow); font: inherit; color: var(--m-ink); cursor: pointer; animation: mk-up 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.mka-rail-x { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--m-soft); color: var(--m-ink2); transform: rotate(180deg); transition: background 0.15s, color 0.15s; }
+.mka-rail-x svg { width: 13px; height: 13px; }
+.mka-rail:hover .mka-rail-x { background: var(--m-lime); color: var(--m-lime-ink); }
+.mka-rail > b { font: 700 16px/1 "Inter", system-ui, sans-serif; letter-spacing: -0.02em; }
+.mka-rail > small { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11.5px; font-weight: 600; color: var(--m-mute); white-space: nowrap; }
+
+/* ---- the fold, animated: the column glides, its cards slide in / the rail settles ---- */
+.mk.mk-mod .mka .mk-ed-grid { transition: grid-template-columns 0.55s cubic-bezier(0.16, 1, 0.3, 1); }
+.mk.mk-mod .mka .mk-ed-side { min-width: 0; overflow: clip; overflow-clip-margin: 24px; }
+.mk.mk-mod .mka .mk-ed-side:not(.is-slim) > * { min-width: 270px; animation: mka-side-in 0.5s 0.14s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.mk.mk-mod .mka .mk-ed-side:not(.is-slim) > * + * { animation-delay: 0.22s; }
+@keyframes mka-side-in { from { opacity: 0; transform: translateX(28px); } }
+.mka-rail { animation: none; transition: box-shadow 0.2s; }
+.mka-rail > * { animation: mka-rail-in 0.4s 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.mka-rail > b { animation-delay: 0.28s; }
+.mka-rail > small { animation-name: mka-rail-up; animation-delay: 0.34s; }
+@keyframes mka-rail-up { from { opacity: 0; transform: rotate(180deg) translateY(-12px); } }
+.mka-rail > .mka-rail-x { animation-name: mka-rail-x; }
+@keyframes mka-rail-x { from { opacity: 0; transform: rotate(180deg) translateX(-14px); } }
+@keyframes mka-rail-in { from { opacity: 0; transform: translateX(14px); } }
+.mka-rail-x { transition: background 0.15s, color 0.15s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.mka-rail:hover .mka-rail-x { transform: rotate(180deg) translateX(2px); }
+.mka-rail:hover { box-shadow: var(--m-shadow), inset 0 0 0 1.5px rgba(150, 196, 30, 0.55); }
+.mka-hide { transition: background 0.15s, color 0.15s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.mka-hide:hover { transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) {
+  .mk.mk-mod .mka .mk-ed-grid { transition: none; }
+  .mk.mk-mod .mka .mk-ed-side > *, .mka-rail > * { animation: none !important; }
+}
+
+/* "Who's in" still scrolls, without a visible scrollbar */
+.mk.mk-mod .mka .mk-ed-main { scrollbar-width: none; -ms-overflow-style: none; }
+.mk.mk-mod .mka .mk-ed-main::-webkit-scrollbar { display: none; width: 0; height: 0; }

@@ -4,15 +4,18 @@
  * and see what comes back. Each question can be saved into a field of the
  * contact or the company; mk_form_submit (135_mk_forms.sql) does the saving.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import SalesMultiFilter from "../../../../framework/MultiFilter";
+import { listPipelines } from "../noDeals";
 import {
-  FIELD_KINDS, FORM_TEMPLATES, KIND, ACCENTS, NEEDS_FORMS, FormView, makeField, mapOptions, mapLabel, isLayout, hasOptions, formUrl, emailBlock,
-  answerText, formsMissing, newId, type FormField, type FieldType, type MkForm, type MkFormResponse, type FormSettings, type Answer, type CustomDef, type FormStatus, type FormActionsCfg,
+  FORM_TEMPLATES, KIND, ACCENTS, NEEDS_FORMS, makeField, mapLabel, isLayout, formUrl, emailBlock,
+  answerText, formsMissing, newId, type FormField, type MkForm, type MkFormResponse, type FormSettings, type CustomDef, type FormStatus, type FormActionsCfg,
 } from "./formsKit";
+import FormStudio, { FormThumb } from "./FormStudio";
+import Select from "../../../../framework/Select";
 import "./MarketingForms.css";
 import "./FormsModern.css";
 
@@ -79,8 +82,6 @@ export default function FormsTab({ lists, toast, onEmail, head, bar, onCampaign,
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState("");
   const [st, setSt] = useState<"all" | FormStatus>("all");
-  // BASE: forms are always a list (no cards / list switch)
-  const layout = "list" as "cards" | "list";
   const [ct, setCt] = useState<CustomDef[]>([]);
   const [co, setCo] = useState<CustomDef[]>([]);
   const open = (id: string | null) => { setOpenId(id); try { if (id) sessionStorage.setItem("mk-form-open", id); else sessionStorage.removeItem("mk-form-open"); } catch { /* private mode */ } };
@@ -123,7 +124,7 @@ export default function FormsTab({ lists, toast, onEmail, head, bar, onCampaign,
 
   const cur = forms?.find((f) => f.id === openId) ?? null;
   if (cur) {
-    return <FormEditor key={cur.id} form={cur} lists={lists} ct={ct} co={co} toast={toast} onEmail={onEmail} onCampaign={onCampaign} onListsChanged={onListsChanged}
+    return <FormEditor key={cur.id} form={cur} bar={bar} lists={lists} ct={ct} co={co} toast={toast} onEmail={onEmail} onCampaign={onCampaign} onListsChanged={onListsChanged}
       onBack={() => open(null)} onDelete={() => void remove(cur.id)} onDuplicate={() => void duplicate(cur)}
       onSaved={(f) => setForms((xs) => (xs ?? []).map((y) => (y.id === f.id ? f : y)))} />;
   }
@@ -135,10 +136,9 @@ export default function FormsTab({ lists, toast, onEmail, head, bar, onCampaign,
   const tools = (
     <div className="em-tools mfx-tools">
       {head}
-      <div className="mfx-seg" role="group" aria-label="Show">
-        {(["all", "live", "draft", "closed"] as const).map((k) => (
-          <button key={k} type="button" className={st === k ? "is-on" : ""} onClick={() => setSt(k)} aria-pressed={st === k}>{k === "all" ? "All" : STATUS[k]}<em>{k === "all" ? forms?.length ?? 0 : by(k)}</em></button>
-        ))}
+      <div className="em-status">
+        <Select size="sm" value={st} onChange={(v) => setSt((v || "all") as "all" | FormStatus)} aria-label="Show"
+          options={(["all", "live", "draft", "closed"] as const).map((k) => ({ value: k, label: `${k === "all" ? "All" : STATUS[k]} · ${k === "all" ? forms?.length ?? 0 : by(k)}` }))} />
       </div>
       <label className={`em-search ${q ? "has-q" : ""}`}>{Ico.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a form" />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{Ico.x}</button>}</label>
       <button type="button" className="em-new" onClick={() => setPicking(true)} disabled={missing} title="New form">{Ico.plus}<span>New form</span></button>
@@ -154,23 +154,17 @@ export default function FormsTab({ lists, toast, onEmail, head, bar, onCampaign,
             <div className="mf-hero">
               <div className="mf-hero-art" aria-hidden="true"><span>{Ico.form}</span><i /><i /><i /></div>
               <h2>Forms that fill your CRM by themselves</h2>
-              <p>Build a form with the questions you need — from a name and e-mail to ratings and NPS — and choose what each answer does: fill the contact and the company, give someone a task, add the person to an audience. Share the link, put it on your website or send it in an e-mail.</p>
+              <p>Describe the form and AI builds it — or start from a ready-made one. Give it your look (backgrounds, pictures, your own HTML), choose what each answer does in the CRM, and share the link, put it on your website or send it in an e-mail.</p>
               <TemplatePicker onPick={(k) => void create(k)} />
             </div>
-          ) : layout === "list" ? (
-            <div className="mfl">
+          ) : (
+            <div className="mfl mfl2">
               <div className="mfl-row is-head"><span>Form</span><span>Status</span><span className="is-num">Questions</span><span className="is-num">Answers</span><span>Last answer</span><span>What it does</span><span /></div>
               <div className="mfl-body">
                 {shown.map((f, i) => <FormRow key={f.id} f={f} i={i} onOpen={() => open(f.id)} onDuplicate={() => void duplicate(f)} onDelete={() => void remove(f.id)} />)}
                 {!shown.length && <div className="mf-none">No forms match.</div>}
               </div>
-              {forms.length > 0 && <p className="mfl-foot"><b>{total.toLocaleString()}</b> answers in all</p>}
-            </div>
-          ) : (
-            <div className="mf-grid">
-              <button className="mf-new" onClick={() => setPicking(true)} disabled={missing}><span>{Ico.plus}</span><b>New form</b><em>From scratch or a ready-made one</em></button>
-              {shown.map((f) => <FormCard key={f.id} f={f} ct={ct} co={co} onOpen={() => open(f.id)} onDuplicate={() => void duplicate(f)} onDelete={() => void remove(f.id)} />)}
-              {!shown.length && <div className="mf-none">No forms match.</div>}
+              {forms.length > 0 && <p className="mfl-foot"><b>{total.toLocaleString()}</b> answers in all · {by("live")} live</p>}
             </div>
           )}
       </div>
@@ -206,41 +200,6 @@ function TemplatePicker({ onPick }: { onPick: (key: string) => void }) {
   );
 }
 
-function FormCard({ f, ct, co, onOpen, onDuplicate, onDelete }: { f: MkForm; ct: CustomDef[]; co: CustomDef[]; onOpen: () => void; onDuplicate: () => void; onDelete: () => void }) {
-  const [ask, setAsk] = useState(false);
-  const qs = f.fields.filter((x) => !isLayout(x.type) && x.type !== "hidden");
-  void ct; void co;
-  const accent = f.settings.accent || ACCENTS[0];
-  return (
-    <div className={`mf-card is-${f.status}`} style={{ ["--acc" as string]: accent } as React.CSSProperties}>
-      <button className="mf-card-main" onClick={onOpen}>
-        <span className="mf-card-top">
-          <span className={`mf-st is-${f.status}`}><i />{STATUS[f.status]}</span>
-          <span className="mf-card-n"><b>{(f.response_count || 0).toLocaleString()}</b>{f.response_count === 1 ? "answer" : "answers"}</span>
-        </span>
-        <b className="mf-card-name">{f.name}</b>
-        <em className="mf-card-sub">{f.settings.title && f.settings.title !== f.name ? f.settings.title : `${qs.length} question${qs.length === 1 ? "" : "s"}`}</em>
-        <span className="mf-card-mini" aria-hidden="true">{qs.slice(0, 5).map((x) => <i key={x.id} title={KIND[x.type]?.label}>{KIND[x.type]?.icon}</i>)}{qs.length > 5 && <em>+{qs.length - 5}</em>}</span>
-        <span className="mf-card-foot">
-          <span>{fmtAgo(f.last_response_at)}</span>
-          <DoesChips f={f} />
-        </span>
-      </button>
-      <div className="mf-card-acts">
-        {ask ? (
-          <><span>Delete it and its answers?</span><button className="is-danger" onClick={onDelete}>Delete</button><button onClick={() => setAsk(false)}>Keep</button></>
-        ) : (
-          <>
-            <button onClick={() => void navigator.clipboard?.writeText(formUrl(f.token))} title="Copy the link" disabled={f.status !== "live"}>{Ico.link}</button>
-            <button onClick={onDuplicate} title="Make a copy">{Ico.dup}</button>
-            <button onClick={() => setAsk(true)} title="Delete">{Ico.trash}</button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /** What a form's answers do in the CRM, as small icons (cards, list). */
 function doesWhat(f: MkForm): { k: string; label: string; ico: ReactNode }[] {
   const a = f.settings.actions ?? {};
@@ -248,6 +207,7 @@ function doesWhat(f: MkForm): { k: string; label: string; ico: ReactNode }[] {
   if (f.fields.some((x) => x.map?.startsWith("contact."))) out.push({ k: "contact", label: f.settings.create === false ? "Updates contacts" : "Creates or updates contacts", ico: Ico.user });
   if (a.company?.on !== false && f.fields.some((x) => x.map?.startsWith("company."))) out.push({ k: "company", label: f.settings.create === false ? "Updates companies" : "Creates or updates companies", ico: Ico.building });
   if (a.company_type?.on && a.company_type.values?.length) out.push({ k: "type", label: `Marks the company as ${a.company_type.values.join(", ")}`, ico: Ico.tag });
+  if (a.deal?.on && a.deal.pipeline_id) out.push({ k: "deal", label: "Opens a deal", ico: Ico.deal });
   if (a.task?.on && a.task.assignee_id) out.push({ k: "task", label: "Gives someone a task", ico: Ico.task });
   if (f.settings.list_id) out.push({ k: "list", label: "Adds the person to an audience", ico: Ico.list });
   return out;
@@ -263,7 +223,7 @@ function FormRow({ f, i, onOpen, onDuplicate, onDelete }: { f: MkForm; i: number
   return (
     <div className={`mfl-row mfl-tr is-${f.status}`} role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
       style={{ ["--i" as string]: Math.min(i, 12), ["--acc" as string]: f.settings.accent || ACCENTS[0] } as React.CSSProperties}>
-      <span className="mfl-name"><i className="mfl-ico">{Ico.form}</i><span><b>{f.name}</b><em>{f.settings.title && f.settings.title !== f.name ? f.settings.title : `Created ${fmtDay(f.created_at)}`}</em></span></span>
+      <span className="mfl-name"><FormThumb s={f.settings} /><span><b>{f.name}</b><em>{f.settings.title && f.settings.title !== f.name ? f.settings.title : `Created ${fmtDay(f.created_at)}`}</em></span></span>
       <span><span className={`mf-st is-${f.status}`}><i />{STATUS[f.status]}</span></span>
       <span className="is-num">{qs.length}</span>
       <span className="is-num"><b>{(f.response_count || 0).toLocaleString()}</b></span>
@@ -285,8 +245,8 @@ function FormRow({ f, i, onOpen, onDuplicate, onDelete }: { f: MkForm; i: number
 }
 
 /* ══════════════════════════ one form ══════════════════════════ */
-function FormEditor({ form, lists, ct, co, toast, onEmail, onCampaign, onListsChanged, onBack, onDelete, onDuplicate, onSaved }: {
-  form: MkForm; lists: FormsListRef[]; ct: CustomDef[]; co: CustomDef[]; toast: (s: string) => void; onEmail: (f: MkForm) => void;
+function FormEditor({ form, bar, lists, ct, co, toast, onEmail, onCampaign, onListsChanged, onBack, onDelete, onDuplicate, onSaved }: {
+  form: MkForm; bar?: HTMLElement | null; lists: FormsListRef[]; ct: CustomDef[]; co: CustomDef[]; toast: (s: string) => void; onEmail: (f: MkForm) => void;
   onCampaign?: (listId: string, f: MkForm) => void; onListsChanged?: () => Promise<void> | void;
   onBack: () => void; onDelete: () => void; onDuplicate: () => void; onSaved: (f: MkForm) => void;
 }) {
@@ -315,34 +275,42 @@ function FormEditor({ form, lists, ct, co, toast, onEmail, onCampaign, onListsCh
 
   const publish = (s: FormStatus) => { patch({ status: s }); if (s === "live") toast("The form is live — its link works now"); };
   const nq = f.fields.filter((x) => !isLayout(x.type)).length;
+  // (2026-12-02) everything about the form sits in Marketing's own header: back, name, status, page, publish, copy, delete
+  const saveTxt = save === "saved" ? "Saved" : save === "saving" ? "Saving…" : save === "dirty" ? "Editing…" : `Not saved: ${save.err}`;
+  const head = (
+    <div className="em-tools mf-edh">
+      <button type="button" className="mf-edh-ic is-back" onClick={onBack} title="All forms" aria-label="Back to forms">{Ico.back}</button>
+      <label className="mf-edh-name" title="Rename the form">
+        <input value={f.name} onChange={(e) => patch({ name: e.target.value })} placeholder="Name this form" aria-label="Form name" size={Math.max(8, Math.min(28, f.name.length + 1))} />
+        <i className={`mf-edh-save ${typeof save === "object" ? "is-err" : `is-${save}`}`} title={saveTxt} aria-label={saveTxt}>{save === "saved" ? Ico.check : null}</i>
+      </label>
+      <div className={`em-status mf-edh-st is-${f.status}`}>
+        <Select size="sm" value={f.status} onChange={(v) => v && publish(v as FormStatus)} aria-label="Status"
+          options={(["draft", "live", "closed"] as FormStatus[]).map((k) => ({ value: k, label: STATUS[k] }))} />
+      </div>
+      <div className="em-status mf-edh-view">
+        <Select size="sm" value={view} onChange={(v) => v && setView(v as View)} aria-label="Page"
+          options={([["build", "Build", nq], ["actions", "Actions", doesWhat(f).length || null], ["responses", "Answers", f.response_count], ["share", "Share", null]] as [View, string, number | null][])
+            .map(([k, l, n]) => ({ value: k, label: n != null ? `${l} · ${n.toLocaleString()}` : l }))} />
+      </div>
+      <span className="mf-edh-grow" />
+      {f.status === "live"
+        ? <a className="mf-edh-btn" href={formUrl(f.token)} target="_blank" rel="noreferrer">{Ico.ext}<span>Open</span></a>
+        : <button type="button" className="mf-edh-btn is-primary" onClick={() => publish("live")}>Publish</button>}
+      {ask ? (
+        <span className="mf-edh-ask"><span>Delete it?</span><button type="button" className="is-danger" onClick={onDelete}>Delete</button><button type="button" onClick={() => setAsk(false)}>Keep</button></span>
+      ) : (
+        <>
+          <button type="button" className="mf-edh-ic" onClick={onDuplicate} title="Make a copy" aria-label="Make a copy">{Ico.dup}</button>
+          <button type="button" className="mf-edh-ic is-del" onClick={() => setAsk(true)} title="Delete form" aria-label="Delete form">{Ico.trash}</button>
+        </>
+      )}
+    </div>
+  );
   return (
     <div className="mkx-page mf-ed">
-      <div className="mkx-bar mf-ed-bar">
-        <button className="mkx-back" onClick={onBack} aria-label="Back to forms">{Ico.back}</button>
-        <input className="mf-ed-name" value={f.name} onChange={(e) => patch({ name: e.target.value })} placeholder="Name this form" aria-label="Form name" />
-        <div className={`mf-status is-${f.status}`} role="radiogroup" aria-label="Status">
-          {(["draft", "live", "closed"] as FormStatus[]).map((s) => (
-            <button key={s} role="radio" aria-checked={f.status === s} className={f.status === s ? "is-on" : ""} onClick={() => publish(s)}><i />{STATUS[s]}</button>
-          ))}
-        </div>
-        <span className={`mf-saved ${typeof save === "object" ? "is-err" : `is-${save}`}`} title={typeof save === "object" ? save.err : undefined}>
-          {save === "saved" ? <>{Ico.check}Saved</> : save === "saving" ? "Saving…" : save === "dirty" ? "Editing…" : "Not saved"}
-        </span>
-        <span className="mkx-grow" />
-        <div className="mkx-seg is-tabs">
-          {([["build", "Build", nq], ["actions", "Actions", doesWhat(f).length || null], ["responses", "Answers", f.response_count], ["share", "Share", null]] as [View, string, number | null][]).map(([k, l, n]) => (
-            <button key={k} className={view === k ? "is-on" : ""} onClick={() => setView(k)}>{l}{n != null && <em>{n.toLocaleString()}</em>}</button>
-          ))}
-        </div>
-        {f.status === "live"
-          ? <a className="mkx-btn" href={formUrl(f.token)} target="_blank" rel="noreferrer">{Ico.ext}Open</a>
-          : <button className="mkx-btn is-primary" onClick={() => publish("live")}>Publish</button>}
-        <div className="mf-more">
-          {ask ? <span className="mf-ask"><span>Delete this form?</span><button className="is-danger" onClick={onDelete}>Delete</button><button onClick={() => setAsk(false)}>Keep</button></span>
-            : <><button className="mkx-icon" onClick={onDuplicate} title="Make a copy">{Ico.dup}</button><button className="mkx-icon" onClick={() => setAsk(true)} title="Delete form">{Ico.trash}</button></>}
-        </div>
-      </div>
-      {view === "build" && <Builder f={f} setF={setF} setSettings={setSettings} ct={ct} co={co} />}
+      {bar ? createPortal(head, bar) : <div className="mkx-bar">{head}</div>}
+      {view === "build" && <FormStudio f={f} setF={setF} setSettings={setSettings} ct={ct} co={co} toast={toast} />}
       {view === "responses" && <Responses f={f} ct={ct} co={co} />}
       {view === "share" && <Share f={f} toast={toast} onEmail={() => onEmail(f)} onPublish={() => publish("live")} />}
       {view === "actions" && <FormActions f={f} setSettings={setSettings} setF={setF} lists={lists} toast={toast} onListsChanged={onListsChanged} onCampaign={onCampaign ? (id) => onCampaign(id, f) : undefined} />}
@@ -350,227 +318,9 @@ function FormEditor({ form, lists, ct, co, toast, onEmail, onCampaign, onListsCh
   );
 }
 
-/* ---------------- Build ---------------- */
-function Builder({ f, setF, setSettings, ct, co }: { f: MkForm; setF: (u: (x: MkForm) => MkForm) => void; setSettings: (p: Partial<FormSettings>) => void; ct: CustomDef[]; co: CustomDef[] }) {
-  const [sel, setSel] = useState<string | null>(null);
-  const [vals, setVals] = useState<Record<string, Answer>>({});
-  const [dev, setDev] = useState<"desktop" | "mobile">("desktop");
-  const [drop, setDrop] = useState<number | null>(null);
-  const drag = useRef<{ kind: "new"; type: FieldType } | { kind: "move"; id: string } | null>(null);
-  const canvas = useRef<HTMLDivElement>(null);
-  const fields = f.fields;
-  const setFields = (fs: FormField[]) => setF((x) => ({ ...x, fields: fs }));
-  const selF = fields.find((x) => x.id === sel) ?? null;
-  const upd = (id: string, p: Partial<FormField>) => setFields(fields.map((x) => (x.id === id ? { ...x, ...p } : x)));
-
-  const add = (type: FieldType, at?: number) => {
-    const nf = makeField(type);
-    // the e-mail question is how the contact is found: only one goes to contact.email
-    if (nf.map && fields.some((x) => x.map === nf.map) && nf.map !== "contact.opt_in") nf.map = null;
-    const i = at ?? (sel ? fields.findIndex((x) => x.id === sel) + 1 : fields.length);
-    const next = [...fields]; next.splice(Math.max(0, Math.min(i, fields.length)), 0, nf);
-    setFields(next); setSel(nf.id);
-    window.setTimeout(() => canvas.current?.querySelector(`[data-fid="${nf.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 30);
-  };
-  const move = (id: string, to: number) => {
-    const from = fields.findIndex((x) => x.id === id); if (from < 0) return;
-    const next = [...fields]; const [it] = next.splice(from, 1); next.splice(to > from ? to - 1 : to, 0, it); setFields(next);
-  };
-  const removeF = (id: string) => { const i = fields.findIndex((x) => x.id === id); setFields(fields.filter((x) => x.id !== id)); setSel(fields[i + 1]?.id ?? fields[i - 1]?.id ?? null); };
-  const dupF = (id: string) => { const i = fields.findIndex((x) => x.id === id); const c = { ...fields[i], id: newId(), map: fields[i].map === "contact.email" ? null : fields[i].map }; const next = [...fields]; next.splice(i + 1, 0, c); setFields(next); setSel(c.id); };
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (!sel || /INPUT|TEXTAREA/.test(t.tagName) || t.isContentEditable) return;
-      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeF(sel); }
-      if (e.key === "Escape") setSel(null);
-    };
-    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
-  }); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /** where a drag over the canvas would land: before the question under the pointer (or after the last) */
-  const dropAt = (y: number) => {
-    const els = Array.from(canvas.current?.querySelectorAll<HTMLElement>(".fv-q[data-fid]") ?? []);
-    for (let i = 0; i < els.length; i++) { const r = els[i].getBoundingClientRect(); if (y < r.top + r.height / 2) return fields.findIndex((x) => x.id === els[i].dataset.fid); }
-    return fields.length;
-  };
-  const groups = useMemo(() => [...new Set(FIELD_KINDS.map((k) => k.group))], []);
-  return (
-    <div className="mf-build">
-      <aside className="mf-pal" aria-label="Questions you can add">
-        <div className="mf-pal-scroll">
-          {groups.map((g) => (
-            <div key={g} className="mf-pal-g">
-              <h4>{g}</h4>
-              {FIELD_KINDS.filter((k) => k.group === g).map((k) => (
-                <button key={k.type} className="mf-pal-i" draggable onClick={() => add(k.type)} title={k.hint}
-                  onDragStart={(e) => { drag.current = { kind: "new", type: k.type }; e.dataTransfer.effectAllowed = "copy"; e.dataTransfer.setData("text/plain", k.type); }}
-                  onDragEnd={() => { drag.current = null; setDrop(null); }}>
-                  <i>{k.icon}</i><span>{k.label}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      </aside>
-
-      <section className="mf-canvas-w">
-        <div className="mf-canvas-bar">
-          <span>Preview · what people see</span>
-          <span className="mkx-grow" />
-          <div className="mkx-seg is-sm">
-            <button className={dev === "desktop" ? "is-on" : ""} onClick={() => setDev("desktop")} title="Computer">{Ico.desk}</button>
-            <button className={dev === "mobile" ? "is-on" : ""} onClick={() => setDev("mobile")} title="Phone">{Ico.phone}</button>
-          </div>
-        </div>
-        <div ref={canvas} className={`mf-canvas is-${dev} ${drop != null ? "is-dropping" : ""}`}
-          onMouseDown={(e) => { if (e.target === e.currentTarget) setSel(null); }}
-          onDragOver={(e) => { if (!drag.current) return; e.preventDefault(); setDrop(dropAt(e.clientY)); }}
-          onDragLeave={(e) => { if (!canvas.current?.contains(e.relatedTarget as Node)) setDrop(null); }}
-          onDrop={(e) => {
-            e.preventDefault(); const d = drag.current; const at = dropAt(e.clientY); drag.current = null; setDrop(null);
-            if (d?.kind === "new") add(d.type, at); else if (d?.kind === "move") move(d.id, at);
-          }}>
-          <DropLine fields={fields} at={drop} host={canvas} />
-          <FormView form={f} values={vals} onChange={(id, v) => setVals((x) => ({ ...x, [id]: v }))} preview selected={sel} onSelect={setSel} width={dev}
-            renderTools={(q, i) => (
-              <div className="mf-qtools" onMouseDown={(e) => e.stopPropagation()}>
-                <span className="mf-qtools-k">{KIND[q.type]?.icon}{KIND[q.type]?.label}{q.map && <em>→ {mapLabel(q.map, ct, co)}</em>}</span>
-                <button draggable title="Drag to move" className="is-grip"
-                  onDragStart={(e) => { drag.current = { kind: "move", id: q.id }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", q.id); }}
-                  onDragEnd={() => { drag.current = null; setDrop(null); }}>{Ico.grip}</button>
-                <button onClick={() => move(q.id, i - 1)} disabled={i === 0} title="Move up">{Ico.up}</button>
-                <button onClick={() => move(q.id, i + 2)} disabled={i === fields.length - 1} title="Move down">{Ico.down}</button>
-                <button onClick={() => dupF(q.id)} title="Duplicate">{Ico.dup}</button>
-                <button onClick={() => removeF(q.id)} title="Delete" className="is-del">{Ico.trash}</button>
-              </div>
-            )} />
-        </div>
-      </section>
-
-      <aside className="mf-insp">
-        <div className="mf-insp-scroll">
-          {selF ? <FieldInspector key={selF.id} q={selF} all={fields} ct={ct} co={co} onPatch={(p) => upd(selF.id, p)} onType={(t) => upd(selF.id, { type: t, ...(hasOptions(t) && !selF.options?.length ? { options: ["Option 1", "Option 2"] } : {}) })} />
-            : <LookInspector f={f} setSettings={setSettings} n={fields.length} />}
-        </div>
-      </aside>
-    </div>
-  );
-}
-
-function DropLine({ fields, at, host }: { fields: FormField[]; at: number | null; host: React.RefObject<HTMLDivElement | null> }) {
-  if (at == null || !host.current) return null;
-  const els = Array.from(host.current.querySelectorAll<HTMLElement>(".fv-q[data-fid]"));
-  const box = host.current.getBoundingClientRect();
-  let top: number, left: number, width: number;
-  if (!els.length) { const e = host.current.querySelector<HTMLElement>(".fv-grid"); const r = e?.getBoundingClientRect(); if (!r) return null; top = r.top + 30; left = r.left + 38; width = r.width - 76; }
-  else if (at < fields.length) { const el = els.find((x) => x.dataset.fid === fields[at]?.id) ?? els[0]; const r = el.getBoundingClientRect(); top = r.top - 9; left = r.left; width = r.width; }
-  else { const r = els[els.length - 1].getBoundingClientRect(); top = r.bottom + 9; left = r.left; width = r.width; }
-  return <i className="mf-dropline" style={{ top: top - box.top + host.current.scrollTop, left: left - box.left, width }} />;
-}
-
-function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} className={`mf-tog ${on ? "is-on" : ""}`} onClick={() => onChange(!on)}>
-      <span><b>{label}</b>{hint && <em>{hint}</em>}</span><i><i /></i>
-    </button>
-  );
-}
-
-function FieldInspector({ q, all, ct, co, onPatch, onType }: { q: FormField; all: FormField[]; ct: CustomDef[]; co: CustomDef[]; onPatch: (p: Partial<FormField>) => void; onType: (t: FieldType) => void }) {
-  const k = KIND[q.type];
-  const layout = isLayout(q.type);
-  const textish = ["short_text", "long_text", "email", "phone", "number", "url", "dropdown", "country"].includes(q.type);
-  const mapOpts = mapOptions(ct, co).filter((o) => !o.value || o.value === q.map || !all.some((x) => x.id !== q.id && x.map === o.value && o.value !== "contact.opt_in"));
-  const swaps = FIELD_KINDS.filter((x) => x.group === k.group || (hasOptions(q.type) && hasOptions(x.type)));
-  const [bulk, setBulk] = useState(false);
-  return (
-    <div className="mf-in">
-      <div className="mf-in-head"><i>{k.icon}</i><div><b>{k.label}</b><em>{k.hint}</em></div></div>
-      {swaps.length > 1 && (
-        <div className="mf-f"><span>Type</span>
-          <SalesMultiFilter single values={[q.type]} onChange={(v) => v[0] && onType(v[0] as FieldType)} placeholder="Type" searchFrom={99} options={swaps.map((x) => ({ value: x.type, label: x.label }))} />
-        </div>
-      )}
-      <label className="mf-f"><span>{layout ? (q.type === "heading" ? "Title" : "Text") : q.type === "consent" ? "What they agree to" : "Question"}</span>
-        <textarea rows={q.type === "text_block" || q.type === "consent" ? 3 : 2} value={q.label} onChange={(e) => onPatch({ label: e.target.value })} placeholder={layout ? "" : "Ask something…"} autoFocus={!q.label} />
-      </label>
-      {!layout && q.type !== "hidden" && <label className="mf-f"><span>Help text <em>optional</em></span><input value={q.help ?? ""} onChange={(e) => onPatch({ help: e.target.value })} placeholder="A short hint under the question" /></label>}
-      {textish && q.type !== "country" && q.type !== "dropdown" && <label className="mf-f"><span>Placeholder <em>optional</em></span><input value={q.placeholder ?? ""} onChange={(e) => onPatch({ placeholder: e.target.value })} placeholder="Shown inside the empty box" /></label>}
-      {q.type === "hidden" && <label className="mf-f"><span>Read from the link</span><input value={q.param ?? ""} onChange={(e) => onPatch({ param: e.target.value.replace(/[^\w-]/g, "") })} placeholder="utm_source" /><small>…/f/link<b>?{q.param || "utm_source"}=linkedin</b> saves “linkedin”.</small></label>}
-
-      {hasOptions(q.type) && (
-        <div className="mf-f"><span>Options <button type="button" className="mf-lnk" onClick={() => setBulk((b) => !b)}>{bulk ? "One by one" : "Paste a list"}</button></span>
-          {bulk ? (
-            <textarea rows={6} value={(q.options ?? []).join("\n")} onChange={(e) => onPatch({ options: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })} placeholder="One option per line" />
-          ) : (
-            <div className="mf-opts">
-              {(q.options ?? []).map((o, i) => (
-                <div key={i} className="mf-opt">
-                  <i className={q.type === "multi" ? "is-box" : "is-dot"} />
-                  <input value={o} onChange={(e) => { const n = [...(q.options ?? [])]; n[i] = e.target.value; onPatch({ options: n }); }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); const n = [...(q.options ?? [])]; n.splice(i + 1, 0, ""); onPatch({ options: n }); window.setTimeout(() => (e.currentTarget.closest(".mf-opts")?.querySelectorAll("input")[i + 1] as HTMLInputElement | undefined)?.focus(), 20); } }} />
-                  <button type="button" onClick={() => onPatch({ options: (q.options ?? []).filter((_, j) => j !== i) })} aria-label="Remove option">{Ico.x}</button>
-                </div>
-              ))}
-              <button type="button" className="mf-opt-add" onClick={() => onPatch({ options: [...(q.options ?? []), `Option ${(q.options?.length ?? 0) + 1}`] })}>{Ico.plus}Add option</button>
-            </div>
-          )}
-        </div>
-      )}
-      {q.type === "scale" && (
-        <div className="mf-f"><span>From 1 to</span>
-          <div className="mkx-seg is-sm is-fill">{[5, 7, 10].map((n) => <button key={n} className={(q.max || 5) === n ? "is-on" : ""} onClick={() => onPatch({ max: n })}>{n}</button>)}</div>
-        </div>
-      )}
-      {(q.type === "scale" || q.type === "nps") && (
-        <div className="mf-two">
-          <label className="mf-f"><span>Low end</span><input value={q.minLabel ?? ""} onChange={(e) => onPatch({ minLabel: e.target.value })} placeholder="Not at all" /></label>
-          <label className="mf-f"><span>High end</span><input value={q.maxLabel ?? ""} onChange={(e) => onPatch({ maxLabel: e.target.value })} placeholder="Very" /></label>
-        </div>
-      )}
-
-      {!layout && (
-        <div className="mf-in-sec">
-          <h5>{Ico.crm}Save the answer to</h5>
-          <SalesMultiFilter single values={[q.map ?? ""]} onChange={(v) => onPatch({ map: v[0] || null })} placeholder="Keep in the response only" searchFrom={8} options={mapOpts} />
-          <small>{q.map === "contact.email" ? "This is how the person is found in your contacts — new e-mails create a contact."
-            : q.map === "company.name" ? "Found by name (or website); a new name creates the company and links the person to it."
-            : q.map === "contact.opt_in" ? "Ticked: the contact can receive your marketing e-mails. Not ticked on a new contact: kept out of them."
-            : q.map ? "Filled in on the contact or company the answer belongs to." : "Every answer is always kept with the response, wherever else it goes."}</small>
-        </div>
-      )}
-      {!layout && q.type !== "hidden" && (
-        <div className="mf-in-sec">
-          <Toggle on={!!q.required} onChange={(v) => onPatch({ required: v })} label="Must be answered" />
-          {!["consent", "single", "multi", "nps", "scale", "rating", "long_text"].includes(q.type) && <Toggle on={!!q.half} onChange={(v) => onPatch({ half: v })} label="Half width" hint="Two of these sit side by side" />}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function LookInspector({ f, setSettings, n }: { f: MkForm; setSettings: (p: Partial<FormSettings>) => void; n: number }) {
-  const s = f.settings;
-  return (
-    <div className="mf-in">
-      <div className="mf-in-head is-form"><i>{Ico.form}</i><div><b>The form</b><em>{n ? "Click a question in the preview to change it" : "Add your first question from the left"}</em></div></div>
-      <label className="mf-f"><span>Title</span><input value={s.title ?? ""} onChange={(e) => setSettings({ title: e.target.value })} placeholder={f.name} /></label>
-      <label className="mf-f"><span>Introduction <em>optional</em></span><textarea rows={3} value={s.intro ?? ""} onChange={(e) => setSettings({ intro: e.target.value })} placeholder="What it's for, how long it takes…" /></label>
-      <label className="mf-f"><span>Button</span><input value={s.button ?? ""} onChange={(e) => setSettings({ button: e.target.value })} placeholder="Send" /></label>
-      <div className="mf-f"><span>Colour</span>
-        <div className="mf-swatches">
-          {ACCENTS.map((c) => <button key={c} type="button" className={(s.accent || ACCENTS[0]) === c ? "is-on" : ""} style={{ background: c }} onClick={() => setSettings({ accent: c })} aria-label={c} />)}
-          <label className="mf-hex"><span style={{ background: s.accent || ACCENTS[0] }} /><input value={s.accent ?? ""} onChange={(e) => { const v = e.target.value.trim(); setSettings({ accent: v }); }} placeholder="#0f8a5f" maxLength={7} /></label>
-        </div>
-      </div>
-      <label className="mf-f"><span>Header image <em>optional</em></span><input value={s.cover ?? ""} onChange={(e) => setSettings({ cover: e.target.value })} placeholder="https://… (a wide picture)" /></label>
-    </div>
-  );
-}
-
 /* ---------------- Actions: what an answer does ---------------- */
 type Person = { id: string; name: string };
+type Phase = { id: string; pipeline_id: string; name: string; pos_x: number | null; pos_y: number | null; sales_visible?: boolean | null };
 const TOKENS = ["{company}", "{name}", "{form}", "{email}"];
 const DUE: [number, string][] = [[0, "Same day"], [1, "Next day"], [2, "In 2 days"], [7, "In a week"]];
 
@@ -618,15 +368,22 @@ function FormActions({ f, setSettings, setF, lists, toast, onListsChanged, onCam
   const s = f.settings;
   const a: FormActionsCfg = s.actions ?? {};
   const setA = <K extends keyof FormActionsCfg>(k: K, p: Partial<NonNullable<FormActionsCfg[K]>>) => setSettings({ actions: { ...a, [k]: { ...(a[k] ?? {}), ...p } } });
+  const [pipes, setPipes] = useState<{ id: string; name: string }[]>([]);
+  const [phases, setPhases] = useState<Phase[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [types, setTypes] = useState<string[] | null>(null);
   const [making, setMaking] = useState(false);
   useEffect(() => {
+    listPipelines().then((ps) => setPipes(ps.map((p) => ({ id: p.id, name: p.name })))).catch(() => undefined);
+    supabase.from("pipeline_phases").select("id, pipeline_id, name, pos_x, pos_y, sales_visible").then(({ data }: any) => setPhases((data ?? []) as Phase[]), () => undefined);
     supabase.from("profiles").select("id, first_name, last_name, email").then(({ data }: any) => setPeople(((data ?? []) as any[])
       .map((p) => ({ id: p.id as string, name: `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.email as string) || "Someone" }))
       .sort((x, y) => x.name.localeCompare(y.name))), () => undefined);
     supabase.from("crm_options").select("label").eq("kind", "relationship").order("sort").then(({ data, error }: any) => setTypes(error ? [] : ((data ?? []) as any[]).map((x) => String(x.label))), () => setTypes([]));
   }, []);
+  const phaseOf = (pid: string | null | undefined) => phases.filter((p) => p.pipeline_id === pid)
+    .sort((x, y) => (x.pos_x ?? 0) - (y.pos_x ?? 0) || (x.pos_y ?? 0) - (y.pos_y ?? 0));
+  const firstPhase = (pid: string) => { const ps = phaseOf(pid); return (ps.find((p) => p.sales_visible !== false) ?? ps[0])?.id ?? null; };
   const hasEmail = f.fields.some((x) => x.map === "contact.email");
   const hasCompanyQ = f.fields.some((x) => x.map === "company.name" || x.map === "company.website");
   const addCompanyQ = () => {
@@ -651,12 +408,14 @@ function FormActions({ f, setSettings, setF, lists, toast, onListsChanged, onCam
     setMaking(false);
     toast(ids.length ? `New audience with the ${ids.length} people who already answered` : "New audience — everyone who answers goes into it");
   };
-  const task = a.task ?? {}, ctype = a.company_type ?? {};
+  const deal = a.deal ?? {}, task = a.task ?? {}, ctype = a.company_type ?? {};
+  const pipeName = pipes.find((p) => p.id === deal.pipeline_id)?.name;
   const who = (id?: string | null) => people.find((p) => p.id === id)?.name;
   const steps: string[] = [
     `${s.create === false ? "Updates the contact" : "Finds or creates the contact"}${hasEmail ? " by e-mail" : ""}${(s.mode ?? "fill") === "overwrite" ? " — the answers replace what's there" : " — only empty fields are filled"}`,
     ...(a.company?.on !== false && hasCompanyQ ? [`${s.create === false ? "Updates" : "Finds or creates"} the company and links the person to it`] : []),
     ...(ctype.on && ctype.values?.length ? [`Marks the company as ${ctype.values.join(", ")}`] : []),
+    ...(deal.on && deal.pipeline_id ? [`Opens a deal in ${pipeName ?? "the pipeline"}${who(deal.owner_id) ? `, owned by ${who(deal.owner_id)}` : ""}${deal.once !== false ? " (not if they already have one open there)" : ""}`] : []),
     ...(task.on && task.assignee_id ? [`Gives ${who(task.assignee_id) ?? "someone"} a task, due ${DUE.find(([d]) => d === (task.due_days ?? 1))?.[1].toLowerCase() ?? `in ${task.due_days} days`}`] : []),
     ...(list ? [`Adds the person to “${list.name}”`] : []),
     s.redirect ? "Sends them to your page" : "Shows your thank-you message",
@@ -698,7 +457,29 @@ function FormActions({ f, setSettings, setF, lists, toast, onListsChanged, onCam
             ) : <em className="mfa-note">You have no company types yet — add them in Settings › Companies.</em>}
           </ActCard>
 
-          <ActCard n={n++} ico={Ico.task} tone="teal" title="Give someone a task" sub="On their To-do"
+          <ActCard n={n++} ico={Ico.deal} tone="violet" title="Open a deal" sub="A new deal in a pipeline, with the person and the company on it"
+            on={!!deal.on} onToggle={(v) => setA("deal", v && !deal.pipeline_id && pipes[0] ? { on: v, pipeline_id: pipes[0].id, phase_id: firstPhase(pipes[0].id) } : { on: v })}>
+            <div className="mfa-grid">
+              <div className="mfa-f"><span>Pipeline</span>
+                <SalesMultiFilter single values={deal.pipeline_id ? [deal.pipeline_id] : []} placeholder="Choose a pipeline" searchFrom={8}
+                  options={pipes.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => v[0] && setA("deal", { pipeline_id: v[0], phase_id: firstPhase(v[0]) })} />
+              </div>
+              <div className="mfa-f"><span>Starts in</span>
+                <SalesMultiFilter single values={deal.phase_id ? [deal.phase_id] : []} placeholder="The first phase" searchFrom={10}
+                  options={phaseOf(deal.pipeline_id).map((p) => ({ value: p.id, label: p.name || "Phase" }))} onChange={(v) => setA("deal", { phase_id: v[0] || null })} />
+              </div>
+              <div className="mfa-f"><span>Owner</span>
+                <SalesMultiFilter single values={deal.owner_id ? [deal.owner_id] : []} placeholder="Nobody yet" searchFrom={8}
+                  options={[{ value: "", label: "Nobody yet" }, ...people.map((p) => ({ value: p.id, label: p.name }))]} onChange={(v) => setA("deal", { owner_id: v[0] || null })} />
+              </div>
+              <div className="mfa-f is-wide"><span>Deal name</span>
+                <TokenInput value={deal.name ?? ""} onChange={(v) => setA("deal", { name: v })} placeholder="{company} — {form}" />
+              </div>
+            </div>
+            <label className="mfa-check"><input type="checkbox" checked={deal.once !== false} onChange={(e) => setA("deal", { once: e.target.checked })} /><i />Not when they already have an open deal in this pipeline</label>
+          </ActCard>
+
+          <ActCard n={n++} ico={Ico.task} tone="teal" title="Give someone a task" sub="On their To-do (and on the deal, when one is opened)"
             on={!!task.on} onToggle={(v) => setA("task", { on: v })}>
             <div className="mfa-grid">
               <div className="mfa-f"><span>Who</span>
@@ -891,10 +672,11 @@ function Responses({ f, ct, co }: { f: MkForm; ct: CustomDef[]; co: CustomDef[] 
             <button className="mf-x" onClick={() => setOpen(null)} aria-label="Close">{Ico.x}</button>
           </header>
           <div className="mf-drawer-body">
-            {(open.contact_id || open.company_id || open.meta?.task_id) && (
+            {(open.contact_id || open.company_id || open.meta?.deal_id || open.meta?.task_id) && (
               <div className="mf-drawer-crm">
                 {open.contact_id && <button className="mkx-btn" onClick={() => navigate("/contacts", { state: { focusContactId: open.contact_id } })}>{Ico.crm}Open contact</button>}
                 {open.company_id && <button className="mkx-btn" onClick={() => navigate("/companies", { state: { focusCompanyId: open.company_id } })}>{Ico.building}{cos[open.company_id] ?? "Company"}</button>}
+                {open.meta?.deal_id && <button className="mkx-btn" onClick={() => navigate(`/sales?tracking=${open.meta.deal_id}`)}>{Ico.deal}Open the deal</button>}
                 {open.meta?.task_id && <span className="mf-drawer-done">{Ico.task}Task created</span>}
               </div>
             )}

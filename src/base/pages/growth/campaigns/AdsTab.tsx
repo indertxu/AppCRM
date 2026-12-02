@@ -1,11 +1,11 @@
 /**
- * BASE · Growth › Marketing › Ads.
+ * Marketing › Wallet (a copy of the Base app's Ads tab, src/base/pages/growth/campaigns/AdsTab.tsx).
  * One wallet pays every ad platform (Google Ads, LinkedIn Ads, Meta, TikTok): add funds to it, then decide how
  * much of it each ad campaign gets — or take money back. The top of the page is a board each person arranges
  * like the Overview (which figures and cards, where, how big — saved with the person, "mkAds"); the list of
  * ad campaigns is always at the bottom, with room for at least six.
- * Not wired to the ad platforms or to payments yet: the wallet, the campaigns and the movements are kept in this
- * browser (localStorage "next-ads-v1") and start empty.
+ * A MOCK until the ad platforms and payments are wired: kept in this browser (localStorage "next-ads-ent-v1") and it
+ * starts as a sample — 25.000 € put in the wallet and split across Google, LinkedIn, Meta and TikTok campaigns.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -28,11 +28,30 @@ type Camp = { id: string; pf: Pf; name: string; goal: Goal; status: Status; budg
 type Move = { id: string; at: string; kind: "funds" | "to" | "back"; amount: number; camp?: string };
 type Store = { v: 1; wallet: number; auto: boolean; linked: Pf[]; camps: Camp[]; moves: Move[] };
 
-const STORE_KEY = "next-ads-v1";
+const STORE_KEY = "next-ads-ent-v1";
 const EMPTY: Store = { v: 1, wallet: 0, auto: false, linked: [], camps: [], moves: [] };
+/** The sample: 25.000 € in the wallet, 22.500 € of it already given to seven campaigns on the four platforms. */
+function seedStore(): Store {
+  const d = (days: number, h = 10) => { const x = new Date(); x.setDate(x.getDate() - days); x.setHours(h, 0, 0, 0); return x.toISOString(); };
+  const camps: Camp[] = [
+    { id: "s1", pf: "gads", name: "Month-end close — search", goal: "Leads", status: "live", budget: 7000, spent: 3420, daily: 160, clicks: 2840, leads: 61, created: d(23) },
+    { id: "s2", pf: "linkedin", name: "CFO demo — Madrid", goal: "Leads", status: "live", budget: 5500, spent: 2610, daily: 120, clicks: 980, leads: 44, created: d(22) },
+    { id: "s3", pf: "gads", name: "Reporting software — YouTube", goal: "Awareness", status: "live", budget: 2500, spent: 1130, daily: 70, clicks: 1920, leads: 9, created: d(20) },
+    { id: "s4", pf: "meta", name: "Retargeting — site visitors", goal: "Website visits", status: "live", budget: 2500, spent: 1240, daily: 55, clicks: 3450, leads: 22, created: d(19) },
+    { id: "s5", pf: "linkedin", name: "Group controllers — lead form", goal: "Leads", status: "live", budget: 2000, spent: 640, daily: 60, clicks: 310, leads: 18, created: d(12) },
+    { id: "s6", pf: "meta", name: "Instagram carousel — close in 5 days", goal: "Awareness", status: "paused", budget: 1500, spent: 1020, daily: 40, clicks: 2100, leads: 7, created: d(17) },
+    { id: "s7", pf: "tiktok", name: "Finance team life — short videos", goal: "Awareness", status: "live", budget: 1500, spent: 380, daily: 35, clicks: 1600, leads: 3, created: d(8) },
+  ];
+  const given = camps.reduce((s, c) => s + c.budget, 0);
+  const moves: Move[] = [
+    ...camps.map((c, i) => ({ id: `m${i + 2}`, at: c.created, kind: "to" as const, amount: c.budget, camp: c.name })).sort((a, b) => b.at.localeCompare(a.at)),
+    { id: "m1", at: d(24, 9), kind: "funds", amount: 25000 },
+  ];
+  return { v: 1, wallet: 25000 - given, auto: true, linked: ["gads", "linkedin", "meta", "tiktok"], camps, moves };
+}
 function readStore(): Store {
   try { const v = JSON.parse(localStorage.getItem(STORE_KEY) ?? "null"); if (v && v.v === 1 && Array.isArray(v.camps)) return { ...EMPTY, ...v }; } catch { /* */ }
-  return EMPTY;
+  return seedStore();
 }
 const eur = (n: number) => `${Math.round(n).toLocaleString("en-GB")} €`;
 const ST: Record<Status, string> = { live: "Live", paused: "Paused", draft: "Draft" };

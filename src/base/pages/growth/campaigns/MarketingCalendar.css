@@ -200,4 +200,162 @@
 @media (max-width: 1440px) { .mk.mk-mod .mkc-page .mkx-split.is-cal { grid-template-columns: minmax(0, 1fr) 270px; } }
 .mk.mk-mod .mkc-ev .mkh-chip-mail { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: var(--m-green); }
 .mk.mk-mod .mkc-ev .mkh-chip-mail svg { width: 10px; height: 10px; }
+
+/* =====================================================================
+   Calendar v2 (2026-12-02) — the same look as Social: lists on the left, a calm sheet on the right;
+   days as soft tiles with real network logos, week lanes with post cards.
+   ===================================================================== */
+.mkc2-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 14px; }
+.mkc2-side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; scrollbar-width: none; }
+.mkc2-side::-webkit-scrollbar { display: none; }
+.mkc2-box { gap: 2px; }
+.mkc2-nx { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 6px 8px; box-sizing: border-box; border: 0; border-radius: 14px; background: none; color: var(--m-ink); font: inherit; text-align: left; cursor: pointer; transition: background 0.15s; }
+.mkc2-nx:hover { background: var(--m-soft); }
+.mkc2-nx.is-drag { cursor: grab; }
+.mkc2-nx-d { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 40px; height: 42px; border-radius: 12px; background: var(--m-soft); line-height: 1.05; }
+.mkc2-nx-d b { font-size: 16px; font-weight: 800; letter-spacing: -0.03em; }
+.mkc2-nx-d em { font-style: normal; font-size: 9.5px; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-mute); }
+.mkc2-nx-d.is-grip { background: none; box-shadow: inset 0 0 0 1.5px #e3e8e5; color: #b6c0bb; }
+.mkc2-nx-d.is-grip svg { width: 14px; height: 14px; }
+.mkc2-nx.is-due .mkc2-nx-d { background: #fff1d6; }
+.mkc2-nx-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mkc2-nx-t b { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkc2-nx-t em { display: flex; align-items: center; gap: 6px; font-style: normal; font-size: 11.5px; color: var(--m-mute); white-space: nowrap; overflow: hidden; }
+.mkc2-logos { display: inline-flex; gap: 3px; }
+.mkc2-logos .mkh-net.is-sm { width: 16px; height: 16px; border-radius: 5px; }
+.mkc2-due { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #f0a020; box-shadow: 0 0 0 4px rgba(240, 160, 32, 0.18); }
+.mkc2-mail { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: var(--m-mint); color: var(--m-mint-ink); font-style: normal; }
+.mkc2-mail svg { width: 11px; height: 11px; }
+.mkc2-ai { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; height: 36px; margin: 4px 6px; padding: 0 14px 0 11px; border: 0; border-radius: 999px; background: var(--m-lime-soft); color: #3f6406; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.mkc2-ai svg { width: 14px; height: 14px; }
+.mkc2-ai:hover { background: var(--m-lime); color: var(--m-lime-ink); }
+
+/* the sheet */
+.mk.mk-mod .mkc2 .mkc { min-width: 0; padding: 14px 14px 12px; border-radius: 24px; background: #fff; box-shadow: var(--m-shadow); overflow: visible; }
+.mk.mk-mod .mkc2 .mkc-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 2px 4px 12px; }
+.mk.mk-mod .mkc2 .mkc-count { display: flex; align-items: baseline; gap: 10px; }
+.mk.mk-mod .mkc2 .mkc-count b { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; color: var(--m-ink); }
+.mk.mk-mod .mkc2 .mkc-count em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--m-mute); }
+.mk.mk-mod .mkc2 .mkc-filters { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--m-soft); }
+.mk.mk-mod .mkc2 .mkc-filters > button { display: grid; place-items: center; width: 36px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; opacity: 0.45; filter: grayscale(0.7); transition: background 0.18s, opacity 0.18s, filter 0.18s, box-shadow 0.18s; }
+.mk.mk-mod .mkc2 .mkc-filters > button.is-on { background: #fff; opacity: 1; filter: none; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.08), 0 6px 12px -8px rgba(16, 26, 21, 0.35); }
+.mk.mk-mod .mkc2 .mkc-filters > button:hover { opacity: 1; }
+.mk.mk-mod .mkc2 .mkc-filters .mkc2-mail { width: 22px; height: 22px; border-radius: 7px; }
+.mk.mk-mod .mkc2 .mkc-filters .mkc2-mail svg { width: 13px; height: 13px; }
+.mk.mk-mod .mkc2 .mkc-dow { border: 0; background: none; padding: 0 0 8px; gap: 6px; }
+.mk.mk-mod .mkc2 .mkc-dow span { padding: 0 8px; font-size: 11px; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-mute); }
+.mk.mk-mod .mkc2 .mkc-dow span.is-we { color: #b0bab5; }
+/* month: soft tiles */
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-grid { gap: 6px; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell { padding: 8px 8px 6px; border: 0; border-radius: 16px; background: #f7f9f8; cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell:hover { background: #f0f4f2; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell.is-we { background: #fafbfb; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell.is-out { background: none; box-shadow: inset 0 0 0 1px #f0f3f1; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell.is-today { background: #f3fadc; box-shadow: inset 0 0 0 1.5px #c6e46a; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell.is-open { box-shadow: inset 0 0 0 2px var(--m-ink); }
+.mk.mk-mod .mkc2 .mkc-cell.is-over { background: var(--m-lime-soft) !important; box-shadow: inset 0 0 0 2px #b9de4d !important; }
+.mk.mk-mod .mkc2 .mkc-h b { min-width: 24px; height: 24px; border-radius: 50%; font-size: 13px; font-weight: 750; }
+.mk.mk-mod .mkc2 .mkc-cell.is-today .mkc-h b { background: var(--m-ink); color: var(--m-lime); }
+.mk.mk-mod .mkc2 .mkc-add { width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.1); color: var(--m-ink); }
+.mk.mk-mod .mkc2 .mkc-add:hover { background: var(--m-lime); color: var(--m-lime-ink); }
+.mk.mk-mod .mkc2 .mkc-items { gap: 4px; margin-top: 4px; }
+.mk.mk-mod .mkc2 .mkc-ev { gap: 6px; height: 26px; padding: 0 8px 0 4px; border-radius: 9px; background: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), inset 0 0 0 1px rgba(16, 26, 21, 0.04); color: var(--m-ink); font-size: 11.5px; transition: transform 0.15s, box-shadow 0.15s; }
+.mk.mk-mod .mkc2 .mkc-ev:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 6px 14px -8px rgba(16, 26, 21, 0.4), inset 0 0 0 1px rgba(16, 26, 21, 0.06); }
+.mk.mk-mod .mkc2 .mkc-ev .mkh-net.is-sm { width: 18px; height: 18px; border-radius: 5px; }
+.mk.mk-mod .mkc2 .mkc-ev .mkc2-mail { width: 18px; height: 18px; border-radius: 5px; }
+.mk.mk-mod .mkc2 .mkc-ev em { color: var(--m-mute); font-weight: 650; }
+.mk.mk-mod .mkc2 .mkc-ev.is-due { background: #fff6e4; box-shadow: inset 0 0 0 1.5px #f3cf86; }
+.mk.mk-mod .mkc2 .mkc-ev.is-draft, .mk.mk-mod .mkc2 .mkc-ev.is-idea { background: #fff; box-shadow: inset 0 0 0 1.5px dashed; box-shadow: inset 0 0 0 1.5px #e1d8fb; }
+.mk.mk-mod .mkc2 .mkc-ev.is-published, .mk.mk-mod .mkc2 .mkc-ev.is-sent { opacity: 0.6; }
+.mk.mk-mod .mkc2 .mkc-more { padding: 2px 6px; border-radius: 6px; }
+.mk.mk-mod .mkc2 .mkc-more:hover { background: #fff; }
+/* week: lanes */
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-dow span { display: flex; align-items: baseline; gap: 8px; padding: 0 10px; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-dow b { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; color: var(--m-ink); text-transform: none; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-dow span.is-today b { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: var(--m-ink); color: var(--m-lime); font-size: 15px; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-grid { gap: 6px; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-cell { padding: 6px; border: 0; border-radius: 18px; background: #f7f9f8; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-cell.is-today { background: #f3fadc; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-items { gap: 6px; overflow-y: auto; scrollbar-width: none; }
+.mk.mk-mod .mkc2 .mkc-card { gap: 6px; padding: 8px 8px 10px; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), 0 10px 20px -16px rgba(16, 26, 21, 0.45); }
+.mk.mk-mod .mkc2 .mkc-card-img { height: 92px; margin: 0 0 2px; border-radius: 10px; }
+.mk.mk-mod .mkc2 .mkc-card-time { font-size: 12.5px; }
+.mk.mk-mod .mkc2 .mkc-card-title { font-size: 13px; -webkit-line-clamp: 2; }
+.mk.mk-mod .mkc2 .mkc-card-sub { -webkit-line-clamp: 2; }
+.mk.mk-mod .mkc2 .mkc-card .mkh-net.is-sm { width: 18px; height: 18px; }
+@media (max-width: 1360px) {
+  .mkc2-body { grid-template-columns: 228px minmax(0, 1fr); }
+  .mkc2 .mkc-card-sub { display: none; }
+}
+
+/* month: each item on two lines — the name first, the time under it */
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-ev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 7px; align-items: center; height: auto; min-height: 38px; padding: 5px 8px 5px 6px; border-radius: 11px; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-ev > .mkh-net, .mk.mk-mod .mkc2 .mkc.is-month .mkc-ev > .mkc2-mail { grid-row: 1 / 3; width: 22px; height: 22px; border-radius: 6px; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-ev > span { grid-column: 2; grid-row: 1; font-size: 12px; font-weight: 700; line-height: 1.25; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-ev > em { grid-column: 2; grid-row: 2; display: block !important; font-size: 10.5px; line-height: 1.2; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-ev > small { grid-column: 3; grid-row: 1 / 3; }
+.mk.mk-mod .mkc2 .mkc-dow { border-bottom: 0; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell.is-today { background: #f3fadc; box-shadow: inset 0 0 0 1.5px #c6e46a; }
+.mk.mk-mod .mkc2 .mkc-cell.is-today .mkc-h b { background: var(--m-ink); color: var(--m-lime); box-shadow: none; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-dow { padding: 0; gap: 6px; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-grid { padding: 0; gap: 6px; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-cell.is-today { background: #f3fadc; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-dow span.is-today { color: var(--m-ink); }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-dow span.is-today b { background: var(--m-ink); color: var(--m-lime); }
+.mk.mk-mod .mkc2 .mkc-top { padding: 2px 4px 12px; }
+/* a narrower screen: "New" keeps only its icon, so it never runs into the bell */
+@media (max-width: 1360px) {
+  .mk.mk-mod .mkc-tools .mkn .mkn-btn { width: 44px; padding: 0; justify-content: center; }
+  .mk.mk-mod .mkc-tools .mkn .mkn-btn > span, .mk.mk-mod .mkc-tools .mkn .mkn-chev { display: none; }
+}
+
+/* v2.1 (2026-12-02): real posts — the picture carries the day */
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-items { margin-top: 6px; }
+.mkc2-mini { flex: none; display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 4px 4px 7px; box-sizing: border-box; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), 0 10px 20px -16px rgba(16, 26, 21, 0.5); color: var(--m-ink); font: inherit; text-align: left; cursor: pointer; transition: transform 0.18s, box-shadow 0.18s; }
+.mkc2-mini:hover { transform: translateY(-2px); box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), 0 16px 26px -16px rgba(16, 26, 21, 0.55), 0 0 0 2px var(--m-lime); }
+.mkc2-mini[draggable="true"] { cursor: grab; }
+.mkc2-mini-img { position: relative; display: block; height: 58px; overflow: hidden; border-radius: 9px; background: var(--m-soft); }
+.mkc2-mini-img > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mkc2-mini-img > i { position: absolute; left: 4px; bottom: 4px; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px 0 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); font-style: normal; }
+.mkc2-mini-img > i em { font-style: normal; font-size: 11px; font-weight: 750; color: var(--m-ink); font-variant-numeric: tabular-nums; }
+.mkc2-mini-img .mkh-net.is-sm { width: 16px; height: 16px; }
+.mkc2-mini-t { padding: 0 4px; font-size: 12px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkc2-mini.is-due { box-shadow: 0 0 0 1.5px #f3cf86, 0 10px 20px -16px rgba(16, 26, 21, 0.5); }
+.mkc2-mini.is-published, .mkc2-mini.is-sent { opacity: 0.6; }
+.mkc2-mini.is-draft .mkc2-mini-img, .mkc2-mini.is-idea .mkc2-mini-img { filter: saturate(0.4); }
+/* the side lists: picture tiles with the date on them, a line of the text */
+.mkc2-nx { align-items: center; min-height: 64px; }
+.mkc2-nx-d { position: relative; width: 48px; height: 48px; overflow: hidden; }
+.mkc2-nx-d > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mkc2-nx.has-img .mkc2-nx-d::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8, 22, 16, 0.15), rgba(8, 22, 16, 0.65)); }
+.mkc2-nx.has-img .mkc2-nx-d > b, .mkc2-nx.has-img .mkc2-nx-d > em { position: relative; z-index: 1; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+.mkc2-nx-d.is-thumb { box-shadow: inset 0 0 0 1px rgba(16, 26, 21, 0.06); }
+.mkc2-nx-t small { font-size: 11.5px; line-height: 1.35; color: var(--m-ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkc2-nx-t em { margin-top: 1px; }
+/* the month scrolls when its days need the room (no bar shown); the cards never get cut */
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-grid { overflow-y: auto; scrollbar-width: none; padding-bottom: 2px; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-grid::-webkit-scrollbar { display: none; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-items { overflow: visible; }
+.mkc2-mini-img { height: 52px; }
+/* week: the picture as LinkedIn shows it, tall */
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-card-img { height: auto; aspect-ratio: 4 / 5; max-height: 220px; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-card-img img { object-position: top; }
+.mk.mk-mod .mkc2 .mkc.is-week .mkc-card-sub { -webkit-line-clamp: 3; }
+
+/* v2.2: the month fits (no scroll) — a day's picture card takes the room the day has; hover links calendar ↔ Up next */
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-grid { overflow: hidden; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-cell { min-height: 0; }
+.mk.mk-mod .mkc2 .mkc.is-month .mkc-items { flex: 1 1 auto; min-height: 0; overflow: hidden; margin-top: 4px; }
+.mkc2-mini { flex: 1 1 auto; min-height: 0; max-height: 132px; }
+.mkc2-mini-img { flex: 1 1 auto; min-height: 26px; height: auto; }
+.mkc2-mini-t { flex: none; }
+/* the post you point at, in both places */
+.mk.mk-mod .mkc2 [data-hot].mkc-ev, .mk.mk-mod .mkc2 [data-hot].mkc2-mini, .mk.mk-mod .mkc2 [data-hot].mkc-card { box-shadow: 0 0 0 2px var(--m-lime), 0 12px 24px -14px rgba(120, 160, 20, 0.8); transform: translateY(-1px); }
+.mk.mk-mod .mkc2 [data-hot].mkc2-nx { background: var(--m-lime-soft); box-shadow: inset 0 0 0 1.5px #c6e46a; }
+/* the calendar's Up next tiles: light, no dark wash over the picture */
+.mkc2-nx.has-img .mkc2-nx-d::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(214, 244, 108, 0.92) 62%); }
+.mkc2-nx.has-img .mkc2-nx-d > b, .mkc2-nx.has-img .mkc2-nx-d > em { color: var(--m-lime-ink); text-shadow: none; }
+.mkc2-nx.has-img .mkc2-nx-d { justify-content: flex-end; padding-bottom: 3px; box-sizing: border-box; }
+
+/* BASE: the AI entry of the New menu in the Calendar page's marketing view */
 .mkn-ico.is-ai { background: #f1f9d3; color: #4d6b0a; }
