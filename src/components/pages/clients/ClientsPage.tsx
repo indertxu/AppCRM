@@ -5334,12 +5334,6 @@ export function CustomerSuccessPage() {
         </div>
         {tab === "accounts" ? (
           <div className="cl-bar-tools csa-tools">
-            {/* List / Products: the accounts as a list, or what each client has (2026-12-02) */}
-            <div className={`csa-upv csa-acv ${acView === "products" ? "is-matrix" : ""}`} role="tablist" aria-label="Accounts view">
-              <span className="csa-upv-knob" aria-hidden="true" />
-              <button type="button" role="tab" aria-selected={acView === "list"} className={acView === "list" ? "is-on" : ""} onClick={() => pickAcView("list")} title="The accounts as a list" aria-label="List"><CsIco n="rows" s={14} />List</button>
-              <button type="button" role="tab" aria-selected={acView === "products"} className={acView === "products" ? "is-on" : ""} onClick={() => pickAcView("products")} title="What each client has" aria-label="Products"><CsIco n="grid" s={14} />Products</button>
-            </div>
             <div className="cx-tools">
               <label className="cx-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
@@ -5364,6 +5358,14 @@ export function CustomerSuccessPage() {
         {tab !== "followups" && <CsOwnerPick value={scope === "mine" ? "__me" : owner} me={cat.me} people={cat.pickable}
           count={(id) => (!id ? all.length : all.filter((c) => c.owners.includes(id)).length)}
           onPick={(v) => { if (v === "__me") { setScope("mine"); setOwner(""); } else { setScope("all"); setOwner(v); } }} />}
+        {/* List / Products: the accounts as a list, or what each client has — just the icons, between the people and the tabs */}
+        {tab === "accounts" && (
+          <div className={`csa-upv csa-acv ${acView === "products" ? "is-matrix" : ""}`} role="tablist" aria-label="Accounts view">
+            <span className="csa-upv-knob" aria-hidden="true" />
+            <button type="button" role="tab" aria-selected={acView === "list"} className={acView === "list" ? "is-on" : ""} onClick={() => pickAcView("list")} title="List" aria-label="List"><CsIco n="rows" s={16} /></button>
+            <button type="button" role="tab" aria-selected={acView === "products"} className={acView === "products" ? "is-on" : ""} onClick={() => pickAcView("products")} title="Products — what each client has" aria-label="Products"><CsIco n="grid" s={16} /></button>
+          </div>
+        )}
         <nav className="csa-tabs is-named" role="tablist" aria-label="Customer success" ref={tabsRef} style={{ ["--vi" as any]: Math.max(0, TABS.findIndex((t) => t.key === tab)), ["--px" as any]: `${tabPill.x}px`, ["--pw" as any]: `${tabPill.w}px` }}>
           <span className="csa-tabs-pill" aria-hidden="true" />
           {TABS.map((t) => (

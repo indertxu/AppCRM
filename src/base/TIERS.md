@@ -221,6 +221,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-02 01:05 · Enterprise · Customer success › Accounts: the List / Products switch moves right
+- files: src/components/pages/clients/ClientsPage.tsx, CsOfferMatrix.css
+- The switch is two icons only (list · grid), between the people picker and the Accounts / E-mails / Upsells tabs, with room on each side; shown on Accounts only.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-02 00:55 · Enterprise · Customer success › Accounts › Products: what each client has, and campaigns by it
 - files: src/components/pages/clients/ClientsPage.tsx, CsAudiences.tsx, useClientsData.ts; new: csOfferings.ts, CsOfferMatrix.tsx, CsOfferMatrix.css; sql/175_cs_offerings.sql; supabase/functions/cs-engine/index.ts
 - Accounts has a List / Products switch. Products: one row per account (name only), one column per thing we offer (from the catalog or custom: Consolidation, Data warehouse, Power BI reporting…). A click on a cell: has it → doesn't → not marked. A product can be tied to catalog products: clients with an active line of one count as having it unless marked otherwise. Column menu: campaign to those with / without it, tick all shown, clear, edit, move, remove.

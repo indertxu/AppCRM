@@ -155,8 +155,7 @@
 /* the menu and the dialog live on <body>: they need the colours too */
 .cso-back, .cso-menu { --ink: #111815; --ink2: #3d4843; --soft: #f4f6f5; --lime: #d6f46c; --lime-ink: #233006; }
 .cs4-chip.cso-rule > i.cso-rule-dot, .au-chip.cso-rule > i.cso-rule-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c) !important; }
-/* List / Products in the bar: just the icons on narrower screens */
-@media (max-width: 1500px) {
-  html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acv > button { padding: 0 12px; gap: 0; font-size: 0; }
-  html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acv > button svg { width: 16px; height: 16px; }
-}
+/* List / Products in the bar: two icons between the people and the tabs, with room on each side */
+html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acv { margin: 0 10px; }
+html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acv > button { width: 42px; padding: 0; gap: 0; }
+html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acv > button svg { width: 16px; height: 16px; }
