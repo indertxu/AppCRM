@@ -1146,3 +1146,15 @@
 .bag3-bub { box-shadow: 0 0 0 1px rgba(15, 61, 44, 0.07), 0 2px 4px rgba(15, 61, 44, 0.05), 0 18px 36px -20px rgba(15, 61, 44, 0.55); }
 .bag3-mstats { background: #fff; box-shadow: inset 0 0 0 1px #e6efe9, 0 6px 14px -10px rgba(15, 61, 44, 0.35); }
 .bag3-sugg .bag3-sugg-g button { background: #fff; box-shadow: 0 0 0 1px rgba(15, 61, 44, 0.07), 0 2px 4px rgba(15, 61, 44, 0.04), 0 10px 22px -16px rgba(15, 61, 44, 0.55); }
+
+/* the day picker: a fixed day or N days before the month ends (BASE 2026-12-02) */
+.agr-dp-m { width: 288px; display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.agr-dp-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 11px; background: #f1f4f2; }
+.agr-dp-m .agr-dp-seg button { height: 30px; padding: 0 6px; border-radius: 8px; font-size: 11.5px; font-weight: 650; color: #4f5b56; white-space: nowrap; }
+.agr-dp-m .agr-dp-seg button.is-on { background: #fff; color: #0f1714; box-shadow: 0 1px 2px rgba(15, 23, 20, 0.08), 0 4px 10px -6px rgba(15, 23, 20, 0.3); }
+.agr-dp-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.agr-dp-cap { padding: 0 4px; font-size: 11.5px; line-height: 1.4; color: #6f7a75; }
+.agr-dp-nx { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 8px; border-top: 1px solid #eef1ef; }
+.agr-dp-nx i { padding: 3px 8px; border-radius: 999px; background: #eef8d2; color: #34500a; font-style: normal; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.agr-dp-b b { min-width: 52px; white-space: nowrap; }
+.agr-pv-h { flex-direction: column; align-items: flex-start; gap: 6px; }

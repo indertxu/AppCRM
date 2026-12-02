@@ -364,6 +364,13 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Look (neon green): the bar's current section is a lime pill, the page drop-down's icon a lime dot, New lime; Templates rows (lime avatar, "used" pill, lime Use, lime ring on hover); the template preview (lime Used tile and Use button, sentence-case labels); the editor (lime icon, eyebrow pill, Save buttons, active toolbar buttons). Campaign composer shares the editor styles.
 - deploy: written to the Mac · user to commit
 
+### 2026-12-02 09:40 · Base · Billing › Agent v4.2: days counted from the end of the month
+- Billing day, the month-end review and a monthly summary can be **a fixed day (1-28, the last day) or N days before the month ends** (1-14), which moves with each month's length. Encoded in the same number: `day` / `schedule.dom` = 1-28, 0 = last day, **-N = N days before the last day**.
+- billing-flows `agent.ts`: `dayIn(y, m, day)`; `stepNext` (billing day / summaries) and `nextRun` (the review, now reading `schedule.dom`) use it. **Deploy billing-flows.**
+- `agent/agentApi.ts`: `dayIn`, `dayWords`, `whenWords`; `Schedule.dom`; `firstAt`, `withNext`, `everyText`, `scheduleText` understand it.
+- `agent/AgentSetup.tsx` / `BillingAgent.css`: the day picker has two tabs — **Day of the month** / **Before the month ends** — and shows where it falls in the next 4 months; the review defaults to 3 days before billing day (billing on the 1st → 3 days before the month ends); the review saves `dom`. The preview header stacks (title, then when).
+- i18n: 14 strings (en/es).
+
 ### 2026-12-02 09:20 · Base · Billing › Agent v4.1: buttons in the e-mails (approve / send / mark paid, no sign-in), menus close on an outside click, panel shadows
 - **E-mail buttons** — the review e-mail (and a billing day that waited for you) gets **"Approve the N ready" / "Approve all M, the ones to review too"** for the next billing date (when billing day is "once I approve"), and **"Send the N ready now" / "Send all M now"**; the summaries' overdue invoices get **"✓ Mark paid"**. Each is an HMAC-signed link (21 days; key derived from `cs_cron_key`, no new secret) to the app's **`/a/<token>`** page.
 - **`src/components/routes/AppRoutes.tsx` (shared kernel, Enterprise-owned — 4 lines, additive):** public route **`/a/:token`** → lazy `base/pages/billing/agent/AgentAction` (next to `/f/:token`). No sign-in.

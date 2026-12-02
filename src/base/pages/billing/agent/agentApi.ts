@@ -61,7 +61,8 @@ export type Item = {
 export type Summary = { drafts: number; ready: number; check: number; blocked: number; total: number; ready_total: number; fixable: number; by_rule: Record<string, number>; ignored: number };
 export interface Run { id: string; trigger: "manual" | "schedule"; started_at: string; finished_at: string | null; summary: Summary; items: Item[]; emailed_to: string[]; email_error: string | null }
 
-export interface Schedule { mode: "manual" | "once" | "weekly" | "monthly"; at?: string; at_utc?: string; tz?: string; app?: string }
+/** dom (monthly): the day it repeats on — 1-28, 0 the last day, -N N days before the month ends (see dayIn). */
+export interface Schedule { mode: "manual" | "once" | "weekly" | "monthly"; at?: string; at_utc?: string; tz?: string; app?: string; dom?: number }
 export interface Agent {
   tenant_id?: string; enabled: boolean; entity_id: string | null; blueprint_id: string | null; sender_account: string | null; report_to: string[];
   rules: Partial<Record<RuleKey, Partial<RuleCfg>>>; schedule: Schedule; next_run_at: string | null; ignored: { invoice_id: string; rule: string }[]; last_run_at: string | null;
@@ -90,17 +91,23 @@ export const DIGEST_TPL: { every: Every; t: string; d: string; at: string }[] = 
 export const digestName = (e: Every) => DIGEST_TPL.find((x) => x.every === e)?.t ?? "Summary";
 const WD_L = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const ordinal = (d: number) => (!d ? "last day" : `${d}${[, "st", "nd", "rd"][d % 10 > 3 || [11, 12, 13].includes(d) ? 0 : d % 10] ?? "th"}`);
+/** The day of the month a day setting falls on: 1-28 that day, 0 the last, -N N days before the last. */
+export const dayIn = (y: number, m0: number, day: number) => { const last = new Date(y, m0 + 1, 0).getDate(); return day > 0 ? Math.min(day, last) : Math.max(1, last + day); };
+/** A day setting in words, to go after "on": "the 1st" · "the last day" · "3 days before the month ends". */
+export const dayWords = (d: number) => (d > 0 ? `the ${ordinal(d)}` : d === 0 ? "the last day" : `${-d} day${d === -1 ? "" : "s"} before the month ends`);
+/** "On the 1st at 09:00" · "3 days before the month ends, at 09:00" */
+export const whenWords = (d: number, at: string) => (d >= 0 ? `On ${dayWords(d)} at ${at}` : `${dayWords(d)[0].toUpperCase()}${dayWords(d).slice(1)}, at ${at}`);
 export function everyText(r: Pick<Digest, "every" | "at" | "weekday" | "day">): string {
   if (r.every === "daily") return `Every day at ${r.at}`;
   if (r.every === "weekly") return `Every ${WD_L[r.weekday] ?? "Monday"} at ${r.at}`;
   if (r.every === "biweekly") return `Every other ${WD_L[r.weekday] ?? "Monday"} at ${r.at}`;
-  return `Every month on the ${ordinal(r.day)} at ${r.at}`;
+  return r.day < 0 ? `Every month, ${-r.day} day${r.day === -1 ? "" : "s"} before it ends, at ${r.at}` : `Every month on ${dayWords(r.day)} at ${r.at}`;
 }
 /** The next moment (local time) a repeating time comes, after `from`. */
 export function firstAt(every: Every, at: string, weekday: number, day: number, from = new Date()): string {
   const [h, m] = (at || "09:00").split(":").map(Number);
   const t = new Date(from); t.setSeconds(0, 0); t.setHours(h || 0, m || 0);
-  const onDay = (x: Date) => { const last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate(); x.setDate(!day ? last : Math.min(day, last)); };
+  const onDay = (x: Date) => { x.setDate(dayIn(x.getFullYear(), x.getMonth(), day)); };
   if (every === "daily") { if (t <= from) t.setDate(t.getDate() + 1); }
   else if (every === "weekly" || every === "biweekly") { t.setDate(t.getDate() + ((weekday - ((t.getDay() + 6) % 7) + 7) % 7)); if (t <= from) t.setDate(t.getDate() + 7); }
   else { onDay(t); if (t <= from) { t.setDate(1); t.setMonth(t.getMonth() + 1); onDay(t); } }
@@ -162,7 +169,7 @@ export function withNext(s: Schedule): { schedule: Schedule; next_run_at: string
   if (s.mode !== "once") {
     while (t <= now) {
       if (s.mode === "weekly") t.setDate(t.getDate() + 7);
-      else { const d = at.getDate(); t.setDate(1); t.setMonth(t.getMonth() + 1); t.setDate(Math.min(d, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); }
+      else { const d = typeof s.dom === "number" ? s.dom : at.getDate(); t.setDate(1); t.setMonth(t.getMonth() + 1); t.setDate(dayIn(t.getFullYear(), t.getMonth(), d)); }
     }
   }
   return { schedule: { ...s, at_utc: at.toISOString(), tz, app }, next_run_at: t > now ? t.toISOString() : null };
@@ -175,7 +182,8 @@ export function scheduleText(s: Schedule, next: string | null): string {
   const when = next ? `next ${fmtDate(next.slice(0, 10))}` : "";
   if (s.mode === "once") return next ? `Once, ${fmtDate(s.at.slice(0, 10))} at ${hm}` : "Ran once — pick a new date";
   if (s.mode === "weekly") return `Every ${WD[at.getDay()]} at ${hm}${when ? ` · ${when}` : ""}`;
-  return `Every month on the ${at.getDate()}${[, "st", "nd", "rd"][at.getDate() % 10 > 3 || [11, 12, 13].includes(at.getDate()) ? 0 : at.getDate() % 10] ?? "th"} at ${hm}${when ? ` · ${when}` : ""}`;
+  const dom = typeof s.dom === "number" ? s.dom : at.getDate();
+  return `${dom < 0 ? `Every month, ${-dom} day${dom === -1 ? "" : "s"} before it ends, at ${hm}` : `Every month on ${dayWords(dom)} at ${hm}`}${when ? ` · ${when}` : ""}`;
 }
 
 /* ---------- a finding in words ---------- */

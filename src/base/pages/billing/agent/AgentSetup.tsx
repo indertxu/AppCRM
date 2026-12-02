@@ -22,7 +22,7 @@ import { DESIGN_DEFAULT, ENTITY_EMPTY, flowEmpty, makeDefault, type BillFlow, ty
 import { EntMark, I, Ico, TRIG_ICON, acctLabel } from "../flows/flowsUi";
 import AddMailbox from "./AddMailbox";
 import {
-  BILLING_DEFAULT, DIGEST_TPL, RULE_META, dayOf, digestName, everyText, ordinal, previewReport, rulesOf, scheduleText, withNext, withPlan,
+  BILLING_DEFAULT, DIGEST_TPL, RULE_META, dayIn, dayOf, dayWords, digestName, everyText, ordinal, previewReport, rulesOf, scheduleText, whenWords, withNext, withPlan,
   type Agent, type AgentRules, type Billing, type Digest, type Every, type RuleKey, type Schedule,
 } from "./agentApi";
 
@@ -33,7 +33,8 @@ const TRIG_TXT: Record<string, string> = { billing_day: "On billing day", issued
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** The next date (today included) on day n of the month. */
-const nextDom = (n: number) => { const d = new Date(); if (d.getDate() > n) d.setMonth(d.getMonth() + 1, 1); d.setDate(n); return iso(d); };
+/** The next date (today included) a day setting falls on: 1-28, 0 the last day, -N N days before the month ends. */
+const nextDom = (n: number) => { const d = new Date(); if (d.getDate() > dayIn(d.getFullYear(), d.getMonth(), n)) d.setMonth(d.getMonth() + 1, 1); d.setDate(dayIn(d.getFullYear(), d.getMonth(), n)); return iso(d); };
 const WD_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const WD_LONG = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -50,23 +51,46 @@ const REVIEW_IC = "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0
 /** "a · b · c" as separate pieces, so each one is translated on its own. */
 const dots = (t: string) => t.split(" · ").map((x, i) => <span key={i}>{i > 0 && <i className="agr-dot"> · </i>}<span>{x}</span></span>);
 
-/** A day of the month (1-28, or the last day when `last`), from a small calendar. */
-function DayPick({ value, onChange, last = true }: { value: number; onChange: (d: number) => void; last?: boolean }) {
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A day of the month — a fixed one (1-28, the last day) or N days before the month ends, which moves with the
+ *  month's length; under it, where it falls in the next months. */
+function DayPick({ value, onChange }: { value: number; onChange: (d: number) => void }) {
   const [open, setOpen] = useState(false);
+  const [rel, setRel] = useState(value < 0);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
+    setRel(value < 0);
     const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener("mousedown", off, true); // capture: a modal that stops the click can't keep it open
     return () => window.removeEventListener("mousedown", off, true);
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const label = value > 0 ? ordinal(value) : value === 0 ? "Last day" : value === -1 ? "1 day before the end" : `${-value} days before the end`;
+  const now = new Date();
+  const months = [0, 1, 2, 3].map((k) => { const d = new Date(now.getFullYear(), now.getMonth() + k, 1); return `${MON3[d.getMonth()]} ${dayIn(d.getFullYear(), d.getMonth(), value)}`; });
   return (
     <span className="agr-dp" ref={ref}>
-      <button type="button" className={`agr-dp-b ${open ? "is-open" : ""}`} onClick={() => setOpen(!open)}><Ico d={I.cal} s={14} /><b>{!value ? "Last day" : `${ordinal(value)}`}</b><Ico d={I.down} s={13} /></button>
+      <button type="button" className={`agr-dp-b ${open ? "is-open" : ""}`} onClick={() => setOpen(!open)}><Ico d={I.cal} s={14} /><b>{label}</b><Ico d={I.down} s={13} /></button>
       {open && (
         <span className="agr-dp-m">
-          {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <button type="button" key={d} className={value === d ? "is-on" : ""} onClick={() => { onChange(d); setOpen(false); }}>{d}</button>)}
-          {last && <button type="button" className={`is-last ${!value ? "is-on" : ""}`} onClick={() => { onChange(0); setOpen(false); }}>Last day</button>}
+          <span className="agr-dp-seg" role="tablist">
+            <button type="button" role="tab" aria-selected={!rel} className={!rel ? "is-on" : ""} onClick={() => setRel(false)}>Day of the month</button>
+            <button type="button" role="tab" aria-selected={rel} className={rel ? "is-on" : ""} onClick={() => setRel(true)}>Before the month ends</button>
+          </span>
+          {!rel ? (
+            <span className="agr-dp-g">
+              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <button type="button" key={d} className={value === d ? "is-on" : ""} onClick={() => { onChange(d); setOpen(false); }}>{d}</button>)}
+              <button type="button" className={`is-last ${value === 0 ? "is-on" : ""}`} onClick={() => { onChange(0); setOpen(false); }}>Last day</button>
+            </span>
+          ) : (
+            <>
+              <span className="agr-dp-g">
+                {Array.from({ length: 14 }, (_, i) => i + 1).map((d) => <button type="button" key={d} className={value === -d ? "is-on" : ""} onClick={() => { onChange(-d); setOpen(false); }}>{d}</button>)}
+              </span>
+              <span className="agr-dp-cap">days before the month ends — it moves with each month's length</span>
+            </>
+          )}
+          <span className="agr-dp-nx">{months.map((m) => <i key={m}>{m}</i>)}</span>
         </span>
       )}
     </span>
@@ -159,7 +183,7 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
     { key: "rules", label: "The rules", icon: I.check, q: "What should the agent check?", hint: "Plain rules, the same every time — no AI. It flags what breaks them and proposes a fix; you decide what to fix, ignore or send.",
       summary: `${nOn} of ${RULE_META.length} rules on`, done: true },
     { key: "report", label: "Billing & reports", icon: I.mail, q: "When do you bill, and what should reach you?", hint: "Your billing day, the month-end review and the summaries you want by e-mail. Plain figures from the app — no AI.",
-      summary: a.report_to.length ? dots([bill.on ? `Bills on the ${ordinal(bill.day)}` : null, sched.mode !== "manual" ? "review" : null, reps.filter((r) => r.on).length ? `${reps.filter((r) => r.on).length} summar${reps.filter((r) => r.on).length === 1 ? "y" : "ies"}` : null].filter(Boolean).join(" · ") || "Only when you ask") : "Not yet",
+      summary: a.report_to.length ? dots([bill.on ? (bill.day < 0 ? `Bills ${dayWords(bill.day)}` : `Bills on ${dayWords(bill.day)}`) : null, sched.mode !== "manual" ? "review" : null, reps.filter((r) => r.on).length ? `${reps.filter((r) => r.on).length} summar${reps.filter((r) => r.on).length === 1 ? "y" : "ies"}` : null].filter(Boolean).join(" · ") || "Only when you ask") : "Not yet",
       done: a.report_to.length > 0 && schedOk },
   ];
   const can = at === 0 ? !!ent : at === 1 ? !!bp : at === 2 ? !!box : at === 4 ? a.report_to.length > 0 && schedOk : true;
@@ -184,13 +208,15 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
   // the schedule, in parts: day (once), weekday (weekly), day of the month (monthly), time
   const sAt = sched.at ? new Date(sched.at) : null;
   const sTime = sched.at ? sched.at.slice(11, 16) : "09:00";
-  const sDom = sAt ? sAt.getDate() : -1;
+  // the review's day: its dom (a fixed day, the last, or N days before the month ends) — or the date's day, before 2026-12-02
+  const sDom: number | null = sched.mode === "monthly" ? (typeof sched.dom === "number" ? sched.dom : sAt ? sAt.getDate() : null) : null;
 
   // the review: monthly on a day, or only when you ask
   const reviewOn = sched.mode !== "manual";
   // by default a few days before billing day (billing on the 1st → the 26th)
-  const setReview = (on: boolean, d = sDom > 0 && sDom <= 28 ? sDom : bill.day > 3 ? bill.day - 3 : bill.day === 0 ? 25 : 26, t = sTime || "09:00") =>
-    setSched(on ? { mode: "monthly", at: `${nextDom(d)}T${t}` } : { mode: "manual" });
+  // by default 3 days before billing day (billing on the 1st → 3 days before the month ends)
+  const setReview = (on: boolean, d = sDom ?? (bill.day > 3 ? bill.day - 3 : bill.day <= 0 ? bill.day - 3 : -3), t = sTime || "09:00") =>
+    setSched(on ? { mode: "monthly", at: `${nextDom(d)}T${t}`, dom: d } : { mode: "manual" });
   const addRep = (e: Every) => {
     const tpl = DIGEST_TPL.find((x) => x.every === e)!;
     const r: Digest = { id: `${e}-${Math.random().toString(36).slice(2, 7)}`, on: true, every: e, at: tpl.at, weekday: 0, day: 1 };
@@ -213,7 +239,7 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
     return () => { live = false; window.clearTimeout(t); };
   }, [pvKey, at]); // eslint-disable-line react-hooks/exhaustive-deps
   const pvTitle = pvRep ? digestName(pvRep.every) : pvKind === "billing" ? "Billing day" : "Month-end review";
-  const pvWhen = pvRep ? everyText(pvRep) : pvKind === "billing" ? (bill.on ? `On the ${ordinal(bill.day)} at ${bill.at}` : "Off") : reviewOn ? scheduleText(sched, nx) : "When you press Run";
+  const pvWhen = pvRep ? everyText(pvRep) : pvKind === "billing" ? (bill.on ? whenWords(bill.day, bill.at) : "Off") : reviewOn ? scheduleText(sched, nx) : "When you press Run";
   const preview = (
     <div className="agr-pv">
       <div className="agr-pv-h">
@@ -394,7 +420,7 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
             <section className={`agr-card is-bill ${pv === "billing" ? "is-pv" : ""} ${bill.on ? "" : "is-off"}`} onClick={() => setPv("billing")}>
               <div className="agr-card-h">
                 <span className="agr-ic"><Ico d={BILL_IC} s={16} /></span>
-                <span className="agr-card-t"><b>Billing day</b><small>{bill.on ? dots(`On the ${ordinal(bill.day)} at ${bill.at} · ${bill.send === "auto" ? "goes out by itself" : bill.send === "approve" ? "goes out once you approve" : "you send them"}`) : "The day the invoices go out"}</small></span>
+                <span className="agr-card-t"><b>Billing day</b><small>{bill.on ? dots(`${whenWords(bill.day, bill.at)} · ${bill.send === "auto" ? "goes out by itself" : bill.send === "approve" ? "goes out once you approve" : "you send them"}`) : "The day the invoices go out"}</small></span>
                 <button className={`ags-sw ${bill.on ? "is-on" : ""}`} role="switch" aria-checked={bill.on} aria-label="Billing day" onClick={(e) => { e.stopPropagation(); setBill({ on: !bill.on }); setPv("billing"); }}><i /></button>
               </div>
               {bill.on && (
@@ -423,8 +449,8 @@ export default function AgentSetup({ startAt = 0, init, exists, ents, bps, flows
               </div>
               {reviewOn && (
                 <div className="agr-card-b" onClick={(e) => e.stopPropagation()}>
-                  <div className="agr-r"><span>Day</span><DayPick value={sDom > 0 ? sDom : 1} last={false} onChange={(d) => setReview(true, d)} /><TimePicker value={sTime} onChange={(t) => setReview(true, sDom > 0 ? sDom : 1, t)} step={15} quick={["08:00", "09:00", "12:00"]} ariaLabel="Time" /></div>
-                  {bill.on && sDom > 0 && (sDom === bill.day || (bill.day === 0 && sDom === 28)) && <p className="agr-note is-warn"><Ico d={I.alert} s={13} />{`It comes on billing day itself (the ${ordinal(bill.day)}) — set it a few days before, so you have time to approve.`}</p>}
+                  <div className="agr-r"><span>Day</span><DayPick value={sDom ?? -3} onChange={(d) => setReview(true, d)} /><TimePicker value={sTime} onChange={(t) => setReview(true, sDom ?? -3, t)} step={15} quick={["08:00", "09:00", "12:00"]} ariaLabel="Time" /></div>
+                  {bill.on && sDom === bill.day && <p className="agr-note is-warn"><Ico d={I.alert} s={13} />{`It comes on billing day itself (${dayWords(bill.day)}) — set it a few days before, so you have time to approve.`}</p>}
                 </div>
               )}
             </section>

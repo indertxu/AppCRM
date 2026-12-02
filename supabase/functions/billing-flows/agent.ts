@@ -313,6 +313,12 @@ ${actsRow(lang, s, o.acts)}
 }
 
 /** The next time a schedule runs after `from` (null: on request only / a one-off that has passed). Times are local to tz. */
+/** The day of month `day` means in a month: 1-28 that day, 0 the last day, -N N days before the last one
+ *  (BASE 2026-12-02: "3 days before the month ends" moves with the month's length). */
+export function dayIn(y: number, m0: number, day: number): number {
+  const last = new Date(Date.UTC(y, m0 + 1, 0)).getUTCDate();
+  return day > 0 ? Math.min(day, last) : Math.max(1, last + day);
+}
 export function nextRun(s: any, from: Date): string | null {
   const mode = String(s?.mode ?? "manual");
   if (mode === "manual" || !s?.at) return null;
@@ -322,7 +328,7 @@ export function nextRun(s: any, from: Date): string | null {
   const t = new Date(at);
   while (t <= from) {
     if (mode === "weekly") t.setUTCDate(t.getUTCDate() + 7);
-    else { const d = at.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + 1); t.setUTCDate(Math.min(d, new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate())); }
+    else { const d = typeof s.dom === "number" ? s.dom : at.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + 1); t.setUTCDate(dayIn(t.getUTCFullYear(), t.getUTCMonth(), d)); }
   }
   return t.toISOString();
 }
@@ -334,7 +340,7 @@ export type Every = "daily" | "weekly" | "biweekly" | "monthly";
 const isoD = (d: Date) => d.toISOString().slice(0, 10);
 const addD = (s: string, n: number) => isoD(new Date(Date.parse(`${s}T12:00:00Z`) + n * 864e5));
 
-/** The next time after `iso` for a report / billing day repeating `every` (monthly: on `day`, 0 = the last day). */
+/** The next time after `iso` for a report / billing day repeating `every` (monthly: on `day` — see dayIn). */
 export function stepNext(iso: string, every: Every, day = 1): string {
   const t = new Date(iso);
   if (every === "daily") t.setUTCDate(t.getUTCDate() + 1);
@@ -342,8 +348,8 @@ export function stepNext(iso: string, every: Every, day = 1): string {
   else if (every === "biweekly") t.setUTCDate(t.getUTCDate() + 14);
   else {
     const y = t.getUTCFullYear(), m = t.getUTCMonth() + 1;
-    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-    t.setUTCFullYear(y, m, !day ? last : Math.min(day, last));
+    t.setUTCFullYear(y, m, 1);
+    t.setUTCDate(dayIn(t.getUTCFullYear(), t.getUTCMonth(), day));
   }
   return t.toISOString();
 }
