@@ -8,14 +8,24 @@ import { supabase } from "../../components/api/supabase";
 import { pdfjs } from "../pages/billing/flows/PdfPaper";
 
 export interface AiAllowance { allowed: boolean; reason: "off" | "limit" | "no_company" | null; limit_eur?: number; used_eur?: number; left_eur?: number }
-export interface AiStatus { allowance: AiAllowance | null; has_key: boolean }
+/** session false: the sign-in this browser holds was ended elsewhere (the server answers "Session not found") — AI is fine,
+ *  the person has to sign in again. */
+export interface AiStatus { allowance: AiAllowance | null; has_key: boolean; session?: boolean }
 /** kind "document": a page of a PDF (their invoice) — read for its style, never put on the invoice as a picture. */
 export interface AiFile { name: string; type: string; data: string; preview: string; kind: "document" | "image"; w: number; h: number }
 
 export async function aiStatus(): Promise<AiStatus> {
-  const { data, error } = await supabase.functions.invoke("ai-gateway", { body: { action: "status" } });
+  const ask = () => supabase.functions.invoke("ai-gateway", { body: { action: "status" } });
+  let { data, error } = await ask();
+  // 401: the session behind this browser's token is gone — a fresh token may fix it; if not, they must sign in again
+  if (error && (error as any)?.context?.status === 401) {
+    const { error: rErr } = await supabase.auth.refreshSession();
+    if (rErr) return { allowance: null, has_key: false, session: false };
+    ({ data, error } = await ask());
+    if (error && (error as any)?.context?.status === 401) return { allowance: null, has_key: false, session: false };
+  }
   if (error || !data) return { allowance: null, has_key: false };
-  return { allowance: (data as any).allowance ?? null, has_key: !!(data as any).has_key };
+  return { allowance: (data as any).allowance ?? null, has_key: !!(data as any).has_key, session: true };
 }
 
 /** A feature call. Errors come back as { error, code } ("ai_off", "ai_limit", "no_key"…). */

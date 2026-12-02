@@ -223,6 +223,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-02 11:25 · Base · AI: "the chat needs AI switched on" when the real problem is an ended session
+- Cause (from the logs): ai-gateway's `auth.getUser()` answered **Session not found** (auth 403 → the function's 401) for the user's browser since 10:03 UTC — the sign-in that token belongs to was ended elsewhere. Other functions only check the token's signature, so everything else kept working; `aiStatus()` read any error as "AI off". Brazo's AI is on (5 € limit, 0,02 € used).
+- `src/base/api/ai.ts`: `aiStatus()` on a 401 refreshes the session and asks again; if it's still 401 → `session: false`. `agent/BillingAgent.tsx`: the composer says "Your session has ended — sign in again to use the chat" (or "The AI isn't answering right now" for other errors) instead of "needs AI switched on".
+- i18n: 2 strings.
+
 ### 2026-12-02 11:15 · Base · Workflows › "Who gets what" header redone
 - `flows/BillingFlows.tsx` / `.css`: the header had title and line glued together ("Who gets whatEvery client…"). Now: green icon tile · **Who gets what** over its line · a coverage chip (**All covered** / **N not covered**, amber) · **N clients** · search (with icon) and Invoiced / All clients when open · the fold button on the right (dark with lime when open). The whole bar opens / closes it; when open, a line under it lists the clients no workflow covers. Checked with lightningcss.
 - i18n: 6 strings (en/es).

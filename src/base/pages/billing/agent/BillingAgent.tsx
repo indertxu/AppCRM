@@ -317,7 +317,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
         <form className="bag3-ask" onSubmit={(e) => { e.preventDefault(); void ask(cmd); }}>
           <Ico d={I.spark} s={16} />
           <input value={cmd} onChange={(e) => setCmd(e.target.value)} disabled={!aiOk || asking || busy || !run}
-            placeholder={!run ? "Run the agent first" : aiOk ? "Ask about this report, or tell me what to fix…" : "The chat needs AI switched on for your company"} />
+            placeholder={!run ? "Run the agent first" : aiOk ? "Ask about this report, or tell me what to fix…" : ai?.session === false ? "Your session has ended — sign in again to use the chat" : ai && !ai.has_key && ai.allowance === null ? "The AI isn't answering right now — try again in a moment" : "The chat needs AI switched on for your company"} />
           <button type="submit" disabled={!aiOk || !cmd.trim() || asking || busy || !run} aria-label="Send" title={!ai || aiOk ? "" : aiWhyNot(ai.allowance)}><Ico d={I.send} s={15} /></button>
         </form>
       </section>
