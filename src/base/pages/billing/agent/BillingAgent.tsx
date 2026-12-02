@@ -298,10 +298,12 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
           <>
             <header className="bag3-rep-h">
               <span className="bag3-rep-t">
-                <small>{isLatest ? "Last report" : "Earlier report"}</small>
-                <b>{new Date(run.started_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b>
-                <em>{run.emailed_to.length ? <><Ico d={I.mail} s={12} /><span>Sent to</span> <span className="notranslate">{run.emailed_to.join(", ")}</span></> : run.email_error ? "Not e-mailed" : "In the app only"}</em>
-                <em className="bag3-rep-nx"><Ico d={I.cal} s={12} />{nextTxt}</em>
+                <b>{isLatest ? "Last report" : "Earlier report"}</b>
+                <span className="bag3-pills">
+                  <em><Ico d={HIST} s={12} />{new Date(run.started_at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</em>
+                  <em>{run.emailed_to.length ? <><Ico d={I.mail} s={12} /><span>Sent to</span> <span className="notranslate">{run.emailed_to.join(", ")}</span></> : <><Ico d={I.mail} s={12} />{run.email_error ? "Not e-mailed" : "In the app only"}</>}</em>
+                  <em className="is-next"><Ico d={I.cal} s={12} />{nextTxt}</em>
+                </span>
               </span>
               <span className="bag3-hist">
                 <button className="bag3-histb" onClick={() => setHistOpen(!histOpen)} aria-expanded={histOpen}><Ico d={HIST} s={13} />{`Earlier · ${runs?.length ?? 0}`}<Ico d={I.down} s={12} /></button>
@@ -320,23 +322,21 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
             </header>
 
             <div className="bag3-sum">
-              <span className="bag3-num"><b>{nReady}</b><span><small>{`of ${items.length}`}</small><em>ready to send</em></span></span>
-              <span className="bag3-mid">
-                <span className="bag3-mid-t"><b>{money0(readyTotal)}</b><span className="bag3-k">
-                  <span><i className="is-ready" />{`${nReady} ready`}</span>
-                  <span><i className="is-check" />{`${nCheck} to review`}</span>
-                  {nBlock > 0 && <span><i className="is-block" />{`${nBlock} blocked`}</span>}
-                </span></span>
-                <span className="bag3-bar"><i className="is-ready" style={{ flex: nReady }} /><i className="is-check" style={{ flex: nCheck }} /><i className="is-block" style={{ flex: nBlock }} /></span>
-              </span>
-              {isLatest ? (
-                <span className="bag3-cta">
-                  {fixable > 0 && <button className="bag3-fix" disabled={busy} onClick={() => propose([{ op: "fix" }], `Shall I fix the ${fixable} things I can? It changes the drafts, nothing is sent.`)}><Ico d={WAND} s={14} />{`Fix ${fixable}`}</button>}
-                  <button className="bag3-go" disabled={!nReady || busy} onClick={() => onSend(items.filter((i) => i.level === "ready").map((i) => i.id), agent.sender_account)}><Ico d={I.send} s={14} />{`Review & send ${nReady}`}</button>
-                </span>
-              ) : (
-                <span className="bag3-cta"><button className="bag3-fix" onClick={() => setSelId(null)}>Back to the last report</button></span>
-              )}
+              <div className="bag3-figs">
+                <span className="bag3-fig is-main"><b>{nReady}<small>{`/${items.length}`}</small></b><em>ready to send</em></span>
+                <span className="bag3-fig"><b className="is-green">{money0(readyTotal)}</b><em>ready to bill</em></span>
+                <span className="bag3-fig"><b className="is-amber">{nCheck}</b><em>to review</em></span>
+                {nBlock > 0 && <span className="bag3-fig"><b className="is-red">{nBlock}</b><em>blocked</em></span>}
+                {isLatest ? (
+                  <span className="bag3-cta">
+                    {fixable > 0 && <button className="bag3-fix" disabled={busy} onClick={() => propose([{ op: "fix" }], `Shall I fix the ${fixable} things I can? It changes the drafts, nothing is sent.`)}><Ico d={WAND} s={15} />Fix for me<em>{fixable}</em></button>}
+                    <button className="bag3-go" disabled={!nReady || busy} onClick={() => onSend(items.filter((i) => i.level === "ready").map((i) => i.id), agent.sender_account)}><Ico d={I.send} s={15} />Review & send<em>{nReady}</em></button>
+                  </span>
+                ) : (
+                  <span className="bag3-cta"><button className="bag3-fix" onClick={() => setSelId(null)}>Back to the last report</button></span>
+                )}
+              </div>
+              <span className="bag3-bar"><i className="is-ready" style={{ flex: nReady }} /><i className="is-check" style={{ flex: nCheck }} /><i className="is-block" style={{ flex: nBlock }} /></span>
             </div>
 
             {groups.length > 0 && <div className="bag3-sec">What I found</div>}
@@ -351,14 +351,11 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                 return (
                   <div key={g.k} className={`bag3-f is-${RULE_TONE[g.k] ?? "amber"} ${isOpen ? "is-open" : ""} ${block ? "is-block" : ""}`}>
                     <button className="bag3-f-h" onClick={() => setOpenG((s) => { const n = new Set(s); if (n.has(g.k)) n.delete(g.k); else n.add(g.k); return n; })}>
-                      <span className="bag3-f-ic"><Ico d={meta?.icon ?? I.alert} s={17} /></span>
+                      <span className="bag3-f-ic"><Ico d={meta?.icon ?? I.alert} s={16} /></span>
                       <span className="bag3-f-t"><b>{ruleName(g.k)}</b><small>{meta?.d}</small></span>
-                      <span className="bag3-f-n"><b>{g.its.length}</b><small>{`of ${items.length}`}</small></span>
-                      <span className="bag3-f-m"><i style={{ width: `${Math.max(4, share * 100)}%` }} /></span>
-                      <span className="bag3-f-foot">
-                        {g.fix > 0 ? <em><Ico d={WAND} s={11} />{`${g.fix} fixable`}</em> : <em className="is-you">Your call</em>}
-                        <Ico d={I.down} s={14} />
-                      </span>
+                      <span className="bag3-f-share"><span className="bag3-f-m"><i style={{ width: `${Math.max(4, share * 100)}%` }} /></span><span className="bag3-f-n"><b>{g.its.length}</b><small>{`of ${items.length}`}</small></span></span>
+                      {g.fix > 0 ? <em className="bag3-f-fx"><Ico d={WAND} s={11} />{`${g.fix} fixable`}</em> : <em className="bag3-f-fx is-you">Your call</em>}
+                      <span className="bag3-f-chev"><Ico d={I.down} s={15} /></span>
                     </button>
                     {isOpen && (
                       <div className="bag3-f-b">
