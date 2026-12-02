@@ -222,6 +222,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-02 10:20 · Base · FIX production build: BillingAgent.css (done for Enterprise's urgent request)
+- `src/base/pages/billing/agent/BillingAgent.css`: removed the two declaration lines left without a selector under `/* ---------- the agent card ---------- */` (from ae5fc28) — lightningcss stopped there ("Invalid token in pseudo element"), so every Vercel deploy since 2026-12-02 00:38 failed. Checked: lightningcss and esbuild parse the fixed file, and the other CSS Base changed today (`AgentAction.css`, `flows/BillingFlows.css`) cleanly. The two lines were leftovers of the old dark agent card (overridden since), so nothing changes on screen.
+- deploy: committed locally — the user pushes; Vercel builds again.
+
 ### 2026-12-02 09:25 · Enterprise · DB: 162_license_bills applied
 - files: none (Supabase only)
 - `sql/162_license_bills.sql` is now applied in Supabase (table `license_bills`, 4 tenant RLS policies, 2 indexes; PostgREST schema reloaded). Billing › Licenses no longer shows the "run 162" banner and saves sent / paid marks.
