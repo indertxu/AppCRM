@@ -949,3 +949,47 @@
 .bag3-found .bag3-f-h { grid-template-columns: 42px minmax(0, 1fr) 140px 104px 30px; }
 .bag3-found .bag3-f-fx { justify-self: end; }
 @media (max-width: 1360px) { .bag3-found .bag3-f-h { grid-template-columns: 42px minmax(0, 1fr) 118px 96px 30px; } }
+
+/* =====================================================================
+   v3.4 (BASE 2026-12-02): no colour bar on the rows; only what it found scrolls (the report's top stays);
+   a row opens with a smooth height + fade and its drafts come in one after the other; a shorter agent header.
+   ===================================================================== */
+/* the agent's header: just "Your agent" and Run now */
+.bag3-me { gap: 10px; padding: 10px 10px 10px 12px; }
+.bag3-me .bag2-orb { width: 34px; height: 34px; box-shadow: 0 6px 16px -8px rgba(12, 135, 95, 0.55), 0 0 0 3px rgba(255, 255, 255, 0.8); }
+.bag3-me .bag2-orb svg { width: 16px; height: 16px; }
+.bag3-me-t b { font-size: 15px; }
+.bag3-me-t small { font-size: 11.5px; }
+.bag3-run { height: 34px; padding: 0 13px; font-size: 12.5px; }
+
+/* only what it found scrolls */
+.bag3-rep { overflow: hidden; }
+.bag3-rep > .bag3-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; gap: 14px;
+  margin: -6px -12px -26px; padding: 6px 12px 26px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 8px); mask-image: linear-gradient(180deg, transparent 0, #000 8px); }
+.bag3-scroll > * { flex-shrink: 0; }
+
+/* rows: no colour bar, a clean ring in the row's colour on hover / open */
+.bag3-found > .bag3-f::before { display: none; }
+.bag3-found > .bag3-f { transition: box-shadow 0.22s ease, transform 0.22s ease; }
+.bag3-found > .bag3-f:hover { transform: none !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--t) 30%, #e9edeb), 0 14px 28px -22px color-mix(in srgb, var(--t) 60%, transparent); }
+.bag3-found .bag3-f-h { grid-template-columns: 42px minmax(0, 1fr) 158px 132px 30px; transition: background 0.3s ease; }
+.bag3-found .bag3-f-chev { transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s, color 0.2s; }
+
+/* opening: height + fade, drafts one after the other */
+.bag3-f-w { display: grid; grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bag3-f.is-open > .bag3-f-w { grid-template-rows: 1fr; }
+.bag3-f-w > .bag3-f-b { min-height: 0; animation: none; opacity: 0; transform: translateY(-8px); transition: opacity 0.22s ease, transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bag3-f.is-open > .bag3-f-w > .bag3-f-b { opacity: 1; transform: none; transition-delay: 0.05s; }
+.bag3-f.is-open .bag3-f-b .bag3-row, .bag3-f.is-open .bag3-f-a { animation: bag34-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.bag3-f.is-open .bag3-f-b .bag3-row:nth-child(2) { animation-delay: 0.04s; } .bag3-f.is-open .bag3-f-b .bag3-row:nth-child(3) { animation-delay: 0.08s; }
+.bag3-f.is-open .bag3-f-b .bag3-row:nth-child(4) { animation-delay: 0.12s; } .bag3-f.is-open .bag3-f-b .bag3-row:nth-child(5) { animation-delay: 0.16s; }
+.bag3-f.is-open .bag3-f-b .bag3-row:nth-child(n + 6) { animation-delay: 0.2s; }
+@keyframes bag34-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bag3-f-w, .bag3-f-w > .bag3-f-b, .bag3-found .bag3-f-chev { transition: none; } .bag3-f.is-open .bag3-f-b .bag3-row, .bag3-f.is-open .bag3-f-a { animation: none; } }
+@media (max-width: 1360px) { .bag3-found .bag3-f-h { grid-template-columns: 42px minmax(0, 1fr) 140px 124px 30px; } }
+/* closed: really 0 high (the padding doesn't hold it open) */
+.bag3-f-w { grid-template-rows: minmax(0, 0fr); }
+.bag3-f.is-open > .bag3-f-w { grid-template-rows: minmax(0, 1fr); }
+/* the agent's own sentences: normal spacing (only the AI's answers keep their line breaks) */
+.bag3-bub p:not(.notranslate) { white-space: normal; }

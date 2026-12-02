@@ -55,7 +55,7 @@ export function followProfileLang(p: unknown) {
 /* ---------------------------------------------------------------------
    The dictionary
    --------------------------------------------------------------------- */
-type Pat = { re: RegExp; to: string; n: number; weak: boolean };
+type Pat = { re: RegExp; to: string; n: number; weak: boolean; len: number };
 let STR: Map<string, string> | null = null;
 let PATS: Pat[] = [];
 const PAT_BY_WORD = new Map<string, Pat[]>();
@@ -106,7 +106,7 @@ function build(en: { s: string[]; p: string[] }, tr: { s: (string | null)[]; p: 
     // indexed by its longest word, so a text is only tried against the patterns that could match it
     const w = wordsOf(parts.filter((_, j) => j % 2 === 0).join(" ")).sort((a, b) => b.length - a.length)[0] ?? "";
     // little text of its own ("On {0}", "To {0}"): it could be somebody's own words, so only with values in it
-    const p: Pat = { re, to: t, n, weak: !w };
+    const p: Pat = { re, to: t, n, weak: !w, len: norm(parts.filter((_, j) => j % 2 === 0).join("")).length };
     PATS.push(p);
     const list = PAT_BY_WORD.get(w); if (list) list.push(p); else PAT_BY_WORD.set(w, [p]);
   });
@@ -123,9 +123,10 @@ export function lookup(text: string, depth = 0): string | null {
   let out: string | null = null;
   // a bullet in front or punctuation behind: translate what's in between
   const m = /^([·•–—\-(\s]*)(.*?)([\s:.…!?),]*)$/.exec(k);
-  if (m && (m[1] || m[3]) && m[2] && m[2] !== k) {
-    const t = STR.get(m[2]) ?? (depth < 2 ? lookup(m[2], depth + 1) : null);
-    if (t != null) out = m[1] + t + m[3];
+  const trim = !!(m && (m[1] || m[3]) && m[2] && m[2] !== k);
+  if (trim) {
+    const t = STR.get(m![2]);
+    if (t != null) out = m![1] + t + m![3];
   }
   // a date written by hand ("November 2026", "Nov 9 – 13, 2026", "Mon 16"): its month and day names
   if (out == null && DATEW.size) {
@@ -137,17 +138,23 @@ export function lookup(text: string, depth = 0): string | null {
     const cands = new Set<Pat>();
     for (const w of wordsOf(k)) PAT_BY_WORD.get(w)?.forEach((p) => cands.add(p));
     PAT_BY_WORD.get("")?.forEach((p) => cands.add(p));
-    for (const p of cands) {
+    // the most specific first: "Due in {0} days; the client's terms are {1}" before "Due {0}"
+    for (const p of [...cands].sort((a, b) => b.len - a.len)) {
       const r = p.re.exec(k);
       if (!r) continue;
       if (p.weak && !r.slice(1).every((v) => !/[A-Za-z]{2,}/.test(v) || /\d/.test(v) || (depth < 2 && lookup(v, depth + 1) != null))) continue;
       out = p.to.replace(/\{(\d+)\}/g, (_, i) => {
-        const v = r[Number(i) + 1] ?? "";
+        const v = (r[Number(i) + 1] ?? "").trim();
         const vt = depth < 2 && /[A-Za-z]{2,}/.test(v) ? lookup(v, depth + 1) : null;
         return vt ?? v;
       });
       break;
     }
+  }
+  // a bullet in front or punctuation behind, when no pattern covers the whole text: what's in between, as it would be alone
+  if (out == null && trim && depth < 2) {
+    const t = lookup(m![2], depth + 1);
+    if (t != null) out = m![1] + t + m![3];
   }
   // a number in front ("20 bills", "3 open"): the words after it
   if (out == null && depth < 2) {

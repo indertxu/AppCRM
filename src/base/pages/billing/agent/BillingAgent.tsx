@@ -250,7 +250,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
       <section className="bag3-agent">
         <header className="bag3-me">
           <span className={`bag2-orb ${running || asking ? "is-busy" : ""}`}><i /><Ico d={BOT} s={20} /></span>
-          <span className="bag3-me-t"><b>Your billing agent</b><small>{running ? "Checking your drafts…" : nextTxt}</small></span>
+          <span className="bag3-me-t"><b>Your agent</b>{running && <small>Checking your drafts…</small>}</span>
           <button className="bag3-run" onClick={() => void doRun(false)} disabled={busy}><Ico d={I.play} s={13} />{running === "run" ? "Checking…" : "Run now"}</button>
         </header>
         <div className="bag3-log" ref={logRef}>
@@ -351,6 +351,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
             </div>
 
             {groups.length > 0 && <div className="bag3-sec"><span>What I found</span><em>{groups.length}</em><small>{`${fixable} things I can fix · the rest are your call`}</small></div>}
+            <div className="bag3-scroll">
             {items.length > 0 && !groups.length && <div className="bag2-clear"><Ico d={I.check} s={18} /><b>All clear</b><small>Every draft passes your rules.</small></div>}
             <div className="bag3-found">
               {groups.map((g) => {
@@ -371,7 +372,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                       {g.fix > 0 ? <em className="bag3-f-fx"><Ico d={WAND} s={11} />{`${g.fix} fixable`}</em> : <em className="bag3-f-fx is-you">Your call</em>}
                       <span className="bag3-f-chev"><Ico d={I.down} s={15} /></span>
                     </button>
-                    {isOpen && (
+                    <div className="bag3-f-w" inert={!isOpen}>
                       <div className="bag3-f-b">
                         {isLatest && (
                           <div className="bag3-f-a">
@@ -401,10 +402,11 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                           );
                         })}
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}
+            </div>
             </div>
           </>
         )}
