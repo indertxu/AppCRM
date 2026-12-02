@@ -20,6 +20,8 @@ const EnterpriseRoutes = lazy(() => import("./EnterpriseRoutes"));
 const BaseApp = lazy(() => import("../../base/BaseApp"));
 const LinkedInCapturePage = lazy(() => import("../pages/contacts/LinkedInCapture"));
 const FormPublicPage = lazy(() => import("../pages/contacts/forms/FormPublic"));
+// BASE 2026-12-02: a button from a Base billing agent e-mail (approve billing day, send now, mark paid) — no sign-in
+const AgentActionPage = lazy(() => import("../../base/pages/billing/agent/AgentAction"));
 const SuperAdminHome = lazy(() => import("../pages/superadmin/SuperAdminHome"));
 const SuperAdminClient = lazy(() => import("../pages/superadmin/SuperAdminClient"));
 
@@ -124,6 +126,8 @@ export default function AppRoutes() {
       <Route path="/linkedin" element={<Suspense fallback={null}><LinkedInCapturePage /></Suspense>} />
       {/* a Marketing form, open to anyone: no sign-in (mk_form_public / mk_form_submit) */}
       <Route path="/f/:token" element={<Suspense fallback={null}><FormPublicPage /></Suspense>} />
+      {/* a button from a Base billing agent e-mail, open to anyone with the signed link (billing-flows agent_link) */}
+      <Route path="/a/:token" element={<Suspense fallback={null}><AgentActionPage /></Suspense>} />
 
       {/* Superadmin platform panel — protected by login, but outside the app layout */}
       <Route element={<ProtectedRoute />}>

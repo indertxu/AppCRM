@@ -65,6 +65,14 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
   const [toastT, setToastT] = useState<string | null>(null);
   const [capPct, setCapPct] = useState<number | null>(null);
   const [histOpen, setHistOpen] = useState(false);
+  const histRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!histOpen) return;
+    const off = (e: MouseEvent) => { if (!histRef.current?.contains(e.target as Node)) setHistOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setHistOpen(false); };
+    window.addEventListener("mousedown", off, true); window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", off, true); window.removeEventListener("keydown", esc); };
+  }, [histOpen]);
   const [selId, setSelId] = useState<string | null>(null);
   const tm = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
@@ -329,7 +337,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                   <em className="is-next"><Ico d={I.cal} s={12} />{nextTxt}</em>
                 </span>
               </span>
-              <span className="bag3-hist">
+              <span className="bag3-hist" ref={histRef}>
                 <button className="bag3-histb" onClick={() => setHistOpen(!histOpen)} aria-expanded={histOpen}><Ico d={HIST} s={13} />{`Earlier · ${runs?.length ?? 0}`}<Ico d={I.down} s={12} /></button>
                 {histOpen && (
                   <div className="bag3-histm" onMouseLeave={() => setHistOpen(false)}>

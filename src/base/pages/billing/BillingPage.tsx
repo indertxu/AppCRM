@@ -1157,8 +1157,8 @@ function Picker({ label, noun, opts, on, onToggle, onClear, compact, mode, fmtA 
     if (r) setMaxH(Math.max(180, Math.min(460, lim - r.bottom - 24)));
     const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
-    document.addEventListener("mousedown", off); window.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("mousedown", off); window.removeEventListener("keydown", esc, true); };
+    document.addEventListener("mousedown", off, true); window.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("mousedown", off, true); window.removeEventListener("keydown", esc, true); };
   }, [open]);
   const top = Math.max(1, ...opts.map((o) => o.n));
   const row = (o: PickOpt, check: boolean) => {

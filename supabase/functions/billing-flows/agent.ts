@@ -245,7 +245,29 @@ export function findingText(f: Finding, lang: "es" | "en"): string {
 }
 
 /** The styled report: figures, what needs you (by rule), the drafts with something to look at, a button to the agent. */
-export function reportHtml(o: { company: string; lang: "es" | "en"; summary: Summary; items: Item[]; url: string | null; when: string; billing?: { date: string; send: string; approved: boolean } | null }): string {
+/** BASE 2026-12-02 · buttons in the e-mail: each one a signed link to the app (/a/<token>), where one tap confirms it. */
+export type Acts = { date?: string | null; now?: boolean; approveReady?: string | null; approveAll?: string | null; sendReady?: string | null; sendAll?: string | null };
+function actsRow(lang: "es" | "en", s: Summary, a: Acts | null | undefined): string {
+  if (!a || !(a.approveReady || a.sendReady) || !s.drafts) return "";
+  const T = (x: string, y: string) => (lang === "es" ? x : y);
+  const b1 = (u: string, t: string) => `<a href="${esc(u)}" style="display:inline-block;margin:0 6px 8px 0;background:#0f1714;color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:11px 16px;border-radius:999px">${t}</a>`;
+  const b2 = (u: string, t: string) => `<a href="${esc(u)}" style="display:inline-block;margin:0 6px 8px 0;background:#fff;color:#0f1714;text-decoration:none;font-weight:700;font-size:13px;padding:10px 15px;border-radius:999px;border:1px solid #cfd8d3">${t}</a>`;
+  const other = s.drafts - s.ready;
+  // with nothing ready, only "all" makes sense; with everything ready, only "the ready ones"
+  const b1r = (u: string, t: string) => (s.ready ? b1(u, t) : ""), b2r = (u: string, t: string) => (s.ready ? b2(u, t) : "");
+  const bAll = (u: string, t: string) => (s.ready ? b2(u, t) : b1(u, t));
+  const lbl = (t: string) => `<div style="font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:#6f7a75;font-weight:700;margin:0 0 8px">${t}</div>`;
+  const appr = a.approveReady && a.date ? `${lbl(a.now ? T(`Día de facturación ${dmy(a.date, lang)} · aprobar y enviar ya`, `Billing day ${dmy(a.date, lang)} · approve and send now`) : T(`Aprobar para el día de facturación · ${dmy(a.date, lang)}`, `Approve for billing day · ${dmy(a.date, lang)}`))}
+    ${b1r(a.approveReady, T(`Aprobar las ${s.ready} listas`, `Approve the ${s.ready} ready`))}${other > 0 && a.approveAll ? bAll(a.approveAll, T(`Aprobar todas (${s.drafts}), también las por revisar`, `Approve all ${s.drafts}, the ones to review too`)) : ""}` : "";
+  const send = a.sendReady ? `<div style="margin-top:${appr ? 10 : 0}px">${lbl(T("O enviar ya", "Or send now"))}
+    ${(appr ? b2r : b1r)(a.sendReady, T(`Enviar ya las ${s.ready} listas`, `Send the ${s.ready} ready now`))}${other > 0 && a.sendAll ? (appr ? b2 : bAll)(a.sendAll, T(`Enviar ya todas (${s.drafts})`, `Send all ${s.drafts} now`)) : ""}</div>` : "";
+  return `<tr><td style="background:#fff;padding:18px 28px 12px;border-left:1px solid #e6ebe8;border-right:1px solid #e6ebe8;border-bottom:1px solid #eef1ef">
+  ${appr}${send}
+  <div style="font-size:11.5px;color:#8b9590;margin:4px 0 6px">${T("Cada botón abre la app y lo confirmas con un toque; no hace falta iniciar sesión. Las de «por revisar» salen tal cual están.", "Each button opens the app and you confirm with one tap; no sign-in needed. The ones \"to review\" go out as they are.")}</div>
+</td></tr>`;
+}
+
+export function reportHtml(o: { company: string; lang: "es" | "en"; summary: Summary; items: Item[]; url: string | null; when: string; billing?: { date: string; send: string; approved: boolean } | null; acts?: Acts | null }): string {
   const { lang, summary: s } = o; const es = lang === "es";
   const T = (a: string, b: string) => (es ? a : b);
   const kpi = (label: string, v: string, tone: string) => `<td style="padding:0 5px"><div style="background:#fff;border:1px solid #e6ebe8;border-radius:14px;padding:14px 16px"><div style="font-size:11px;color:#6f7a75;text-transform:uppercase;letter-spacing:.06em">${label}</div><div style="font-size:22px;font-weight:700;color:${tone};margin-top:4px">${v}</div></div></td>`;
@@ -277,6 +299,7 @@ ${o.billing && o.billing.send !== "off" ? `<tr><td style="background:${o.billing
   <b>${T("Día de facturación", "Billing day")}: ${dmy(o.billing.date, lang)}.</b> ${o.billing.send === "auto" ? T(`Las ${s.ready} listas salen solas ese día; el resto se queda en borrador.`, `The ${s.ready} ready ones go out by themselves that day; the rest stay as drafts.`)
     : o.billing.approved ? T(`Aprobado: las listas salen ese día.`, `Approved: the ready ones go out that day.`) : T(`Las ${s.ready} listas salen ese día cuando las apruebes en el agente.`, `The ${s.ready} ready ones go out that day once you approve them in the agent.`)}
 </td></tr>` : ""}
+${actsRow(lang, s, o.acts)}
 <tr><td style="background:#fff;padding:22px 28px;border:1px solid #e6ebe8;border-top:0">
   ${rules.length ? `<div style="font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:#8b9590;font-weight:700;margin-bottom:6px">${T("Lo que necesita tu mirada", "What needs you")}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${ruleRows}</table>` : `<div style="font-size:15px;color:#0b7a52;font-weight:600">${T("Todo en orden: ningún borrador tiene nada que revisar.", "All clear: no draft has anything to review.")}</div>`}
@@ -342,7 +365,7 @@ export type DigestData = {
   month: { count: number; total: number };
   drafts: Summary; items: Item[];
   billing: { date: string | null; days: number | null; send: string };
-  overdue: { count: number; total: number; top: { number: string; client: string; amount: number; days: number }[] };
+  overdue: { count: number; total: number; top: { number: string; client: string; amount: number; days: number; paid?: string | null }[] };
 };
 
 const shell = (o: { eyebrow: string; title: string; sub: string; body: string; foot: string }) => `<!doctype html><html><body style="margin:0;background:#f3f5f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
@@ -388,7 +411,7 @@ export function digestHtml(o: { company: string; lang: "es" | "en"; url: string 
   const ruleRows = rules.map(([r, n]) => `<tr><td style="${rowTd}font-size:14px;color:#0f1714">${esc(RULE_NAME[lang][r as RuleKey] ?? r)}</td>
     <td style="${rowTd}font-size:14px;font-weight:700;text-align:right;color:#0f1714">${T(`${n} borrador${n === 1 ? "" : "es"}`, `${n} draft${n === 1 ? "" : "s"}`)}</td></tr>`).join("");
   const odRows = d.overdue.top.slice(0, 5).map((x) => `<tr><td style="${rowTd}"><div style="font-size:14px;font-weight:600;color:#0f1714">${esc(x.client)}</div><div style="font-size:12px;color:#b23a20">${esc(x.number)} · ${T(`vencida hace ${x.days} días`, `${x.days} days overdue`)}</div></td>
-    <td style="${rowTd}text-align:right;font-size:14px;font-weight:700;color:#0f1714;white-space:nowrap">${eur(x.amount, lang)}</td></tr>`).join("");
+    <td style="${rowTd}text-align:right;font-size:14px;font-weight:700;color:#0f1714;white-space:nowrap">${eur(x.amount, lang)}${x.paid ? `<div style="margin-top:6px"><a href="${esc(x.paid)}" style="display:inline-block;background:#eaf6ef;color:#0b7a52;text-decoration:none;font-weight:700;font-size:12px;padding:6px 11px;border-radius:999px;border:1px solid #cfe7d9">${T("✓ Marcar pagada", "✓ Mark paid")}</a></div>` : ""}</td></tr>`).join("");
   const body = `${kpis}
 <tr><td style="background:#fff;padding:22px 28px;border:1px solid #e6ebe8;border-top:0;border-radius:0 0 20px 20px">
   ${secT(d.every === "daily" ? T("Facturas enviadas ayer", "Invoices sent yesterday") : T("Facturas enviadas", "Invoices sent"), true)}
@@ -410,7 +433,7 @@ export function digestHtml(o: { company: string; lang: "es" | "en"; url: string 
 
 export type BillingOut = { number: string; client: string; amount: number; ok: boolean; error: string | null };
 /** Billing day: what went out (by itself / approved), or that it's waiting for the approval; what stays to review. */
-export function billingHtml(o: { company: string; lang: "es" | "en"; url: string | null; date: string; send: "auto" | "approve" | "off"; approved: boolean; out: BillingOut[]; left: Summary }): { subject: string; html: string } {
+export function billingHtml(o: { company: string; lang: "es" | "en"; url: string | null; date: string; send: "auto" | "approve" | "off"; approved: boolean; out: BillingOut[]; left: Summary; acts?: Acts | null }): { subject: string; html: string } {
   const { lang } = o; const es = lang === "es";
   const T = (a: string, b: string) => (es ? a : b);
   const ok = o.out.filter((x) => x.ok), bad = o.out.filter((x) => !x.ok);
@@ -421,7 +444,7 @@ export function billingHtml(o: { company: string; lang: "es" | "en"; url: string
     : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${kpiCell(T("Enviadas", "Sent"), String(ok.length), eur(tot, lang), "#0b7a52")}${kpiCell(T("Fallaron", "Failed"), String(bad.length), bad.length ? T("se reintentan", "tried again") : "", bad.length ? "#b23a20" : "#9aa39f")}${kpiCell(T("Por revisar", "To review"), String(o.left.check + o.left.blocked), T("se quedan en borrador", "stay as drafts"), "#a66d00")}</tr></table>`;
   const rows = [...bad, ...ok].slice(0, 20).map((x) => `<tr><td style="${rowTd}"><div style="font-size:14px;font-weight:600;color:#0f1714">${esc(x.client)}</div><div style="font-size:12px;color:${x.ok ? "#6f7a75" : "#b23a20"}">${esc(x.number)}${x.ok ? "" : ` · ${esc(x.error ?? "")}`}</div></td>
     <td style="${rowTd}text-align:right;font-size:14px;font-weight:700;color:#0f1714;white-space:nowrap">${eur(x.amount, lang)}</td></tr>`).join("");
-  const body = `<tr><td style="background:#fff;padding:22px 28px;border:1px solid #e6ebe8;border-top:0;border-radius:0 0 20px 20px">
+  const body = `${waiting ? actsRow(lang, o.left, o.acts) : ""}<tr><td style="background:#fff;padding:22px 28px;border:1px solid #e6ebe8;border-top:0;border-radius:0 0 20px 20px">
   ${head}
   ${o.out.length ? `${secT(T("Lo que ha salido", "What went out"))}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>` : ""}
   ${o.url ? `<div style="margin-top:26px">${btn(o.url, waiting ? T("Aprobar en el agente", "Approve in the agent") : T("Abrir el agente", "Open the agent"))}</div>` : ""}

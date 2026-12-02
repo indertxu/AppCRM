@@ -1,0 +1,47 @@
+/* BASE 2026-12-02 · /a/<token>: a button from a billing agent e-mail (AgentAction.tsx) */
+.aga { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px 16px;
+  font-family: "Inter", system-ui, -apple-system, sans-serif; color: #0f1714;
+  background: radial-gradient(70% 50% at 85% 0%, rgba(214, 244, 108, 0.35), transparent 60%), radial-gradient(60% 50% at 0% 100%, rgba(52, 197, 143, 0.18), transparent 60%), #f3f6f4; }
+.aga-card { width: min(440px, 100%); box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; padding: 22px; border-radius: 28px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 20, 0.06), 0 2px 4px rgba(15, 23, 20, 0.04), 0 40px 80px -40px rgba(15, 61, 44, 0.45); animation: aga-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes aga-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.aga-brand { display: flex; align-items: center; gap: 10px; }
+.aga-orb { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #2fbf8a, #0c6b4b); color: #fff; box-shadow: 0 6px 16px -8px rgba(12, 107, 75, 0.8); }
+.aga-brand > span:last-child { display: flex; flex-direction: column; }
+.aga-brand b { font-size: 14px; font-weight: 750; }
+.aga-brand small { font-size: 12px; color: #6f7a75; }
+.aga-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 20px; border-radius: 22px; background: linear-gradient(160deg, #142019, #0b130f); color: #fff; position: relative; overflow: hidden; }
+.aga-hero::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, rgba(214, 244, 108, 0.25), transparent 70%); }
+.aga-hero.is-done { background: linear-gradient(160deg, #0f7a55, #0a5a3f); }
+.aga-ic { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 6px; border-radius: 14px; background: #d6f46c; color: #0f1714; }
+.aga-hero.is-done .aga-ic { background: #fff; color: #0c875f; animation: aga-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes aga-pop { from { transform: scale(0.6); } to { transform: none; } }
+.aga-hero small { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #d6f46c; }
+.aga-hero.is-done small { color: #c9f1dc; }
+.aga-hero h1 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 760; letter-spacing: -0.02em; }
+.aga-big { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+.aga-big b { font-size: 34px; line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.aga-big span { font-size: 13px; color: #a9b5af; }
+.aga-hero.is-done .aga-big span { color: #c9f1dc; }
+.aga-note { margin: 0; padding: 0 4px; font-size: 13.5px; line-height: 1.5; color: #4f5b56; }
+.aga-go { height: 54px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 999px; background: #0f1714; color: #fff; font: inherit; font-size: 16px; font-weight: 750; cursor: pointer;
+  box-shadow: 0 16px 30px -16px rgba(8, 20, 14, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.12); transition: transform 0.15s; }
+.aga-go svg { color: #d6f46c; }
+.aga-go:hover:not(:disabled) { transform: translateY(-1px); }
+.aga-go:disabled { opacity: 0.7; cursor: default; }
+.aga-sp { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #d6f46c; animation: aga-rot 0.8s linear infinite; }
+@keyframes aga-rot { to { transform: rotate(360deg); } }
+.aga-msg { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #f3f5f4; font-size: 14px; line-height: 1.45; color: #3c4742; }
+.aga-msg svg { flex-shrink: 0; margin-top: 1px; }
+.aga-msg.is-ok { background: #eaf6ef; color: #0b5c40; }
+.aga-msg.is-err { background: #fdeeea; color: #8f2f1a; }
+.aga-fail { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.aga-fail li { display: flex; flex-direction: column; padding: 9px 12px; border-radius: 12px; background: #fdf3f0; }
+.aga-fail b { font-size: 13px; } .aga-fail small { font-size: 12px; color: #8f2f1a; }
+.aga-open { align-self: center; font-size: 13px; font-weight: 650; color: #0c875f; text-decoration: none; }
+.aga-open:hover { text-decoration: underline; }
+.aga-load { display: flex; flex-direction: column; gap: 10px; }
+.aga-load i { height: 60px; border-radius: 18px; background: linear-gradient(90deg, #eceff0 0%, #f6f8f7 50%, #eceff0 100%); background-size: 200% 100%; animation: aga-sh 1.2s ease-in-out infinite; }
+.aga-load i:first-child { height: 150px; background: linear-gradient(90deg, #1b2621 0%, #2a3730 50%, #1b2621 100%); background-size: 200% 100%; }
+@keyframes aga-sh { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.aga-foot { margin: 0; font-size: 11.5px; color: #8b9590; }

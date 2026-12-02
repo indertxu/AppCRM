@@ -57,8 +57,8 @@ function DayPick({ value, onChange, last = true }: { value: number; onChange: (d
   useEffect(() => {
     if (!open) return;
     const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener("mousedown", off);
-    return () => window.removeEventListener("mousedown", off);
+    window.addEventListener("mousedown", off, true); // capture: a modal that stops the click can't keep it open
+    return () => window.removeEventListener("mousedown", off, true);
   }, [open]);
   return (
     <span className="agr-dp" ref={ref}>

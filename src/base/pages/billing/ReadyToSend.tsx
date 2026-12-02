@@ -617,9 +617,9 @@ function MailPicker({ boxes, value, onChange, disabled }: { boxes: MailAcct[]; v
     if (!open) return;
     const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setOpen(false); } };
-    document.addEventListener("mousedown", out);
+    document.addEventListener("mousedown", out, true);
     window.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("mousedown", out); window.removeEventListener("keydown", esc, true); };
+    return () => { document.removeEventListener("mousedown", out, true); window.removeEventListener("keydown", esc, true); };
   }, [open]);
   const cur = boxes.find((b) => b.id === value) ?? null;
   return (

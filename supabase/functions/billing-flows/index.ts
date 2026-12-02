@@ -26,6 +26,9 @@
 //   agent_due {}                 header x-cs-cron (pg_cron "base-billing-agent", every 10 min): the agents whose
 //                                next_run_at has come run and e-mail their report; since SQL 178 also billing day
 //                                (the ready drafts go out by themselves / once approved) and the summary e-mails
+//   agent_link { token, go? }     no sign-in: a button from an agent e-mail (the app's /a/<token> page). Without go,
+//                                what it would do; with go, it does it: approve billing day (the ready ones / all),
+//                                send now (the ready ones / all), mark an overdue invoice paid. HMAC-signed, 21 days.
 //   agent_preview { kind, every? }  caller's JWT — the e-mail a report would send now (review | billing | digest),
 //                                with the company's real figures, for the agent's settings (BASE 2026-12-02)
 //
@@ -40,7 +43,7 @@ import { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, r
 import fontkit from "https://esm.sh/@pdf-lib/fontkit@1.1.1";
 import { GALLERY } from "./gallery.ts";
 import { FONTS } from "./fonts.ts";
-import { advance, billingHtml, checkAll, digestHtml, nextRun, reportHtml, rulesOf, windowOf, type AClient, type AData, type AInv, type ALine, type AWork, type BillingOut, type DigestData, type Every } from "./agent.ts";
+import { advance, billingHtml, checkAll, digestHtml, nextRun, reportHtml, rulesOf, windowOf, type AClient, type AData, type AInv, type ALine, type Acts, type AWork, type BillingOut, type DigestData, type Every } from "./agent.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -1104,7 +1107,7 @@ async function agentRun(tenant: string, o: { trigger: "manual" | "schedule"; ema
       const lang = d.lang;
       const when = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: String(agent.schedule?.tz || "Europe/Madrid") }).format(new Date());
       const url = agent.schedule?.app ? `${String(agent.schedule.app).replace(/\/$/, "")}/billing?view=agent` : null;
-      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang, summary, items, url, when, billing: billNote(agent) });
+      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang, summary, items, url, when, billing: billNote(agent), acts: await actsFor(tenant, agent).catch(() => null) });
       const subject = lang === "es"
         ? `Agente de facturación · ${summary.ready} listas, ${summary.check} por revisar${summary.blocked ? `, ${summary.blocked} bloqueadas` : ""}`
         : `Billing agent · ${summary.ready} ready, ${summary.check} to review${summary.blocked ? `, ${summary.blocked} blocked` : ""}`;
@@ -1191,7 +1194,7 @@ async function mailReport(agent: any, m: { subject: string; html: string }): Pro
 }
 
 /** A summary: what was invoiced in the period and this month, the drafts and their rules, billing day, what's overdue. */
-async function digestOf(tenant: string, agent: any, every: Every): Promise<{ subject: string; html: string }> {
+async function digestOf(tenant: string, agent: any, every: Every, preview = false): Promise<{ subject: string; html: string }> {
   const tz = tzOf(agent);
   const t = localDay(new Date().toISOString(), tz);
   const w = windowOf(every, t);
@@ -1221,6 +1224,9 @@ async function digestOf(tenant: string, agent: any, every: Every): Promise<{ sub
     billing: { date: bDate, days: bDate ? Math.round((Date.parse(`${bDate}T12:00:00Z`) - Date.parse(`${t}T12:00:00Z`)) / 864e5) : null, send: String(bill.send ?? "off") },
     overdue: { count: over.length, total: Math.round(over.reduce((a, x) => a + x.amount, 0) * 100) / 100, top: over.slice(0, 5) },
   };
+  const base = appBase(agent);
+  if (base && !preview) for (const x of d.overdue.top) { const id = ((od ?? []) as Inv[]).find((i) => i.number === x.number)?.id; if (id) (x as any).paid = `${base}/a/${await signLink({ t: tenant, a: "paid", i: id })}`; }
+  else if (preview) d.overdue.top.forEach((x) => { (x as any).paid = "#"; });
   const ent = entityFor(ctx, agent.entity_id);
   return digestHtml({ company: ent?.name || ent?.legal_name || "", lang: dd.lang, url: appUrl(agent), d });
 }
@@ -1229,10 +1235,11 @@ async function digestOf(tenant: string, agent: any, every: Every): Promise<{ sub
  *  `dry`: only what would happen (the settings' preview). `more`: time ran out — the cron goes on in a few minutes. */
 async function billingOf(tenant: string, agent: any, date: string, dry = false): Promise<{ out: BillingOut[]; more: boolean; send: boolean; lang: "es" | "en"; company: string; left: any }> {
   const b = agent?.billing ?? {};
-  const send = b.send === "auto" || (b.send === "approve" && b.approved === date);
+  const send = b.send === "auto" || (b.send === "approve" && b.approved === date) || !!b.cont?.now;
   const { data: dd, ctx } = await agentData(tenant, agent);
   const { items, summary } = checkAll(dd, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
-  const ready = items.filter((i) => i.level === "ready");
+  const ids: string[] | null = Array.isArray(b.cont?.ids) ? b.cont.ids : null;
+  const ready = ids ? items.filter((i) => ids.includes(i.id)) : b.send === "approve" && b.approved_scope === "all" ? items : items.filter((i) => i.level === "ready");
   const out: BillingOut[] = []; let more = false;
   if (send && dry) ready.forEach((i) => out.push({ number: i.number, client: i.client, amount: i.total, ok: true, error: null }));
   else if (send) {
@@ -1266,18 +1273,19 @@ async function agentDue(a: any, now: Date): Promise<{ ok: boolean; error?: strin
   const reports: any[] = (Array.isArray(a.reports) ? a.reports : []).map((r: any) => ({ ...r }));
   const jobs: (() => Promise<void>)[] = [];
   // billing day (or one that ran out of time)
-  if (b.on && (b.cont || (b.next_at && Date.parse(b.next_at) <= +now))) {
+  if (b.cont || (b.on && b.next_at && Date.parse(b.next_at) <= +now)) {
     const date: string = b.cont?.date ?? localDay(String(b.next_at), tz);
     const prev: BillingOut[] = Array.isArray(b.cont?.out) ? b.cont.out : [];
     if (!b.cont) { b.next_at = advance(String(b.next_at), "monthly", Number(b.day) || 0, now); b.cont = { date, out: [] }; }
     jobs.push(async () => {
       try {
-        const r = await billingOf(a.tenant_id, a, date);
+        const r = await billingOf(a.tenant_id, { ...a, billing: b }, date);
         const all = [...prev, ...r.out];
         if (r.more) { b.cont = { date, out: all }; return; }
         delete b.cont;
         b.last = date; b.waiting = b.send === "approve" && !r.send ? date : null;
-        const err = await mailReport(a, billingHtml({ company: r.company, lang: r.lang, url: appUrl(a), date, send: b.send, approved: r.send, out: all, left: r.left }));
+        const acts = b.waiting ? await actsFor(a.tenant_id, a, { now: true, date }).catch(() => null) : null;
+        const err = await mailReport(a, billingHtml({ company: r.company, lang: r.lang, url: appUrl(a), date, send: b.send, approved: r.send, out: all, left: r.left, acts }));
         res.push({ ok: !err, error: err ?? undefined });
       } catch (e) { delete b.cont; res.push({ ok: false, error: errMsg(e) }); }
     });
@@ -1300,6 +1308,108 @@ async function agentDue(a: any, now: Date): Promise<{ ok: boolean; error?: strin
   for (const j of jobs) await j();
   await admin.from("base_billing_agent").update({ billing: b, due_at: dueOf(b, reports) }).eq("tenant_id", a.tenant_id);
   return res;
+}
+
+/* ---------- BASE 2026-12-02 · the e-mails' buttons: signed links to the app's /a/<token> page → agent_link ---------- */
+type LinkP = { t: string; a: "approve" | "send" | "paid"; s?: "ready" | "all"; d?: string | null; i?: string | null; x: number };
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (t: string) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+let LINK_KEY: CryptoKey | null = null;
+/** The key the links are signed with: derived from the cron key (server-only), so there's no new secret to set. */
+async function linkKey(): Promise<CryptoKey> {
+  if (LINK_KEY) return LINK_KEY;
+  const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+  const raw = String((k as any)?.key ?? "");
+  if (!raw) throw new Error("The links can't be signed (no cron key).");
+  LINK_KEY = await crypto.subtle.importKey("raw", new TextEncoder().encode(`base-agent-link:${raw}`), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return LINK_KEY;
+}
+const sigOf = async (body: string) => b64u(new Uint8Array(await crypto.subtle.sign("HMAC", await linkKey(), new TextEncoder().encode(body))).slice(0, 18));
+async function signLink(p: Omit<LinkP, "x">, days = 21): Promise<string> {
+  const body = b64u(new TextEncoder().encode(JSON.stringify({ ...p, x: Date.now() + days * 864e5 })));
+  return `${body}.${await sigOf(body)}`;
+}
+async function readLink(tok: string): Promise<LinkP | "expired" | null> {
+  const [body, sig] = String(tok || "").split(".");
+  if (!body || !sig || (await sigOf(body)) !== sig) return null;
+  try { const p = JSON.parse(new TextDecoder().decode(unb64u(body))); if (!p?.t || !p?.a) return null; return Date.now() > Number(p.x) ? "expired" : p; } catch { return null; }
+}
+const appBase = (agent: any) => (agent?.schedule?.app ? String(agent.schedule.app).replace(/\/$/, "") : null);
+/** The four buttons for a report: approve billing day (ready / all) — when billing day waits for your approval — and send now. */
+async function actsFor(tenant: string, agent: any, o: { now?: boolean; date?: string | null } = {}): Promise<Acts | null> {
+  const base = appBase(agent);
+  if (!base) return null;
+  const u = async (p: Omit<LinkP, "x">) => `${base}/a/${await signLink(p)}`;
+  const b = agent?.billing ?? {};
+  const date = o.date ?? (b.on && b.send === "approve" && b.next_at ? localDay(String(b.next_at), tzOf(agent)) : null);
+  return {
+    date, now: !!o.now,
+    approveReady: date ? await u({ t: tenant, a: "approve", s: "ready", d: date }) : null,
+    approveAll: date ? await u({ t: tenant, a: "approve", s: "all", d: date }) : null,
+    sendReady: o.now ? null : await u({ t: tenant, a: "send", s: "ready" }),
+    sendAll: o.now ? null : await u({ t: tenant, a: "send", s: "all" }),
+  };
+}
+/** What a link would do now (fresh figures), and whether it already happened. */
+async function linkInfo(p: LinkP) {
+  const { data: ag } = await admin.from("base_billing_agent").select("*").eq("tenant_id", p.t).maybeSingle();
+  const agent: any = ag ?? {};
+  const { data: dd, ctx } = await agentData(p.t, agent);
+  const ent = entityFor(ctx, agent.entity_id);
+  const company = ent?.name || ent?.legal_name || "";
+  if (p.a === "paid") {
+    const { data: inv } = await admin.from("invoices").select("id, number, amount, status, paid_date, client_id, bill_to").eq("id", p.i ?? "").eq("tenant_id", p.t).maybeSingle();
+    if (!inv) return { lang: dd.lang, company, a: p.a, state: "gone" };
+    const i: any = inv;
+    return { lang: dd.lang, company, a: p.a, state: i.status === "paid" ? "done" : i.status === "sent" ? "ready" : "gone",
+      invoice: { number: i.number, client: String(i.bill_to?.legal_name || i.bill_to?.name || (i.client_id && dd.clients.get(i.client_id)?.name) || "—"), amount: Number(i.amount) || 0, paid_date: i.paid_date } };
+  }
+  const { items, summary } = checkAll(dd, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
+  const pool = p.s === "all" ? items : items.filter((i) => i.level === "ready");
+  const b = agent.billing ?? {};
+  const done = p.a === "approve" && b.approved === p.d && (b.approved_scope ?? "ready") === (p.s ?? "ready");
+  return { lang: dd.lang, company, a: p.a, s: p.s ?? "ready", date: p.d ?? null, state: done ? "done" : pool.length ? "ready" : "none",
+    count: pool.length, total: Math.round(pool.reduce((a, i) => a + i.total, 0) * 100) / 100, check: pool.filter((i) => i.level !== "ready").length, drafts: summary.drafts,
+    waiting: p.a === "approve" && !!p.d && (b.waiting === p.d || p.d <= localDay(new Date().toISOString(), tzOf(agent))) };
+}
+/** Does what a link says. Sending: what fits in ~100 s goes now, the rest a few minutes later (billing.cont). */
+async function linkDo(p: LinkP) {
+  const { data: ag } = await admin.from("base_billing_agent").select("*").eq("tenant_id", p.t).maybeSingle();
+  const agent: any = ag ?? {};
+  if (p.a === "paid") {
+    const { data } = await admin.from("invoices").update({ status: "paid", paid_date: localDay(new Date().toISOString(), tzOf(agent)) }).eq("id", p.i ?? "").eq("tenant_id", p.t).eq("status", "sent").select("id");
+    return { ok: true, n: data?.length ?? 0 };
+  }
+  const b: any = { ...(agent.billing ?? {}) };
+  if (p.a === "approve") {
+    b.approved = p.d; b.approved_scope = p.s ?? "ready";
+    const now = !!p.d && (b.waiting === p.d || p.d <= localDay(new Date().toISOString(), tzOf(agent)));
+    if (now) { b.waiting = null; b.cont = { date: p.d, out: [] }; }
+    await admin.from("base_billing_agent").update({ billing: b, due_at: now ? new Date().toISOString() : dueOf(b, agent.reports ?? []) }).eq("tenant_id", p.t);
+    return { ok: true, now };
+  }
+  // send now
+  const { data: dd } = await agentData(p.t, agent);
+  const { items } = checkAll(dd, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
+  const pool = p.s === "all" ? items : items.filter((i) => i.level === "ready");
+  const out: BillingOut[] = []; const started = Date.now(); let left: string[] = [];
+  for (let k = 0; k < pool.length; k += 25) {
+    const budget = 95_000 - (Date.now() - started);
+    if (budget < 8000) { left = pool.slice(k).map((i) => i.id); break; }
+    const rs = await sendDrafts(p.t, pool.slice(k, k + 25).map((i) => i.id), agent.sender_account ?? null, budget);
+    for (const r of rs) {
+      if (r.retry) { left.push(r.id); continue; }
+      const it = pool.find((i) => i.id === r.id)!;
+      out.push({ number: it.number, client: it.client, amount: it.total, ok: r.ok, error: r.error });
+    }
+    if (left.length) { left = [...left, ...pool.slice(k + 25).map((i) => i.id)]; break; }
+  }
+  if (left.length) {
+    b.cont = { date: localDay(new Date().toISOString(), tzOf(agent)), out, ids: left, now: true };
+    await admin.from("base_billing_agent").update({ billing: b, due_at: new Date(Date.now() + 60_000).toISOString() }).eq("tenant_id", p.t);
+  }
+  return { ok: true, sent: out.filter((x) => x.ok).length, failed: out.filter((x) => !x.ok).map((x) => ({ number: x.number, client: x.client, error: x.error })), more: left.length,
+    total: Math.round(out.filter((x) => x.ok).reduce((a, x) => a + x.amount, 0) * 100) / 100 };
 }
 
 /* ---------- requests ---------- */
@@ -1330,6 +1440,13 @@ Deno.serve(async (req) => {
       return json({ ran: out });
     }
 
+    if (action === "agent_link") {
+      const lp = await readLink(String(p.token ?? ""));
+      if (lp === "expired") return json({ error: "expired" }, 410);
+      if (!lp) return json({ error: "invalid" }, 400);
+      return json(p.go ? await linkDo(lp) : await linkInfo(lp));
+    }
+
     const me = await caller(req);
     if (!me) return json({ error: "Sign in first." }, 401);
 
@@ -1340,18 +1457,22 @@ Deno.serve(async (req) => {
       const agent: any = { ...(ag ?? {}) };
       for (const k of ["rules", "billing", "entity_id", "blueprint_id", "schedule", "report_to"]) if (k in over) agent[k] = over[k];
       const kind = String(p.kind ?? "digest");
-      if (kind === "digest") return json(await digestOf(me.tenant, agent, (["daily", "weekly", "biweekly", "monthly"].includes(p.every) ? p.every : "daily") as Every));
+      if (kind === "digest") return json(await digestOf(me.tenant, agent, (["daily", "weekly", "biweekly", "monthly"].includes(p.every) ? p.every : "daily") as Every, true));
+      const fake = (o: { now?: boolean; date?: string | null } = {}): Acts => {
+        const b = agent.billing ?? {}; const date = o.date ?? (b.on && b.send === "approve" && b.next_at ? localDay(String(b.next_at), tz) : null);
+        return { date, now: !!o.now, approveReady: date ? "#" : null, approveAll: date ? "#" : null, sendReady: o.now ? null : "#", sendAll: o.now ? null : "#" };
+      };
       const tz = tzOf(agent);
       if (kind === "billing") {
         const date = agent.billing?.next_at ? localDay(String(agent.billing.next_at), tz) : today();
         const r = await billingOf(me.tenant, agent, date, true);
-        return json(billingHtml({ company: r.company, lang: r.lang, url: appUrl(agent), date, send: agent.billing?.send ?? "approve", approved: r.send, out: r.out, left: r.left }));
+        return json(billingHtml({ company: r.company, lang: r.lang, url: appUrl(agent), date, send: agent.billing?.send ?? "approve", approved: r.send, out: r.out, left: r.left, acts: fake({ now: true, date }) }));
       }
       const { data: dd, ctx } = await agentData(me.tenant, agent);
       const { items, summary } = checkAll(dd, rulesOf(agent.rules), Array.isArray(agent.ignored) ? agent.ignored : [], today());
       const ent = entityFor(ctx, agent.entity_id);
       const when = new Intl.DateTimeFormat(dd.lang === "es" ? "es-ES" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: tz }).format(new Date());
-      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang: dd.lang, summary, items, url: appUrl(agent), when, billing: billNote(agent) });
+      const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang: dd.lang, summary, items, url: appUrl(agent), when, billing: billNote(agent), acts: fake() });
       const subject = dd.lang === "es" ? `Agente de facturación · ${summary.ready} listas, ${summary.check} por revisar${summary.blocked ? `, ${summary.blocked} bloqueadas` : ""}`
         : `Billing agent · ${summary.ready} ready, ${summary.check} to review${summary.blocked ? `, ${summary.blocked} blocked` : ""}`;
       return json({ subject, html });
