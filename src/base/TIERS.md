@@ -484,6 +484,9 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Look (neon green): the bar's current section is a lime pill, the page drop-down's icon a lime dot, New lime; Templates rows (lime avatar, "used" pill, lime Use, lime ring on hover); the template preview (lime Used tile and Use button, sentence-case labels); the editor (lime icon, eyebrow pill, Save buttons, active toolbar buttons). Campaign composer shares the editor styles.
 - deploy: written to the Mac · user to commit
 
+### 2026-12-02 09:45 · Base · Billing › Agent v4.3: Run now in green
+- `agent/BillingAgent.css`: "Run now" (the header's main button and the one in the agent panel) in Next's green gradient with a lime icon, instead of near-black.
+
 ### 2026-12-02 09:40 · Base · Billing › Agent v4.2: days counted from the end of the month
 - Billing day, the month-end review and a monthly summary can be **a fixed day (1-28, the last day) or N days before the month ends** (1-14), which moves with each month's length. Encoded in the same number: `day` / `schedule.dom` = 1-28, 0 = last day, **-N = N days before the last day**.
 - billing-flows `agent.ts`: `dayIn(y, m, day)`; `stepNext` (billing day / summaries) and `nextRun` (the review, now reading `schedule.dom`) use it. **Deploy billing-flows.**
