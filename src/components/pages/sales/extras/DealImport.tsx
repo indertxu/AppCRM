@@ -1702,7 +1702,7 @@ export function SheetViewer({ sheet, name, hasHeader, mapping, labelOf, canJump,
         <label className="di-search">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the sheet…" />
-          {q && <button onClick={() => setQ("")} aria-label="Clear">×</button>}
+          {q && <button onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
         </label>
         <label className="di-check"><input type="checkbox" checked={onlyMapped} onChange={(e) => setOnlyMapped(e.target.checked)} /><span />Only mapped columns ({mappedN})</label>
         <button className="di-x" onClick={onClose} aria-label="Close the sheet">×</button>

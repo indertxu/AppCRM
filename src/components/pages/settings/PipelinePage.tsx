@@ -497,7 +497,7 @@ export default function PipelinePage({ onBack }: Props) {
             <div className="plv-search">
               <Ico d={IC.search} />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a pipeline" aria-label="Find a pipeline" />
-              {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search">×</button>}
+              {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
             </div>
           )}
           {msg && <p className="plv-msg" role="alert">{msg}<button type="button" onClick={() => setMsg(null)} aria-label="Dismiss">×</button></p>}

@@ -92,3 +92,9 @@ body {
   .fh :is(.cl-title, .sl-title, .mg-title) { animation: none !important; }
   :is(.cl.cl-ov, .sl.sl-ov, .mg.mg-dark).fh { --fh-on: 0 !important; }
 }
+
+/* Every search box's clear button (2026-12-02): a drawn cross, centred in its circle — the "×" character sat
+   off-centre (it rides on the font's baseline). */
+/* !important: the search boxes size every svg inside them (the magnifier rule) and would catch this one too */
+svg.x-ico { display: block !important; flex: none !important; width: 10px !important; height: 10px !important; margin: auto !important; padding: 0 !important; fill: none !important; stroke: currentColor !important; stroke-width: 3 !important; stroke-linecap: round; pointer-events: none; transform: none !important; }
+button:has(> svg.x-ico:only-child) { display: inline-grid; place-items: center; line-height: 0; }

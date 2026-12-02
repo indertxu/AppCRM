@@ -1904,7 +1904,7 @@ export default function BillingPanel({
             <div className="bn-search">
               <span className="bn-search-ico"><BnIcon d={BN_ICON.search} w={2.1} /></span>
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search client, VAT…" />
-              {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear">×</button>}
+              {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
             </div>
             <div className="bn-fx" ref={fxRef}>
               <button type="button" className={`bn-fx-btn ${fxOpen ? "is-open" : ""} ${anyFilter ? "is-active" : ""}`} onClick={() => setFxOpen((v) => !v)} aria-expanded={fxOpen}>

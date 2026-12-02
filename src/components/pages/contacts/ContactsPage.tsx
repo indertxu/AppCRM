@@ -729,7 +729,7 @@ export default function ContactsPage() {
         <div className="ct-search">
           <span className="ct-search-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg></span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, position, company or city…" />
-          {q && <button onClick={() => setQ("")} aria-label="Clear search">×</button>}
+          {q && <button onClick={() => setQ("")} aria-label="Clear search"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
         </div>
         <FilterBar fields={filterFields} view={view} onView={setView} total={server ? srvAll ?? srv.total : visible.length} shown={listLen} noun={["contact", "contacts"]}
           saved={savedViews} onSaved={setSavedViews} openSignal={filtersOpenTick} />

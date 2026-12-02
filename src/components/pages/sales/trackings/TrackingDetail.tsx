@@ -6174,7 +6174,7 @@ function ItemsModal({ kind, phases, onClose, notes, tasks, meetings, people, fmt
           <div className="sl-im-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${kind}…`} />
-            {q && <button className="sl-im-search-x" onClick={() => setQ("")} aria-label="Clear">×</button>}
+            {q && <button className="sl-im-search-x" onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
           </div>
           <div className="sl-im-sort">
             <Select value={sort} onChange={setSort}
@@ -6318,7 +6318,7 @@ export function LossReasonModal({ reasons, reason, details, onReasons, onSave, o
               <div className="sl-loss-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search reasons…" />
-                {q && <button className="sl-loss-search-x" onClick={() => setQ("")} aria-label="Clear">×</button>}
+                {q && <button className="sl-loss-search-x" onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
               </div>
             )}
             <div className="sl-loss-reasons">

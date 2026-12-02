@@ -306,7 +306,7 @@ function ValueFilter({ f, c, put, rows }: { f: FField<any>; c: FCond | undefined
         <div className="ch-q">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${opts.length}…`} />
-          {q && <button type="button" onClick={() => setQ("")} aria-label="Clear the search">×</button>}
+          {q && <button type="button" onClick={() => setQ("")} aria-label="Clear the search"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
         </div>
       )}
       <div className="ch-list">
@@ -420,7 +420,7 @@ function TextFilter({ c, put }: { c: FCond | undefined; put: Put }) {
       <div className="ch-q">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
         <input autoFocus value={t} onChange={(e) => setT(e.target.value)} placeholder="Contains…" />
-        {t && <button type="button" onClick={() => setT("")} aria-label="Clear">×</button>}
+        {t && <button type="button" onClick={() => setT("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
       </div>
       <div className="ch-seg is-sm">
         <button type="button" className={c?.op === "has" ? "is-on" : ""} onClick={() => { showT(""); put(c?.op === "has" ? null : { op: "has" }); }}>Has a value</button>

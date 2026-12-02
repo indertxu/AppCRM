@@ -2049,7 +2049,7 @@ minPerMonth: targets.minPerMonth,
                   }}
                 />
                 {searchQuery && (
-                  <button className="tm-search-clear" onClick={() => { setSearchQuery(""); setSearchHi(0); }} aria-label="Clear search">×</button>
+                  <button className="tm-search-clear" onClick={() => { setSearchQuery(""); setSearchHi(0); }} aria-label="Clear search"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
                 )}
                 <button className="tm-search-close" onClick={() => { setSearchOpen(false); setSearchQuery(""); }} aria-label="Close search">Done</button>
                 {searchSuggestions.length > 0 && (
@@ -2867,7 +2867,7 @@ function DeptDrive({ people, myId, myDept, isAdmin }: { people: Record<string, s
               else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
               else if (e.key === "Enter" && results[hi]) { e.preventDefault(); pick(results[hi]); }
             }} />
-          {q ? <button className="dd-search-x" onClick={() => setQ("")} aria-label="Clear">{DdIco.x}</button> : <kbd title="Press / to search">/</kbd>}
+          {q ? <button className="dd-search-x" onClick={() => setQ("")} aria-label="Clear">{DdIco.x}</button> : null}
         </label>
 
         <nav className="dd-nav">

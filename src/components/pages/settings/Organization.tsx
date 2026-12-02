@@ -1167,7 +1167,7 @@ export default function Organization({ canManage, canSeeSensitive = false, backR
                     <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
                   </svg>
                   <input placeholder="Search people…" value={search} onChange={(e) => setSearch(e.target.value)} />
-                  {search && <button onClick={() => setSearch("")} aria-label="Clear">×</button>}
+                  {search && <button onClick={() => setSearch("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
                 </div>
                 <div className="org-filter" style={cssv({ "--k": showAllPeople ? 1 : 0 })}>
                   <span className="org-seg-pill" aria-hidden="true" />

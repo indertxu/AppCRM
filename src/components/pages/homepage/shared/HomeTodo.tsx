@@ -1067,7 +1067,7 @@ export function TaskWorkspace({ initialId, extra, onClose }: {
           <label className="htw-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tasks, descriptions, deals…" />
-            {q && <button onClick={() => setQ("")} aria-label="Clear">×</button>}
+            {q && <button onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
           </label>
           <div className="htw-prio-filter" role="group" aria-label="Priority">
             {TASK_PRIORITIES.map((p) => (
@@ -3589,7 +3589,7 @@ export function TicketDesk({ full: fullProp = false, page = false, openFirst = n
             <TkIco d="search" />
             <input ref={qRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder={pane === "inbox" ? "Search e-mail…" : `Search ${noun}s…`}
               onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); (e.target as HTMLInputElement).blur(); } }} />
-            {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear"><TkIco d="x" /></button> : <kbd>/</kbd>}
+            {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear"><TkIco d="x" /></button> : null}
           </label>
           {section === "inbox" ? (
             <div className="tkp2-acts" data-flip="acts-inbox">

@@ -163,7 +163,7 @@ export default function ProjectsView({
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search client, service, VAT…"
           />
-          {q && <button className="pv-search-x" onClick={() => setQ("")} aria-label="Clear">×</button>}
+          {q && <button className="pv-search-x" onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
         </div>
 
         <div className="pv-filter">

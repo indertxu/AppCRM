@@ -351,7 +351,7 @@ export default function SettingsPage() {
           <label className="sty-search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
             <input value={homeQ} onChange={(e) => setHomeQ(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" />
-            {homeQ && <button onClick={() => setHomeQ("")} aria-label="Clear the search">×</button>}
+            {homeQ && <button onClick={() => setHomeQ("")} aria-label="Clear the search"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
           </label>
         </header>
         <div className="sty-body">

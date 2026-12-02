@@ -25,6 +25,7 @@ import LinkPopover, { captureLinkTarget, placeLink, type LinkTarget } from "../.
 import { sendOutlookMail, outlookMailStatus, type OutlookMail, type OutlookMailResult } from "../../api/outlookSync";
 import { sendFromAccount, publishPostNow, myConnections, NO_CONNECTIONS, linkPreview, type MyConnections, type PostMention, type LinkPreview, type LiPage } from "../../api/marketingHub";
 import { MentionArea, PostRich } from "./PostMentions";
+import { logoCandidates } from "../clients/clientsTypes";
 import { loadDealPhaseIndex, type PhaseHit } from "../../api/dealPhaseIndex";
 import { BRANDS } from "../settings/integrations/brandIcons";
 import { useNavigate } from "react-router-dom";
@@ -845,6 +846,8 @@ interface MkPost {
   mentions?: PostMention[];
   /** the link's own card: title, picture… (SQL 146) */
   link_preview?: LinkPreview | null;
+  /** a folder of the team's own (SQL 176): by type, campaign, theme… */
+  folder?: string | null;
 }
 interface MkAccount { id: string; network: Net; name: string; handle: string | null; kind: string; status: string }
 const postText = (p: Pick<MkPost, "body" | "variants">, n: Net) => (p.variants?.[n]?.text ?? "").trim() || p.body;
@@ -1321,7 +1324,7 @@ export function MarketingPage() {
   const [conn, setConn] = useState<MyConnections>(NO_CONNECTIONS);
   const [outlookMail, setOutlookMail] = useState<string | null>(null);
   useEffect(() => {
-    myConnections().then(setConn).catch(() => setConn({ ...NO_CONNECTIONS, loaded: true }));
+    myConnections().then((c) => { setConn(c); void withPageLogos(c).then(setConn).catch(() => {}); }).catch(() => setConn({ ...NO_CONNECTIONS, loaded: true }));
     outlookMailStatus().then((st) => setOutlookMail(st.connected && st.mail ? st.email : null)).catch(() => {});
   }, []);
   const navigate = useNavigate();
@@ -3647,8 +3650,50 @@ function SocialTab({ x }: { x: HubCtx }) {
     : v === "upcoming" ? p.status === "scheduled"
     : v === "drafts" ? p.status === "draft" || p.status === "idea" || p.status === "failed"
     : p.status === "published";
-  const match = (p: MkPost) => (net === "all" || p.networks.includes(net)) && (!nq || norm(`${p.title} ${p.body} ${p.series ?? ""}`).includes(nq));
-  const shown = x.posts.filter((p) => inView(p) && match(p))
+  /* ── folders (SQL 176): a name on each post. Moves show at once; empty folders stay in this browser until a post lands in them. ── */
+  const [fold, setFold] = useState<"all" | "none" | string>("all");
+  const [moved, setMoved] = useState<Map<string, string | null>>(() => new Map());
+  const [empties, setEmptiesRaw] = useState<string[]>(() => lsList(LS_POST_FOLDERS));
+  const setEmpties = (fn: (e: string[]) => string[]) => setEmptiesRaw((e) => { const n = fn(e); lsSave(LS_POST_FOLDERS, n); return n; });
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const [ferr, setFerr] = useState<string | null>(null);
+  const base = useMemo(() => x.posts.filter((p) => p.status !== "cancelled").map((p) => (moved.has(p.id) ? { ...p, folder: moved.get(p.id)! } : p)), [x.posts, moved]);
+  useEffect(() => { setMoved((m) => { if (!m.size) return m; const n = new Map(m); x.posts.forEach((p) => { if (n.has(p.id) && (p.folder ?? null) === n.get(p.id)) n.delete(p.id); }); return n.size === m.size ? m : n; }); }, [x.posts]);
+  const folders = useMemo(() => [...new Set([...base.map((p) => p.folder).filter((f): f is string => !!f), ...empties])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })), [base, empties]);
+  const inFolder = (f: string) => base.filter((p) => p.folder === f).map((p) => p.id);
+  const moveTo = async (ids: string[], folder: string | null) => {
+    if (!ids.length) return;
+    setFerr(null);
+    setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.set(id, folder)); return n; });
+    const { error } = await supabase.from("marketing_posts").update({ folder }).in("id", ids);
+    if (error) { setMoved((m) => { const n = new Map(m); ids.forEach((id) => n.delete(id)); return n; }); setFerr(/folder/.test(error.message) ? "Folders need 176_mk_post_folders.sql in Supabase." : error.message); }
+  };
+  const renameFolder = (from: string, raw: string) => {
+    setRenaming(null);
+    const to = raw.trim().slice(0, 60);
+    if (!to || to === from) return;
+    setEmpties((e) => [...new Set(e.map((y) => (y === from ? to : y)))]);
+    if (fold === from) setFold(to);
+    const ids = inFolder(from); if (ids.length) void moveTo(ids, to);
+  };
+  const removeFolder = (f: string) => { setEmpties((e) => e.filter((y) => y !== f)); if (fold === f) setFold("all"); void moveTo(inFolder(f), null); };
+  const newFolder = () => { let n = "New folder", k = 2; while (folders.includes(n)) n = `New folder ${k++}`; setEmpties((e) => [...e, n]); setRenaming(n); };
+  const dropOn = (key: string) => ({
+    onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (over !== key) setOver(key); },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === key ? null : o)); },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const id = drag || e.dataTransfer.getData("text/plain"); setOver(null); setDrag(null);
+      const p0 = base.find((y) => y.id === id); const to = key || null;
+      if (p0 && (p0.folder ?? null) !== to) void moveTo([id], to);
+    },
+  });
+  const liMe = liMeOf(x.conn.linkedin);
+  const inFold = (p: MkPost) => fold === "all" || (fold === "none" ? !p.folder : p.folder === fold);
+  const match = (p: MkPost) => inFold(p) && (net === "all" || p.networks.includes(net)) && (!nq || norm(`${p.title} ${p.body} ${p.series ?? ""} ${p.folder ?? ""}`).includes(nq));
+  const shown0 = base.filter((p) => inView(p) && match(p))
     .sort((a, b) => {
       const ta = postWhen(a) ? new Date(postWhen(a)!).getTime() : Infinity, tb = postWhen(b) ? new Date(postWhen(b)!).getTime() : Infinity;
       if (view === "all") {
@@ -3658,7 +3703,22 @@ function SocialTab({ x }: { x: HubCtx }) {
       }
       return view === "published" ? tb - ta : ta - tb;
     });
-  const cnt = (v: SView) => x.posts.filter((p) => inView(p, v)).length;
+  /* the list's column headers: sort and filter by when, the post, where / who, status, folder (as on the other pages) */
+  const [lv, setLv] = useState<FView>(() => emptyView());
+  const authorOf = (p: MkPost) => (p.networks.includes("linkedin") ? (liAsOf(p, x.conn.liPages ?? [])?.name ?? (liMe?.display_name || "You")) : "—");
+  const stOf = (p: MkPost) => (isDue(p) ? "due" : p.status);
+  const ST_L: Record<string, string> = { due: "Ready now", scheduled: "Scheduled", draft: "Draft", idea: "Idea", published: "Published", failed: "Failed" };
+  const pf: FField<MkPost>[] = [
+    { key: "when", label: "Date and time", group: "Post", type: "date", get: (p) => postWhen(p), sort: (p) => (postWhen(p) ? new Date(postWhen(p)!).getTime() : null) },
+    { key: "name", label: "Post", group: "Post", type: "text", get: (p) => p.title || p.body.slice(0, 80) },
+    { key: "nets", label: "Platform", group: "Post", type: "multi", get: (p) => p.networks, options: () => NET_KEYS.filter((n) => base.some((p) => p.networks.includes(n))).map((n) => ({ value: n, label: NETS[n].label })) },
+    { key: "author", label: "Posted as", group: "Post", type: "select", get: authorOf, options: () => [...new Set(base.map(authorOf))].map((v) => ({ value: v, label: v })) },
+    { key: "status", label: "Status", group: "Post", type: "select", get: stOf, options: () => [...new Set(base.map(stOf))].map((v) => ({ value: v, label: ST_L[v] ?? v })) },
+    { key: "folder", label: "Folder", group: "Post", type: "select", get: (p) => p.folder ?? "", options: () => folders.map((f) => ({ value: f, label: f })) },
+  ];
+  const pfOf = (k: string) => pf.find((f) => f.key === k);
+  const shown = applyView(shown0, pf, lv);
+  const cnt = (v: SView) => base.filter((p) => inView(p, v) && inFold(p)).length;
   const usedNets = NET_KEYS.filter((n) => x.posts.some((p) => p.networks.includes(n)));
   const ideas = x.posts.filter((p) => !p.scheduled_at && (p.status === "draft" || p.status === "idea"));
   const li = x.conn.linkedin[0] ?? null;
@@ -3689,6 +3749,8 @@ function SocialTab({ x }: { x: HubCtx }) {
 
   const tools = (
     <div className="em-tools msc-tools">
+      <div className="msc-vsel"><Select size="sm" value={view} onChange={(v) => v && setView(v as SView)} aria-label="Show"
+        options={([["all", "All posts"], ["upcoming", "Scheduled"], ["drafts", "Drafts & ideas"], ["published", "Published"]] as [SView, string][]).map(([k, l]) => ({ value: k, label: l, hint: String(cnt(k)) }))} /></div>
       <label className={`em-search ${q ? "has-q" : ""}`}>{MkIco.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a post" />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{MhIco.x}</button>}</label>
       <button type="button" className="msc-ico" onClick={x.openImport} title="Import posts from a spreadsheet" aria-label="Import posts">{MhIco.upload}</button>
       <button type="button" className="msc-ai" onClick={() => x.openAi()} title="Plan a series of posts with AI">{MhIco.spark}<span>Plan with AI</span></button>
@@ -3702,107 +3764,118 @@ function SocialTab({ x }: { x: HubCtx }) {
   }
 
   return (
-    <div className="mkx-page msc msc2">
+    <div className="mkx-page msc msc3">
       {portal}
-      {/* one strip: what to show (left) · each network, its views and a filter (right) */}
-      <div className="msc-top">
-        <div className="msc-views" role="tablist" aria-label="Show">
-          {([["all", "All"], ["upcoming", "Scheduled"], ["drafts", "Drafts & ideas"], ["published", "Published"]] as [SView, string][]).map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? "is-on" : ""} onClick={() => setView(k)}>{l}<em>{cnt(k)}</em></button>
-          ))}
-        </div>
-        <span className="mk-grow" />
-        <div className="msc-nets">
-          <button type="button" className={`msc-net is-all ${net === "all" ? "is-on" : ""}`} onClick={() => setNet("all")} title={`${tot.out} out · ${tot.next} coming${tot.eng != null ? ` · ${tot.eng.toFixed(1)}% engagement` : ""}`}>
-            <i className="msc-net-ico">{MhIco.social}</i><span><b>{fmtN(tot.views)}</b><small>views · all</small></span>
-          </button>
-          {perfNets.map((n) => { const r = perfOf(n); return (
-            <button type="button" key={n} className={`msc-net ${net === n ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties} onClick={() => setNet(net === n ? "all" : n)}
-              title={`${NETS[n].label}: ${r.out} out · ${r.next} coming${r.eng != null ? ` · ${r.eng.toFixed(1)}% engagement` : ""}`}>
-              <NetBadge n={n} size="md" /><span><b>{fmtN(r.views)}</b><small>{NETS[n].label}</small></span>
-            </button>
-          ); })}
-        </div>
-      </div>
-      <div className="msc-split">
-        <section className="msc-main">
+      <div className="msc3-body">
+        {/* left: your folders, the channels, the ideas without a date */}
+        <aside className="msc3-side">
+          <section className="msc3-box">
+            <header><b>Channels</b><button type="button" className="msc-link" onClick={() => setAcct(true)}>Manage</button></header>
+            <div className="msc3-net"><Select size="sm" value={net} onChange={(v) => v && setNet(v as Net | "all")} aria-label="Network"
+              options={[{ value: "all", label: "All networks", hint: `${fmtN(tot.views)} views` }, ...perfNets.map((n) => ({ value: n, label: NETS[n].label, hint: `${fmtN(perfOf(n).views)} views` }))]} /></div>
+            {(x.conn.liPages ?? []).map((g) => { const a = x.conn.linkedin.find((z) => z.id === g.accountId); return (
+              <div key={`${g.accountId}:${g.orgId}`} className="msc3-ch"><LogoAv as="i" className="msc3-ch-av is-org" pic={g.picture} name={g.name} /><span><b>{g.name}</b><em>{a?.status === "error" ? "Sign in again" : "Company page"}</em></span><i className={`msc-live ${a?.status === "error" ? "is-err" : ""}`} /></div>
+            ); })}
+            {x.conn.linkedin.filter((a) => !(a.services ?? []).includes("linkedin_pages") || (a.services ?? []).includes("linkedin")).map((a) => (
+              <div key={a.id} className="msc3-ch"><i className="msc3-ch-av">{initials(a.display_name || a.email || "Y")}</i><span><b>{a.display_name || "LinkedIn"}</b><em>{a.status === "error" ? "Sign in again" : "Your profile"}</em></span><i className={`msc-live ${a.status === "error" ? "is-err" : ""}`} /></div>
+            ))}
+            {x.accounts.map((a0) => <div key={a0.id} className="msc3-ch"><NetBadge n={a0.network} size="md" /><span><b>{a0.name}</b><em>{a0.handle || "By hand"}</em></span></div>)}
+            {!x.conn.linkedin.length && <button className="msc-connect" onClick={x.connect}><BrandMark k="linkedin" s={28} /><span><b>Connect LinkedIn</b><em>Posts go out by themselves</em></span>{MkIco.arrow}</button>}
+          </section>
+          <section className="msc3-box is-ideas">
+            <header><b>Ideas without a date</b><em>{ideas.length}</em></header>
+            {ideas.map((p) => <button key={p.id} type="button" className="msc3-idea" onClick={() => x.openPost(p)}><span className="msc-chip-n">{p.networks.slice(0, 2).map((n) => <NetBadge key={n} n={n} size="sm" />)}</span><b>{p.title || p.body.slice(0, 40) || "Untitled"}</b></button>)}
+            {!ideas.length && <p className="msc3-hint">Every draft has a date.</p>}
+          </section>
+          <section className="msc3-box is-folders">
+            <header><b>Folders</b><button type="button" className="msc3-add" onClick={newFolder} title="New folder" aria-label="New folder">{MkIco.plus}</button></header>
+            <button type="button" className={`msc3-f ${fold === "all" ? "is-on" : ""}`} onClick={() => setFold("all")}><i className="msc3-f-i is-all">{MhIco.social}</i><span>All posts</span><em>{base.length}</em></button>
+            {folders.map((f) => (
+              <div key={f} className={`msc3-f ${fold === f ? "is-on" : ""} ${over === f ? "is-over" : ""}`} {...dropOn(f)} onClick={() => renaming !== f && setFold(f)} role="button" tabIndex={0}
+                onDoubleClick={() => setRenaming(f)} onKeyDown={(e) => { if (e.key === "Enter" && renaming !== f) setFold(f); }}>
+                <i className="msc3-f-i" style={{ ["--h" as string]: hueOf(f) } as CSSProperties}>{MkIco.folder}</i>
+                {renaming === f
+                  ? <input autoFocus defaultValue={f} onClick={(e) => e.stopPropagation()} onBlur={(e) => renameFolder(f, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} aria-label="Folder name" />
+                  : <span title={f}>{f}</span>}
+                <em>{inFolder(f).length}</em>
+                {renaming !== f && <span className="msc3-f-acts">
+                  <button type="button" onClick={(e) => { e.stopPropagation(); setRenaming(f); }} title="Rename" aria-label={`Rename ${f}`}>{MhIco.edit}</button>
+                  <button type="button" onClick={(e) => { e.stopPropagation(); removeFolder(f); }} title="Remove the folder (its posts stay)" aria-label={`Remove ${f}`}>{MhIco.x}</button>
+                </span>}
+              </div>
+            ))}
+            {folders.length > 0 && <div className={`msc3-f is-none ${fold === "none" ? "is-on" : ""} ${over === "" ? "is-over" : ""}`} {...dropOn("")} onClick={() => setFold("none")} role="button" tabIndex={0}><i className="msc3-f-i is-none" /><span>No folder</span><em>{base.filter((p) => !p.folder).length}</em></div>}
+            {ferr && <p className="msc3-hint is-err">{ferr}</p>}
+          </section>
+        </aside>
+
+        <section className="msc3-main">
+          <div className="spl-head" role="row">
+            <span><ColumnHead label="When" view={lv} onView={setLv} rows={shown0} fields={[pfOf("when")]} sortKey="when" /></span>
+            <span />
+            <span><ColumnHead label="Post" view={lv} onView={setLv} rows={shown0} fields={[pfOf("name"), pfOf("folder")]} sortKey="name" /></span>
+            <span><ColumnHead label="Platform" view={lv} onView={setLv} rows={shown0} fields={[pfOf("nets"), pfOf("author")]} sortKey="author" /></span>
+            <span className="is-end"><ColumnHead label="Status" view={lv} onView={setLv} rows={shown0} fields={[pfOf("status")]} sortKey="status" /></span>
+          </div>
+          {(net !== "all" || view !== "all" || lv.conds.length > 0 || lv.sort.length > 0) && (
+            <div className="msc3-chips">
+              {view !== "all" && <button type="button" onClick={() => setView("all")}>{({ upcoming: "Scheduled", drafts: "Drafts & ideas", published: "Published", all: "" } as Record<SView, string>)[view]}{MhIco.x}</button>}
+              {net !== "all" && <button type="button" onClick={() => setNet("all")}><NetBadge n={net} size="sm" />{NETS[net].label}{MhIco.x}</button>}
+              {(lv.conds.length > 0 || lv.sort.length > 0) && <button type="button" onClick={() => setLv(emptyView())}>{lv.conds.length ? `${lv.conds.length} column filter${lv.conds.length === 1 ? "" : "s"}` : "Sorted"}{MhIco.x}</button>}
+            </div>
+          )}
+          {fold !== "all" && <div className="msc3-crumb">{fold === "none" ? <i className="msc3-f-i is-none" /> : <i className="msc3-f-i" style={{ ["--h" as string]: hueOf(fold) } as CSSProperties}>{MkIco.folder}</i>}<b>{fold === "none" ? "No folder" : fold}</b><em>{shown.length} post{shown.length === 1 ? "" : "s"}</em><button type="button" className="msc-link" onClick={() => setFold("all")}>All posts</button></div>}
           {!shown.length ? (
             <div className="mk-empty">
               <div className="mk-empty-art" aria-hidden="true"><span className="is-a">{MhIco.social}</span><span className="is-b">{MhIco.spark}</span><span className="is-c">{MhIco.cal}</span></div>
               <h3>{x.posts.length ? "Nothing here" : "Plan your first posts"}</h3>
-              <p>{x.posts.length ? "Try another view or network." : "Write one, let AI plan a series from a short brief, or import a spreadsheet of posts with their dates."}</p>
+              <p>{x.posts.length ? (fold !== "all" ? "Drag posts onto this folder, or pick it in a post's first step." : "Try another view or network.") : "Write one, let AI plan a series from a short brief, or import a spreadsheet of posts with their dates."}</p>
               {!x.posts.length && <div className="mk-empty-acts"><button className="mk-btn is-big" onClick={x.openImport}>{MhIco.upload}Import a CSV</button><button className="mk-btn is-primary is-big" onClick={() => x.openAi()}>{MhIco.spark}Plan with AI</button></div>}
             </div>
           ) : (
-            <div className="msp-feed">
-              {groups.map((g) => (
-                <section key={g.k} className={`msp-grp is-${g.tone}`}>
-                  <header className="msp-grp-h"><b>{g.label}</b><em>{g.posts.length}</em>{g.hint && <small>{g.hint}</small>}</header>
-                  <div className="msp-grid">
-                    {g.posts.map((p, i) => {
+            <div className="msp-feed msc3-feed">
+                  {/* one list, in the groups' order (ready · coming up · drafts · published) — no headings in the way */}
+                  <div className="spl">
+                    {groups.flatMap((g) => g.posts).map((p, i) => {
                       const rs = (Object.entries(p.results ?? {}) as [string, PostResult][]).filter(([k]) => p.networks.includes(k as Net)).map(([, v]) => v);
                       const sum = (k: "impressions" | "likes" | "comments" | "shares" | "clicks") => rs.reduce((s0, v) => s0 + (v[k] ?? 0), 0);
                       const img = p.media[0] ?? null;
                       const pic = img?.kind !== "video" ? img?.url ?? p.link_preview?.image ?? null : null;
                       const when = postWhen(p);
+                      const d = when ? new Date(when) : null;
+                      const pg = p.networks.includes("linkedin") ? liAsOf(p, x.conn.liPages ?? []) : null;
+                      const who = p.networks.includes("linkedin") ? (pg ? pg.name : liMe ? (liMe.display_name || "You") : "You") : null;
+                      const excerpt = (p.body || postText(p, p.networks[0] ?? "linkedin") || "").replace(/\s+/g, " ").trim();
                       return (
-                        <article key={p.id} className={`msp-card is-${p.status} ${isDue(p) ? "is-due" : ""}`} style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color, ["--i" as string]: Math.min(i, 14) } as CSSProperties}
+                        <article key={p.id} className={`spl-row is-${p.status} ${isDue(p) ? "is-due" : ""} ${drag === p.id ? "is-drag" : ""}`} style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color, ["--i" as string]: Math.min(i, 14) } as CSSProperties}
+                          draggable onDragStart={(e) => { setDrag(p.id); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", p.id); } catch { /* */ } }} onDragEnd={() => { setDrag(null); setOver(null); }}
                           onClick={() => x.openPost(p)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) x.openPost(p); }}>
-                          <div className={`msp-card-m ${pic || img ? "has-m" : ""}`}>
-                            {img?.kind === "video" ? <video src={img.url} muted />
-                              : pic ? <><img className="is-bg" src={pic} alt="" aria-hidden="true" /><img src={pic} alt={img?.alt ?? ""} /></>
-                              : <p>{p.body || p.title || "No text yet"}</p>}
-                            {p.media.length > 1 && <em className="msp-card-more">+{p.media.length - 1}</em>}
-                            <span className="msp-card-nets">{p.networks.map((n) => <NetBadge key={n} n={n} size="sm" />)}</span>
+                          <div className={`spl-when ${d ? "" : "is-none"}`}>{d ? <><span className="spl-cal"><i>{d.toLocaleDateString("en-GB", { month: "short" })}</i><b>{d.getDate()}</b></span><span className="spl-wt"><b>{d.toLocaleDateString("en-GB", { weekday: "long" })}</b><small>{hhmm(when!)}</small></span></> : <><span className="spl-cal is-none"><i>—</i><b>?</b></span><span className="spl-wt"><b>No date</b><small>Draft</small></span></>}</div>
+                          <div className="spl-pic">{img?.kind === "video" ? <video src={img.url} muted /> : pic ? <img src={pic} alt="" /> : <span>{(p.title || excerpt || "·").slice(0, 1).toUpperCase()}</span>}{p.media.length > 1 && <em>+{p.media.length - 1}</em>}</div>
+                          <div className="spl-txt">
+                            <b>{p.title || excerpt.slice(0, 80) || "Untitled"}</b>
+                            <small>{excerpt || "No text yet"}</small>
                           </div>
-                          <div className="msp-card-b">
-                            <span className="msp-card-when">{MhIco.cal}{when ? fmtPostDay(when) : "No date yet"}{p.series ? <i>· {p.series}</i> : null}</span>
-                            <b className="msp-card-t">{p.title || p.body.split("\n")[0] || "Untitled"}</b>
+                          <div className="spl-who">
+                            <span className="spl-nets">{p.networks.map((n) => <NetBadge key={n} n={n} size="sm" />)}</span>
+                            {who && <span className="spl-as" title={pg ? "Company page" : "Your profile"}><LogoAv as="i" className={pg ? "is-org" : ""} pic={pg?.picture} name={who} />{who}</span>}
                           </div>
-                          <footer className="msc-post-f">
-                            {p.status === "published" ? (rs.length ? <>
-                              <span title="Views">{MhIco.eye}<b>{fmtN(sum("impressions"))}</b></span>
-                              <span title="Likes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg><b>{fmtN(sum("likes"))}</b></span>
-                              <span title="Comments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H8l-4 4z" /></svg><b>{fmtN(sum("comments"))}</b></span>
-                              {sum("clicks") > 0 && <span title="Clicks">{MhIco.click}<b>{fmtN(sum("clicks"))}</b></span>}
-                            </> : <span className="msc-post-none">Published · no results yet</span>) : <>
-                              <span className={`mkh-st is-${p.status}`}>{isDue(p) ? "Ready now" : POST_STATUS[p.status]}</span>
-                              {p.source === "ai" && <small className="mks-tag">AI</small>}
-                              <span className="mk-grow" />
-                              {p.status !== "cancelled" && <button className="msc-pub" onClick={(e) => { e.stopPropagation(); x.publish(p); }}>{MkIco.send}Publish</button>}
-                            </>}
-                          </footer>
+                          <div className="spl-end">
+                            {p.folder && fold === "all" && <span className="spl-fold" style={{ ["--h" as string]: hueOf(p.folder) } as CSSProperties}>{MkIco.folder}{p.folder}</span>}
+                            {p.status === "published" ? (rs.length ? <span className="spl-stats"><span title="Views">{MhIco.eye}{fmtN(sum("impressions"))}</span><span title="Likes + comments">♥ {fmtN(sum("likes") + sum("comments"))}</span></span> : <span className="spl-st is-published"><i />Published</span>)
+                              : <span className={`spl-st is-${isDue(p) ? "due" : p.status}`}><i />{isDue(p) ? "Ready now" : p.auto_accounts?.linkedin && p.status === "scheduled" ? "Goes out by itself" : POST_STATUS[p.status]}</span>}
+                            <span className="spl-acts" onClick={(e) => e.stopPropagation()}>
+                              <MkFolderPick value={p.folder ?? null} folders={folders} onPick={(f) => void moveTo([p.id], f)} />
+                              {p.status !== "published" && p.status !== "cancelled" && <button type="button" className="spl-pub" onClick={() => x.publish(p)} title="Publish now" aria-label="Publish now">{MkIco.send}</button>}
+                            </span>
+                          </div>
                         </article>
                       );
                     })}
                   </div>
-                </section>
-              ))}
             </div>
           )}
         </section>
-        <aside className="msc-side">
-          <section className="msc-side-c">
-            <header><b>Channels</b><span className="mk-grow" /><button className="msc-link" onClick={() => setAcct(true)}>Manage</button></header>
-            {x.conn.linkedin.map((a) => (
-              <div key={a.id} className="msc-acct is-live"><BrandMark k="linkedin" s={32} /><span><b>{a.display_name || "LinkedIn"}</b><em>{a.status === "error" ? "Sign in again in Integrations" : "Publishes by itself"}</em></span><i className={`msc-live ${a.status === "error" ? "is-err" : ""}`} /></div>
-            ))}
-            {x.accounts.map((a0) => <div key={a0.id} className="msc-acct"><NetBadge n={a0.network} size="md" /><span><b>{a0.name}</b><em>{a0.handle || "Publish by hand"}</em></span></div>)}
-            {!x.conn.linkedin.length && <button className="msc-connect" onClick={x.connect}><BrandMark k="linkedin" s={28} /><span><b>Connect LinkedIn</b><em>Posts go out by themselves</em></span>{MkIco.arrow}</button>}
-          </section>
-          <section className="msc-side-c is-grow">
-            <header><b>Ideas without a date</b><em>{ideas.length}</em></header>
-            <div className="msc-ideas">
-              {ideas.map((p) => (
-                <button key={p.id} className="msc-idea" onClick={() => x.openPost(p)}>
-                  <span className="msc-chip-n">{p.networks.slice(0, 2).map((n) => <NetBadge key={n} n={n} size="sm" />)}</span>
-                  <b>{p.title || p.body.slice(0, 40) || "Untitled"}</b>
-                </button>
-              ))}
-              {!ideas.length && <p className="mkh-fine">Every draft has a date.</p>}
-            </div>
-          </section>
-        </aside>
       </div>
       {acct && <ChannelsDialog x={x} onClose={() => setAcct(false)} />}
     </div>
@@ -3851,38 +3924,28 @@ async function uploadMedia(f: File): Promise<{ url: string } | { error: string }
   return { url: data.publicUrl };
 }
 
+/** Who a post comes from on LinkedIn: a company page you run (the first one unless the post says otherwise),
+ *  or you ("me"). auto_accounts.linkedin_as holds the page's number, or "me". */
+const liAsOf = (p: Pick<MkPost, "auto_accounts">, pages: LiPage[]): LiPage | null => {
+  const v = p.auto_accounts?.linkedin_as;
+  if (v === "me") return null;
+  return pages.find((g) => g.orgId === v) ?? (v ? null : pages[0] ?? null);
+};
+/** Your own LinkedIn sign-in (posts as you) — not the one made for company pages. */
+const liMeOf = (xs: MyConnections["linkedin"]) => xs.find((a) => (a.services ?? []).includes("linkedin")) ?? xs.find((a) => !(a.services ?? []).includes("linkedin_pages")) ?? xs[0] ?? null;
+type PeStep = "where" | "text" | "media" | "when" | "results";
 function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: () => void }) {
   // a new LinkedIn post publishes by itself when LinkedIn is connected
   // …as the company page when you can post as one
   const [p, setP] = useState<MkPost>(() => {
     if (post.id || !x.conn.linkedin[0] || !post.networks.includes("linkedin")) return post;
     const pg = (x.conn.liPages ?? [])[0];
-    return { ...post, auto_accounts: pg ? { linkedin: pg.accountId, linkedin_as: pg.orgId } : { linkedin: x.conn.linkedin[0].id } };
+    return { ...post, auto_accounts: pg ? { linkedin: pg.accountId, linkedin_as: pg.orgId } : { linkedin: liMeOf(x.conn.linkedin)!.id } };
   });
   const [tab, setTab] = useState<Net | "main">("main");
   const [pv, setPv] = useState<Net>(post.networks[0] ?? "linkedin");
-  // the right column: the preview or the calendar can take all of it (and the column grows wider)
-  const [big, setBigRaw] = useState<"" | "pv" | "cal">("");
-  const sideRef = useRef<HTMLDivElement | null>(null);
-  const flip = useRef<number[] | null>(null);
-  const setBig = (v: "" | "pv" | "cal") => {
-    const el = sideRef.current;
-    if (el) flip.current = [...el.children].map((c) => c.getBoundingClientRect().height);
-    setBigRaw(v);
-  };
-  useLayoutEffect(() => {
-    const el = sideRef.current, old = flip.current;
-    flip.current = null;
-    if (!el || !old || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    [...el.children].forEach((c, i) => {
-      const h = c.getBoundingClientRect().height;
-      if (old[i] == null || Math.abs(h - old[i]) <= 1) return;
-      const card = c as HTMLElement;
-      card.style.overflow = "hidden"; // the content doesn't spill over the other card while it glides
-      const run = card.animate([{ height: `${old[i]}px` }, { height: `${h}px` }], { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
-      run.onfinish = run.oncancel = () => { card.style.overflow = ""; };
-    });
-  }, [big]);
+  // the composer goes step by step (where · text · media · when); the preview stays big on the right
+  const [step, setStep] = useState<PeStep>(post.status === "published" ? "results" : "text");
   const [when, setWhen] = useState<{ d: string; t: string }>(() => (post.scheduled_at ? { d: dayKey(new Date(post.scheduled_at)), t: hhmm(post.scheduled_at) } : { d: "", t: "09:00" }));
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -3927,6 +3990,8 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
     const { id: _id, created_at: _c, updated_at: _u, ...rest } = p;
     // only the tags still in the text
     rest.mentions = (p.mentions ?? []).filter((m) => allText.includes(`@${m.name}`));
+    // who it comes from on LinkedIn, written down (the page shown by default included)
+    if (p.networks.includes("linkedin") && (x.conn.liPages ?? []).length) { const g = liAsOf(p, x.conn.liPages ?? []); rest.auto_accounts = { ...(rest.auto_accounts ?? {}), linkedin_as: g ? g.orgId : "me" }; }
     const r = await savePostRow({ ...rest, status: st, scheduled_at, ai_brief: ai.brief.trim() || p.ai_brief || null, ...extra }, p.id || null);
     setBusy(null);
     if (r.error) { setErr(r.error); return null; }
@@ -3959,165 +4024,236 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
   const acct = (n: Net) => x.accounts.find((a) => a.network === n);
   const pvText = postText(p, pv);
 
-  const liAcct = x.conn.linkedin.find((a) => a.id === p.auto_accounts?.linkedin) ?? x.conn.linkedin[0] ?? null;
+  // your own profile: the sign-in that posts as you (the company pages have a sign-in of their own)
+  const liAcct = liMeOf(x.conn.linkedin);
   const autoLi = p.networks.includes("linkedin") && !!p.auto_accounts?.linkedin;
-  const setAutoLi = (on: boolean) => set({ auto_accounts: on && liAcct ? { ...(p.auto_accounts ?? {}), linkedin: liAcct.id } : Object.fromEntries(Object.entries(p.auto_accounts ?? {}).filter(([k]) => k !== "linkedin")) });
+  // publishing by itself uses the sign-in that can post as the chosen author (the page's admin sign-in for a page)
+  const setAutoLi = (on: boolean) => {
+    const pg = liAsOf(p, x.conn.liPages ?? []);
+    const acc = pg ? pg.accountId : liAcct?.id;
+    set({ auto_accounts: on && acc ? { ...(p.auto_accounts ?? {}), linkedin: acc, linkedin_as: pg ? pg.orgId : "me" } : Object.fromEntries(Object.entries(p.auto_accounts ?? {}).filter(([k]) => k !== "linkedin")) });
+  };
   const [pop, setPop] = useState<null | "ai">(null);
   const others = x.posts.filter((y) => y.id !== p.id && y.status !== "cancelled" && postWhen(y));
   const liRes = p.results?.linkedin;
   // who the post comes from on LinkedIn: you, or a company page you administer
   const liPages = (x.conn.liPages ?? []);
-  const liPage = liPages.find((g) => g.orgId === p.auto_accounts?.linkedin_as) ?? null;
-  const setLiAs = (g: LiPage | null) => set({ auto_accounts: {
-    ...Object.fromEntries(Object.entries(p.auto_accounts ?? {}).filter(([k]) => k !== "linkedin_as")),
-    ...(g ? { linkedin: g.accountId, linkedin_as: g.orgId } : liAcct ? { linkedin: p.auto_accounts?.linkedin ?? liAcct.id } : {}),
-  } });
+  const liPage = liAsOf(p, liPages);
+  // who it comes from: kept even when it's published by hand; when it goes out by itself, the matching sign-in goes with it
+  const setLiAs = (g: LiPage | null) => {
+    const rest = Object.fromEntries(Object.entries(p.auto_accounts ?? {}).filter(([k]) => k !== "linkedin_as" && k !== "linkedin"));
+    const auto = !!p.auto_accounts?.linkedin;
+    set({ auto_accounts: { ...rest, linkedin_as: g ? g.orgId : "me", ...(auto ? { linkedin: g ? g.accountId : liAcct?.id ?? p.auto_accounts?.linkedin } : {}) } as MkPost["auto_accounts"] });
+  };
   const [asHelp, setAsHelp] = useState(false);
+
+  // the summary each step shows when it's closed
+  const asName = p.networks.includes("linkedin") ? (liPage ? liPage.name : liAcct ? (liAcct.display_name || liAcct.email) : null) : null;
+  const firstLine = (p.body || postText(p, p.networks[0] ?? "linkedin") || "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const whenText = when.d ? `${new Date(`${when.d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · ${when.t}` : "";
+  const STEPS: { k: PeStep; t: string; sum: string; warn?: boolean; ok: boolean }[] = [
+    { k: "where", t: "Where it goes", sum: p.networks.length ? `${p.networks.map((n) => NETS[n].label).join(", ")}${asName ? ` · as ${asName}` : ""}` : "Pick at least one network", warn: !p.networks.length, ok: p.networks.length > 0 },
+    { k: "text", t: "Write it", sum: firstLine ? `${firstLine.slice(0, 90)}${firstLine.length > 90 ? "…" : ""}` : "Nothing written yet", warn: over.length > 0, ok: !!firstLine },
+    { k: "media", t: "Picture, video or link", sum: [p.media.length ? `${p.media.length} ${p.media.length === 1 ? "file" : "files"}` : "", p.link_url ? "a link" : ""].filter(Boolean).join(" · ") || (needsImg ? "A picture is needed" : "Optional"), warn: needsImg, ok: p.media.length > 0 || !!p.link_url },
+    { k: "when", t: "When", sum: whenText ? `${whenText}${autoLi ? " · goes out by itself" : ""}` : "No date yet — it stays a draft", ok: !!when.d },
+    ...(p.status === "published" ? [{ k: "results" as PeStep, t: "Results", sum: "Views, likes and the post's link", ok: true }] : []),
+  ];
+  const nextOf = (k: PeStep) => { const i = STEPS.findIndex((q) => q.k === k); return STEPS[i + 1]?.k ?? null; };
+  const quick = (days: number, t: string) => { const d = new Date(); d.setDate(d.getDate() + days); setWhen({ d: dayKey(d), t }); };
+  const nextMon = () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); setWhen({ d: dayKey(d), t: "09:00" }); };
+  const [drag, setDrag] = useState(false);
+  /** the preview as on a computer or on a phone */
+  const [dev, setDev] = useState<"desk" | "phone">("desk");
+  const postFolders = useMemo(() => [...new Set([...x.posts.map((y) => y.folder).filter((f): f is string => !!f), ...lsList(LS_POST_FOLDERS)])].sort((a, b) => a.localeCompare(b)), [x.posts]);
+  const pvName = pv === "linkedin" && liPage ? liPage.name : pv === "linkedin" && liAcct ? (liAcct.display_name || liAcct.email) : acct(pv)?.name ?? x.me.company ?? "Your page";
+
+  const body = (k: PeStep) => {
+    if (k === "where") return (
+      <>
+        <div className="pe2-nets" role="group" aria-label="Networks">
+          {NET_KEYS.map((n) => (
+            <button key={n} type="button" className={`pe2-net ${p.networks.includes(n) ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties} onClick={() => toggleNet(n)} aria-pressed={p.networks.includes(n)}>
+              <NetBadge n={n} size="md" off={!p.networks.includes(n)} /><span>{NETS[n].label}</span><i className="pe2-net-ck">{MkIco.check}</i>
+            </button>
+          ))}
+        </div>
+        <div className="pe2-row">
+          <span className="pe2-k">Folder</span>
+          <MkFolderPick value={p.folder ?? null} folders={postFolders} onPick={(f) => set({ folder: f })} />
+          {p.series != null && <span className="pe2-ser">Series · {p.series}</span>}
+        </div>
+        {p.networks.includes("linkedin") && (liAcct ? (
+          <div className="pe2-li">
+            <span className="pe2-k">Post on LinkedIn as</span>
+            <div className="pe2-as" role="radiogroup" aria-label="Post as">
+              {liPages.map((g) => (
+                <button key={`${g.accountId}:${g.orgId}`} type="button" role="radio" aria-checked={liPage === g} className={`pe2-as-o ${liPage === g ? "is-on" : ""}`} onClick={() => setLiAs(g)}>
+                  <LogoAv className="pe2-as-av is-org" pic={g.picture} name={g.name} /><span><b>{g.name}</b><em>Company page</em></span><i className="pe2-radio" />
+                </button>
+              ))}
+              <button type="button" role="radio" aria-checked={!liPage} className={`pe2-as-o ${!liPage ? "is-on" : ""}`} onClick={() => setLiAs(null)}>
+                <span className="pe2-as-av">{initials(liAcct.display_name || liAcct.email || "Y")}</span><span><b>{liAcct.display_name || liAcct.email}</b><em>Your profile</em></span><i className="pe2-radio" />
+              </button>
+              {!liPages.length && (
+                <button type="button" className={`pe2-as-o is-add ${asHelp ? "is-on" : ""}`} onClick={() => setAsHelp((v) => !v)} aria-expanded={asHelp}>
+                  <span className="pe2-as-av is-org">{MkIco.building}</span><span><b>Company page</b><em>Not connected yet</em></span>
+                </button>
+              )}
+            </div>
+            {!liPages.length && asHelp && <p className="pe-as-help">Connect the company page in Settings › Integrations › LinkedIn › Company pages and it shows up here. <button type="button" className="msc-link" onClick={x.connect}>Open Integrations {MkIco.arrow}</button></p>}
+            <button type="button" className={`pe-auto pe2-auto ${autoLi ? "is-on" : ""}`} onClick={() => setAutoLi(!autoLi)} aria-pressed={autoLi}>
+              <BrandMark k="linkedin" s={30} />
+              <span><b>{autoLi ? "Goes out by itself on LinkedIn" : "You publish it on LinkedIn by hand"}</b><em>{liRes?.auto_at ? `Published ${fmtWhen(liRes.auto_at)}` : liRes?.auto_error ? `Didn't go out: ${liRes.auto_error}` : autoLi ? "At the day and time you pick" : "Switch on and it posts itself at the time you pick"}</em></span>
+              <i className="pe-sw" />
+            </button>
+          </div>
+        ) : <button type="button" className="pe-auto is-connect" onClick={x.connect}><BrandMark k="linkedin" s={30} /><span><b>Connect LinkedIn</b><em>…and posts go out by themselves</em></span>{MkIco.arrow}</button>)}
+      </>
+    );
+    if (k === "text") return (
+      <div className="pe2-text">
+        <div className="pe-tabs">
+          <button className={tab === "main" ? "is-on" : ""} onClick={() => setTab("main")}>Text for all</button>
+          {p.networks.length > 1 && p.networks.map((n) => <button key={n} className={tab === n ? "is-on" : ""} onClick={() => { setTab(n); setPv(n); }}><NetBadge n={n} size="sm" />{NETS[n].label}{p.variants?.[n]?.text?.trim() ? <i className="mkh-dot" title="Own text" /> : null}</button>)}
+          <span className="mk-grow" />
+          <div className="mst-pa">
+            <button className={`mst-ai-btn ${pop === "ai" ? "is-on" : ""}`} onClick={() => setPop((v) => (v === "ai" ? null : "ai"))}>{MhIco.spark}<span>Write with AI</span></button>
+            {pop === "ai" && (
+              <MkPop className="mst-pop mst-pop-ai is-right" onClose={() => { if (!ai.busy) setPop(null); }}>
+                <div className="mst-ai-h"><i>{MhIco.spark}</i><span><b>Write with AI</b><em>One post, adapted to each network you picked</em></span></div>
+                <textarea autoFocus rows={3} value={ai.brief} onChange={(e) => setAi((a) => ({ ...a, brief: e.target.value }))} placeholder="What's the post about? Leave it empty to improve the text you wrote." />
+                <div className="mst-ai-acts"><button className="mst-pop-go" disabled={ai.busy} onClick={() => void runAi().then(() => setPop(null))}>{ai.busy ? <><i className="mkh-spin" />Writing…</> : <>{MhIco.spark}{p.body.trim() && !ai.brief.trim() ? "Improve it" : "Write it"}</>}</button></div>
+              </MkPop>
+            )}
+          </div>
+        </div>
+        <MentionArea value={curText} onChange={setText} mentions={p.mentions ?? []} onMentions={(m) => set({ mentions: m })} allText={allText}
+          enabled={p.networks.includes("linkedin") && (tab === "main" || tab === "linkedin")}
+          placeholder={tab === "main" ? `What do you want to say?${p.networks.includes("linkedin") ? " Type @ to tag a company or a colleague." : ""}` : `Own text for ${NETS[tab].label} — leave empty to use the text for all.`} />
+        <div className="pe-text-f">
+          {over.length > 0 ? <span className="pe-warn">Too long for {over.map((n) => NETS[n].label).join(", ")} — give it its own shorter text.</span>
+            : tab !== "main" && p.variants?.[tab]?.text ? <button className="msc-link" onClick={() => setText("")}>Use the text for all</button> : null}
+          <span className="mk-grow" />
+          <em className={(tab === "main" ? p.body : postText(p, tab)).length > strict ? "is-over" : ""}>{(tab === "main" ? p.body : postText(p, tab as Net)).length.toLocaleString("es-ES")} / {strict.toLocaleString("es-ES")}</em>
+        </div>
+      </div>
+    );
+    if (k === "media") return (
+      <>
+        <div className={`pe2-drop ${drag ? "is-drag" : ""} ${p.media.length ? "has-files" : ""}`}
+          onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); void addFile(e.dataTransfer.files?.[0]); }}>
+          {p.media.map((m, i) => (
+            <span key={m.url + i} className="pe2-thumb">{m.kind === "video" ? <video src={m.url} muted /> : <img src={m.url} alt={m.alt ?? ""} />}<button onClick={() => set({ media: p.media.filter((_, j) => j !== i) })} aria-label="Remove">{MhIco.x}</button></span>
+          ))}
+          <button type="button" className="pe2-up" onClick={() => fileRef.current?.click()} disabled={busy === "upload"}>
+            {busy === "upload" ? <i className="mkh-spin" /> : <i className="pe2-up-i">{MhIco.image}</i>}
+            <span><b>{p.media.length ? "Add another" : "Drop a picture or a video"}</b><em>{p.media.length ? "or drop it here" : "or click to choose one"}</em></span>
+          </button>
+          <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={(e) => void addFile(e.target.files?.[0])} />
+        </div>
+        <div className="pe-links">
+          <label className="pe-in">{MhIco.image}<input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder="…or paste a picture link"
+            onKeyDown={(e) => { if (e.key === "Enter" && /^https?:\/\//.test(mediaUrl)) { set({ media: [...p.media, { url: mediaUrl, kind: "image" }] }); setMediaUrl(""); } }} />
+            {/^https?:\/\//.test(mediaUrl) && <button onClick={() => { set({ media: [...p.media, { url: mediaUrl, kind: "image" }] }); setMediaUrl(""); }}>Add</button>}</label>
+          <label className={`pe-in ${lp.state === "err" ? "is-err" : ""}`} title={lp.state === "err" ? lp.error : p.link_preview?.title ?? undefined}>{MhIco.link}<input value={p.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value || null })} placeholder="Link to share (optional)" />
+            {lp.state === "busy" ? <i className="mkh-spin pe-in-st" /> : p.link_preview ? <span className="pe-in-ok" title={p.link_preview.title ?? "Preview ready"}>{p.link_preview.image ? <img src={p.link_preview.image} alt="" /> : MhIco.link}</span> : lp.state === "err" ? <em className="pe-in-err">No preview</em> : null}</label>
+        </div>
+        {needsImg && <span className="pe-warn">Instagram, TikTok and YouTube need a picture or a video.</span>}
+      </>
+    );
+    if (k === "when") return (
+      <div className="pe2-when">
+        <PostCal value={when.d} onPick={(d) => setWhen((v) => ({ ...v, d }))} posts={others} big self={{ name: p.title?.trim() || "This post", time: when.t }} />
+        <div className="pe2-when-r">
+          <span className="pe2-k">Quick picks</span>
+          <div className="pe2-quick">
+            <button type="button" onClick={() => quick(1, "09:00")}>Tomorrow · 9:00</button>
+            <button type="button" onClick={nextMon}>Next Monday · 9:00</button>
+            <button type="button" onClick={() => quick(7, when.t)}>In a week</button>
+          </div>
+          <span className="pe2-k">Time</span>
+          <div className="pe-time"><TimePicker value={when.t} onChange={(t) => setWhen((v) => ({ ...v, t }))} step={15} ariaLabel="Time" /></div>
+          <span className="pe2-k">Series <i>optional</i></span>
+          <input className="mst-in pe-series" value={p.series ?? ""} onChange={(e) => set({ series: e.target.value || null })} placeholder="e.g. Q4 launch" />
+          {when.d && <button className="msc-link pe2-nodate" onClick={() => { setWhen({ d: "", t: "09:00" }); set({ scheduled_at: null }); }}>Clear the date</button>}
+        </div>
+      </div>
+    );
+    return (
+      <div className="pe2-res">
+        {p.networks.map((n) => (
+          <div key={n} className="mkh-res-row">
+            <NetBadge n={n} />
+            <input className="mk-input is-url" value={p.results?.[n]?.url ?? ""} onChange={(e) => res(n, "url", e.target.value)} placeholder="Post link" />
+            {(["impressions", "likes", "comments", "shares", "clicks"] as const).map((k2) => (
+              <label key={k2}><em>{k2}</em><NumInput type="number" min={0} value={p.results?.[n]?.[k2] ?? ""} onChange={(e) => res(n, k2, e.target.value)} /></label>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   return createPortal(
     <div className="mkh-drawer-bg pe-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="pe" role="dialog" aria-modal="true" aria-label="Post">
+      <div className="pe pe2" role="dialog" aria-modal="true" aria-label="Post">
         <header className="pe-head">
           <button className="mst-back" onClick={onClose} aria-label="Close" title="Close">{MhIco.x}</button>
           <span className="mst-kind">{MhIco.social}</span>
           <div className="mst-title">
-            <em>{!p.id ? "New post" : isDue(p) ? "Ready to publish" : POST_STATUS[p.status]}{p.scheduled_at && p.status !== "published" ? ` · ${fmtWhen(when.d ? atISO(when.d, when.t) : p.scheduled_at)}` : ""}</em>
-            <input value={p.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Name this post (only your team sees it)" aria-label="Post name" />
+            <em>{!p.id ? "New post" : isDue(p) ? "Ready to publish" : POST_STATUS[p.status]}{whenText && p.status !== "published" ? ` · ${whenText}` : ""}</em>
+            <input value={p.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Name this post — e.g. Webinar reminder (only your team sees it)" aria-label="Post name" title="The post's name — it shows in the calendar and the list" />
           </div>
-          <div className="pe-nets" role="group" aria-label="Where">
-            {NET_KEYS.map((n) => (
-              <button key={n} className={`pe-net ${p.networks.includes(n) ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties} onClick={() => toggleNet(n)} aria-pressed={p.networks.includes(n)} title={NETS[n].label}>
-                <NetBadge n={n} size="sm" off={!p.networks.includes(n)} /><span>{NETS[n].label}</span>
-              </button>
-            ))}
-          </div>
+          <div className="pe2-prog" aria-hidden="true">{STEPS.filter((q) => q.k !== "results").map((q) => <i key={q.k} className={`${q.ok ? "is-ok" : ""} ${step === q.k ? "is-on" : ""}`} />)}</div>
         </header>
 
-        <div className={`pe-grid ${big ? `is-big is-big-${big}` : ""}`}>
-          <div className="pe-main">
-            <div className="mst-card pe-text">
-              <div className="pe-tabs">
-                <button className={tab === "main" ? "is-on" : ""} onClick={() => setTab("main")}>Text for all</button>
-                {p.networks.map((n) => <button key={n} className={tab === n ? "is-on" : ""} onClick={() => { setTab(n); setPv(n); }}><NetBadge n={n} size="sm" />{NETS[n].label}{p.variants?.[n]?.text?.trim() ? <i className="mkh-dot" title="Own text" /> : null}</button>)}
-                <span className="mk-grow" />
-                <div className="mst-pa">
-                  <button className={`mst-ai-btn ${pop === "ai" ? "is-on" : ""}`} onClick={() => setPop((v) => (v === "ai" ? null : "ai"))}>{MhIco.spark}<span>Write with AI</span></button>
-                  {pop === "ai" && (
-                    <MkPop className="mst-pop mst-pop-ai is-right" onClose={() => { if (!ai.busy) setPop(null); }}>
-                      <div className="mst-ai-h"><i>{MhIco.spark}</i><span><b>Write with AI</b><em>One post, adapted to each network you picked</em></span></div>
-                      <textarea autoFocus rows={3} value={ai.brief} onChange={(e) => setAi((a) => ({ ...a, brief: e.target.value }))} placeholder="What's the post about? Leave it empty to improve the text you wrote." />
-                      <div className="mst-ai-acts"><button className="mst-pop-go" disabled={ai.busy} onClick={() => void runAi().then(() => setPop(null))}>{ai.busy ? <><i className="mkh-spin" />Writing…</> : <>{MhIco.spark}{p.body.trim() && !ai.brief.trim() ? "Improve it" : "Write it"}</>}</button></div>
-                    </MkPop>
-                  )}
-                </div>
-              </div>
-              <MentionArea value={curText} onChange={setText} mentions={p.mentions ?? []} onMentions={(m) => set({ mentions: m })} allText={allText}
-                enabled={p.networks.includes("linkedin") && (tab === "main" || tab === "linkedin")}
-                placeholder={tab === "main" ? `Write the post. Line breaks and emojis are kept.${p.networks.includes("linkedin") ? " Type @ to tag a company or a colleague on LinkedIn." : ""}` : `Own text for ${NETS[tab].label} — leave empty to use the text for all.`} />
-              <div className="pe-text-f">
-                {over.length > 0 ? <span className="pe-warn">Too long for {over.map((n) => NETS[n].label).join(", ")} — give it its own shorter text.</span>
-                  : tab !== "main" && p.variants?.[tab]?.text ? <button className="msc-link" onClick={() => setText("")}>Use the text for all</button> : null}
-                <span className="mk-grow" />
-                <em className={(tab === "main" ? p.body : postText(p, tab)).length > strict ? "is-over" : ""}>{(tab === "main" ? p.body : postText(p, tab as Net)).length.toLocaleString("es-ES")} / {strict.toLocaleString("es-ES")}</em>
-              </div>
-            </div>
-            <div className="mst-card pe-media">
-              <div className="pe-thumbs">
-                {p.media.map((m, i) => (
-                  <span key={m.url + i} className="mkh-thumb">{m.kind === "video" ? <video src={m.url} muted /> : <img src={m.url} alt={m.alt ?? ""} />}<button onClick={() => set({ media: p.media.filter((_, j) => j !== i) })} aria-label="Remove">{MhIco.x}</button></span>
-                ))}
-                <button className="pe-up" onClick={() => fileRef.current?.click()} disabled={busy === "upload"} title="Upload a picture or a video">{busy === "upload" ? <i className="mkh-spin" /> : MhIco.image}</button>
-                <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={(e) => void addFile(e.target.files?.[0])} />
-              </div>
-              <div className="pe-links">
-                <label className="pe-in">{MhIco.image}<input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder="…or paste a picture link"
-                  onKeyDown={(e) => { if (e.key === "Enter" && /^https?:\/\//.test(mediaUrl)) { set({ media: [...p.media, { url: mediaUrl, kind: "image" }] }); setMediaUrl(""); } }} />
-                  {/^https?:\/\//.test(mediaUrl) && <button onClick={() => { set({ media: [...p.media, { url: mediaUrl, kind: "image" }] }); setMediaUrl(""); }}>Add</button>}</label>
-                <label className={`pe-in ${lp.state === "err" ? "is-err" : ""}`} title={lp.state === "err" ? lp.error : p.link_preview?.title ?? undefined}>{MhIco.link}<input value={p.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value || null })} placeholder="Link to share (optional)" />
-                  {lp.state === "busy" ? <i className="mkh-spin pe-in-st" /> : p.link_preview ? <span className="pe-in-ok" title={p.link_preview.title ?? "Preview ready"}>{p.link_preview.image ? <img src={p.link_preview.image} alt="" /> : MhIco.link}</span> : lp.state === "err" ? <em className="pe-in-err">No preview</em> : null}</label>
-              </div>
-              {needsImg && <span className="pe-warn">Instagram, TikTok and YouTube need a picture or a video.</span>}
-            </div>
-            {p.status === "published" && (
-              <div className="mst-card pe-results">
-                <b className="pe-k">Results</b>
-                {p.networks.map((n) => (
-                  <div key={n} className="mkh-res-row">
-                    <NetBadge n={n} />
-                    <input className="mk-input is-url" value={p.results?.[n]?.url ?? ""} onChange={(e) => res(n, "url", e.target.value)} placeholder="Post link" />
-                    {(["impressions", "likes", "comments", "shares", "clicks"] as const).map((k) => (
-                      <label key={k}><em>{k}</em><NumInput type="number" min={0} value={p.results?.[n]?.[k] ?? ""} onChange={(e) => res(n, k, e.target.value)} /></label>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
+        <div className="pe2-grid">
+          <div className="pe2-steps">
+            {STEPS.map((q, i) => {
+              const open = step === q.k;
+              const nx = nextOf(q.k);
+              return (
+                <section key={q.k} className={`pe2-step is-${q.k} ${open ? "is-open" : ""} ${q.ok ? "is-ok" : ""} ${q.warn ? "is-warn" : ""}`}>
+                  <button type="button" className="pe2-step-h" onClick={() => setStep(open ? (nx ?? q.k) : q.k)} aria-expanded={open}>
+                    <i className="pe2-num">{q.ok && !open ? MkIco.check : i + 1}</i>
+                    <span className="pe2-step-t"><b>{q.t}</b>{!open && <small>{q.sum}</small>}</span>
+                    {!open && <em className="pe2-edit">Edit</em>}
+                  </button>
+                  <div className="pe2-step-b"><div className="pe2-step-in">
+                    {open && body(q.k)}
+                    {open && nx && <div className="pe2-step-f"><button type="button" className="pe2-next" onClick={() => setStep(nx)}>Next: {STEPS.find((z) => z.k === nx)?.t}{MkIco.arrow}</button></div>}
+                  </div></div>
+                </section>
+              );
+            })}
           </div>
 
-          <div className="pe-side" ref={sideRef}>
-            <div className={`mst-card pe-when ${big === "pv" ? "is-folded" : ""}`}>
-              {big === "pv" ? (
-                <button type="button" className="pe-fold" onClick={() => setBig("")} title="Show the calendar again">
-                  <b className="pe-k">When</b>
-                  <span className="pe-fold-t">{when.d ? `${new Date(`${when.d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · ${when.t}` : "No date yet"}</span>
-                  <span className="mk-grow" />
-                  <i className="pe-grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></svg></i>
-                </button>
-              ) : <>
-              <div className="pe-when-h"><b className="pe-k">When</b><span className="mk-grow" />{when.d && <button className="msc-link" onClick={() => { setWhen({ d: "", t: "09:00" }); set({ scheduled_at: null }); }}>No date</button>}
-                <button type="button" className={`pe-grow ${big === "cal" ? "is-on" : ""}`} onClick={() => setBig(big === "cal" ? "" : "cal")} title={big === "cal" ? "Back to normal" : "Bigger calendar"} aria-label={big === "cal" ? "Back to normal" : "Bigger calendar"}>{big === "cal" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>}</button>
+          <aside className="pe2-pv">
+            <div className="pe2-pv-h">
+              <span className="pe2-live"><i />Live preview</span>
+              <span className="mk-grow" />
+              <div className="pe2-seg" role="tablist" aria-label="Network">
+                {p.networks.map((n) => <button key={n} type="button" role="tab" aria-selected={pv === n} className={pv === n ? "is-on" : ""} onClick={() => setPv(n)} title={NETS[n].label}><NetBadge n={n} size="sm" off={pv !== n} /><span>{NETS[n].label}</span></button>)}
               </div>
-              <PostCal value={when.d} onPick={(d) => setWhen((v) => ({ ...v, d }))} posts={others} big={big === "cal"} />
-              <div className="pe-when-row">
-                <div className="pe-time"><TimePicker value={when.t} onChange={(t) => setWhen((v) => ({ ...v, t }))} step={15} ariaLabel="Time" /></div>
-                <input className="mst-in pe-series" value={p.series ?? ""} onChange={(e) => set({ series: e.target.value || null })} placeholder="Series, e.g. Q4 launch" />
+              <div className="pe2-seg is-dev" role="tablist" aria-label="Screen">
+                <button type="button" role="tab" aria-selected={dev === "desk"} className={dev === "desk" ? "is-on" : ""} onClick={() => setDev("desk")} title="Computer" aria-label="Computer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></button>
+                <button type="button" role="tab" aria-selected={dev === "phone"} className={dev === "phone" ? "is-on" : ""} onClick={() => setDev("phone")} title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg></button>
               </div>
-              {p.networks.includes("linkedin") && (
-                liAcct ? (
-                  <button className={`pe-auto ${autoLi ? "is-on" : ""}`} onClick={() => setAutoLi(!autoLi)} aria-pressed={autoLi}>
-                    <BrandMark k="linkedin" s={30} />
-                    <span><b>{autoLi ? "Publishes by itself on LinkedIn" : "Publish on LinkedIn by hand"}</b><em>{liRes?.auto_at ? `Published ${fmtWhen(liRes.auto_at)}` : liRes?.auto_error ? `Didn't go out: ${liRes.auto_error}` : `As ${liPage ? liPage.name : liAcct.display_name || liAcct.email}`}</em></span>
-                    <i className="pe-sw" />
-                  </button>
-                ) : (
-                  <button className="pe-auto is-connect" onClick={x.connect}><BrandMark k="linkedin" s={30} /><span><b>Connect LinkedIn</b><em>…and the post goes out by itself</em></span>{MkIco.arrow}</button>
-                )
-              )}
-              {p.networks.includes("linkedin") && liAcct && (
-                <div className="pe-as">
-                  <span className="pe-as-k">Post as</span>
-                  <div className="pe-as-opts" role="radiogroup" aria-label="Post as">
-                    <button type="button" role="radio" aria-checked={!liPage} className={`pe-as-o ${!liPage ? "is-on" : ""}`} onClick={() => setLiAs(null)} title={liAcct.display_name || liAcct.email}>
-                      <span className="pe-as-av is-me">{initials(liAcct.display_name || liAcct.email || "Y")}</span><span className="pe-as-t"><b>{liAcct.display_name || liAcct.email}</b><em>You</em></span>
-                    </button>
-                    {liPages.map((g) => (
-                      <button key={`${g.accountId}:${g.orgId}`} type="button" role="radio" aria-checked={liPage === g} className={`pe-as-o ${liPage === g ? "is-on" : ""}`} onClick={() => setLiAs(g)} title={g.name}>
-                        <span className="pe-as-av is-org">{g.picture ? <img src={g.picture} alt="" /> : MkIco.building}</span><span className="pe-as-t"><b>{g.name}</b><em>Company page</em></span>
-                      </button>
-                    ))}
-                    {!liPages.length && (
-                      <button type="button" className={`pe-as-o is-add ${asHelp ? "is-open" : ""}`} onClick={() => setAsHelp((v) => !v)} aria-expanded={asHelp}>
-                        <span className="pe-as-av is-org">{MkIco.building}</span><span className="pe-as-t"><b>Company page</b><em>Not set up yet</em></span>
-                      </button>
-                    )}
-                  </div>
-                  {!liPages.length && asHelp && (
-                    <p className="pe-as-help">
-                      LinkedIn only lets apps post as a company page once it approves them for its <b>Community Management API</b>. When it does, connect the company pages in Settings › Integrations › LinkedIn and they show up here.
-                      <button type="button" className="msc-link" onClick={x.connect}>Open Integrations {MkIco.arrow}</button>
-                    </p>
-                  )}
-                </div>
-              )}
-              </>}
             </div>
-            <div className={`mst-card pe-pv ${big === "cal" ? "is-folded" : ""}`}>
-              <div className="pe-pv-tabs">{p.networks.map((n) => <button key={n} className={pv === n ? "is-on" : ""} onClick={() => { setPv(n); if (big === "cal") setBig(""); }} title={NETS[n].label}><NetBadge n={n} size="sm" off={pv !== n} /></button>)}<span className="mk-grow" /><em>Preview</em>
-                <button type="button" className={`pe-grow ${big === "pv" ? "is-on" : ""}`} onClick={() => setBig(big === "pv" ? "" : "pv")} title={big === "pv" ? "Back to normal" : big === "cal" ? "Show the preview again" : "Bigger preview"} aria-label={big === "pv" ? "Back to normal" : "Bigger preview"}>{big ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></svg> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>}</button>
-              </div>
-              {big !== "cal" && <div className="pe-pv-b">{p.networks.length ? <SocialPreview n={pv} text={pvText} media={p.media} link={p.link_url} card={p.link_preview ?? null} mentions={p.mentions} name={pv === "linkedin" && liPage ? liPage.name : pv === "linkedin" && liAcct ? (liAcct.display_name || liAcct.email) : acct(pv)?.name ?? x.me.company ?? "Your page"} /> : <p className="mkh-fine">Choose a network to see the preview.</p>}</div>}
+            <div className={`pe2-pv-b is-${dev}`}>
+              {p.networks.length > 0 && <i className="pe2-ghost" aria-hidden="true"><b /><b /><b /></i>}
+              {p.networks.length
+                ? <SocialPreview n={pv} text={pvText} media={p.media} link={p.link_url} card={p.link_preview ?? null} mentions={p.mentions} name={pvName} pic={pv === "linkedin" && liPage ? liPage.picture : null} org={pv === "linkedin" ? !!liPage : true} full />
+                : <p className="mkh-fine">Choose a network to see the preview.</p>}
+              {p.networks.length > 0 && <i className="pe2-ghost is-after" aria-hidden="true"><b /><b /><b /></i>}
             </div>
-          </div>
+            <div className="pe2-pv-f">
+              <span>{MhIco.cal}{whenText || "No date yet"}</span>
+              {asName && pv === "linkedin" && <span>{liPage ? MkIco.building : MkIco.people}{asName}</span>}
+              {pv === "linkedin" && p.networks.includes("linkedin") && <span className={autoLi ? "is-auto" : ""}>{autoLi ? MkIco.check : MkIco.send}{autoLi ? "Goes out by itself" : "You publish it"}</span>}
+            </div>
+          </aside>
         </div>
 
         <footer className="pe-foot">
@@ -4130,7 +4266,7 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
           )}
           <button className="mst-prev" disabled={!!busy} onClick={() => void save(p.status === "scheduled" ? (when.d ? "scheduled" : "draft") : p.status).then((id) => { if (id) onClose(); })}>{MhIco.save}{busy && busy !== "scheduled" && busy !== "upload" ? "Saving…" : "Save"}</button>
           {p.status !== "published" && <button className="mst-prev" disabled={!!busy} onClick={() => void save().then((id) => { if (id) { onClose(); x.publish({ ...p, id }); } })}>{MkIco.send}Publish now</button>}
-          {p.status !== "published" && <button className="mst-next" disabled={!!busy || !when.d} onClick={() => void save("scheduled").then((id) => { if (id) onClose(); })} title={when.d ? "" : "Pick a day first"}>{MhIco.cal}{autoLi ? "Schedule · goes out by itself" : "Schedule"}</button>}
+          {p.status !== "published" && <button className="mst-next" disabled={!!busy} onClick={() => { if (!when.d) { setStep("when"); setErr("Pick the day it goes out."); return; } void save("scheduled").then((id) => { if (id) onClose(); }); }}>{MhIco.cal}{autoLi ? "Schedule · goes out by itself" : "Schedule"}</button>}
           {p.status === "published" && <button className="mst-next" disabled={!!busy} onClick={() => void save("published").then((id) => { if (id) onClose(); })}>{MkIco.check}Save results</button>}
         </footer>
       </div>
@@ -4140,7 +4276,7 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
 }
 
 /** A month to pick the post's day: each day shows the posts already planned (dots) and lists them on hover. */
-function PostCal({ value, onPick, posts, big = false }: { value: string; onPick: (d: string) => void; posts: MkPost[]; big?: boolean }) {
+function PostCal({ value, onPick, posts, big = false, self = null }: { value: string; onPick: (d: string) => void; posts: MkPost[]; big?: boolean; self?: { name: string; time: string } | null }) {
   const [m, setM] = useState(() => { const d = value ? new Date(`${value}T00:00:00`) : new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const start = new Date(m); start.setDate(1 - ((m.getDay() + 6) % 7));
   const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
@@ -4165,10 +4301,11 @@ function PostCal({ value, onPick, posts, big = false }: { value: string; onPick:
               onClick={() => onPick(k)} aria-label={`${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${ps.length ? ` — ${ps.length} planned` : ""}`}>
               <span>{d.getDate()}</span>
               {ps.length > 0 && !big && <i className="pc-dots">{ps.slice(0, 3).map((p) => <i key={p.id} style={{ background: NETS[p.networks[0] ?? "linkedin"].color }} />)}</i>}
-              {ps.length > 0 && big && (
+              {big && (ps.length > 0 || (self && k === value)) && (
                 <span className="pc-evs">
-                  {ps.slice(0, 1).map((p) => <span key={p.id} className="pc-ev" style={{ ["--c" as string]: NETS[p.networks[0] ?? "linkedin"].color } as CSSProperties}><em>{hhmm(postWhen(p))}</em><span>{p.title || p.body.slice(0, 40) || "Untitled"}</span></span>)}
-                  {ps.length > 1 && <small>+{ps.length - 1} more</small>}
+                  {self && k === value && <span className="pc-ev is-self"><em>{self.time}</em><span>{self.name}</span></span>}
+                  {ps.slice(0, self && k === value ? 1 : 2).map((p) => <span key={p.id} className="pc-ev" style={{ ["--c" as string]: NETS[p.networks[0] ?? "linkedin"].color } as CSSProperties}><em>{hhmm(postWhen(p))}</em><span>{p.title || p.body.slice(0, 40) || "Untitled"}</span></span>)}
+                  {ps.length > (self && k === value ? 1 : 2) && <small>+{ps.length - (self && k === value ? 1 : 2)} more</small>}
                 </span>
               )}
               {ps.length > 0 && (
@@ -4188,26 +4325,70 @@ function PostCal({ value, onPick, posts, big = false }: { value: string; onPick:
   );
 }
 
-/** How the post looks on each network (a neutral sketch of the feed, not the network's own design). */
-function SocialPreview({ n, text, media, link, name, card, mentions }: { n: Net; text: string; media: MkPost["media"]; link: string | null; name: string; card?: LinkPreview | null; mentions?: PostMention[] }) {
-  const [more, setMore] = useState(false);
+/** A page's logo, its initials until (or unless) a real picture loads — a favicon service's tiny placeholder doesn't count. */
+function LogoAv({ pic, name, className = "", as = "span" }: { pic?: string | null; name: string; className?: string; as?: "span" | "i" }) {
+  const [ok, setOk] = useState<boolean | null>(null);
+  useEffect(() => { setOk(null); }, [pic]);
+  const El = as;
+  return (
+    <El className={`${className} ${pic && ok ? "has-img" : ""}`}>
+      {(!pic || !ok) && initials(name)}
+      {pic && ok !== false && <img src={pic} alt="" style={ok ? undefined : { position: "absolute", opacity: 0, width: 1, height: 1 }} referrerPolicy="no-referrer"
+        onLoad={(e) => setOk(e.currentTarget.naturalWidth >= 32)} onError={() => setOk(false)} />}
+    </El>
+  );
+}
+/** Company pages from LinkedIn often come without a picture: take the company's own logo, from its website in Companies
+ *  (matched by the LinkedIn link, else by the name). */
+async function withPageLogos(c: MyConnections): Promise<MyConnections> {
+  const pages = c.liPages ?? [];
+  if (!pages.some((g) => !g.picture)) return c;
+  const { data } = await supabase.from("companies").select("name, website, linkedin").not("website", "is", null)
+    .or(pages.flatMap((g) => [`name.ilike."${g.name.replace(/"/g, "")}"`, ...(g.vanity ? [`linkedin.ilike."*/company/${g.vanity.replace(/"/g, "")}*"`] : [])]).join(",")).limit(50);
+  const cos = (data ?? []) as { name: string; website: string | null; linkedin: string | null }[];
+  const lc = (v: string | null | undefined) => String(v ?? "").trim().toLowerCase();
+  return { ...c, liPages: pages.map((g) => {
+    if (g.picture) return g;
+    const co = cos.find((k) => g.vanity && new RegExp(`/company/${g.vanity.replace(/[^\w-]/g, "")}/?$`, "i").test(String(k.linkedin ?? "").split("?")[0])) ?? cos.find((k) => lc(k.name) === lc(g.name));
+    return { ...g, picture: co?.website ? logoCandidates(co.website)[0] ?? null : null };
+  }) };
+}
+const SPV_I = {
+  like: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 3 2l-1 4h5.5a2 2 0 0 1 2 2.4l-1.3 6A2 2 0 0 1 17.2 20H7" /></svg>,
+  comment: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H9l-5 4z" /></svg>,
+  repost: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1" /></svg>,
+  send: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg>,
+  heart: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>,
+  views: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9" /></svg>,
+  save: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12v18l-6-4-6 4z" /></svg>,
+  globe: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" /></svg>,
+  dots: <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>,
+};
+/** How the post looks on each network (a close sketch of the feed — the network's own chrome, not its brand art). */
+function SocialPreview({ n, text, media, link, name, card, mentions, pic = null, org = false, full = false }: { n: Net; text: string; media: MkPost["media"]; link: string | null; name: string; card?: LinkPreview | null; mentions?: PostMention[]; pic?: string | null; org?: boolean; full?: boolean }) {
+  const [more, setMore] = useState(full);
   const cut = n === "linkedin" ? 210 : n === "instagram" ? 125 : n === "facebook" ? 480 : 99999;
   const shown = more || text.length <= cut ? text : `${text.slice(0, cut).trimEnd()}…`;
   const img = media[0];
+  const handle = `@${(name || "you").toLowerCase().replace(/[^a-z0-9]+/g, "")}`;
   const body = (
     <p className="mkh-spv-text">{n === "linkedin" ? <PostRich text={shown} mentions={mentions} /> : shown}{!more && text.length > cut && <button onClick={() => setMore(true)}>{n === "instagram" ? "more" : "…see more"}</button>}</p>
   );
+  const sub = n === "linkedin" ? (org ? "Company page · Now" : "Now") : n === "facebook" ? "Just now" : n === "x" || n === "threads" ? handle : n === "instagram" ? "" : "Now";
+  const acts: [React.ReactNode, string][] = n === "linkedin" ? [[SPV_I.like, "Like"], [SPV_I.comment, "Comment"], [SPV_I.repost, "Repost"], [SPV_I.send, "Send"]]
+    : n === "facebook" ? [[SPV_I.like, "Like"], [SPV_I.comment, "Comment"], [SPV_I.send, "Share"]]
+    : [[SPV_I.comment, ""], [SPV_I.repost, ""], [SPV_I.heart, ""], [SPV_I.views, ""]];
   return (
     <div className={`mkh-spv is-${n}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties}>
       <div className="mkh-spv-top">
-        <span className="mkh-spv-av">{initials(name || "Y")}</span>
-        <span className="mkh-spv-id"><b>{name || "Your page"}</b><em>{n === "x" || n === "threads" ? `@${(name || "you").toLowerCase().replace(/[^a-z0-9]+/g, "")}` : n === "instagram" ? "" : "Now"}</em></span>
-        <NetBadge n={n} size="sm" />
+        <LogoAv className={`mkh-spv-av ${org ? "is-org" : ""}`} pic={pic} name={name || "Y"} />
+        <span className="mkh-spv-id"><b>{name || "Your page"}{n === "x" && <i className="mkh-spv-h"> {handle}</i>}</b><em>{sub}{(n === "linkedin" || n === "facebook") && <i className="mkh-spv-globe">{SPV_I.globe}</i>}</em></span>
+        {n === "linkedin" && org ? <span className="mkh-spv-follow">+ Follow</span> : <i className="mkh-spv-dots">{SPV_I.dots}</i>}
       </div>
       {n === "instagram" || n === "tiktok" ? (
         <>
           <div className={`mkh-spv-media is-square ${img ? "" : "is-empty"}`}>{img ? (img.kind === "video" ? <video src={img.url} muted /> : <img src={img.url} alt="" />) : <span>{MhIco.image}Picture needed</span>}</div>
-          <div className="mkh-spv-acts"><i /><i /><i /></div>
+          <div className="mkh-spv-ig"><span>{SPV_I.heart}{SPV_I.comment}{SPV_I.send}</span>{SPV_I.save}</div>
           <p className="mkh-spv-text"><b>{(name || "you").toLowerCase().replace(/\s+/g, "")}</b> {shown.replace(/\n/g, " ")}{!more && text.length > cut && <button onClick={() => setMore(true)}>more</button>}</p>
         </>
       ) : (
@@ -4220,7 +4401,8 @@ function SocialPreview({ n, text, media, link, name, card, mentions }: { n: Net;
               <span><b>{card.title || link.replace(/^https?:\/\//, "")}</b><em>{card.site || link.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</em></span>
             </div>
           ) : <div className="mkh-spv-link"><span>{link.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</span><b>{link.replace(/^https?:\/\//, "")}</b></div>)}
-          <div className="mkh-spv-acts is-row"><i /><i /><i /><i /></div>
+          {(n === "linkedin" || n === "facebook") && <div className="mkh-spv-react"><span className="mkh-spv-emo"><i>👍</i><i>👏</i><i>❤️</i></span>Be the first to react</div>}
+          <div className={`mkh-spv-bar is-${n}`}>{acts.map(([ic, l], k) => <span key={k}>{ic}{l && <b>{l}</b>}</span>)}</div>
         </>
       )}
       <span className="mkh-spv-count">{text.length.toLocaleString("es-ES")} / {NETS[n].limit.toLocaleString("es-ES")} characters</span>
@@ -4238,6 +4420,9 @@ function PublishDialog({ x, p, onClose }: { x: HubCtx; p: MkPost; onClose: () =>
   const [li, setLi] = useState<{ busy: boolean; err: string | null; url: string | null }>(() => ({ busy: false, err: null, url: p.results?.linkedin?.auto_at ? p.results.linkedin.url ?? null : null }));
   const liNow = async () => {
     setLi({ busy: true, err: null, url: null });
+    // as a company page: it goes out with that page's sign-in
+    const pg = liAsOf(p, x.conn.liPages ?? []);
+    if (pg && (p.auto_accounts?.linkedin !== pg.accountId || p.auto_accounts?.linkedin_as !== pg.orgId)) await supabase.from("marketing_posts").update({ auto_accounts: { ...(p.auto_accounts ?? {}), linkedin: pg.accountId, linkedin_as: pg.orgId } }).eq("id", p.id);
     const r = await publishPostNow(p.id);
     if (!r.ok) { setLi({ busy: false, err: r.error ?? "Couldn't publish.", url: null }); return; }
     setLi({ busy: false, err: null, url: r.url ?? null });
@@ -4494,6 +4679,7 @@ function CalendarTab({ x }: { x: HubCtx }) {
   const [show, setShow] = useState<{ email: boolean; nets: Set<Net> }>({ email: true, nets: new Set(NET_KEYS) });
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [hot, setHot] = useState<string | null>(null);
   const monday = (d: Date) => { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
   const now = new Date();
   const month = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
@@ -4521,7 +4707,7 @@ function CalendarTab({ x }: { x: HubCtx }) {
     x.posts.forEach((p) => {
       const at = postWhen(p); if (!at || p.status === "cancelled" || !p.networks.some((n) => show.nets.has(n))) return;
       const img = p.media.find((md) => md.kind === "image")?.url ?? p.link_preview?.image ?? undefined;
-      push(new Date(at), { key: p.id, t: new Date(at).getTime(), label: p.title || p.body.slice(0, 60) || "Post", kind: "post", color: NETS[p.networks[0] ?? "linkedin"].color, nets: p.networks, status: isDue(p) ? "due" : p.status, open: () => x.openPost(p), post: p, img, sub: p.title && p.body ? p.body.replace(/\s+/g, " ").slice(0, 90) : p.networks.map((nn) => NETS[nn].label).join(", ") });
+      push(new Date(at), { key: p.id, t: new Date(at).getTime(), label: p.title || p.body.slice(0, 60) || "Post", kind: "post", color: NETS[p.networks[0] ?? "linkedin"].color, nets: p.networks, status: isDue(p) ? "due" : p.status, open: () => x.openPost(p), post: p, img, sub: (() => { const tx = postText(p, p.networks[0] ?? "linkedin").replace(/\s+/g, " ").trim(); return p.title && tx ? tx.slice(0, 120) : p.networks.map((nn) => NETS[nn].label).join(", "); })() });
     });
     m.forEach((a) => a.sort((p, q) => p.t - q.t));
     return m;
@@ -4596,15 +4782,45 @@ function CalendarTab({ x }: { x: HubCtx }) {
   });
   const evProps = (it: It) => ({
     onClick: it.open, draggable: it.kind === "post",
+    // the same post lights up in the calendar and in Up next
+    onMouseEnter: () => setHot(it.key), onMouseLeave: () => setHot((h) => (h === it.key ? null : h)),
+    "data-hot": hot === it.key ? "" : undefined,
     onDragStart: (e: React.DragEvent) => { setDrag(it.key); e.dataTransfer.effectAllowed = "move"; },
     onDragEnd: () => { setDrag(null); setOver(null); },
     style: { ["--n" as string]: it.color } as CSSProperties,
   });
 
   return (
-    <div className="mkx-page mkc-page">
+    <div className="mkx-page mkc-page mkc2">
       {x.bar ? createPortal(tools, x.bar) : null}
-      <div className="mkx-split is-cal">
+      <div className="mkc2-body">
+        <aside className="mkc2-side">
+          <section className="msc3-box mkc2-box">
+            <header><b>Up next</b><em>{next.length}</em></header>
+            {next.length ? next.map((it) => {
+              const d = new Date(it.t);
+              return (
+                <button key={it.key} type="button" className={`mkc2-nx is-${it.status} ${it.img ? "has-img" : ""}`} onClick={it.open} style={{ ["--n" as string]: it.color } as CSSProperties}
+                  onMouseEnter={() => setHot(it.key)} onMouseLeave={() => setHot((h) => (h === it.key ? null : h))} data-hot={hot === it.key ? "" : undefined}>
+                  <span className="mkc2-nx-d">{it.img && <img src={it.img} alt="" loading="lazy" />}<b>{d.getDate()}</b><em>{d.toLocaleDateString("en-GB", { month: "short" })}</em></span>
+                  <span className="mkc2-nx-t"><b>{it.label}</b>{it.post && postText(it.post, it.post.networks[0] ?? "linkedin").trim() && <small>{postText(it.post, it.post.networks[0] ?? "linkedin").replace(/\s+/g, " ").slice(0, 90)}</small>}<em>{it.kind === "email" ? <i className="mkc2-mail">{MkIco.mail}</i> : <span className="mkc2-logos">{it.nets.map((nn) => <NetBadge key={nn} n={nn} size="sm" />)}</span>}{d.toLocaleDateString("en-GB", { weekday: "short" })} · {evTime(it.t)}</em></span>
+                  {it.status === "due" && <i className="mkc2-due" title="Ready now" />}
+                </button>
+              );
+            }) : <p className="msc3-hint">Nothing planned from now on.</p>}
+          </section>
+          <section className="msc3-box mkc2-box">
+            <header><b>Not planned yet</b><em>{unplanned.length}</em></header>
+            {unplanned.map((p) => (
+              <button key={p.id} type="button" className="mkc2-nx is-drag" draggable onDragStart={(e) => { setDrag(p.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDrag(null); setOver(null); }} onClick={() => x.openPost(p)}
+                style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color } as CSSProperties} title="Drag it onto a day">
+                {(() => { const im = p.media.find((md) => md.kind === "image")?.url ?? p.link_preview?.image; return im ? <span className="mkc2-nx-d has-img is-thumb"><img src={im} alt="" loading="lazy" /></span> : <span className="mkc2-nx-d is-grip">{MhIco.grip}</span>; })()}
+                <span className="mkc2-nx-t"><b>{p.title || p.body.slice(0, 40) || "Untitled"}</b>{p.title && postText(p, p.networks[0] ?? "linkedin").trim() && <small>{postText(p, p.networks[0] ?? "linkedin").replace(/\s+/g, " ").slice(0, 90)}</small>}<em><span className="mkc2-logos">{p.networks.map((nn) => <NetBadge key={nn} n={nn} size="sm" />)}</span>{POST_STATUS[p.status]}</em></span>
+              </button>
+            ))}
+            {!unplanned.length && <button type="button" className="mkc2-ai" onClick={() => x.openAi()}>{MhIco.spark}Plan posts with AI</button>}
+          </section>
+        </aside>
         <div className={`mkc is-${view}`} ref={calRef}>
           {dayPop && (() => {
             const d = new Date(`${dayPop.k}T00:00:00`);
@@ -4632,11 +4848,11 @@ function CalendarTab({ x }: { x: HubCtx }) {
             );
           })()}
           <div className="mkc-top">
-            <span className="mkc-count"><b>{periodItems}</b> {view === "week" ? "planned this week" : "planned this month"}</span>
+            <span className="mkc-count"><b>{title}</b><em>{periodItems} planned</em></span>
             <span className="mk-grow" />
             <div className="mkc-filters" role="group" aria-label="Show">
-              <button className={show.email ? "is-on" : ""} onClick={() => setShow((s0) => ({ ...s0, email: !s0.email }))} aria-pressed={show.email}><i className="mkh-chip-mail">{MkIco.mail}</i>E-mail</button>
-              {used.map((nn) => <button key={nn} className={show.nets.has(nn) ? "is-on" : ""} aria-pressed={show.nets.has(nn)} onClick={() => setShow((s0) => { const ns = new Set(s0.nets); if (ns.has(nn)) ns.delete(nn); else ns.add(nn); return { ...s0, nets: ns }; })}><NetBadge n={nn} size="sm" off={!show.nets.has(nn)} />{NETS[nn].label}</button>)}
+              <button className={show.email ? "is-on" : ""} onClick={() => setShow((s0) => ({ ...s0, email: !s0.email }))} aria-pressed={show.email} title="E-mails"><i className="mkc2-mail">{MkIco.mail}</i></button>
+              {used.map((nn) => <button key={nn} className={show.nets.has(nn) ? "is-on" : ""} aria-pressed={show.nets.has(nn)} title={NETS[nn].label} onClick={() => setShow((s0) => { const ns = new Set(s0.nets); if (ns.has(nn)) ns.delete(nn); else ns.add(nn); return { ...s0, nets: ns }; })}><NetBadge n={nn} size="md" off={!show.nets.has(nn)} /></button>)}
             </div>
           </div>
           <div className="mkc-dow">{cells.slice(0, 7).map((d, i) => {
@@ -4651,18 +4867,23 @@ function CalendarTab({ x }: { x: HubCtx }) {
               const its = byDay.get(k) ?? [];
               const inM = view === "week" || d.getMonth() === month.getMonth();
               const we = d.getDay() === 0 || d.getDay() === 6;
-              const cap = view === "week" ? 99 : rows > 5 ? 2 : 3;
+              const cap = view === "week" ? 99 : its[0]?.img ? 1 : rows > 5 ? 2 : 3;
               return (
                 <div key={k} className={`mkc-cell ${inM ? "" : "is-out"} ${k === todayK ? "is-today" : ""} ${over === k ? "is-over" : ""} ${k < todayK ? "is-past" : ""} ${we ? "is-we" : ""} ${dayPop?.k === k ? "is-open" : ""}`} {...dropProps(k)}
                   onClick={view === "month" ? (e) => { if ((e.target as HTMLElement).closest("button")) return; setDayPop(dayPop?.k === k ? null : { k, from: (e.currentTarget as HTMLElement).getBoundingClientRect() }); } : undefined}>
                   {view === "month" && <span className="mkc-h"><b>{d.getDate()}</b><button className="mkc-add" onClick={() => x.newPostAt(k)} aria-label="New post this day" title="New post this day">{MkIco.plus}</button></span>}
                   <div className="mkc-items">
-                    {its.slice(0, cap).map((it) => view === "week" ? (
+                    {its.slice(0, cap).map((it, j) => view === "week" ? (
                       <MkcCard key={it.key} it={it} time={evTime(it.t)} st={STL[it.status] ?? it.status} {...evProps(it)} />
+                    ) : j === 0 && it.img ? (
+                      <button key={it.key} className={`mkc2-mini is-${it.kind} is-${it.status}`} {...evProps(it)} title={`${evTime(it.t)} · ${it.label}`}>
+                        <span className="mkc2-mini-img"><img src={it.img} alt="" loading="lazy" /><i>{it.kind === "email" ? <i className="mkc2-mail">{MkIco.mail}</i> : <NetBadge n={it.nets[0] ?? "linkedin"} size="sm" />}<em>{evTime(it.t)}</em></i></span>
+                        <span className="mkc2-mini-t">{it.label}</span>
+                      </button>
                     ) : (
                       <button key={it.key} className={`mkc-ev is-${it.kind} is-${it.status}`} {...evProps(it)} title={`${evTime(it.t)} · ${it.label}`}>
-                        <i className="mkc-dot" /><em>{evTime(it.t)}</em><span>{it.label}</span>
-                        {it.kind === "email" ? <i className="mkh-chip-mail">{MkIco.mail}</i> : it.nets.length > 1 ? <small>+{it.nets.length - 1}</small> : null}
+                        {it.kind === "email" ? <i className="mkc2-mail">{MkIco.mail}</i> : <NetBadge n={it.nets[0] ?? "linkedin"} size="sm" />}<em>{evTime(it.t)}</em><span>{it.label}</span>
+                        {it.kind !== "email" && it.nets.length > 1 ? <small>+{it.nets.length - 1}</small> : null}
                       </button>
                     ))}
                     {its.length > cap && <button className="mkc-more" onClick={(e) => setDayPop({ k, from: ((e.currentTarget as HTMLElement).closest(".mkc-cell") as HTMLElement).getBoundingClientRect() })} title="See the whole day">+{its.length - cap} more</button>}
@@ -4673,40 +4894,6 @@ function CalendarTab({ x }: { x: HubCtx }) {
             })}
           </div>
         </div>
-        <aside className="mkx-side mkc-side">
-          <section className="mkx-side-card mkc-next">
-            <header><h3>Up next</h3><em>{next.length}</em></header>
-            {next.length ? (
-              <div className="mkc-next-list">
-                {next.map((it) => {
-                  const d = new Date(it.t);
-                  return (
-                    <button key={it.key} className={`mkc-nx is-${it.status}`} onClick={it.open} style={{ ["--n" as string]: it.color } as CSSProperties}>
-                      <span className="mkc-nx-d"><b>{d.getDate()}</b><em>{d.toLocaleDateString("en-GB", { month: "short" })}</em></span>
-                      <span className="mkc-nx-t"><b>{it.label}</b><em>{d.toLocaleDateString("en-GB", { weekday: "short" })} · {evTime(it.t)} · {it.kind === "email" ? "E-mail" : it.nets.map((nn) => NETS[nn].label).join(", ")}</em></span>
-                      {it.status === "due" && <small className="mkc-st is-due">Ready now</small>}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : <p className="mkh-fine">Nothing planned from now on.</p>}
-          </section>
-          <section className="mkx-side-card is-fill mkc-ideas">
-            <header><h3>Not planned yet</h3><em>{unplanned.length}</em></header>
-            <p className="mkh-fine">Drag a draft or an idea onto a day. Posts move the same way; their time stays.</p>
-            <div className="mkc-unpl">
-              {unplanned.map((p) => (
-                <button key={p.id} className="mks-idea is-drag" draggable onDragStart={(e) => { setDrag(p.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDrag(null); setOver(null); }} onClick={() => x.openPost(p)}
-                  style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color } as CSSProperties}>
-                  <i className="mkh-grip">{MhIco.grip}</i>
-                  <span><b>{p.title || p.body.slice(0, 40) || "Untitled"}</b><em>{p.networks.map((nn) => NETS[nn].label).join(", ")}</em></span>
-                  <span className={`mkh-st is-${p.status}`}>{POST_STATUS[p.status]}</span>
-                </button>
-              ))}
-              {!unplanned.length && <button className="mk-btn is-sm mkc-ai" onClick={() => x.openAi()}>{MhIco.spark}Plan posts with AI</button>}
-            </div>
-          </section>
-        </aside>
       </div>
     </div>
   );
@@ -4748,7 +4935,9 @@ function AudiencesTab({ x }: { x: HubCtx }) {
 }
 
 /* the side list's folders: which are closed, and empty ones (kept in this browser until a list lands in them) */
-const LS_FOLDERS = "mk-list-folders-empty", LS_SHUT = "mk-list-folders-shut";
+const LS_FOLDERS = "mk-list-folders-empty", LS_SHUT = "mk-list-folders-shut", LS_POST_FOLDERS = "mk-post-folders-empty";
+/** a folder's own colour, from its name */
+const hueOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 17);
 const lsList = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const lsSave = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 

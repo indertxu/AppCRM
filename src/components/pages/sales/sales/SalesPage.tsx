@@ -1899,7 +1899,7 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
         <div className="so-hsearch">
           <span className="so-hsearch-ico" aria-hidden="true"><SoIcon d={SO_ICON.search} w={2.1} /></span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search deals, companies, people…" aria-label="Search deals" />
-          {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search">×</button>}
+          {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
         </div>
         <div className="so-hfx">
           <FilterBar fields={dealFields} view={dview} onView={setDView} total={mine.length} shown={shown.length} noun={["deal", "deals"]}

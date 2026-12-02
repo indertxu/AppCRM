@@ -2051,7 +2051,6 @@ export function GlobalSearch() {
     else if (e.key === "Enter") { const h = flat[sel]; if (h) go(h); }
     else if (e.key === "Escape") { setOpen(false); inputRef.current?.blur(); }
   };
-  const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
   let idx = -1;
   const loading = open && !dir;
 
@@ -2063,7 +2062,7 @@ export function GlobalSearch() {
           onFocus={() => { setOpen(true); setRecent(readRecent()); if (!loaded.current) loadAll(); }}
           onChange={(e) => { setQ(e.target.value); setOpen(true); }} onKeyDown={onKey} />
         {q ? <button type="button" className="gs-clear" onClick={() => { setQ(""); inputRef.current?.focus(); }} aria-label="Clear"><TkIco d="x" /></button>
-          : <kbd className="gs-kbd">{isMac ? "⌘" : "Ctrl"} K</kbd>}
+          : null}
       </div>
       {open && (
         <div className="gs-panel" role="listbox">

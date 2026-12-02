@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **176** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **177** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -191,7 +191,7 @@ Next free number: **176** (164–165 Base, 166–167 Enterprise, 168 twice: Base
 | 159 | sql/159_profile_linkedin.sql | Enterprise | `profiles.linkedin_url` — your LinkedIn link on Settings › Your account ("Use my LinkedIn photo" goes through the profile-photo edge function) — applied 2026-11-20 |
 | 160 | src/base/sql/160_base_sites.sql | Base | `base_sites` + `base_site_versions` (Growth › Website: the AI website builder — pages/sections as JSON, the published copy, SEO, history) + `public_site(slug)` (anon reads a live site) + `base_site_slug_free()` + public bucket `site-assets` — applied 2026-11-20 05:10 |
 | 161 | sql/161_line_bill_to.sql | Enterprise | `bill_to jsonb` on client_products and tracking_potential_services (handoff: who each line is invoiced to) — applied |
-| 162 | sql/162_license_bills.sql | Enterprise | `license_bills`: one row per billed licence period (Billing › Licenses) — to apply |
+| 162 | sql/162_license_bills.sql | Enterprise | `license_bills`: one row per billed licence period (Billing › Licenses) — applied 2026-12-02 |
 | 163 | sql/163_cs_mail_signals.sql | Enterprise | What comes back that isn't the client: `client_contacts_log.auto_kind/preview`, `cs_email_log.auto_reply_at/auto_kind/bounced_at`, tables `mail_signals`, `mail_signal_sync`, `contact_mail_issues`, `mail_previews`; `cs_auto_subject()`, `cs_mark_replies()` leaves automatic replies out, `cs_apply_mail_signals()`, `mail_signals_due()` + pg_cron mail-signals-hourly (:03) — applied 2026-11-28 23:50 (existing data fixed: 38 automatic replies marked, 55 replies that were only automatic taken back) |
 | 166 | sql/166_cs_audiences.sql | Enterprise | `cs_audiences` (saved CS audiences: by rule or a list of people made from a sent campaign; RLS tenant_all, set_tenant_id) — applied 2026-11-29 22:05 |
 | 167 | sql/167_cs_start_dates.sql | Enterprise | cs_sequences.start_mode 'dates' (check widened), `cs_next_date()`, triggers `cs_runs_on_dates` (cs_sequence_runs) and `cs_seq_dates_moved` (cs_sequences) — applied 2026-11-29 22:30 |
@@ -206,6 +206,7 @@ Next free number: **176** (164–165 Base, 166–167 Enterprise, 168 twice: Base
 | 173 | sql/173_mk_workflow_folders.sql | Enterprise | `mk_workflows.folder` (text, null = no folder): Marketing › Workflows groups workflows in folders — applied 2026-12-01 |
 | 174 | sql/174_mk_send_agg.sql | Enterprise | `mk_send_agg()` (security invoker, RLS applies): per-campaign send counts in one query — Marketing opens without paging every send — applied 2026-12-01 |
 | 175 | sql/175_cs_offerings.sql | Enterprise | `cs_offerings` (what we offer: name, linked catalog products, colour) + `cs_client_offerings` (client × offering: has true/false): Customer success › Accounts › Products matrix and audiences "has / doesn't have" — claimed 2026-12-02 |
+| 176 | sql/176_mk_post_folders.sql | Enterprise | `marketing_posts.folder` (text, null = no folder): Marketing › Social groups posts in folders — claimed 2026-12-02 |
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
@@ -220,6 +221,125 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-12-02 09:25 · Enterprise · DB: 162_license_bills applied
+- files: none (Supabase only)
+- `sql/162_license_bills.sql` is now applied in Supabase (table `license_bills`, 4 tenant RLS policies, 2 indexes; PostgREST schema reloaded). Billing › Licenses no longer shows the "run 162" banner and saves sent / paid marks.
+- §7: row 162 marked applied.
+- tags: DB (new table only; Base doesn't use it)
+- deploy: applied in Supabase
+
+### 2026-12-02 09:20 · Enterprise · Marketing: light neon look, shadows no longer clipped, more header relief
+- files: src/components/pages/contacts/MarketingOverview.css, src/components/pages/contacts/MarketingCalendar.css
+- Channels card is light again; the date tiles in the Social list and the picture tiles in the calendar's Up next are white / lime instead of dark green.
+- The side columns and the post sheet got room inside their scroll boxes, so card shadows are no longer cut; stronger card shadow and a deeper shadow under the Marketing header bar.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 09:10 · Enterprise · Social list: back to the white header and the plain sheet, squarer, no colour edge
+- files: src/components/pages/contacts/MarketingOverview.css
+- The column header is white again; the posts are plain rows on one white sheet (dividers, hover) as before, with less rounded corners and no network-colour edge. Kept: the calendar-tile date with weekday and time, the text excerpt, the deep-green Channels card.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 09:00 · Enterprise · Social: one list without group headings, more personality
+- files: src/components/pages/contacts/ContactExport.tsx (SocialTab), MarketingOverview.css
+- The group headings ("Coming up · 1 in the next 7 days"…) are gone: one list in the same order, saving vertical space.
+- Look: a dark-green header bar for the columns, the posts as white cards on a soft green panel with the network's colour on the left edge, the date as a calendar tile (month strip coloured by status: dark = scheduled, amber = ready, green = published, violet = draft) with the weekday and time, coloured status pills, ready / published / draft cards lightly tinted; Channels on a deep-green card.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 04:05 · Enterprise · Social list: the Folder filter lists each empty value once
+- files: src/components/pages/contacts/ContactExport.tsx
+- The Post column's Folder filter showed both "No folder" and "No value"; only the folders are listed now (posts with none stay under "No value").
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 04:00 · Enterprise · Social: posts written only for LinkedIn show their text in the list and the editor
+- files: src/components/pages/contacts/ContactExport.tsx
+- The list's text line and the editor's "Write it" summary fall back to the network's own text (variants) when the post's main text is empty — they showed "No text yet" / "Nothing written yet" for the team's real posts.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 03:55 · Enterprise · Social list: sort / filter by column headers; Calendar: hover links, month fits
+- files: src/components/pages/contacts/ContactExport.tsx (SocialTab, CalendarTab), MarketingOverview.css, MarketingCalendar.css
+- Posts: a header row over the list (When · Post · Platform · Status), each a ColumnHead (sort / filter: date, name, folder, platform, posted as, status — Ready now / Scheduled / Draft / Published…), level with Channels on the left; active column filters show as a removable chip.
+- Calendar: pointing at a post lights it up both in the calendar (month chip / picture card / week card) and in Up next, either way round. The month fits without scrolling: a day's picture card takes the room the day has.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 03:45 · Enterprise · Marketing › Calendar: week cards with the picture tall and the post's text
+- files: src/components/pages/contacts/ContactExport.tsx (CalendarTab), MarketingCalendar.css
+- Week cards: the picture at 4:5 (as LinkedIn shows it), three lines of the post's text (its network's own text when the main one is empty) instead of "LinkedIn".
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 03:35 · Enterprise · Marketing › Calendar: nothing cut off in the month; the post's own text in the side lists
+- files: src/components/pages/contacts/ContactExport.tsx (CalendarTab), MarketingCalendar.css
+- Month rows are at least 138 px tall and the month scrolls (no bar shown) instead of clipping the picture cards. The side lists show a line of the post's text from its network's own text when the main text is empty.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 03:25 · Enterprise · Marketing › Calendar: the posts' pictures on the days and in the side lists
+- files: src/components/pages/contacts/ContactExport.tsx (CalendarTab), MarketingCalendar.css
+- Month: a day's first post shows as a small card with its picture (network logo + time on it) and its name; the rest as chips. Up next / Not planned yet: the picture as the tile (date on it), the name, a line of the text, logos · day · time.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 03:10 · Enterprise · Marketing › Calendar: the Social look
+- files: src/components/pages/contacts/ContactExport.tsx (CalendarTab), MarketingCalendar.css
+- Up next and Not planned yet move to a left column (date block, name, network logos, day · time; drafts draggable onto a day). The calendar is one white sheet: the month or week as a big title with the count, network filters as logo toggles.
+- Month: soft rounded day tiles, today in lime with a dark number, each item a white chip with the network's logo, its name and its time under it. Week: rounded lanes, big day numbers, white post cards with the picture.
+- On narrower screens "New" keeps only its icon (it ran into the bell in week view).
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 02:55 · Enterprise · Social: channels first with a network picker, the view in the header, real network logos, taller rows
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- Left column order: Channels (with an "All networks / LinkedIn / …" picker showing each one's views) · Ideas without a date · Folders. The strip above the list (All / Scheduled / Drafts / Published + per-network views) is gone: the view is a dropdown in the page header; active filters show as removable chips.
+- Network marks: LinkedIn, Facebook and YouTube drawn as their full logos (no tile behind a logo that already has one), the rest on their brand tile, a touch bigger — everywhere NetBadge is used.
+- Post rows taller (bigger picture, two lines of text).
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 02:45 · Enterprise · Social: real company logos, post names in the When calendar
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- A LinkedIn page without its own picture takes the company's logo from its website in Companies (matched by the LinkedIn link, else the name); shown in the preview, Post as, Channels and the list (LogoAv: initials only until a real picture loads).
+- When: a big month naming the posts already planned on each day (time + name), this post highlighted in lime on its day; quick picks, time and series below. The post's name field in the header looks editable.
+- The folders' explanatory text is gone.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 02:30 · Enterprise · Social post editor: nothing cut off, a truer live preview
+- files: src/components/pages/contacts/ContactExport.tsx (SocialPreview, PostEditor), MarketingOverview.css
+- An open step is as tall as its content (the column scrolls as a whole) and the rings, ticks and "Next" button have room — nothing clipped any more.
+- Live preview: the network's own chrome (bigger avatar, "Company page · Now · 🌐", + Follow, reactions line, Like · Comment · Repost · Send; Instagram/X their own icons), computer / phone switch, the post between faded neighbours as in a feed. SocialPreview is shared, so the other previews get the new chrome too.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 02:10 · Enterprise · Marketing › Social: folders, an agenda list, the editor's dark preview stage; posts default to the company page
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css; new: sql/176_mk_post_folders.sql
+- Left column: Folders (All posts · each folder with its count · No folder; + new, rename, remove; drag a post onto a folder; the folder also in the row's hover menu and in the editor's first step), Channels (company pages, then your profile), Ideas without a date.
+- Posts as an agenda: one white sheet per group (Ready / Coming up / Drafts / Published), a row per post (day · time, picture, title + text, networks + who it's from, folder, status dot); folder and Publish show on hover. No visible scrollbar.
+- Author on LinkedIn: auto_accounts.linkedin_as = a page's number, or "me" for your profile; nothing set = the first company page you run (so the posts show and go out as the company). Saving writes it down; "by itself" and "Publish now" use the page's sign-in.
+- Editor: the preview sits on a dark stage, the whole post shown (no "see more"), pictures uncut; steps joined by a line; Folder in step 1.
+- tags: DB (176: marketing_posts.folder)
+- deploy: SQL applied in Supabase · written to the Mac / user to commit
+
+### 2026-12-02 01:45 · Enterprise · Marketing › Social: a list of post cards; the post editor rebuilt step by step with a big live preview; posts come from the company page
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- Social shows posts as a list of cards (date block · picture · title, text, networks, who it's from, "by itself" · status · Publish), still grouped Ready / Coming up / Drafts / Published. The card grid is gone.
+- Post editor: nearly full width. Left: four steps that open one at a time (Where it goes — networks + "Post on LinkedIn as" + by itself · Write it · Picture, video or link — drop zone · When — calendar, quick picks, time, series) each with a summary when closed and "Next". Right: the live preview, big, always shown, with the date, author and how it goes out. Schedule without a date opens the When step.
+- LinkedIn author kept apart from "by itself": auto_accounts.linkedin_as is stored even when it's published by hand; turning "by itself" on uses the page's own sign-in (its accountId). "Publish now" for a page post sets that sign-in first. Your own profile = the sign-in with the "linkedin" service (not the pages one). Channels lists the company pages and your profile separately.
+- Data: the 15 unpublished LinkedIn posts of the tenant were set to post as Konsolidator Iberia (auto_accounts.linkedin_as = 102401283; "by itself" left off — nothing goes out on its own).
+- tags: none (Enterprise only)
+- deploy: written to the Mac / data updated in Supabase / user to commit
+
+### 2026-12-02 01:20 · Enterprise · Search boxes: a centred clear cross, no "/" or "⌘K" hint while empty
+- files: src/index.css; src/components/framework/ColumnHead.tsx; pages: sales/sales/SalesPage, sales/extras/DealImport, sales/trackings/TrackingDetail + TrackingFiles, companies/CompaniesPage, projects/ProjectsView, management/IncomingPanel + BillingPanel + ManagementPage, contacts/ContactsPage, settings/Organization + PipelinePage + SettingsPage, clients/ContractsBoard + ClientsPage + ProjectsView, homepage/HomePage + shared/HomeTodo, calendar/SalesCalendar
+- The clear button of every search box draws its cross (svg.x-ico, index.css) instead of the "×" character, which sat off-centre in its circle. The "/" (and the home search's "⌘ K") hint no longer shows in an empty box; the shortcuts still work.
+- tags: PORT? (the same "×" / "/" pattern exists in src/base search boxes)
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-02 01:05 · Enterprise · Customer success › Accounts: the List / Products switch moves right
 - files: src/components/pages/clients/ClientsPage.tsx, CsOfferMatrix.css

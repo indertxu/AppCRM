@@ -350,7 +350,7 @@ export default function IncomingPanel() {
               <div className="ic-search">
                 <span className="ic-search-ico"><IcIcon d={IC_ICON.search} w={2.1} /></span>
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search client, service…" />
-                {q && <button type="button" onClick={() => setQ("")} aria-label="Clear">×</button>}
+                {q && <button type="button" onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
               </div>
               <div className="ic-sel">
                 <Select value={fClient} onChange={setFClient} placeholder="All clients"

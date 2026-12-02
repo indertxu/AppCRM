@@ -518,7 +518,7 @@ export function ClientList({
       <label className="cx-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a client, city or product…" />
-        {q && <button onClick={() => setQ("")} aria-label="Clear">×</button>}
+        {q && <button onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
       </label>
       <FilterBar fields={fields} view={view} onView={setView} total={rows.length} shown={shown.length} noun={["client", "clients"]}
         saved={savedViews} onSaved={setSavedViews} openSignal={filtersOpenTick} />
@@ -2130,7 +2130,7 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
       <label className="cx-search csa-fu-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
         <input value={fq} onChange={(e) => setFq(e.target.value)} placeholder={view === "blueprints" ? "Search a blueprint…" : view === "activity" ? "Search a client, e-mail or address…" : "Search campaigns…"} aria-label="Search the e-mails" />
-        {fq ? <button type="button" onClick={() => setFq("")} aria-label="Clear">×</button> : null}
+        {fq ? <button type="button" onClick={() => setFq("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button> : null}
       </label>
       <CsDrop className="csa-fu-view" icon={viewIcon} label={viewLabel} title="What to show" items={viewItems} menuW={380} menuClass="is-views" />
       {(view === "sequences" || view === "blueprints") && (
@@ -5338,7 +5338,7 @@ export function CustomerSuccessPage() {
               <label className="cx-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
                 <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search accounts…" aria-label="Search the accounts, owners or products" />
-                {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear">×</button> : <kbd className="csa-kbd">/</kbd>}
+                {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button> : null}
               </label>
               <FilterBar fields={fields} view={view} onView={setView} total={clients.length} shown={list.length} noun={["account", "accounts"]}
                 saved={csSaved} onSaved={saveCsSaved} openSignal={filtersTick} />

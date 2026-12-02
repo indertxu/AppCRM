@@ -441,7 +441,7 @@ export default function ContractsBoard({ toolsSlot, onOpenClient, onOpenDeal, co
       <label className="cx-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a contract, client or product…" />
-        {q && <button onClick={() => setQ("")} aria-label="Clear">×</button>}
+        {q && <button onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
       </label>
       <FilterBar fields={fields} view={view} onView={setView} total={searched.length} shown={shown.length} noun={["contract", "contracts"]}
         saved={savedViews} onSaved={setSavedViews} openSignal={filtersOpenTick} />
