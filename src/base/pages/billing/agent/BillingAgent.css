@@ -1005,3 +1005,6 @@
 .bag3-row-k.is-up b { background: #fdf3dc; color: #9a6206; }
 .bag3-row-k small { padding-right: 9px; font-size: 11.5px; font-weight: 550; color: #7c8883; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bag3-found .bag3-f-b .bag3-row-t { text-align: right; font-size: 13.5px; color: #0f1714; }
+/* the label next to its figure, same size (not under it, not smaller) */
+.bag3-row-k { flex-direction: row-reverse; align-items: center; gap: 10px; }
+.bag3-row-k small { padding: 0; font-size: 14px; font-weight: 600; color: #3c4742; }

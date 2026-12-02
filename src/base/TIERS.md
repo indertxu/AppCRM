@@ -364,6 +364,9 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Look (neon green): the bar's current section is a lime pill, the page drop-down's icon a lime dot, New lime; Templates rows (lime avatar, "used" pill, lime Use, lime ring on hover); the template preview (lime Used tile and Use button, sentence-case labels); the editor (lime icon, eyebrow pill, Save buttons, active toolbar buttons). Campaign composer shares the editor styles.
 - deploy: written to the Mac · user to commit
 
+### 2026-12-02 03:10 · Base · Billing › Agent v3.5.1: the label next to its figure
+- `agent/BillingAgent.css`: "usual 1.248 €" / "client's terms 45 days"… now sit **beside** the coloured figure, at 14 px semibold (not under it, not smaller).
+
 ### 2026-12-02 03:05 · Base · Billing › Agent v3.5: each draft's key figure big on the right
 - `agent/agentApi.ts`: `findingKey(f)` → the finding's figure + a short label (deviation "−82%" / "+40%" · "usual 1.248 €"; due "30 days" · "client's terms 45 days"; VAT "21%" · "client's VAT 0%"; future date; lines at 0; unbilled "10 h + 4 shipments" · "not invoiced"; duplicate number · "same total"; over max).
 - `agent/BillingAgent.tsx` / `.css`: in an open row each draft = logo · client + **number · date** (left) · **the figure in a coloured pill, its label under it** (right; deviation down in red with ↘, up in amber with ↗) · total · actions. Findings without a figure keep their sentence on the left.
