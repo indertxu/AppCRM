@@ -154,6 +154,22 @@ export function findingText(f: Finding): string {
   }
   return f.code;
 }
+/** A finding's key figure, to show big on the right of its draft ("−82%" · "usual 1.248 €"); null: it has none. */
+export function findingKey(f: Finding): { v: string; s: string; dir?: "up" | "down" } | null {
+  const p = f.p ?? {};
+  switch (f.code) {
+    case "over_usual": return { v: `+${p.dev}%`, s: `usual ${money0(p.median)}`, dir: "up" };
+    case "under_usual": return { v: `−${Math.abs(p.dev)}%`, s: `usual ${money0(p.median)}`, dir: "down" };
+    case "due_terms": return { v: `${p.days} days`, s: `client's terms ${p.terms} days` };
+    case "vat": return { v: `${p.rate}%`, s: `client's VAT ${p.client}%` };
+    case "future": return { v: fmtDate(p.date), s: "in the future" };
+    case "zero_lines": return { v: `${p.n} at 0`, s: p.n === 1 ? "line" : "lines" };
+    case "unbilled": return { v: [p.h ? `${p.h} h` : "", p.sh ? `${p.sh} shipment${p.sh === 1 ? "" : "s"}` : ""].filter(Boolean).join(" + "), s: "not invoiced" };
+    case "duplicate": return p.number ? { v: String(p.number), s: "same total" } : null;
+    case "over_max": return { v: `> ${money0(p.amount)}`, s: "your limit" };
+  }
+  return null;
+}
 export function fixText(x: AgentFix, it?: Item): string {
   switch (x.kind) {
     case "bill_to": return x.patch.email ? "Use the client's e-mail" : "Copy it from the client";

@@ -13,13 +13,13 @@ import { createPortal } from "react-dom";
 import { myConnections, type MailAcct } from "../../../../components/api/marketingHub";
 import { aiStatus, aiWhyNot, type AiStatus } from "../../../api/ai";
 import ClientLogo from "../ClientLogo";
-import { money, money0, type BClient, type Draft, type InvLine, type Invoice, type WorkEntry } from "../billingApi";
+import { fmtDate, money, money0, type BClient, type Draft, type InvLine, type Invoice, type WorkEntry } from "../billingApi";
 import { loadFlowsAll, loadMkTemplates, type BillFlow, type Blueprint, type Entity, type MkTpl } from "../flows/flowsApi";
 import { I, Ico } from "../flows/flowsUi";
 import "../flows/BillingFlows.css";
 import AgentSetup, { Stepper } from "./AgentSetup";
 import {
-  AGENT_EMPTY, RULE_META, applyFixes, askAgent, findingText, fixText, loadAgent, loadRuns, planOf, ruleName, rulesOf, runAgent, saveAgent,
+  AGENT_EMPTY, RULE_META, applyFixes, askAgent, findingKey, findingText, fixText, loadAgent, loadRuns, planOf, ruleName, rulesOf, runAgent, saveAgent,
   type Agent, type AgentFix, type Item, type Op, type RuleKey, type Run, type Step,
 } from "./agentApi";
 import "./BillingAgent.css";
@@ -29,6 +29,8 @@ const WAND = "M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M15 9h.01M17.8 6.2 19
 const SLIDERS = "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6";
 const EYE_OFF = "M17.9 17.9A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2M1 1l22 22M14.1 14.1a3 3 0 1 1-4.2-4.2";
 const HIST = "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2";
+const UP = "M7 17 17 7M8 7h9v9";
+const DOWN = "M7 7l10 10M17 8v9H8";
 const SUGGEST = ["Fix everything you can", "Bring every draft within 25% of its client's usual", "Which clients are far from their usual?", "Ignore the IBAN warning from now on"];
 
 type Msg = { id: number; who: "agent" | "me"; text: string | string[]; stats?: { ready: number; of: number; check: number; amount: number }; /** written by the AI, in the user's language: not run through the translator */ ai?: boolean; chips?: { t: string; n: number }[]; steps?: Step[]; state?: "ask" | "done" | "off" };
@@ -386,11 +388,15 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                         )}
                         {g.its.map((it) => {
                           const fs = it.findings.filter((f) => f.rule === g.k);
+                          const keyF = fs.find((f) => findingKey(f));
+                          const key = keyF ? findingKey(keyF) : null;
+                          const rest = fs.filter((f) => f !== keyF);
                           const inv = invOf(it.id);
                           return (
                             <div key={it.id} className="bag3-row">
                               <ClientLogo name={it.client} website={siteOf(it.client_id, inv?.bill_to?.email)} size={28} />
-                              <span className="bag3-row-c"><b>{it.client}</b><small>{fs.map((f) => findingText(f)).join(" · ")}</small></span>
+                              <span className="bag3-row-c"><b>{it.client}</b><small>{rest.length ? rest.map((f) => findingText(f)).join(" · ") : <><span className="notranslate">{it.number || "—"}</span>{it.issue_date ? ` · ${fmtDate(it.issue_date)}` : ""}</>}</small></span>
+                              {key ? <span className={`bag3-row-k ${key.dir ? `is-${key.dir}` : ""}`}><b>{key.dir && <Ico d={key.dir === "up" ? UP : DOWN} s={13} />}{key.v}</b><small>{key.s}</small></span> : <span />}
                               <span className="bag3-row-t">{money(it.total)}</span>
                               {isLatest && (
                                 <span className="bag3-row-a">
