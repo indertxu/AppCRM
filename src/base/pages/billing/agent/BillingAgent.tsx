@@ -31,7 +31,7 @@ const EYE_OFF = "M17.9 17.9A10 10 0 0 1 12 20c-7 0-11-8-11-8a18 18 0 0 1 5.1-5.9
 const HIST = "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2";
 const SUGGEST = ["Fix everything you can", "Bring every draft within 25% of its client's usual", "Which clients are far from their usual?", "Ignore the IBAN warning from now on"];
 
-type Msg = { id: number; who: "agent" | "me"; text: string | string[]; /** written by the AI, in the user's language: not run through the translator */ ai?: boolean; chips?: { t: string; n: number }[]; steps?: Step[]; state?: "ask" | "done" | "off" };
+type Msg = { id: number; who: "agent" | "me"; text: string | string[]; stats?: { ready: number; of: number; check: number; amount: number }; /** written by the AI, in the user's language: not run through the translator */ ai?: boolean; chips?: { t: string; n: number }[]; steps?: Step[]; state?: "ask" | "done" | "off" };
 let MID = 1;
 // each kind of finding has its colour on its card
 const RULE_TONE: Partial<Record<RuleKey, string>> = { data: "red", deviation: "violet", dates: "blue", client: "teal", unbilled: "amber", vat: "pink", vague: "slate", duplicate: "orange", max_total: "violet", zero: "slate", routing: "teal", iban: "blue" };
@@ -125,6 +125,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
     its.forEach((it) => new Set(it.findings.map((f) => f.rule)).forEach((k) => by.set(k, (by.get(k) ?? 0) + 1)));
     say({
       who: "agent",
+      stats: its.length ? { ready: ready.length, of: its.length, check: its.filter((i) => i.level !== "ready").length, amount: ready.reduce((a, i) => a + i.total, 0) } : undefined,
       text: !its.length ? "There are no drafts waiting. When there are, I'll check them."
         : [`I checked ${its.length} drafts.`, `${ready.length} are ready to send (${money0(ready.reduce((a, i) => a + i.total, 0))}).`, ...(fx ? [`I can fix ${fx} things for you — just ask.`] : [])],
       chips: [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => ({ t: ruleName(k), n })),
@@ -255,9 +256,16 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
         <div className="bag3-log" ref={logRef}>
           {msgs.map((m) => (
             <div key={m.id} className={`bag3-msg is-${m.who}`}>
-              {m.who === "agent" && <span className="bag3-av"><Ico d={I.spark} s={12} /></span>}
+              {m.who === "agent" && <span className="bag3-av"><Ico d={I.spark} s={13} /></span>}
               <div className="bag3-bub">
                 <p className={m.ai || m.who === "me" ? "notranslate" : ""}>{Array.isArray(m.text) ? m.text.map((t, k) => <span key={k}>{t}{k < m.text.length - 1 ? " " : ""}</span>) : m.text}</p>
+                {m.stats && (
+                  <span className="bag3-mstats">
+                    <span><b className="is-g">{`${m.stats.ready}/${m.stats.of}`}</b><small>ready</small></span>
+                    <span><b>{money0(m.stats.amount)}</b><small>to bill</small></span>
+                    <span><b className="is-a">{m.stats.check}</b><small>to review</small></span>
+                  </span>
+                )}
                 {m.chips && m.chips.length > 0 && <span className="bag3-chips">{m.chips.map((c) => <span key={c.t}>{c.t}<b>{c.n}</b></span>)}</span>}
                 {m.steps && (
                   <div className={`bag3-plan is-${m.state}`}>
@@ -280,10 +288,13 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
         {aiOk && run && !msgs.some((m) => m.who === "me") && (
           <div className="bag3-sugg">
             <small>Try asking</small>
-            {SUGGEST.map((x) => <button key={x} onClick={() => void ask(x)} disabled={asking || busy}><Ico d={I.spark} s={13} /><span>{x}</span><Ico d={I.right} s={13} /></button>)}
+            <span className="bag3-sugg-g">
+              {SUGGEST.map((x, k) => <button key={x} onClick={() => void ask(x)} disabled={asking || busy}><i><Ico d={[WAND, I.right, I.users, EYE_OFF][k] ?? I.spark} s={13} /></i><span>{x}</span></button>)}
+            </span>
           </div>
         )}
         <form className="bag3-ask" onSubmit={(e) => { e.preventDefault(); void ask(cmd); }}>
+          <Ico d={I.spark} s={16} />
           <input value={cmd} onChange={(e) => setCmd(e.target.value)} disabled={!aiOk || asking || busy || !run}
             placeholder={!run ? "Run the agent first" : aiOk ? "Ask about this report, or tell me what to fix…" : "The chat needs AI switched on for your company"} />
           <button type="submit" disabled={!aiOk || !cmd.trim() || asking || busy || !run} aria-label="Send" title={!ai || aiOk ? "" : aiWhyNot(ai.allowance)}><Ico d={I.send} s={15} /></button>
@@ -339,7 +350,7 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
               <span className="bag3-bar"><i className="is-ready" style={{ flex: nReady }} /><i className="is-check" style={{ flex: nCheck }} /><i className="is-block" style={{ flex: nBlock }} /></span>
             </div>
 
-            {groups.length > 0 && <div className="bag3-sec">What I found</div>}
+            {groups.length > 0 && <div className="bag3-sec"><span>What I found</span><em>{groups.length}</em><small>{`${fixable} things I can fix · the rest are your call`}</small></div>}
             {items.length > 0 && !groups.length && <div className="bag2-clear"><Ico d={I.check} s={18} /><b>All clear</b><small>Every draft passes your rules.</small></div>}
             <div className="bag3-found">
               {groups.map((g) => {
@@ -353,7 +364,10 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
                     <button className="bag3-f-h" onClick={() => setOpenG((s) => { const n = new Set(s); if (n.has(g.k)) n.delete(g.k); else n.add(g.k); return n; })}>
                       <span className="bag3-f-ic"><Ico d={meta?.icon ?? I.alert} s={16} /></span>
                       <span className="bag3-f-t"><b>{ruleName(g.k)}</b><small>{meta?.d}</small></span>
-                      <span className="bag3-f-share"><span className="bag3-f-m"><i style={{ width: `${Math.max(4, share * 100)}%` }} /></span><span className="bag3-f-n"><b>{g.its.length}</b><small>{`of ${items.length}`}</small></span></span>
+                      <span className="bag3-f-share">
+                        <svg className="bag3-ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" /><circle cx="18" cy="18" r="15" style={{ strokeDasharray: `${Math.max(2, share * 94.25)} 94.25` }} /></svg>
+                        <span className="bag3-f-n"><b>{g.its.length}</b><small>{`of ${items.length} drafts`}</small></span>
+                      </span>
                       {g.fix > 0 ? <em className="bag3-f-fx"><Ico d={WAND} s={11} />{`${g.fix} fixable`}</em> : <em className="bag3-f-fx is-you">Your call</em>}
                       <span className="bag3-f-chev"><Ico d={I.down} s={15} /></span>
                     </button>
