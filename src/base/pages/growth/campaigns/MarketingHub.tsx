@@ -610,6 +610,7 @@ interface MkCampaign {
   preheader?: string | null; track_opens?: boolean; track_clicks?: boolean; ai_brief?: string | null; tags?: string[];
   /** the Gmail / Outlook account (Settings › Integrations) it's sent from; null = your own Outlook connection (SQL 144) */
   sender_account?: string | null;
+  server_send?: boolean | null; recurring_id?: string | null;   // SQL 182/183: the server sends it (Clickwise automatic series)
   /** the saved template it was started from, and its name then (168_mk_campaign_template_close.sql) */
   template_id?: string | null; template_name?: string | null;
   /** closed by hand: off the active lists, nothing more sent or tracked (SQL 168) */
@@ -5731,13 +5732,14 @@ function useCampaignRunner({ campaigns, eng, w, lists, members, optOut, me, onCh
     busy.current = true;
     try {
       // a scheduled campaign whose time has come starts now (needs the recipients, so only once the data is loaded)
-      const due = cs.find((c) => c.status === "scheduled" && c.scheduled_at && new Date(c.scheduled_at).getTime() <= Date.now());
+      const due = cs.find((c) => c.status === "scheduled" && !c.server_send && c.scheduled_at && new Date(c.scheduled_at).getTime() <= Date.now());
       if (due) {
         const recs = recipientsFor(due);
         if (recs) { await queueCampaign(due, recs); await live.current.onChange(); }
         return;
       }
-      const c = cs.find((x) => x.status === "sending");
+      // campaigns the server sends (automatic series) are never sent from a tab
+      const c = cs.find((x) => x.status === "sending" && !x.server_send);
       if (!c) { setRunning(null); setBanner(null); return; }
       setRunning(c.id);
       // the day's allowance of the mailbox (Exchange: 10,000 recipients a day) — keep a margin

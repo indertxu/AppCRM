@@ -15,6 +15,8 @@ import {
   analyze, historyForAi, flopScore, catalogOf, defOf, tplHtml, noteHtml, flowOf, emailSteps, pct, pp, DOW, DOW_LONG, BANDS,
   type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type CM, type Driver, type Group, type Insights, type Plan,
 } from "./brainEngine";
+import { activateSeries, fmtSend, fmtSendLong, scheduleText, seriesDefaults, SeriesList, SeriesSetup, useSeries, type SeriesCfg } from "./SeriesParts";
+import { recNext, recUpcoming } from "./series";
 import "./Clickstein.css";
 
 /** What Clickwise reads from Marketing (the hub's context has all of it). */
@@ -26,7 +28,7 @@ export interface BrainCtx {
 }
 type View = "insights" | "create";
 type Board = "campaigns" | "templates" | "audiences" | "senders";
-type Make = "campaign" | "template" | "audience";
+type Make = "campaign" | "template" | "audience" | "series";
 interface Explain { headline: string; wins: { title: string; detail: string; evidence?: string }[]; flops: { title: string; detail: string; evidence?: string }[]; next: { action: string; why?: string }[]; watch: string[] }
 
 const I = {
@@ -612,6 +614,9 @@ const EXAMPLES: { make: Make; text: string }[] = [
   { make: "campaign", text: "Announce our e-invoicing service to Spanish companies before the deadline" },
   { make: "template", text: "A short, personal follow-up for people who clicked but didn't book" },
   { make: "audience", text: "Finance leaders in Portugal and Spain who reply to us the most" },
+  { make: "series", text: "Every month, a short note with one practical Power BI tip for finance teams, each time to people who haven't heard from us lately" },
+  { make: "series", text: "Every week, invite a fresh group of CFOs and controllers to a 20-minute demo" },
+  { make: "series", text: "Before each quarter closes, remind clients' finance teams of what's new in e-invoicing" },
 ];
 function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analysis; ins: Insights | null; tpls: BTpl[]; onTemplates: () => void }) {
   const [brief, setBrief] = useState("");
@@ -622,11 +627,13 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
   const [plan, setPlan] = useState<Plan | null>(null);
   const [asked, setAsked] = useState<{ brief: string; make: Make; learn: boolean } | null>(null);
   const [picked, setPicked] = useState(false);
+  const [sc, setSc] = useState<SeriesCfg>(seriesDefaults);
+  const [stick, setStick] = useState(0);
+  const series = useSeries(stick);
   const catalog = useMemo(() => catalogOf(x.w?.contacts ?? [], x.w?.companies ?? []), [x.w]);
   const senders = useMemo(() => [...new Set([x.me.email, ...(x.conn?.mail ?? []).map((m) => m.email ?? ""), ...x.campaigns.map((c) => c.from_mailbox ?? "")].map((s) => s.trim().toLowerCase()).filter(Boolean))].slice(0, 12), [x]);
-  const go = async (b = brief, m = make, l = learn) => {
-    if (!b.trim()) return;
-    setBusy(true); setErr(null); setPlan(null);
+  /** what Clickwise is told: the CRM's values, the lists and templates (with how they did), the senders */
+  const dataOf = (l: boolean) => {
     const gStats = (g: Group[]) => new Map(g.map((v) => [v.id, v]));
     const tS = gStats(an.templates), lS = gStats(an.audiences);
     const data: any = {
@@ -637,7 +644,20 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
       senders,
     };
     if (l && an.ok) data.history = historyForAi(an, x.lists, ins);
-    const out: any = await aiCall("mk_brain", { mode: "plan", make: m, use_history: l && an.ok, brief: b.trim(), lang: getLang(), data });
+    return data;
+  };
+  const go = async (b = brief, m = make, l = learn) => {
+    if (!b.trim()) return;
+    setBusy(true); setErr(null); setPlan(null);
+    const data = dataOf(l);
+    let when_text: string | undefined;
+    if (m === "series") {
+      const first = recNext(sc.schedule, Date.now() + 10 * 60_000, 0);
+      if (first == null) { setBusy(false); setErr("Pick at least one date in the future."); return; }
+      when_text = fmtSendLong(first);
+      data.series = { name: null, brief: b.trim(), sends_so_far: 0, this_send: when_text, so_far: [] };
+    }
+    const out: any = await aiCall("mk_brain", { mode: "plan", make: m, use_history: l && an.ok, brief: b.trim(), lang: getLang(), data, ...(when_text ? { when_text } : {}) });
     setBusy(false);
     if (out?.error) { setErr(out.error); return; }
     setAsked({ brief: b.trim(), make: m, learn: l });
@@ -649,7 +669,20 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
     ["campaign", I.mail, "A full campaign", "Clickwise writes the e-mail, picks who gets it, chooses the day and time and adds the follow-up.", ["E-mail", "Audience", "Day and time", "Follow-up"]],
     ["template", I.tpl, "Just the e-mail", "A ready-to-use e-mail template, written for your idea.", ["E-mail"]],
     ["audience", I.people, "Just who to reach", "A list of contacts from your CRM that fits your idea.", ["Audience"]],
+    ["series", I.refresh, "An automatic series", "A new campaign by itself every week, month or on your dates — each with its own e-mail and audience, learning from the last ones. The server sends it.", ["Your schedule", "Its own e-mail each time", "Its own audience each time", "Sends itself"]],
   ];
+  /** the history snapshot a series keeps on the server (lighter than a one-off plan's) */
+  const ctxOf = () => { const d = dataOf(true); d.lists = (d.lists ?? []).slice(0, 80); d.templates = (d.templates ?? []).slice(0, 40); return d; };
+  // keep the active series learning: refresh their snapshot of the history when Clickwise is opened (at most every 6 h)
+  const refreshed = useRef(false);
+  useEffect(() => {
+    if (refreshed.current || !series.rows || !an.ok) return;
+    const stale = series.rows.filter((r) => r.status === "active" && Date.now() - Date.parse((r as any).context_at ?? 0) > 6 * 3600_000);
+    if (!stale.length) return;
+    refreshed.current = true;
+    const ctx = ctxOf();
+    void Promise.all(stale.map((r) => supabase.from("mk_recurring").update({ context: ctx, context_at: new Date().toISOString() }).eq("id", r.id))).catch(() => {});
+  }, [series.rows, an.ok]); // eslint-disable-line react-hooks/exhaustive-deps
   const kind = KINDS.find((k) => k[0] === make)!;
   const ideas = EXAMPLES.filter((e) => e.make === make);
   return (
@@ -658,11 +691,12 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
 
       {step === 1 && (
         <section className="cks-card cks-pick">
-          <header className="cks-pick-h"><b>What do you want to create?</b><em>Choose one — you can change it later. Nothing is sent: everything is saved as drafts you check first.</em></header>
+          <header className="cks-pick-h"><b>What do you want to create?</b><em>Choose one — you can change it later. One-off pieces are saved as drafts you check first; an automatic series sends itself once you switch it on.</em></header>
           <div className="cks-kinds">
             {KINDS.map(([k, ico, t, d, has], i) => (
-              <button key={k} type="button" className={`cks-kind ${k === "campaign" ? "is-rec" : ""}`} style={stag(i)} onClick={() => { setMake(k); setPicked(true); }}>
+              <button key={k} type="button" className={`cks-kind ${k === "campaign" ? "is-rec" : ""} ${k === "series" ? "is-series" : ""}`} style={stag(i)} onClick={() => { setMake(k); setPicked(true); }}>
                 {k === "campaign" && <span className="cks-kind-rec">Recommended</span>}
+                {k === "series" && <span className="cks-kind-rec is-new">New · automatic</span>}
                 <i>{ico}</i>
                 <b>{t}</b>
                 <small>{d}</small>
@@ -673,6 +707,7 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
           </div>
         </section>
       )}
+      {step === 1 && series.rows && series.rows.length > 0 && <SeriesList rows={series.rows} onChanged={() => { setStick((v) => v + 1); void x.reload(); }} onOpen={(r) => x.toast(`${r.name} · ${scheduleText(r.schedule)}`)} />}
 
       {step === 2 && (
         <div className="cks-row">
@@ -682,10 +717,10 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
               <button type="button" className="cks-link" onClick={() => setPicked(false)}>Change</button>
             </header>
             <div className="cks-idea-b">
-              <label htmlFor="cks-brief"><b>Tell Clickwise your idea</b><em>One or two lines is enough: who it is for and what you want them to do.</em></label>
+              <label htmlFor="cks-brief"><b>{make === "series" ? "What is the series about?" : "Tell Clickwise your idea"}</b><em>{make === "series" ? "The goal and who it is for. For every send, Clickwise writes the e-mail and picks the audience again." : "One or two lines is enough: who it is for and what you want them to do."}</em></label>
               <div className="cks-box">
                 <textarea id="cks-brief" className="cks-ta" value={brief} onChange={(e) => setBrief(e.target.value)} rows={4} maxLength={1200} autoFocus
-                  placeholder={make === "audience" ? "e.g. Finance leaders at industrial companies in Madrid and Barcelona" : make === "template" ? "e.g. A friendly reminder that our e-invoicing webinar starts tomorrow" : "e.g. Invite CFOs in healthcare to a 30-minute demo of our Power BI reports"}
+                  placeholder={make === "audience" ? "e.g. Finance leaders at industrial companies in Madrid and Barcelona" : make === "template" ? "e.g. A friendly reminder that our e-invoicing webinar starts tomorrow" : make === "series" ? "e.g. Every month, one practical Power BI tip for finance teams — each time to people we haven't written to lately" : "e.g. Invite CFOs in healthcare to a 30-minute demo of our Power BI reports"}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void go(); }} />
               </div>
               {ideas.length > 0 && (
@@ -701,17 +736,18 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
                 <i className="cks-sw" /><span><b>Learn from my history</b><small>{an.ok && learn ? `${fmtN(an.cms.length)} campaigns, best day and time, what flopped` : "Best practice only"}</small></span>
               </button>
               <button type="button" className="cks-btn is-ghost" onClick={() => setPicked(false)}>Back</button>
-              <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={!brief.trim()}>{I.spark}<span>Make it</span></button>
+              <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={!brief.trim()}>{I.spark}<span>{make === "series" ? "See the first one" : "Make it"}</span></button>
             </footer>
           </section>
-          <KnowCard an={an} learn={learn && an.ok} />
+          {make === "series" ? <SeriesSetup cfg={sc} onChange={setSc} /> : <KnowCard an={an} learn={learn && an.ok} />}
         </div>
       )}
 
       {busy && <Thinking make={make} learn={learn && an.ok} />}
       {plan && asked && (
         <>
-          <PlanView key={JSON.stringify(plan).length} x={x} plan={plan} make={asked.make} brief={asked.brief} tpls={tpls} again={() => go(asked.brief, asked.make, asked.learn)} onTemplates={onTemplates} />
+          <PlanView key={JSON.stringify(plan).length} x={x} plan={plan} make={asked.make} brief={asked.brief} tpls={tpls} again={() => go(asked.brief, asked.make, asked.learn)} onTemplates={onTemplates}
+            series={asked.make === "series" ? { cfg: sc, learn: asked.learn, context: ctxOf, onDone: () => setStick((v) => v + 1) } : undefined} />
           <button type="button" className="cks-link cks-restart" onClick={restart}>{I.refresh}Start something new</button>
         </>
       )}
@@ -781,19 +817,23 @@ function Thinking({ make, learn }: { make: Make; learn: boolean }) {
   return (
     <section className="cks-card cks-think">
       <div className="cks-think-orb"><i /><i /><i /></div>
-      <div className="cks-think-t"><b>{make === "campaign" ? "Clickwise is preparing your campaign" : make === "template" ? "Clickwise is writing your e-mail" : "Clickwise is finding your audience"}</b><em>It takes a few seconds. Nothing is sent.</em></div>
+      <div className="cks-think-t"><b>{make === "campaign" ? "Clickwise is preparing your campaign" : make === "series" ? "Clickwise is writing the first send" : make === "template" ? "Clickwise is writing your e-mail" : "Clickwise is finding your audience"}</b><em>It takes a few seconds. Nothing is sent.</em></div>
       <div className="cks-think-bar"><i style={{ width: `${Math.round(((k + 0.6) / steps.length) * 100)}%` }} /></div>
       <ol>{steps.map((s, i) => <li key={s} className={i < k ? "is-done" : i === k ? "is-on" : ""}>{i < k ? I.check : i === k ? <i className="cks-spin" /> : <i className="cks-dot" />}<span>{s}</span></li>)}</ol>
     </section>
   );
 }
 
-function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: BrainCtx; plan: Plan; make: Make; brief: string; tpls: BTpl[]; again: () => void; onTemplates: () => void }) {
+interface SeriesHook { cfg: SeriesCfg; learn: boolean; context: () => any; onDone: () => void }
+function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates, series }: { x: BrainCtx; plan: Plan; make: Make; brief: string; tpls: BTpl[]; again: () => void; onTemplates: () => void; series?: SeriesHook }) {
   const [plan, setPlan] = useState<Plan>(p0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ campaign?: string; list?: string; template?: string; workflow?: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [live, setLive] = useState<{ id: string; firstAt: number } | null>(null);
+  const [sname, setSname] = useState(p0.title);
   const t = plan.template, a = plan.audience, c = plan.campaign, w = plan.workflow;
+  const nextSends = useMemo(() => (series ? recUpcoming(series.cfg.schedule, 5, Date.now() + 10 * 60_000) : []), [series]);
   const reuseTpl = t?.mode === "reuse" ? tpls.find((v) => v.id === t.template_id) ?? null : null;
   const reuseList = a?.mode === "reuse" ? x.lists.find((l) => l.id === a.list_id) ?? null : null;
   const count = useMemo(() => {
@@ -869,6 +909,21 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
     setBusy(false);
   };
 
+  const activate = async () => {
+    if (!series) return;
+    setBusy(true); setErr(null);
+    const res = await activateSeries({
+      name: sname.trim() || plan.title, brief, lang: getLang(), learn: series.learn, cfg: series.cfg, context: series.context(),
+      first: t && a ? { subject: c?.subject || t.subject, preheader: c?.preheader || t.preheader || null, html, tplName: t.name, list: { name: a.name || plan.title, description: a.description || `Clickwise · ${brief}`, entity: a.entity, definition: defOf(a), count } } : null,
+    });
+    setBusy(false);
+    if ("error" in res) { setErr(res.error); return; }
+    setLive(res);
+    series.onDone();
+    await x.reload();
+    x.toast("The series is on — it sends itself");
+  };
+
   return (
     <section className="cks-plan">
       <header className="cks-plan-h">
@@ -892,13 +947,13 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
         </div>
       )}
       <div className={`cks-plan-g is-${make}`}>
-        {c && make === "campaign" && (
+        {c && (make === "campaign" || make === "series") && (
           <div className="cks-pc">
             <h5>{I.mail}Campaign</h5>
             <label className="cks-fld"><small>Name</small><input value={c.name} onChange={(e) => setC("name", e.target.value)} /></label>
             <label className="cks-fld"><small>Subject</small><input value={c.subject} onChange={(e) => setC("subject", e.target.value)} /></label>
             {c.preheader && <p className="cks-pre">{c.preheader}</p>}
-            <div className="cks-when"><span>{I.clock}<b>{DOW_LONG[DOW.indexOf(c.send_day)] || c.send_day}</b><em>{`${c.send_time} · Madrid`}</em></span><span>{I.user}<b>{c.sender || x.me.email || "Your mailbox"}</b><em>sender</em></span></div>
+            <div className="cks-when"><span>{I.clock}{series && nextSends[0] ? <><b>{fmtSend(nextSends[0])}</b><em>first send · Madrid</em></> : <><b>{DOW_LONG[DOW.indexOf(c.send_day)] || c.send_day}</b><em>{`${c.send_time} · Madrid`}</em></>}</span><span>{I.user}<b>{c.sender || x.me.email || "Your mailbox"}</b><em>sender</em></span></div>
             {c.tags.length > 0 && <div className="cks-chips">{c.tags.map((g) => <i key={g} className="cks-chip is-info">{g}</i>)}</div>}
           </div>
         )}
@@ -943,9 +998,39 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
           </div>
         )}
       </div>
+      {series && (
+        <div className="cks-sgo">
+          <div className="cks-sgo-l">
+            <small>The series</small>
+            <label className="cks-fld"><small>Name</small><input value={sname} onChange={(e) => setSname(e.target.value)} maxLength={120} /></label>
+            <p>{scheduleText(series.cfg.schedule)}</p>
+            <ul>
+              <li>{I.check}<span>This is an example of the first send. Before every send, Clickwise writes a new e-mail and picks a new audience, learning from how the last ones did.</span></li>
+              <li>{I.check}<span>{series.cfg.avoid > 0 ? `Nobody gets it if we wrote to them in the last ${series.cfg.avoid} days · at most ${fmtN(series.cfg.max)} people each time.` : `At most ${fmtN(series.cfg.max)} people each time.`}</span></li>
+              <li>{I.check}<span>The server sends it from your account — nothing needs to stay open. You can pause or stop it at any time.</span></li>
+            </ul>
+          </div>
+          <div className="cks-sgo-r">
+            <small>Next sends</small>
+            <ol>{nextSends.map((ms, i) => <li key={ms} className={i === 0 ? "is-first" : ""}><b>{fmtSend(ms)}</b><em>{i === 0 ? "this e-mail" : "written ~3 h before"}</em></li>)}</ol>
+          </div>
+        </div>
+      )}
       {plan.risks.length > 0 && <div className="cks-watch">{I.warn}<span>{plan.risks.join(" · ")}</span></div>}
       {err && <p className="cks-err">{err}</p>}
-      {done ? (
+      {series ? (live ? (
+        <div className="cks-done">
+          <span className="cks-done-ico">{I.check}</span>
+          <div><b>The series is on</b><small>{`First send: ${fmtSendLong(live.firstAt)}. Clickwise writes each next one by itself, and the server sends it.`}</small></div>
+          <button type="button" className="cks-btn is-main" onClick={() => x.go("email")}>See the campaigns{I.arrow}</button>
+        </div>
+      ) : (
+        <div className="cks-plan-f">
+          <small>{I.warn}Once on, it sends by itself on those dates</small>
+          <button type="button" className="cks-btn is-ghost" onClick={again} disabled={busy}>{I.refresh}<span>Another example</span></button>
+          <button type="button" className="cks-btn is-main is-big" onClick={activate} disabled={busy || !nextSends.length}>{busy ? <i className="cks-spin" /> : I.refresh}<span>Switch the series on</span></button>
+        </div>
+      )) : done ? (
         <div className="cks-done">
           <span className="cks-done-ico">{I.check}</span>
           <div><b>{make === "campaign" ? "Your drafts are ready" : make === "template" ? "Template saved" : "Audience saved"}</b><small>Nothing has been sent. Check them and send when you're happy.</small></div>

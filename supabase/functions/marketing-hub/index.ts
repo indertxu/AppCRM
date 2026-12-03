@@ -29,6 +29,9 @@
 //   (posts: marketing_posts.mentions [{name, urn}] become LinkedIn @mentions, #words LinkedIn hashtags,
 //    and a link without a picture goes out as a link card with the page's own picture — SQL 146)
 //   wf_due        {}   header x-cs-cron (pg_cron, SQL 149, every 5 min): marketing workflows move along
+//   rec_due       {}   header x-cs-cron (pg_cron 'marketing-recurring', SQL 182/183, every 5 min): recurring campaigns
+//                 sent by the server — starts the due ones (recipients), sends their e-mails, moves each series on
+//                 (BASE · Clickwise automatic series; Enterprise: copy as is)
 //   wf_run        { id }   caller's JWT — one active workflow now (just switched on / "Run now")
 //   wf_test       { to, gap, lane, flow, sender_account, from_address, name }   caller's JWT — the e-mails of the
 //                 workflow as it is in the editor, to one address, gap seconds apart (max 2 min in all)
@@ -1024,6 +1027,226 @@ async function wfDue(only?: { tenant?: string; id?: string }) {
   return stats;
 }
 
+/* ---------------------------------------------------------------------
+   Recurring campaigns sent by the SERVER (SQL 182 + 183) — BASE (Clickwise automatic series), for Enterprise to copy.
+   rec_due (pg_cron 'marketing-recurring' every 5 min, x-cs-cron):
+     0 · a plain series (mk_recurring.ai = false) whose time has come → a campaign from its next e-mail
+         (emails[] in order; after_last "repeat" starts again, "stop" ends it). AI series are written by
+         ai-gateway rec_prepare up to 3 h before, so here they are already campaigns.
+     1 · a server campaign (server_send) whose scheduled_at has come → who gets it (mk_server_recipients:
+         the list's people, minus anyone e-mailed in the series' last avoid_days, at most max_per_send)
+         → queued sends → status sending; its series moves on to the next date (or ends).
+     2 · sending: one e-mail at a time (claimed first, so a browser tab can never send the same row),
+         tracked like the workflows' (open pixel, clicks, unsubscribe), from the series' account
+         (or the creator's Outlook); finished → status sent with its stats.
+   A paused / stopped series keeps its prepared campaign from going out.
+   --------------------------------------------------------------------- */
+interface RecSchedule { kind: "every" | "dates"; n?: number; unit?: "day" | "week" | "month"; days?: number[]; time?: string; start?: string; dates?: string[]; end?: { kind: "never" | "count" | "until"; n?: number; date?: string } }
+const recTzOff = (ms: number) => {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms));
+  const g = (t: string) => Number(p.find((x) => x.type === t)?.value ?? 0);
+  return (Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - ms) / 60000;
+};
+const recMadrid = (y: number, mo: number, d: number, h: number, mi: number) => { const wall = Date.UTC(y, mo, d, h, mi); let ms = wall - recTzOff(wall) * 60000; ms = wall - recTzOff(ms) * 60000; return ms; };
+const recDow = (y: number, mo: number, d: number) => ((new Date(Date.UTC(y, mo, d)).getUTCDay() + 6) % 7) + 1;
+const recHm = (t?: string) => { const [h, m] = String(t || "09:00").split(":").map(Number); return [Number.isFinite(h) ? h : 9, Number.isFinite(m) ? m : 0]; };
+const recYmd = (s?: string) => { const [y, m, d] = String(s || "").split("-").map(Number); return y && m && d ? [y, m - 1, d] : null; };
+const recLocal = (s: string) => { const [d, t] = String(s).split("T"); const a = recYmd(d); if (!a) return NaN; const [h, m] = recHm(t); return recMadrid(a[0], a[1], a[2], h, m); };
+/** the same maths as the app's brain/series.ts recNext — keep them equal */
+function recNext(s: RecSchedule, afterMs: number, sent = 0): number | null {
+  const end = s?.end ?? { kind: "never" };
+  if (end.kind === "count" && sent >= Math.max(1, Number(end.n) || 1)) return null;
+  const u = end.kind === "until" ? recYmd(end.date) : null;
+  const until = u ? recMadrid(u[0], u[1], u[2], 23, 59) : Infinity;
+  let cand: number | null = null;
+  if (s?.kind === "dates") {
+    cand = (s.dates ?? []).map(recLocal).filter((x) => Number.isFinite(x) && x > afterMs).sort((a, b) => a - b)[0] ?? null;
+  } else {
+    const st = recYmd(s?.start);
+    if (!st) return null;
+    const [y, mo, d] = st;
+    const [h, mi] = recHm(s.time);
+    const n = Math.max(1, Math.round(Number(s.n) || 1));
+    if (s.unit === "day") {
+      for (let k = 0; k < 4000 && cand == null; k++) { const ms = recMadrid(y, mo, d + k * n, h, mi); if (ms > afterMs) cand = ms; }
+    } else if (s.unit === "month") {
+      for (let k = 0; k < 1200 && cand == null; k += n) { const last = new Date(Date.UTC(y, mo + k + 1, 0)).getUTCDate(); const ms = recMadrid(y, mo + k, Math.min(d, last), h, mi); if (ms > afterMs) cand = ms; }
+    } else {
+      const days = [...new Set((s.days ?? []).filter((x) => x >= 1 && x <= 7))].sort((a, b) => a - b);
+      const ds = days.length ? days : [recDow(y, mo, d)];
+      const monday = d - (recDow(y, mo, d) - 1);
+      for (let w = 0; w < 600 * n && cand == null; w += n) {
+        for (const dd of ds) { const day = monday + w * 7 + (dd - 1); if (day < d) continue; const ms = recMadrid(y, mo, day, h, mi); if (ms > afterMs) { cand = ms; break; } }
+      }
+    }
+  }
+  if (cand == null || cand > until) return null;
+  return cand;
+}
+const recFmt = (ms: number) => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
+
+/** the series moves on: its next date, or it ends */
+async function recAdvance(series: any, fromMs: number, campaignId: string | null) {
+  const sent = (Number(series.sent_count) || 0) + (campaignId ? 1 : 0);
+  const next = recNext(series.schedule ?? {}, fromMs, sent);
+  await admin.from("mk_recurring").update({
+    sent_count: sent, ...(campaignId ? { last_at: new Date().toISOString(), last_campaign_id: campaignId } : {}),
+    next_at: next == null ? null : new Date(next).toISOString(),
+    ...(next == null ? { status: "ended", ended_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString(),
+  }).eq("id", series.id);
+}
+
+/** 0 · plain series: a campaign from the next e-mail of the list it keeps */
+async function recPlainDue(stats: any) {
+  const { data: due } = await admin.from("mk_recurring").select("*").eq("status", "active").eq("ai", false).lte("next_at", new Date().toISOString()).limit(20);
+  for (const s of (due ?? []) as any[]) {
+    const mails = Array.isArray(s.emails) ? s.emails : [];
+    const i = Number(s.sent_count) || 0;
+    if (!mails.length || !s.list_id || (s.after_last === "stop" && i >= mails.length)) {
+      await admin.from("mk_recurring").update({ status: "ended", ended_at: new Date().toISOString(), next_at: null, last_error: mails.length && s.list_id ? null : "No e-mail or list to send." }).eq("id", s.id);
+      continue;
+    }
+    const { data: have } = await admin.from("marketing_campaigns").select("id").eq("recurring_id", s.id).eq("scheduled_at", s.next_at).limit(1);
+    if ((have ?? []).length) continue;                                 // already made, waiting to start
+    const m = mails[i % mails.length] ?? {};
+    let subject = String(m.subject ?? ""), pre = m.preheader ?? null, body = String(m.body_html ?? ""), tplName: string | null = null;
+    if (m.template_id) {
+      const { data: t } = await admin.from("mk_templates").select("name, subject, preheader, body_html").eq("id", m.template_id).maybeSingle();
+      if (t) { subject = subject || (t as any).subject; pre = pre ?? (t as any).preheader; body = body || (t as any).body_html; tplName = (t as any).name; }
+    }
+    const { data: c, error } = await admin.from("marketing_campaigns").insert({
+      tenant_id: s.tenant_id, created_by: s.created_by, status: "scheduled", scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
+      name: `${s.name} · ${recFmt(Date.parse(s.next_at))}`, list_id: s.list_id, subject, preheader: pre, body_html: body,
+      template_id: m.template_id ?? null, template_name: tplName, sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to,
+      track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false, tags: ["recurring"],
+    }).select("id").single();
+    if (error) { await admin.from("mk_recurring").update({ last_error: error.message }).eq("id", s.id); continue; }
+    stats.created++;
+    void c;
+  }
+}
+
+/** 1 · a server campaign whose time has come: who gets it, then sending */
+async function recStart(c: any, stats: any) {
+  const series = c.recurring_id ? (await admin.from("mk_recurring").select("*").eq("id", c.recurring_id).maybeSingle()).data as any : null;
+  if (c.recurring_id && !series) { await admin.from("marketing_campaigns").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", c.id); return; }
+  if (series && series.status !== "active") return;                  // paused or stopped: it waits (or never goes)
+  const { data: took } = await admin.from("marketing_campaigns").update({ status: "sending", started_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", c.id).eq("status", "scheduled").select("id");
+  if (!(took ?? []).length) return;                                  // somebody else started it
+  const avoid = series ? Math.max(0, Number(series.avoid_days) || 0) : 0;
+  const max = series ? Math.max(1, Math.min(5000, Number(series.max_per_send) || 300)) : 5000;
+  const { data: people, error } = await admin.rpc("mk_server_recipients", { p_campaign: c.id, p_avoid_days: avoid, p_max: max });
+  if (error) {
+    await admin.from("marketing_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("id", c.id);
+    if (series) await admin.from("mk_recurring").update({ last_error: `Who gets it: ${error.message}` }).eq("id", series.id);
+    return;
+  }
+  const rows = ((people ?? []) as any[]).map((p) => ({
+    tenant_id: c.tenant_id, campaign_id: c.id, contact_id: p.contact_id, email: p.email, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || null, status: "queued",
+    merge: { first_name: p.first_name, last_name: p.last_name, full_name: [p.first_name, p.last_name].filter(Boolean).join(" "), email: p.email, company: p.company, position: p.job, city: p.city },
+  }));
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error: e } = await admin.from("marketing_sends").insert(rows.slice(i, i + 500));
+    if (e && !/duplicate|unique/i.test(e.message)) { if (series) await admin.from("mk_recurring").update({ last_error: e.message }).eq("id", series.id); }
+  }
+  await admin.from("marketing_campaigns").update({ stats: { total: rows.length, queued: rows.length, sent: 0, failed: 0, skipped: 0 } }).eq("id", c.id);
+  if (series) {
+    await recAdvance(series, Math.max(Date.parse(c.scheduled_at) || Date.now(), Date.parse(series.next_at ?? "") || 0), c.id);
+    if (!rows.length) await admin.from("mk_recurring").update({ last_error: "Nobody to send to this time (everyone was e-mailed recently, or the audience is empty)." }).eq("id", series.id);
+    else await admin.from("mk_recurring").update({ last_error: null }).eq("id", series.id);
+  }
+  stats.started++;
+}
+
+async function recStats(cid: string) {
+  const s = { total: 0, queued: 0, sent: 0, failed: 0, skipped: 0 } as Record<string, number>;
+  for (const st of ["queued", "claimed", "sent", "failed", "skipped"]) {
+    const { count } = await admin.from("marketing_sends").select("id", { count: "exact", head: true }).eq("campaign_id", cid).eq("status", st);
+    const k = st === "claimed" ? "queued" : st;
+    s[k] = (s[k] ?? 0) + (count ?? 0);
+  }
+  s.total = s.queued + s.sent + s.failed;
+  return s;
+}
+
+/** 2 · sends the queued e-mails of one server campaign (until the time box or the budget runs out) */
+async function recSend(c: any, lim: { budget: number; deadline: number }, stats: any) {
+  // e-mails a crashed run claimed and never finished go back to the queue
+  await admin.from("marketing_sends").update({ status: "queued", claimed_at: null }).eq("campaign_id", c.id).eq("status", "claimed").lt("claimed_at", new Date(Date.now() - 10 * 60_000).toISOString());
+  const sender = { tenant_id: c.tenant_id, sender_account: c.sender_account, from_address: c.from_mailbox, created_by: c.created_by };
+  let pace = 0;
+  if (c.sender_account) {
+    const { data: acc } = await admin.from("connected_accounts").select("provider").eq("id", c.sender_account).maybeSingle();
+    pace = (acc as any)?.provider === "smtp" ? 7_300 : 1_500;          // IONOS: 500 an hour · Gmail / Outlook: ~40 a minute
+  } else pace = 1_500;
+  while (Date.now() < lim.deadline && lim.budget > 0) {
+    const { data: nx } = await admin.from("marketing_sends").select("id").eq("campaign_id", c.id).eq("status", "queued").order("created_at").limit(1);
+    const id = ((nx ?? []) as any[])[0]?.id;
+    if (!id) {
+      const { count } = await admin.from("marketing_sends").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "claimed");
+      if (!count) {
+        await admin.from("marketing_campaigns").update({ status: "sent", finished_at: new Date().toISOString(), stats: await recStats(c.id), updated_at: new Date().toISOString() }).eq("id", c.id);
+        stats.finished++;
+      }
+      return;
+    }
+    const { data: cl } = await admin.from("marketing_sends").update({ status: "claimed", claimed_at: new Date().toISOString() }).eq("id", id).eq("status", "queued").select("*");
+    const row = ((cl ?? []) as any[])[0];
+    if (!row) continue;                                               // a browser tab took it
+    lim.budget--;
+    const to = String(row.email ?? "").trim();
+    const { data: un } = await admin.from("marketing_unsubscribes").select("id").eq("tenant_id", c.tenant_id).ilike("email", to).limit(1);
+    if ((un ?? []).length || !okAddr(to)) { await admin.from("marketing_sends").update({ status: "skipped", error: (un ?? []).length ? "Unsubscribed." : "No e-mail address." }).eq("id", row.id); stats.skipped++; continue; }
+    const vals = { ...(row.merge ?? {}), unsubscribe_url: wfTrackUrl("u", row.id), unsubscribe_email: "" } as Record<string, string>;
+    const links: string[] = [];
+    let body = String(c.body_html ?? "");
+    if (c.track_clicks !== false) body = body.replace(/(<a\b[^>]*?\bhref=")([^"]+)(")/gi, (m: string, a: string, href: string, z: string) => {
+      const raw = href.replace(/&amp;/g, "&");
+      if (!/^https?:\/\//i.test(raw) || raw.includes("{{") || raw.startsWith(WF_TRACK)) return m;
+      links.push(raw); return a + wfAttr(wfTrackUrl("c", row.id, raw)) + z;
+    });
+    body = wfFill(body, vals, true);
+    const pre = c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${wfAttr(wfFill(c.preheader, vals, false))}</div>` : "";
+    const pixel = c.track_opens !== false ? `<img src="${wfTrackUrl("o", row.id)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : "";
+    const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b">${pre}${body}${pixel}</div>`;
+    const subject = wfFill(String(c.subject ?? c.name ?? ""), vals, false).replace(/\s+/g, " ").trim() || "(no subject)";
+    const res = await wfSend(sender, to, subject, html);
+    if (res.ok) {
+      await admin.from("marketing_sends").update({ status: "sent", sent_at: new Date().toISOString(), message_id: res.messageId ?? null, error: null, links }).eq("id", row.id);
+      stats.sent++;
+    } else if (res.retry) {
+      await admin.from("marketing_sends").update({ status: "queued", claimed_at: null }).eq("id", row.id);
+      return;                                                         // the mail server asked to slow down: next round
+    } else if (/isn't connected any more|No sender|can't send mail|ErrorAccessDenied|SendAsDenied/i.test(String(res.error ?? ""))) {
+      // nothing will go out from this account: stop here and say so on the series
+      await admin.from("marketing_sends").update({ status: "queued", claimed_at: null }).eq("id", row.id);
+      await admin.from("marketing_campaigns").update({ status: "paused", updated_at: new Date().toISOString() }).eq("id", c.id);
+      if (c.recurring_id) await admin.from("mk_recurring").update({ last_error: String(res.error).slice(0, 400) }).eq("id", c.recurring_id);
+      return;
+    } else {
+      await admin.from("marketing_sends").update({ status: "failed", error: String(res.error ?? "Failed").slice(0, 500), links }).eq("id", row.id);
+      stats.failed++;
+    }
+    if (stats.sent % 10 === 0) await admin.from("marketing_campaigns").update({ stats: await recStats(c.id) }).eq("id", c.id);
+    await new Promise((ok) => setTimeout(ok, pace));
+  }
+  await admin.from("marketing_campaigns").update({ stats: await recStats(c.id) }).eq("id", c.id);
+}
+
+async function recDue() {
+  const deadline = Date.now() + 110_000;
+  const stats = { created: 0, started: 0, sent: 0, failed: 0, skipped: 0, finished: 0 };
+  const lim = { budget: 70, deadline };
+  await recPlainDue(stats).catch(() => {});
+  const { data: due } = await admin.from("marketing_campaigns").select("*").eq("server_send", true).eq("status", "scheduled").lte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(10);
+  for (const c of (due ?? []) as any[]) { if (Date.now() > deadline) break; await recStart(c, stats).catch((e) => console.error("rec start", c.id, errMsg(e))); }
+  const { data: live } = await admin.from("marketing_campaigns").select("*").eq("server_send", true).eq("status", "sending").order("started_at").limit(10);
+  for (const c of (live ?? []) as any[]) { if (Date.now() > deadline || lim.budget <= 0) break; await recSend(c, lim, stats).catch((e) => console.error("rec send", c.id, errMsg(e))); }
+  return stats;
+}
+
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -1050,6 +1273,13 @@ Deno.serve(async (req) => {
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!key || !(k as any)?.key || key !== (k as any).key) return json({ error: "Not allowed" }, 401);
       return json(await wfDue());
+    }
+
+    if (action === "rec_due") {
+      const key = req.headers.get("x-cs-cron") ?? "";
+      const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+      if (!key || !(k as any)?.key || key !== (k as any).key) return json({ error: "Not allowed" }, 401);
+      return json(await recDue());
     }
 
     // test path for the cron key: look a company page up with one account

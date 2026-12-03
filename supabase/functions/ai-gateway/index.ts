@@ -14,6 +14,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
                                              → { observations, faithful, fresh, model }   Billing › blueprint "Improve with AI"
    POST { action: "invoice_review", invoices[], lang, issuer }
                                              → { summary, invoices[{ id, verdict, findings[{ text, fix? }] }], model }   Billing › To invoice › Send invoices
+   POST { action: "rec_prepare" } + header x-cs-cron (pg_cron, SQL 183)  → writes the next send of every AI series due within 3 h
    POST { action: "mk_brain", mode: "explain" | "plan", data, brief?, make?, use_history?, lang }
                                              → explain: { headline, wins[], flops[], next[], watch[] } · plan: { plan }   Marketing › E-mail › Clickstein
    More actions (the features) are added here, each with its own prompt built on the server.
@@ -659,7 +660,7 @@ async function mkBrain(b: any, meter: Spend[]) {
   const what = String(b?.make ?? "campaign");
   const ask = explain
     ? (b?.data?.previous ? `Update your previous analysis with what is new since then (see "previous" and "since"); return the full current analysis and the changes.` : `Explain this e-mail history.`)
-    : `Make: ${what === "template" ? "only the template (plus reasoning and expected)" : what === "audience" ? "only the audience (plus reasoning)" : "the full campaign: template, audience, campaign and, if useful, a follow-up workflow"}.\n` +
+    : `Make: ${what === "template" ? "only the template (plus reasoning and expected)" : what === "audience" ? "only the audience (plus reasoning)" : what === "series" ? `ONE campaign of an automatic series (data.series): template, audience and campaign — no workflow (use=false). It goes out ${rs(b?.when_text, 80) || "on the series' date"}; keep that day and time. Make it a fresh campaign for the brief: do not reuse the subjects, angles or exact audiences of data.series.so_far, and learn from how those did (do more of what got opens, clicks and replies, less of what didn't). Always a NEW audience (mode "new") and a NEW template (mode "new"), written for this send` : "the full campaign: template, audience, campaign and, if useful, a follow-up workflow"}.\n` +
       `Learn from the history: ${b?.use_history ? "yes — the history is in the data" : "no — ignore any history, use best practice"}.\nBrief: ${rs(b?.brief, 1200)}`;
   const req = {
     model: MK_MODEL, max_tokens: explain ? 1800 : 2600,
@@ -710,6 +711,168 @@ async function mkBrain(b: any, meter: Spend[]) {
   return { plan, model: out?.model ?? MK_MODEL };
 }
 
+/* ---------------------------------------------------------------------
+   Feature: marketing_autopilot — Marketing › E-mail › Clickwise › automatic series (SQL 183, BASE).
+   rec_prepare (pg_cron 'marketing-recurring' → mk_recurring_due, header x-cs-cron): for each AI series that goes
+   out within 3 hours and has no campaign for that date yet, Clickwise writes ONE new campaign (mk_brain plan, make
+   "series"): from the series' brief, the app's snapshot of the history (mk_recurring.context, refreshed when someone
+   opens Clickwise) and how the series' own last sends did. It becomes a template, a dynamic list (folder
+   "Clickwise") and a campaign (status scheduled at that date, server_send) that marketing-hub sends by itself.
+   Within the company's AI allowance (ai_allowance_for); tokens metered to the series' creator.
+   A date the AI couldn't prepare for 6 hours is skipped (the series moves on and says so).
+   --------------------------------------------------------------------- */
+const SVC_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const recEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const REC_GREET: Record<string, string> = { es: "Hola {{first_name}},", en: "Hi {{first_name}},", pt: "Olá {{first_name}},", it: "Ciao {{first_name}},", de: "Hallo {{first_name}},", fr: "Bonjour {{first_name}}," };
+const REC_BYE: Record<string, string> = { es: "Un saludo,", en: "Best,", pt: "Cumprimentos,", it: "Un saluto,", de: "Viele Grüße,", fr: "Bien à vous," };
+/** the app's brain/brainEngine.ts tplHtml — keep them equal */
+function recTplHtml(t: any, company = ""): string {
+  const ps = (t.paragraphs ?? []).map((p: string) => recEsc(p).replace(/\n/g, "<br>"));
+  const greet = REC_GREET[t.lang] ?? REC_GREET.en, bye = REC_BYE[t.lang] ?? REC_BYE.en;
+  const startsWithGreeting = /^(hola|hi|hello|olá|ciao|hallo|bonjour)\b/i.test((t.paragraphs ?? [])[0] ?? "");
+  if (t.plain) return `${startsWithGreeting ? "" : `<p>${greet}</p>`}${ps.map((p: string) => `<p>${p}</p>`).join("")}<p>${bye}</p>`;
+  const p = (x: string, mb = 14) => `<p style="margin:0 0 ${mb}px;font-size:15px;line-height:1.6">${x}</p>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6f4;padding:24px 0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:14px;font-family:Arial,Helvetica,sans-serif;color:#1b1f1b">`
+    + (company ? `<tr><td style="padding:22px 32px;border-bottom:1px solid #e6ece8"><b style="font-size:18px;color:#0f3d2e">${recEsc(company)}</b></td></tr>` : "")
+    + `<tr><td style="padding:28px 32px 8px">`
+    + (t.kicker ? `<p style="margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#2f8f5b;font-weight:bold">${recEsc(t.kicker)}</p>` : "")
+    + (t.heading ? `<h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:#0f3d2e">${recEsc(t.heading)}</h1>` : "")
+    + (startsWithGreeting ? "" : p(greet)) + ps.map((x: string) => p(x)).join("")
+    + (t.cta_label ? `<p style="margin:8px 0 26px"><a href="${recEsc(t.cta_url || "#")}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:13px 24px;border-radius:10px">${recEsc(t.cta_label)}</a></p>` : "")
+    + p(bye, 8) + `</td></tr></table></td></tr></table>`;
+}
+const REC_FIELD: Record<string, string> = { position: "contact:position", country: "contact:country", city: "contact:city", language: "contact:language", sector: "company:sector", relationship: "company:relationship", source: "company:source" };
+const recRid = () => Math.random().toString(36).slice(2, 9);
+/** the app's brain/brainEngine.ts defOf — keep them equal */
+function recDefOf(a: any) {
+  const groups: any[] = [];
+  const conds = (a.conditions ?? []).filter((c: any) => c.values.length && !(a.entity === "companies" && ["position", "country", "city", "language"].includes(c.field)));
+  const pos = conds.find((c: any) => c.field === "position");
+  if (pos) groups.push({ id: recRid(), match: "any", conds: pos.values.map((v: string) => ({ id: recRid(), field: REC_FIELD.position, op: "is", a: v, b: "", vals: [] })) });
+  const rest = conds.filter((c: any) => c.field !== "position");
+  if (rest.length) groups.push({ id: recRid(), match: "all", conds: rest.map((c: any) => ({ id: recRid(), field: REC_FIELD[c.field], op: "any", a: "", b: "", vals: c.values })) });
+  if (!groups.length) groups.push({ id: recRid(), match: "all", conds: [] });
+  return { groups, groupsMatch: "all", dealScope: "direct", who: a.who ?? "all" };
+}
+/* the schedule maths — the same as the app's brain/series.ts and marketing-hub's recNext; keep them equal */
+const recTzOff = (ms: number) => {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms));
+  const g = (t: string) => Number(p.find((x) => x.type === t)?.value ?? 0);
+  return (Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - ms) / 60000;
+};
+const recMadrid = (y: number, mo: number, d: number, h: number, mi: number) => { const wall = Date.UTC(y, mo, d, h, mi); let ms = wall - recTzOff(wall) * 60000; ms = wall - recTzOff(ms) * 60000; return ms; };
+const recDow = (y: number, mo: number, d: number) => ((new Date(Date.UTC(y, mo, d)).getUTCDay() + 6) % 7) + 1;
+const recHm = (t?: string) => { const [h, m] = String(t || "09:00").split(":").map(Number); return [Number.isFinite(h) ? h : 9, Number.isFinite(m) ? m : 0]; };
+const recYmd = (s?: string) => { const [y, m, d] = String(s || "").split("-").map(Number); return y && m && d ? [y, m - 1, d] : null; };
+const recLocal = (s: string) => { const [d, t] = String(s).split("T"); const a = recYmd(d); if (!a) return NaN; const [h, m] = recHm(t); return recMadrid(a[0], a[1], a[2], h, m); };
+function recNext(s: any, afterMs: number, sent = 0): number | null {
+  const end = s?.end ?? { kind: "never" };
+  if (end.kind === "count" && sent >= Math.max(1, Number(end.n) || 1)) return null;
+  const u = end.kind === "until" ? recYmd(end.date) : null;
+  const until = u ? recMadrid(u[0], u[1], u[2], 23, 59) : Infinity;
+  let cand: number | null = null;
+  if (s?.kind === "dates") {
+    cand = (s.dates ?? []).map(recLocal).filter((x: number) => Number.isFinite(x) && x > afterMs).sort((a: number, b: number) => a - b)[0] ?? null;
+  } else {
+    const st = recYmd(s?.start);
+    if (!st) return null;
+    const [y, mo, d] = st;
+    const [h, mi] = recHm(s.time);
+    const n = Math.max(1, Math.round(Number(s.n) || 1));
+    if (s.unit === "day") {
+      for (let k = 0; k < 4000 && cand == null; k++) { const ms = recMadrid(y, mo, d + k * n, h, mi); if (ms > afterMs) cand = ms; }
+    } else if (s.unit === "month") {
+      for (let k = 0; k < 1200 && cand == null; k += n) { const last = new Date(Date.UTC(y, mo + k + 1, 0)).getUTCDate(); const ms = recMadrid(y, mo + k, Math.min(d, last), h, mi); if (ms > afterMs) cand = ms; }
+    } else {
+      const days = [...new Set(((s.days ?? []) as number[]).filter((x) => x >= 1 && x <= 7))].sort((a, b) => a - b);
+      const ds = days.length ? days : [recDow(y, mo, d)];
+      const monday = d - (recDow(y, mo, d) - 1);
+      for (let w = 0; w < 600 * n && cand == null; w += n) {
+        for (const dd of ds) { const day = monday + w * 7 + (dd - 1); if (day < d) continue; const ms = recMadrid(y, mo, day, h, mi); if (ms > afterMs) { cand = ms; break; } }
+      }
+    }
+  }
+  if (cand == null || cand > until) return null;
+  return cand;
+}
+const recWhen = (ms: number, lang: string) => new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { timeZone: "Europe/Madrid", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+const recDay = (ms: number) => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
+
+/** One send of a series, written now and saved as template + list + scheduled server campaign. */
+async function recPrepareOne(admin: any, s: any, meter: Spend[]) {
+  const at = Date.parse(s.next_at);
+  // how the series' own sends did, newest first
+  const { data: prev } = await admin.from("marketing_campaigns").select("id, name, subject, list_id, started_at, scheduled_at, status, stats").eq("recurring_id", s.id).order("scheduled_at", { ascending: false }).limit(8);
+  const soFar: any[] = [];
+  for (const c of (prev ?? []) as any[]) {
+    const { data: rows } = await admin.from("marketing_sends").select("status, opened_at, clicked_at, replied_at").eq("campaign_id", c.id).eq("status", "sent").limit(5000);
+    const xs = (rows ?? []) as any[], n = xs.length;
+    const r = (k: string) => (n ? Math.round((1000 * xs.filter((x) => x[k]).length) / n) / 10 : null);
+    const list = c.list_id ? (await admin.from("marketing_lists").select("name, description").eq("id", c.list_id).maybeSingle()).data as any : null;
+    soFar.push({ date: recDay(Date.parse(c.scheduled_at ?? c.started_at ?? "")), subject: c.subject, audience: list?.name ?? null, audience_rules: list?.description ?? null, status: c.status, sent: n, open: r("opened_at"), click: r("clicked_at"), reply: r("replied_at") });
+  }
+  const ctx = (s.context ?? {}) as any;
+  const data: any = { ...ctx, series: { name: s.name, brief: s.brief, sends_so_far: Number(s.sent_count) || 0, this_send: recWhen(at, s.lang), so_far: soFar } };
+  if (!s.learn) delete data.history;
+  const { plan } = await mkBrain({ mode: "plan", make: "series", data, brief: s.brief, use_history: !!s.learn && !!data.history, lang: s.lang, when_text: recWhen(at, s.lang) }, meter);
+  if (!plan.template || !plan.audience) throw new Error("Clickwise gave no e-mail or audience for this send.");
+  const t = plan.template, a = plan.audience, c = plan.campaign ?? ({} as any);
+  const day = recDay(at);
+  const html = recTplHtml(t, String(ctx.company ?? ""));
+  const { data: tp, error: te } = await admin.from("mk_templates").insert({ tenant_id: s.tenant_id, created_by: s.created_by, name: `${s.name} · ${day}`, subject: t.subject || c.subject, preheader: t.preheader || null, body_html: html }).select("id, name").single();
+  if (te) throw te;
+  const { data: li, error: le } = await admin.from("marketing_lists").insert({ tenant_id: s.tenant_id, created_by: s.created_by, name: `${a.name || s.name} · ${day}`, description: (a.description || `Clickwise · ${s.name}`).slice(0, 240), entity: a.entity, kind: "dynamic", definition: recDefOf(a), folder: "Clickwise" }).select("id").single();
+  if (le) throw le;
+  const { data: reach } = await admin.rpc("mk_recurring_people", { p_tenant: s.tenant_id, p_list: li.id });
+  await admin.from("marketing_lists").update({ member_count: Array.isArray(reach) ? reach.length : 0 }).eq("id", li.id);
+  const { data: cp, error: ce } = await admin.from("marketing_campaigns").insert({
+    tenant_id: s.tenant_id, created_by: s.created_by, status: "scheduled", scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
+    name: `${s.name} · ${day}`, list_id: li.id, subject: c.subject || t.subject, preheader: c.preheader || t.preheader || null, body_html: html,
+    template_id: tp.id, template_name: tp.name, sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to,
+    track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false, tags: ["clickwise", "auto"],
+    ai_brief: `${s.brief}\n\n${plan.summary}`.slice(0, 2000),
+  }).select("id").single();
+  if (ce) throw ce;
+  await admin.from("mk_recurring").update({ last_error: Array.isArray(reach) && !reach.length ? "Clickwise prepared the next send, but its audience is empty today." : null, updated_at: new Date().toISOString() }).eq("id", s.id);
+  return { series: s.id, campaign: cp.id, people: Array.isArray(reach) ? reach.length : 0 };
+}
+
+async function recPrepare() {
+  const admin = createClient(URL, SVC_KEY);
+  const deadline = Date.now() + 120_000;
+  const { data: ss } = await admin.from("mk_recurring").select("*").eq("status", "active").eq("ai", true).not("next_at", "is", null)
+    .lte("next_at", new Date(Date.now() + 3 * 3600_000).toISOString()).order("next_at").limit(8);
+  const out: any[] = [];
+  for (const s of (ss ?? []) as any[]) {
+    if (Date.now() > deadline) break;
+    const { data: have } = await admin.from("marketing_campaigns").select("id").eq("recurring_id", s.id).eq("scheduled_at", s.next_at).limit(1);
+    if ((have ?? []).length) continue;
+    const at = Date.parse(s.next_at);
+    if (at < Date.now() - 6 * 3600_000) {
+      // the AI couldn't write this one in time: skip the date, keep the series going
+      const next = recNext(s.schedule ?? {}, at, Number(s.sent_count) || 0);
+      await admin.from("mk_recurring").update({ next_at: next == null ? null : new Date(next).toISOString(), ...(next == null ? { status: "ended", ended_at: new Date().toISOString() } : {}),
+        last_error: `The send of ${recDay(at)} was skipped: Clickwise couldn't prepare it.` }).eq("id", s.id);
+      continue;
+    }
+    const { data: allow } = await admin.rpc("ai_allowance_for", { p_tenant: s.tenant_id });
+    if (!(allow as any)?.allowed) {
+      await admin.from("mk_recurring").update({ last_error: (allow as any)?.reason === "limit" ? "This month's AI allowance is used up — Clickwise can't write the next send." : "AI is switched off for your company — Clickwise can't write the next send." }).eq("id", s.id);
+      continue;
+    }
+    const meter: Spend[] = [];
+    try { out.push(await recPrepareOne(admin, s, meter)); }
+    catch (e) { await admin.from("mk_recurring").update({ last_error: `Clickwise couldn't prepare the next send: ${String((e as Error)?.message ?? e).slice(0, 300)}` }).eq("id", s.id); }
+    finally {
+      if (meter.length) {
+        try { await admin.from("platform_ai_usage").insert(meter.map((m) => ({ tenant_id: s.tenant_id, user_id: s.created_by, feature: "marketing_autopilot", model: m.model, input_tokens: m.input, output_tokens: m.output }))); } catch { /* never block */ }
+      }
+    }
+  }
+  return { prepared: out.length, out };
+}
+
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -718,6 +881,16 @@ Deno.serve(async (req) => {
   let asUser: any = null;
   let uid = "";
   try {
+    // the server's own jobs (pg_cron, header x-cs-cron): no user signed in
+    const cron = req.headers.get("x-cs-cron");
+    if (cron) {
+      const b0 = await req.clone().json().catch(() => ({}));
+      const svc = createClient(URL, SVC_KEY);
+      const { data: k } = await svc.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+      if (!(k as any)?.key || cron !== (k as any).key) return json({ error: "Not allowed" }, 401);
+      if (b0?.action === "rec_prepare") { if (!KEY) return json({ error: "no_key" }, 501); return json(await recPrepare()); }
+      return json({ error: "Unknown job." }, 400);
+    }
     asUser = createClient(URL, ANON, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
     const { data: u } = await asUser.auth.getUser();
     if (!u?.user) return json({ error: "Sign in first." }, 401);
