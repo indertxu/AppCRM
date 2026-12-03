@@ -225,6 +225,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 10:30 · Base · Clickstein › Winners and flops: name + numbers, the why on hover
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+15)
+- Each row now shows only the ring, the name and open / click / reply (sub-line and chips gone; `Chips` removed).
+- Hover (or focus) a row: a "Why it works / Why it flops" card for that one item — its date and list (or campaigns · e-mails), how far from your average, and up to 5 reasons: the rates that set it apart (× or pp vs your average), what it was sent with and what that does across similar campaigns (drivers), sent in your best window, and the app's own signals (replies, bounces, unsubscribes, spammy subject, weak send time, wearing out…). If the AI explanation was asked and names it, its words show under "Clickstein AI".
+- The card opens below for the first rows and above for the last ones; the board rises over the next row while hovered. Rows spread over the card's height.
+
 ### 2026-12-03 10:15 · Base · Clickstein: shadows no longer cut, small refinements
 - files: src/base/pages/growth/campaigns/brain/Clickstein.css (CSS only)
 - The hub body (`.mkh-body.is-fixed`) clipped Clickstein's edges: now `overflow: visible` when it holds Clickstein (`:has(> .cks)`), and Clickstein's own scroll box is 24px wider each side and 12px taller at the top (negative margin + padding), so shadows, the hover lift and the lime card's tilt show whole.
