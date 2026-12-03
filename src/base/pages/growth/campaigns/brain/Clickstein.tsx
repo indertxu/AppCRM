@@ -132,8 +132,23 @@ export default function Clickstein({ x, onTemplates }: { x: BrainCtx; onTemplate
       </div>
     </div>, x.bar);
 
+  // depth: each card gets a soft light where the pointer is; the lime card also tilts toward it
+  const light = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    const card = (e.target as HTMLElement).closest<HTMLElement>(".cks-card");
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    card.style.setProperty("--mx", `${(fx * 100).toFixed(1)}%`);
+    card.style.setProperty("--my", `${(fy * 100).toFixed(1)}%`);
+    if (card.classList.contains("cks-best")) { card.style.setProperty("--rx", `${((0.5 - fy) * 5).toFixed(2)}deg`); card.style.setProperty("--ry", `${((fx - 0.5) * 6).toFixed(2)}deg`); }
+  };
+  const unlight = (e: React.PointerEvent) => {
+    const card = (e.target as HTMLElement).closest<HTMLElement>(".cks-best");
+    if (card && !card.contains(e.relatedTarget as Node)) { card.style.removeProperty("--rx"); card.style.removeProperty("--ry"); }
+  };
   return (
-    <div className="cks">
+    <div className="cks" onPointerMove={light} onPointerOut={unlight}>
       {bar}
       <div className="cks-in">
         {!loaded ? <Skeleton />

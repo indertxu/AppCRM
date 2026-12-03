@@ -225,6 +225,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 10:05 · Base · Clickstein: depth layer (more 3D, more relief), same layout
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css
+- One "depth" block at the end of the CSS, layout untouched:
+  - cards float: layered shadows, a top highlight, a soft light that follows the pointer, a small lift on hover (entry animation now `backwards`, so hover transforms work);
+  - raised icon tiles, glossy dark buttons, sunken segmented wells with a raised active key, big numbers with a gradient and drop shadow;
+  - lime "Best time" card: gloss + light under the pointer + a gentle 3D tilt toward it (off with reduced motion);
+  - tiles inside cards (quick read, A/B, your people) are soft raised blocks; bars sit in sunken tracks with glossy fills; rings are raised coins; the trend line casts a shadow.
+- Tiny pointer handler on the Clickstein root sets --mx / --my (and --rx / --ry on the lime card). Mouse only.
+
 ### 2026-12-03 09:50 · Base · Clickstein (v3 design): equal-height rows, tabs that fit, cleaner headers
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+1)
 - Layout is now rows, not two free columns: cards side by side always share one height (Hero | Best time · Board | What moves the needle · Who responds | Your people). "Why they win / flop" (grows with the AI answer) and A/B tests (tests laid out side by side) take the full width, so nothing is left half-empty.
