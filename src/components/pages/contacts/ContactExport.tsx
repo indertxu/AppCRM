@@ -1368,6 +1368,8 @@ export function MarketingPage() {
   /** customizing the Wallet's board */
   const [adsEdit, setAdsEdit] = useState(false);
   const [bar, setBar] = useState<HTMLElement | null>(null);
+  /** the very left of the header (before "Marketing"): a builder's back button goes there */
+  const [lead, setLead] = useState<HTMLElement | null>(null);
   const [colsTick, setColsTick] = useState(0);
   /** bumped to open a tab afresh (a new list / workflow from the Actions menu while already on it) */
   const [bodyKey, setBodyKey] = useState(0);
@@ -1535,6 +1537,7 @@ export function MarketingPage() {
   return (
     <div className="mk mkh mk-mod">
       <header className="mkh-bar">
+        <div className="mkh-lead" ref={setLead} />
         <div className="mkh-bar-id">
           <span className="mkh-bar-ico">{MkIco.megaphone}</span>
           <h1>Marketing</h1>
@@ -1577,9 +1580,9 @@ export function MarketingPage() {
       {/* the bar stays; each tab keeps its own tools still and scrolls only its content (the composer and a report scroll as a whole) */}
       <main className="mkh-body is-fixed" key={`${tab}${camp ? `:${camp.id}` : ""}:${bodyKey}`}>
         {/* campaigns, posts and the calendar show as soon as their own tables are read; lists and the composer wait for the CRM */}
-        {tab === "website" ? <WebsiteTab bar={bar} toast={setToast} />
+        {tab === "website" ? <WebsiteTab bar={bar} lead={lead} toast={setToast} />
           : tab === "ads" ? <AdsTab bar={bar} toast={setToast} editing={adsEdit} onEditing={setAdsEdit} />
-          : tab === "forms" ? <FormsTab lists={lists} toast={setToast} bar={bar} onListsChanged={reloadMk}
+          : tab === "forms" ? <FormsTab lists={lists} toast={setToast} bar={bar} lead={lead} onListsChanged={reloadMk}
           onCampaign={(listId) => { pendingList = listId; ctx.openCampaign("new"); }} onEmail={(f) => {
             pendingTpl = { id: "", name: f.name, subject: f.settings.title || f.name, preheader: f.settings.intro ?? null, body_html: `<p>Hi {{first_name}},</p><p></p>${emailBlock(f)}<p>Best regards,</p>`, used_count: 0, created_by: null, created_at: "", updated_at: "" };
             ctx.openCampaign("new");
@@ -4837,9 +4840,9 @@ function CalendarTab({ x }: { x: HubCtx }) {
             {next.length ? next.map((it) => {
               const d = new Date(it.t);
               return (
-                <button key={it.key} type="button" className={`mkc2-nx is-${it.status} ${it.img ? "has-img" : ""}`} onClick={it.open} style={{ ["--n" as string]: it.color } as CSSProperties}
+                <button key={it.key} type="button" className={`mkc2-nx is-${it.status}`} onClick={it.open} style={{ ["--n" as string]: it.color } as CSSProperties}
                   onMouseEnter={() => setHot(it.key)} onMouseLeave={() => setHot((h) => (h === it.key ? null : h))} data-hot={hot === it.key ? "" : undefined}>
-                  <span className="mkc2-nx-d">{it.img && <img src={it.img} alt="" loading="lazy" />}<b>{d.getDate()}</b><em>{d.toLocaleDateString("en-GB", { month: "short" })}</em></span>
+                  <span className="mkc2-nx-d"><b>{d.getDate()}</b><em>{d.toLocaleDateString("en-GB", { month: "short" })}</em></span>
                   <span className="mkc2-nx-t"><b>{it.label}</b>{it.post && postText(it.post, it.post.networks[0] ?? "linkedin").trim() && <small>{postText(it.post, it.post.networks[0] ?? "linkedin").replace(/\s+/g, " ").slice(0, 90)}</small>}<em>{it.kind === "email" ? <i className="mkc2-mail">{MkIco.mail}</i> : <span className="mkc2-logos">{it.nets.map((nn) => <NetBadge key={nn} n={nn} size="sm" />)}</span>}{d.toLocaleDateString("en-GB", { weekday: "short" })} · {evTime(it.t)}</em></span>
                   {it.status === "due" && <i className="mkc2-due" title="Ready now" />}
                 </button>
@@ -4851,7 +4854,7 @@ function CalendarTab({ x }: { x: HubCtx }) {
             {unplanned.map((p) => (
               <button key={p.id} type="button" className="mkc2-nx is-drag" draggable onDragStart={(e) => { setDrag(p.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { setDrag(null); setOver(null); }} onClick={() => x.openPost(p)}
                 style={{ ["--n" as string]: NETS[p.networks[0] ?? "linkedin"].color } as CSSProperties} title="Drag it onto a day">
-                {(() => { const im = p.media.find((md) => md.kind === "image")?.url ?? p.link_preview?.image; return im ? <span className="mkc2-nx-d has-img is-thumb"><img src={im} alt="" loading="lazy" /></span> : <span className="mkc2-nx-d is-grip">{MhIco.grip}</span>; })()}
+                <span className="mkc2-nx-d is-grip">{MhIco.grip}</span>
                 <span className="mkc2-nx-t"><b>{p.title || p.body.slice(0, 40) || "Untitled"}</b>{p.title && postText(p, p.networks[0] ?? "linkedin").trim() && <small>{postText(p, p.networks[0] ?? "linkedin").replace(/\s+/g, " ").slice(0, 90)}</small>}<em><span className="mkc2-logos">{p.networks.map((nn) => <NetBadge key={nn} n={nn} size="sm" />)}</span>{POST_STATUS[p.status]}</em></span>
               </button>
             ))}
@@ -4904,7 +4907,10 @@ function CalendarTab({ x }: { x: HubCtx }) {
               const its = byDay.get(k) ?? [];
               const inM = view === "week" || d.getMonth() === month.getMonth();
               const we = d.getDay() === 0 || d.getDay() === 6;
-              const cap = view === "week" ? 99 : its[0]?.img ? 1 : rows > 5 ? 2 : 3;
+              // (2026-12-03) the month stays calm: no pictures in the grid (they show in the week and when you open a day) —
+              // a lone post is a small two-line card, several are one line each
+              const cap = view === "week" ? 99 : rows > 5 ? 2 : 3;
+              const lone = view === "month" && its.length === 1;
               return (
                 <div key={k} className={`mkc-cell ${inM ? "" : "is-out"} ${k === todayK ? "is-today" : ""} ${over === k ? "is-over" : ""} ${k < todayK ? "is-past" : ""} ${we ? "is-we" : ""} ${dayPop?.k === k ? "is-open" : ""}`} {...dropProps(k)}
                   onClick={view === "month" ? (e) => { if ((e.target as HTMLElement).closest("button")) return; setDayPop(dayPop?.k === k ? null : { k, from: (e.currentTarget as HTMLElement).getBoundingClientRect() }); } : undefined}>
@@ -4912,10 +4918,12 @@ function CalendarTab({ x }: { x: HubCtx }) {
                   <div className="mkc-items">
                     {its.slice(0, cap).map((it, j) => view === "week" ? (
                       <MkcCard key={it.key} it={it} time={evTime(it.t)} st={STL[it.status] ?? it.status} {...evProps(it)} />
-                    ) : j === 0 && it.img ? (
-                      <button key={it.key} className={`mkc2-mini is-${it.kind} is-${it.status}`} {...evProps(it)} title={`${evTime(it.t)} · ${it.label}`}>
-                        <span className="mkc2-mini-img"><img src={it.img} alt="" loading="lazy" /><i>{it.kind === "email" ? <i className="mkc2-mail">{MkIco.mail}</i> : <NetBadge n={it.nets[0] ?? "linkedin"} size="sm" />}<em>{evTime(it.t)}</em></i></span>
-                        <span className="mkc2-mini-t">{it.label}</span>
+                    ) : lone && j === 0 ? (
+                      <button key={it.key} className={`mkc2-one is-${it.kind} is-${it.status}`} {...evProps(it)} title={`${evTime(it.t)} · ${it.label}`}>
+                        <span className="mkc2-one-h">{it.kind === "email" ? <i className="mkc2-mail">{MkIco.mail}</i> : <NetBadge n={it.nets[0] ?? "linkedin"} size="sm" />}<em>{evTime(it.t)}</em>
+                          {it.kind !== "email" && it.nets.length > 1 ? <small>+{it.nets.length - 1}</small> : null}{it.status === "due" && <i className="mkc2-due" title="Ready now" />}</span>
+                        {/* the post's own words (its title is often just a date) */}
+                        <span className="mkc2-one-t">{it.post ? postText(it.post, it.post.networks[0] ?? "linkedin").replace(/\s+/g, " ").trim().slice(0, 160) || it.label : it.label}</span>
                       </button>
                     ) : (
                       <button key={it.key} className={`mkc-ev is-${it.kind} is-${it.status}`} {...evProps(it)} title={`${evTime(it.t)} · ${it.label}`}>

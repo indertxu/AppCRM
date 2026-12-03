@@ -67,7 +67,9 @@ const Ico = {
 };
 
 /** The forms, and the one that's open. */
-export default function FormsTab({ lists, toast, onEmail, head, bar, onCampaign, onListsChanged }: {
+export default function FormsTab({ lists, toast, onEmail, head, bar, lead, onCampaign, onListsChanged }: {
+  /** the very left of the page header: the editor's back button goes there */
+  lead?: HTMLElement | null;
   lists: FormsListRef[]; toast: (s: string) => void; onEmail: (form: MkForm) => void;
   /** the page's own tools to show on the left of the bar */
   head?: ReactNode;
@@ -166,7 +168,7 @@ export default function FormsTab({ lists, toast, onEmail, head, bar, onCampaign,
 
   const cur = forms?.find((f) => f.id === openId) ?? null;
   if (cur) {
-    return <FormEditor key={cur.id} form={cur} bar={bar} lists={lists} ct={ct} co={co} toast={toast} onEmail={onEmail} onCampaign={onCampaign} onListsChanged={onListsChanged}
+    return <FormEditor key={cur.id} form={cur} bar={bar} lead={lead} lists={lists} ct={ct} co={co} toast={toast} onEmail={onEmail} onCampaign={onCampaign} onListsChanged={onListsChanged}
       onBack={() => open(null)} onDelete={() => void remove(cur.id)} onDuplicate={() => void duplicate(cur)}
       onSaved={(f) => setForms((xs) => (xs ?? []).map((y) => (y.id === f.id ? f : y)))} />;
   }
@@ -360,8 +362,8 @@ function FormRow({ f, i, folders, onFolder, dragging, onDrag, onOpen, onDuplicat
 }
 
 /* ══════════════════════════ one form ══════════════════════════ */
-function FormEditor({ form, bar, lists, ct, co, toast, onEmail, onCampaign, onListsChanged, onBack, onDelete, onDuplicate, onSaved }: {
-  form: MkForm; bar?: HTMLElement | null; lists: FormsListRef[]; ct: CustomDef[]; co: CustomDef[]; toast: (s: string) => void; onEmail: (f: MkForm) => void;
+function FormEditor({ form, bar, lead, lists, ct, co, toast, onEmail, onCampaign, onListsChanged, onBack, onDelete, onDuplicate, onSaved }: {
+  form: MkForm; bar?: HTMLElement | null; lead?: HTMLElement | null; lists: FormsListRef[]; ct: CustomDef[]; co: CustomDef[]; toast: (s: string) => void; onEmail: (f: MkForm) => void;
   onCampaign?: (listId: string, f: MkForm) => void; onListsChanged?: () => Promise<void> | void;
   onBack: () => void; onDelete: () => void; onDuplicate: () => void; onSaved: (f: MkForm) => void;
 }) {
@@ -392,9 +394,11 @@ function FormEditor({ form, bar, lists, ct, co, toast, onEmail, onCampaign, onLi
   const nq = f.fields.filter((x) => !isLayout(x.type)).length;
   // (2026-12-02) everything about the form sits in Marketing's own header: back, name, status, page, publish, copy, delete
   const saveTxt = save === "saved" ? "Saved" : save === "saving" ? "Saving…" : save === "dirty" ? "Editing…" : `Not saved: ${save.err}`;
+  // back: at the very left of the header, before "Marketing"
+  const backBtn = <button type="button" className="mf-edh-ic is-back" onClick={onBack} title="All forms" aria-label="Back to forms">{Ico.back}</button>;
   const head = (
     <div className="em-tools mf-edh">
-      <button type="button" className="mf-edh-ic is-back" onClick={onBack} title="All forms" aria-label="Back to forms">{Ico.back}</button>
+      {!lead && backBtn}
       <label className="mf-edh-name" title="Rename the form">
         <input value={f.name} onChange={(e) => patch({ name: e.target.value })} placeholder="Name this form" aria-label="Form name" size={Math.max(8, Math.min(28, f.name.length + 1))} />
         <i className={`mf-edh-save ${typeof save === "object" ? "is-err" : `is-${save}`}`} title={saveTxt} aria-label={saveTxt}>{save === "saved" ? Ico.check : null}</i>
@@ -425,6 +429,7 @@ function FormEditor({ form, bar, lists, ct, co, toast, onEmail, onCampaign, onLi
   return (
     <div className="mkx-page mf-ed">
       {bar ? createPortal(head, bar) : <div className="mkx-bar">{head}</div>}
+      {lead && createPortal(backBtn, lead)}
       {view === "build" && <FormStudio f={f} setF={setF} setSettings={setSettings} ct={ct} co={co} toast={toast} />}
       {view === "responses" && <Responses f={f} ct={ct} co={co} />}
       {view === "share" && <Share f={f} toast={toast} onEmail={() => onEmail(f)} onPublish={() => publish("live")} />}

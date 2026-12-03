@@ -69,7 +69,7 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "n
 
 /* ================================================================ the tab */
 const LS_OPEN = "mk-site-open";
-export default function WebsiteTab({ bar, toast }: { bar: HTMLElement | null; toast: (s: string) => void }) {
+export default function WebsiteTab({ bar, lead, toast }: { bar: HTMLElement | null; lead?: HTMLElement | null; toast: (s: string) => void }) {
   const [state, setState] = useState<{ loading: boolean; missing: boolean; error?: string; sites: SiteRow[] }>({ loading: true, missing: false, sites: [] });
   // (2026-12-03) an overview of every website first (like Forms); a site opens in the editor, "New website" opens the brief
   const [openId, setOpenIdRaw] = useState<string | null>(() => { try { return sessionStorage.getItem(LS_OPEN); } catch { return null; } });
@@ -90,7 +90,7 @@ export default function WebsiteTab({ bar, toast }: { bar: HTMLElement | null; to
   );
   const site = state.sites.find((s) => s.id === openId) ?? null;
   if (creating) return (
-    <Wizard bar={bar} hasSites={state.sites.length > 0} onCancel={() => setCreating(false)}
+    <Wizard bar={bar} lead={lead} hasSites={state.sites.length > 0} onCancel={() => setCreating(false)}
       onCreated={(s) => { setState((x) => ({ ...x, sites: [...x.sites.filter((y) => y.id !== s.id), s] })); setOpenId(s.id); setCreating(false); toast("Your website is ready"); }} />
   );
   if (!site) return (
@@ -98,7 +98,7 @@ export default function WebsiteTab({ bar, toast }: { bar: HTMLElement | null; to
       onAdded={(s) => setState((x) => ({ ...x, sites: [...x.sites, s] }))}
       onDeleted={(id) => setState((x) => ({ ...x, sites: x.sites.filter((y) => y.id !== id) }))} />
   );
-  return <Editor key={site.id} row={site} bar={bar} toast={toast}
+  return <Editor key={site.id} row={site} bar={bar} lead={lead} toast={toast}
     onNew={() => { setOpenId(null); setCreating(true); }} onBack={() => setOpenId(null)}
     onChanged={(r) => setState((x) => ({ ...x, sites: x.sites.map((s) => (s.id === r.id ? r : s)) }))}
     onDeleted={(id) => { setState((x) => ({ ...x, sites: x.sites.filter((s) => s.id !== id) })); setOpenId(null); }} />;
@@ -199,7 +199,7 @@ function SiteThumb({ s }: { s: Site }) {
 }
 
 /* ================================================================ wizard */
-function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | null; hasSites: boolean; onCancel?: () => void; onCreated: (s: SiteRow) => void }) {
+function Wizard({ bar, lead, hasSites, onCancel, onCreated }: { bar: HTMLElement | null; lead?: HTMLElement | null; hasSites: boolean; onCancel?: () => void; onCreated: (s: SiteRow) => void }) {
   const [b, setB] = useState<Brief>(emptyBrief);
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -250,9 +250,11 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
   const look = LOOKS.find((l) => l.k === b.colors) ?? LOOKS[0];
   const go = (n: number | null) => setOpen(n);
   const canAi = ready && !busy && !!(b.about.trim() || b.offer.trim());
+  // back: at the very left of the header, before "Marketing"
+  const backBtn = onCancel ? <button type="button" className="mf-edh-ic is-back" onClick={onCancel} title="All websites" aria-label="Back to all websites">{I.back}</button> : null;
   const head = (
     <div className="em-tools wsb-wh">
-      {onCancel && <button type="button" className="mf-edh-ic" onClick={onCancel} title="All websites" aria-label="Back to all websites">{I.back}</button>}
+      {onCancel && !lead && backBtn}
       <span className="wsb-wh-t">{I.spark}{hasSites ? "A new website" : "Your website, written and designed by AI"}</span>
       <span className="mf-edh-grow" />
       <button type="button" className="mf-edh-btn is-lime" disabled={!canAi} onClick={() => void make()} title={!ready ? "Give it a name and a free address first" : !b.about.trim() && !b.offer.trim() ? "Say what you do first" : undefined}>{I.spark}Create with AI</button>
@@ -261,6 +263,7 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
   return (
     <div className="fs wsb-new">
       {bar && createPortal(head, bar)}
+      {lead && backBtn && createPortal(backBtn, lead)}
       <aside className="fs-side">
         <div className="fs-steps">
           <WStep n={1} open={open} setOpen={go} title="Your business" sum={b.name ? `${b.name} · ${LANGS.find((l) => l.v === b.lang)?.l}` : "Name, language and what you do"} onNext={() => go(2)}>
@@ -369,8 +372,8 @@ function Sketch({ name, about, offer, pages, look, slug, tone }: { name: string;
 }
 
 /* ================================================================ editor */
-function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
-  row: SiteRow; bar: HTMLElement | null; toast: (s: string) => void;
+function Editor({ row, bar, lead, toast, onNew, onBack, onChanged, onDeleted }: {
+  row: SiteRow; bar: HTMLElement | null; lead?: HTMLElement | null; toast: (s: string) => void;
   onNew: () => void; onBack: () => void; onChanged: (r: SiteRow) => void; onDeleted: (id: string) => void;
 }) {
   const [draft, setDraftRaw] = useState<Site>(row.draft);
@@ -444,9 +447,11 @@ function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
   };
 
   // (2026-12-03) the header, like a form's: website and page as drop-downs, device, save tick, history / preview / settings, publish
+  // back: at the very left of the header, before "Marketing"
+  const backBtn = <button type="button" className="mf-edh-ic is-back" onClick={onBack} title="All websites" aria-label="Back to all websites">{I.back}</button>;
   const tools = (
     <div className="em-tools wsb-edh">
-      <button type="button" className="mf-edh-ic" onClick={onBack} title="All websites" aria-label="Back to all websites">{I.back}</button>
+      {!lead && backBtn}
       <span className="mf-edh-name is-static" title={siteHost(meta.slug)}><b>{meta.name}</b></span>
       <div className="em-status wsb-edh-page"><Select size="sm" value={page.id} onChange={(v) => { if (v) { setPageId(v); setSel(null); } }} aria-label="Page"
         options={draft.pages.map((x) => ({ value: x.id, label: `${x.title} · ${x.sections.length}` }))} /></div>
@@ -480,6 +485,7 @@ function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
   return (
     <div className="wsb wsb-ed">
       {bar ? createPortal(tools, bar) : tools}
+      {lead && createPortal(backBtn, lead)}
       {/* left: sections, look, pages */}
       <aside className="wsb-left">
         <div className="wsb-seg">

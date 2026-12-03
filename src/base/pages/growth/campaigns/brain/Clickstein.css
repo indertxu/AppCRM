@@ -504,6 +504,43 @@
 /* trend: the line sits above its shadow */
 .cks-trend-l { filter: drop-shadow(0 6px 6px rgba(12, 135, 95, 0.25)); }
 .cks-trend-p { filter: drop-shadow(0 2px 2px rgba(16, 26, 21, 0.2)); }
+/* winners and flops: name and numbers only; the why shows on hover */
+.cks-board .cks-lb { flex: 1 1 auto; }
+.cks-board .cks-lb-col { justify-content: space-between; }
+.cks-lb h4 small { margin-left: auto; color: var(--m-mute); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0; transition: opacity 0.3s; }
+.cks-board:hover .cks-lb h4 small { opacity: 1; }
+.cks-lr-w { position: relative; }
+.cks-board:hover { z-index: 3; } /* its "why" cards may reach over the next row */
+.cks-lr-w.is-hov { z-index: 6; }
+.cks-lr-w.is-hov .cks-lr { background: linear-gradient(180deg, #fff, #f4f7f5); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.06), 0 10px 20px -14px rgba(16, 26, 21, 0.4); }
+.cks-lr-t b { font-size: 14px; }
+@keyframes cks-pop-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.cks-why-pop { position: absolute; left: 6px; right: 6px; top: calc(100% + 4px); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px; border-radius: 20px; background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(14px); pointer-events: none; transform-origin: top center; animation: cks-pop-in 0.22s var(--cks-ease) both;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.07), 0 2px 4px rgba(16, 26, 21, 0.06), 0 26px 50px -18px rgba(16, 26, 21, 0.4); }
+.cks-why-pop.is-above { top: auto; bottom: calc(100% + 4px); transform-origin: bottom center; }
+.cks-why-pop header { display: flex; align-items: center; gap: 10px; }
+.cks-why-pop header > i { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 10px; font-size: 15px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+.cks-why-pop.is-good header > i { background: linear-gradient(160deg, #e3f7ec, #c9efdb); color: var(--cks-up); }
+.cks-why-pop.is-bad header > i { background: linear-gradient(160deg, #feeeeb, #fbd7d1); color: var(--cks-down); }
+.cks-why-pop header span { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.cks-why-pop header b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 14.5px; font-weight: 600; }
+.cks-why-pop header small { color: var(--m-mute); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cks-why-pop header em { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-style: normal; font-weight: 700; }
+.cks-why-pop.is-good header em { background: var(--cks-up-soft); color: var(--cks-up); }
+.cks-why-pop.is-bad header em { background: var(--cks-down-soft); color: var(--cks-down); }
+.cks-why-pop ul { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 10px 0 0; border-top: 1px solid rgba(16, 26, 21, 0.07); list-style: none; }
+.cks-why-pop li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 9px; font-size: 12.8px; line-height: 1.35; color: var(--m-ink2); animation: cks-fade 0.3s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.cks-why-pop li > i { display: grid; place-items: center; font-size: 13px; }
+.cks-why-pop li.t-up > i { color: var(--cks-up); }
+.cks-why-pop li.t-down > i { color: var(--cks-down); }
+.cks-why-pop li u { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; text-decoration: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cks-why-pop li.t-up u { background: var(--cks-up-soft); color: var(--cks-up); }
+.cks-why-pop li.t-down u { background: var(--cks-down-soft); color: var(--cks-down); }
+.cks-why-ai { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(135deg, #eaf8f1, #f4fbdf); }
+.cks-why-ai small { display: flex; align-items: center; gap: 5px; color: var(--cks-up); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.cks-why-ai p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--m-ink2); }
+.cks-why-ai p b { color: var(--m-ink); }
+.cks-why-pop footer { display: flex; align-items: center; gap: 6px; color: var(--m-mute); font-size: 11.5px; }
 /* filters: little raised keys */
 .cks-dims button { background: linear-gradient(180deg, #fff, #f6f8f7); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.08), 0 2px 4px -2px rgba(16, 26, 21, 0.16); }
 .cks-dims button:hover { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.12), 0 6px 10px -6px rgba(16, 26, 21, 0.3); }

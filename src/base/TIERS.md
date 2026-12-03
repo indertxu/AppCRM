@@ -247,6 +247,16 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Headers: one style for every card (40px icon, 18px title, subtitle that wraps, hairline under the header); Best time gets a proper title + subtitle; Insights / Create switch icon sized.
 - Smaller fixes: month labels capitalised in any language, "Before 8" no longer wraps, cards adapt to their own width (container queries): rate tiles 4→2 columns and winner/flop rates go under the name on narrower screens.
 
+### 2026-12-03 09:35 · Enterprise · Social calendar: a day's post card shows the post's own words
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingCalendar.css
+- The month card shows the post's text (its title is often just a date), 3 lines on big screens, 2 on smaller ones.
+- deploy: written to the Mac · user to commit
+
+### 2026-12-03 09:30 · Enterprise · Marketing › Social calendar: a calmer month
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingCalendar.css
+- No pictures in the month grid, Up next or Not planned yet (they made the calendar heavy): a lone post is a small white card (network, time, first words on two lines); several are one line each. Pictures stay in the week view and in a day's pop-up.
+- deploy: written to the Mac · user to commit
+
 ### 2026-12-03 09:25 · Base · Clickstein back to v3 (user's call)
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css — restored byte-for-byte from d87d764 (v3: full-width bento, big-number hero with 12-month trend, lime best-time card, winners/flops rings, AI explain).
 - v4 (683296f) and v5 (b34c11f) designs dropped, and with them the incremental-memory card. brainEngine, MarketingHub, i18n, SQL 180 and ai-gateway stay as they are (compatible; extra i18n strings are harmless).
@@ -261,6 +271,11 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
   - Best time | What moves the needle | Who to write to (role / sector; click to build a campaign);
   - incremental memory card unchanged; "See the details" folds the old boards.
 - No DB change. Needs ai-gateway deployed (from v4) for the AI study / update / plan.
+
+### 2026-12-03 09:20 · Enterprise · Marketing builders: Back at the very left of the header
+- files: src/components/pages/contacts/ContactExport.tsx, forms/MarketingForms.tsx, website/WebsiteTab.tsx, website/Website.css
+- Marketing's header has a new slot before the title (`mkh-lead`); the website brief, the website editor and the form editor put their back button there instead of after the section pickers.
+- deploy: written to the Mac · user to commit
 
 ### 2026-12-03 09:10 · Enterprise · Marketing › Website: always starts with the AI
 - files: src/components/pages/contacts/website/WebsiteTab.tsx, Website.css

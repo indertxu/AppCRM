@@ -13,7 +13,7 @@ import { getLang } from "../../../../../components/framework/i18n/i18n";
 import { aiCall } from "../../../../api/ai";
 import {
   analyze, historyForAi, flopScore, catalogOf, defOf, tplHtml, noteHtml, flowOf, emailSteps, pct, pp, DOW, DOW_LONG, BANDS,
-  type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type CM, type Group, type Insights, type Plan, type Flag,
+  type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type CM, type Driver, type Group, type Insights, type Plan,
 } from "./brainEngine";
 import "./Clickstein.css";
 
@@ -59,11 +59,6 @@ const fmtD = (iso: string) => new Date(iso).toLocaleDateString(loc(), { day: "nu
 const EXPLAIN_KEY = "cks-explain-v1";
 const VIEW_KEY = "cks-view";
 
-function Chips({ flags, max = 2 }: { flags: Flag[]; max?: number }) {
-  if (!flags.length) return null;
-  const xs = [...flags].sort((a, b) => (a.tone === "info" ? 1 : 0) - (b.tone === "info" ? 1 : 0)).slice(0, max);
-  return <span className="cks-chips">{xs.map((f, i) => <i key={i} className={`cks-chip is-${f.tone}`}>{f.label}</i>)}{flags.length > max && <i className="cks-chip is-more" title={flags.slice(max).map((f) => f.label).join(" · ")}>{`+${flags.length - max}`}</i>}</span>;
-}
 /** the engagement index as a ring (100 = average, a full ring = 200) */
 function Ring({ v }: { v: number }) {
   const grow = useGrow();
@@ -435,30 +430,82 @@ function Board({ x, an }: { x: BrainCtx; an: Analysis }) {
     </section>
   );
 }
+/** Why one campaign, template, audience or sender works or flops — what Clickstein measured, plus the AI's words when it named it. */
+interface WhyR { t: string; v?: string; tone: "up" | "down" | "info" }
+const MET: [Metric, string][] = [["open", "Opens"], ["click", "Clicks"], ["reply", "Replies"]];
+function whyOf(r: CM | Group, an: Analysis, good: boolean): WhyR[] {
+  const out: WhyR[] = [];
+  // the rates that set it apart from your average
+  MET.map(([m, l]) => ({ m, l, k: r[m] / Math.max(0.0001, an.avg[m]), d: r[m] - an.avg[m] }))
+    .filter((x) => (good ? x.k >= 1.15 && x.d > 0.003 : x.k <= 0.85 && x.d < -0.003))
+    .sort((a, b) => (good ? b.k - a.k : a.k - b.k)).slice(0, 2)
+    .forEach((x) => out.push({ t: `${x.l} ${pct(r[x.m])} — your average is ${pct(an.avg[x.m])}`, v: x.k >= 1.5 ? `${x.k.toFixed(1)}×` : pp(x.d), tone: good ? "up" : "down" }));
+  // what it was sent with, and what that does across similar campaigns
+  if ("feats" in r) {
+    r.feats.map((f) => an.drivers.find((d) => d.key === f)).filter((d): d is Driver => !!d && (good ? d.dOpen >= 0.015 : d.dOpen <= -0.015))
+      .sort((a, b) => (good ? b.dOpen - a.dOpen : a.dOpen - b.dOpen)).slice(0, 2)
+      .forEach((d) => out.push({ t: `${d.label} — ${good ? "lifts" : "costs"} opens in similar campaigns`, v: pp(d.dOpen), tone: good ? "up" : "down" }));
+    if (good && an.best && r.dow === an.best.dow && BANDS[an.best.band].from <= r.hour && r.hour < BANDS[an.best.band].to) out.push({ t: `Sent in your best window (${DOW_LONG[r.dow]} ${BANDS[an.best.band].label}h)`, tone: "up" });
+  }
+  // the signals the app raised on it
+  r.flags.filter((f) => f.tone === (good ? "good" : "bad")).forEach((f) => out.push({ t: f.label, tone: good ? "up" : "down" }));
+  if (!out.length) out.push(good ? { t: "Above your average on opens, clicks and replies", tone: "up" } : { t: "Below your average on opens, clicks and replies", tone: "down" });
+  return out.slice(0, 5);
+}
+/** the AI explanation (if it was asked) — its points that name this one */
+function aiAbout(name: string, good: boolean): { title: string; detail: string }[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(EXPLAIN_KEY) ?? "null") as { r: Explain } | null;
+    const n = name.toLowerCase().replace(/[“”"]/g, "").trim();
+    if (!v?.r || n.length < 4) return [];
+    return (good ? v.r.wins : v.r.flops).filter((w) => `${w.title} ${w.detail} ${w.evidence ?? ""}`.toLowerCase().replace(/[“”"]/g, "").includes(n)).slice(0, 2);
+  } catch { return []; }
+}
+function WhyPop({ r, an, good, sub, isC, up }: { r: CM | Group; an: Analysis; good: boolean; sub: string; isC: boolean; up: boolean }) {
+  const name = "c" in r ? r.c.name : r.name;
+  const why = useMemo(() => whyOf(r, an, good), [r, an, good]);
+  const ai = useMemo(() => aiAbout(name, good), [name, good]);
+  const vs = r.idx >= 100 ? `${(r.idx / 100).toFixed(1)}× your average` : `${100 - r.idx}% below your average`;
+  return (
+    <div className={`cks-why-pop ${good ? "is-good" : "is-bad"} ${up ? "is-above" : ""}`} role="tooltip">
+      <header><i>{good ? I.up : I.down}</i><span><b>{good ? "Why it works" : "Why it flops"}</b><small>{sub}</small></span><em>{vs}</em></header>
+      <ul>{why.map((w, i) => <li key={i} className={`t-${w.tone}`} style={stag(i)}><i>{w.tone === "up" ? I.check : w.tone === "down" ? I.warn : I.arrow}</i><span>{w.t}</span>{w.v && <u>{w.v}</u>}</li>)}</ul>
+      {ai.length > 0 && <div className="cks-why-ai"><small>{I.spark}Clickstein AI</small>{ai.map((a, i) => <p key={i}><b>{a.title}</b> {a.detail}</p>)}</div>}
+      {isC && <footer>{I.arrow}Click to open the campaign</footer>}
+    </div>
+  );
+}
+
 function Leader({ x, an, board }: { x: BrainCtx; an: Analysis; board: Board }) {
   const listBy = useMemo(() => new Map(x.lists.map((l) => [l.id, l.name])), [x.lists]);
+  const [hov, setHov] = useState<string | null>(null);
   const rows: (CM | Group)[] = board === "campaigns" ? an.cms : board === "templates" ? an.templates : board === "audiences" ? an.audiences : an.senders;
   const ok = rows.filter((r) => r.deliv >= (board === "campaigns" ? 15 : 40));
   const sorted = [...ok].sort((a, b) => b.idx - a.idx);
   const top = sorted.slice(0, 5), flop = sorted.length > 5 ? [...sorted.slice(5)].sort((a, b) => flopScore(a) - flopScore(b)).slice(0, 5) : [];
-  const line = (r: CM | Group, i: number) => {
+  const line = (good: boolean) => (r: CM | Group, i: number, all: (CM | Group)[]) => {
     const isC = "c" in r;
+    const id = isC ? r.c.id : r.id;
     const name = isC ? r.c.name : r.name;
     const sub = isC ? `${fmtD(r.c.started_at!)} · ${listBy.get(r.c.list_id ?? "") ?? "—"}` : `${r.n === 1 ? "1 campaign" : `${r.n} campaigns`} · ${fmtN(r.deliv)} e-mails`;
+    const k = `${good ? "g" : "b"}:${id}`;
     return (
-      <button key={isC ? r.c.id : r.id} type="button" className={`cks-lr ${isC ? "is-link" : ""}`} style={stag(i)} onClick={() => isC && x.openCampaign(r.c.id)} disabled={!isC}>
-        <Ring v={r.idx} />
-        <span className="cks-lr-t"><b title={name}>{name}</b><small title={sub}>{sub}</small><Chips flags={r.flags} /></span>
-        <span className="cks-lr-m"><Rate k="open" v={r.open} /><Rate k="click" v={r.click} /><Rate k="reply" v={r.reply} /></span>
-        {isC && <i className="cks-lr-go">{I.arrow}</i>}
-      </button>
+      <div key={id} className={`cks-lr-w ${hov === k ? "is-hov" : ""}`} onMouseEnter={() => setHov(k)} onMouseLeave={() => setHov((h) => (h === k ? null : h))} onFocus={() => setHov(k)} onBlur={() => setHov((h) => (h === k ? null : h))}>
+        <button type="button" className={`cks-lr ${isC ? "is-link" : ""}`} style={stag(i)} onClick={() => isC && x.openCampaign(r.c.id)} aria-disabled={!isC}>
+          <Ring v={r.idx} />
+          <span className="cks-lr-t"><b>{name}</b></span>
+          <span className="cks-lr-m"><Rate k="open" v={r.open} /><Rate k="click" v={r.click} /><Rate k="reply" v={r.reply} /></span>
+          {isC && <i className="cks-lr-go">{I.arrow}</i>}
+        </button>
+        {hov === k && <WhyPop r={r} an={an} good={good} sub={sub} isC={isC} up={i >= 2 && i >= all.length - 3} />}
+      </div>
     );
   };
   if (!ok.length) return <p className="cks-mute cks-pad">Not enough sent e-mails to rank yet.</p>;
   return (
     <div className="cks-lb">
-      <div className="cks-lb-col is-good"><h4>{I.up}Winners</h4>{top.map(line)}</div>
-      <div className="cks-lb-col is-bad"><h4>{I.down}Flops</h4>{flop.length ? flop.map(line) : <p className="cks-mute">Too few to call any a flop.</p>}</div>
+      <div className="cks-lb-col is-good"><h4>{I.up}Winners<small>Hover one to see why it works</small></h4>{top.map(line(true))}</div>
+      <div className="cks-lb-col is-bad"><h4>{I.down}Flops<small>Hover one to see why it flops</small></h4>{flop.length ? flop.map(line(false)) : <p className="cks-mute">Too few to call any a flop.</p>}</div>
     </div>
   );
 }
