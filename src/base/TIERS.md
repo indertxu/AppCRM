@@ -225,6 +225,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 10:15 · Base · Clickstein: shadows no longer cut, small refinements
+- files: src/base/pages/growth/campaigns/brain/Clickstein.css (CSS only)
+- The hub body (`.mkh-body.is-fixed`) clipped Clickstein's edges: now `overflow: visible` when it holds Clickstein (`:has(> .cks)`), and Clickstein's own scroll box is 24px wider each side and 12px taller at the top (negative margin + padding), so shadows, the hover lift and the lime card's tilt show whole.
+- Refinements: trend volume bars tinted green (were grey blocks); raised filter keys (Role / Sector…, active one lime); "Who responds" spreads its rows over the card's height; A/B tests stretch to the full width; the "Avoid …" icon on the lime card is a small raised badge.
+
 ### 2026-12-03 10:05 · Base · Clickstein: depth layer (more 3D, more relief), same layout
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css
 - One "depth" block at the end of the CSS, layout untouched:

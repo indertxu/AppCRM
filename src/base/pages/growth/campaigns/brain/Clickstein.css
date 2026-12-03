@@ -1,7 +1,7 @@
 /* BASE · Marketing › E-mail › Clickstein (brain/Clickstein.tsx) — v3: bento, light, airy, animated */
 .cks { --cks-up: #0c875f; --cks-down: #d0483b; --cks-up-soft: #e6f6ee; --cks-down-soft: #fdeeec; --cks-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --cks-r: 28px; --cks-sh: 0 1px 2px rgba(16, 26, 21, 0.04), 0 14px 34px -24px rgba(16, 26, 21, 0.28); --cks-sh-h: 0 1px 2px rgba(16, 26, 21, 0.05), 0 22px 44px -26px rgba(16, 26, 21, 0.38);
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; margin: 0 -10px; padding: 4px 10px 36px;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; margin: -12px -24px 0; padding: 12px 24px 48px;
   font-family: "Inter", system-ui, sans-serif; color: var(--m-ink); }
 .cks-in { display: flex; flex-direction: column; gap: 18px; width: 100%; }
 .cks svg { width: 1em; height: 1em; flex: none; }
@@ -92,8 +92,8 @@
 .cks-trend { position: relative; flex: 1 1 auto; min-height: 224px; cursor: crosshair; }
 .cks .cks-trend > svg { position: absolute; top: 8px; left: 22px; display: block; width: auto; height: auto; overflow: visible; }
 .cks-trend-grid { stroke: #eef1ef; stroke-width: 1; stroke-dasharray: 4 6; vector-effect: non-scaling-stroke; }
-.cks-trend-bar { fill: #f0f3f1; transform-origin: bottom; transform-box: fill-box; animation: cks-grow-y 0.7s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 40ms + 200ms); transition: fill 0.2s; }
-.cks-trend-bar.is-on { fill: #dff3a4; }
+.cks-trend-bar { fill: rgba(31, 185, 138, 0.1); transform-origin: bottom; transform-box: fill-box; animation: cks-grow-y 0.7s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 40ms + 200ms); transition: fill 0.2s; }
+.cks-trend-bar.is-on { fill: rgba(31, 185, 138, 0.28); }
 .cks-trend-a { fill: url(#cks-tg); animation: cks-fade 0.8s ease 0.6s both; }
 .cks-trend-l { fill: none; stroke: #0c875f; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; animation: cks-draw 1.4s var(--cks-ease) 0.2s both; }
 .cks-trend-x { stroke: var(--m-ink); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; opacity: 0.4; }
@@ -136,7 +136,7 @@
 .cks-best-hours u { display: block; height: 100%; border-radius: 4px; background: var(--m-ink); transition: width 1s var(--cks-ease); }
 .cks-best-hours em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
 .cks-best-worst { position: relative; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; font-weight: 600; }
-.cks-best-worst svg { padding: 3px; border-radius: 50%; background: rgba(208, 72, 59, 0.15); color: #a3291c; }
+.cks-best-worst svg { width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: linear-gradient(180deg, #fff, #fde9e6); color: #b8382a; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(208, 72, 59, 0.15), 0 3px 6px -3px rgba(160, 40, 20, 0.45); }
 
 /* why they win / flop (AI) */
 .cks-ask { border: 1.5px solid transparent; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(110deg, #e2f7a0, #1fb98a 30%, #a8e2ff 55%, #e2f7a0 80%, #1fb98a) border-box; background-size: 100% 100%, 300% 100%; animation: cks-rise 0.6s var(--cks-ease) both, cks-border 10s linear infinite; animation-delay: 150ms, 0s; overflow: hidden; }
@@ -244,7 +244,7 @@
 .cks-lr:hover .cks-chip.is-info, .cks-lr:hover .cks-chip.is-more { background: #fff; }
 
 /* A/B */
-.cks-ab-b { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; padding: 0 18px 18px; }
+.cks-ab-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; padding: 0 18px 18px; }
 .cks-ab-r { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; border-radius: 20px; background: var(--m-soft); animation: cks-fade 0.4s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 60ms + 200ms); }
 .cks-ab-top { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
 .cks-ab-what { margin: 0; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--m-ink2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -446,6 +446,8 @@
   .cks-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cks-bigs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* the hub's body clips its children; let Clickstein's own (wider) scroll box show the shadows and the lift whole */
+.mkh-body.is-fixed:has(> .cks) { overflow: visible; }
 /* ═══════════ depth: relief, light and layers (same layout, more 3D) ═══════════ */
 .cks { --d-hi: inset 0 1px 0 rgba(255, 255, 255, 0.95); --d-lo: inset 0 -1px 0 rgba(16, 26, 21, 0.05);
   --d-sh: 0 0 0 1px rgba(16, 26, 21, 0.045), 0 1px 1px rgba(16, 26, 21, 0.04), 0 4px 8px -4px rgba(16, 26, 21, 0.08), 0 18px 34px -18px rgba(16, 26, 21, 0.22), 0 46px 70px -46px rgba(16, 26, 21, 0.28);
@@ -502,6 +504,12 @@
 /* trend: the line sits above its shadow */
 .cks-trend-l { filter: drop-shadow(0 6px 6px rgba(12, 135, 95, 0.25)); }
 .cks-trend-p { filter: drop-shadow(0 2px 2px rgba(16, 26, 21, 0.2)); }
+/* filters: little raised keys */
+.cks-dims button { background: linear-gradient(180deg, #fff, #f6f8f7); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.08), 0 2px 4px -2px rgba(16, 26, 21, 0.16); }
+.cks-dims button:hover { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.12), 0 6px 10px -6px rgba(16, 26, 21, 0.3); }
+.cks-dims button.is-on { background: linear-gradient(180deg, #e6fa8c, #c9ec4c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(35, 48, 6, 0.12), 0 0 0 1px rgba(110, 140, 10, 0.2), 0 6px 12px -6px rgba(110, 140, 10, 0.7); }
+/* lists use the room their card has (the card beside it may be taller) */
+.cks-segs .cks-sg { flex: 1 1 auto; align-content: space-around; }
 /* the AI card: a glowing edge */
 .cks-ask { box-shadow: var(--d-hi), 0 0 0 1px rgba(31, 185, 138, 0.06), 0 24px 44px -26px rgba(12, 135, 95, 0.45), 0 50px 80px -50px rgba(16, 26, 21, 0.3); }
 
