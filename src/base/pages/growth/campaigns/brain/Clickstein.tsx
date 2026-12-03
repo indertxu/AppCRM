@@ -621,6 +621,7 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
   const [err, setErr] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [asked, setAsked] = useState<{ brief: string; make: Make; learn: boolean } | null>(null);
+  const [picked, setPicked] = useState(false);
   const catalog = useMemo(() => catalogOf(x.w?.contacts ?? [], x.w?.companies ?? []), [x.w]);
   const senders = useMemo(() => [...new Set([x.me.email, ...(x.conn?.mail ?? []).map((m) => m.email ?? ""), ...x.campaigns.map((c) => c.from_mailbox ?? "")].map((s) => s.trim().toLowerCase()).filter(Boolean))].slice(0, 12), [x]);
   const go = async (b = brief, m = make, l = learn) => {
@@ -642,50 +643,96 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
     setAsked({ brief: b.trim(), make: m, learn: l });
     setPlan(out.plan as Plan);
   };
-  const ideas = !plan && !busy;
-  const ICO: Record<Make, React.ReactNode> = { campaign: I.mail, template: I.tpl, audience: I.people };
+  const step = plan || busy ? 3 : picked ? 2 : 1;
+  const restart = () => { setPlan(null); setAsked(null); setErr(null); setBrief(""); setPicked(false); };
+  const KINDS: [Make, React.ReactNode, string, string, string[]][] = [
+    ["campaign", I.mail, "A full campaign", "Clickwise writes the e-mail, picks who gets it, chooses the day and time and adds the follow-up.", ["E-mail", "Audience", "Day and time", "Follow-up"]],
+    ["template", I.tpl, "Just the e-mail", "A ready-to-use e-mail template, written for your idea.", ["E-mail"]],
+    ["audience", I.people, "Just who to reach", "A list of contacts from your CRM that fits your idea.", ["Audience"]],
+  ];
+  const kind = KINDS.find((k) => k[0] === make)!;
+  const ideas = EXAMPLES.filter((e) => e.make === make);
   return (
     <div className="cks-create">
-      <div className="cks-row">
-        <section className="cks-card cks-prompt">
-          <header className="cks-h">
-            <span className="cks-h-ico is-lime">{I.wand}</span>
-            <div className="cks-h-t"><b>What do you want to send?</b><em>Describe it in one line. Clickwise builds the template, picks the audience, sets the day and time and adds the follow-up — all as drafts you check before anything goes out.</em></div>
-          </header>
-          <div className="cks-pbody">
-            <div className="cks-makes" role="radiogroup">
-              {([["campaign", "Full campaign", "template + audience + timing + follow-up"], ["template", "Template", "just the e-mail"], ["audience", "Audience", "just who to reach"]] as [Make, string, string][]).map(([k, l, sub]) => (
-                <button key={k} type="button" role="radio" aria-checked={make === k} className={make === k ? "is-on" : ""} onClick={() => setMake(k)}>{ICO[k]}<span><b>{l}</b><small>{sub}</small></span></button>
-              ))}
-            </div>
-            <div className={`cks-box ${busy ? "is-busy" : ""}`}>
-              <textarea className="cks-ta" value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} maxLength={1200}
-                placeholder={make === "audience" ? "e.g. Finance leaders at industrial companies in Madrid and Barcelona" : make === "template" ? "e.g. A friendly reminder that our e-invoicing webinar starts tomorrow" : "e.g. Invite CFOs in healthcare to a 30-minute demo of our Power BI reports"}
-                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void go(); }} />
-              <div className="cks-box-f">
-                <button type="button" className={`cks-learn ${learn ? "is-on" : ""}`} onClick={() => setLearn(!learn)} aria-pressed={learn} disabled={!an.ok}
-                  title={an.ok ? "Use what worked and what flopped in your own campaigns" : "Needs at least three sent campaigns"}>
-                  <i className="cks-sw" /><span><b>Learn from my history</b><small>{an.ok && learn ? `${fmtN(an.cms.length)} campaigns, best day and time, what flopped` : "Best practice only"}</small></span>
-                </button>
-                <span className="cks-kbd" title="Ctrl / ⌘ + Enter">⌘ ↵</span>
-                <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={busy || !brief.trim()}>{busy ? <i className="cks-spin" /> : I.spark}<span>{busy ? "Clickwise is thinking…" : "Make it"}</span></button>
-              </div>
-            </div>
-            {ideas && (
-              <div className="cks-ideas">
-                <small>Ideas to start from</small>
-                <div>{EXAMPLES.map((e, i) => <button key={e.text} type="button" style={stag(i)} className={brief === e.text ? "is-on" : ""} onClick={() => { setMake(e.make); setBrief(e.text); }}><i>{ICO[e.make]}</i><span>{e.text}</span></button>)}</div>
-              </div>
-            )}
-            {err && <p className="cks-err">{err}</p>}
+      <Stepper step={step} done={false} onStep={(n) => { if (busy) return; if (n === 1) { setPlan(null); setPicked(false); } else if (n === 2) { setPlan(null); setPicked(true); } }} />
+
+      {step === 1 && (
+        <section className="cks-card cks-pick">
+          <header className="cks-pick-h"><b>What do you want to create?</b><em>Choose one — you can change it later. Nothing is sent: everything is saved as drafts you check first.</em></header>
+          <div className="cks-kinds">
+            {KINDS.map(([k, ico, t, d, has], i) => (
+              <button key={k} type="button" className={`cks-kind ${k === "campaign" ? "is-rec" : ""}`} style={stag(i)} onClick={() => { setMake(k); setPicked(true); }}>
+                {k === "campaign" && <span className="cks-kind-rec">Recommended</span>}
+                <i>{ico}</i>
+                <b>{t}</b>
+                <small>{d}</small>
+                <span className="cks-kind-has">{has.map((h) => <u key={h}>{I.check}{h}</u>)}</span>
+                <em>Choose{I.arrow}</em>
+              </button>
+            ))}
           </div>
         </section>
-        <KnowCard an={an} learn={learn && an.ok} />
-      </div>
-      {ideas && <HowItWorks make={make} />}
+      )}
+
+      {step === 2 && (
+        <div className="cks-row">
+          <section className="cks-card cks-idea">
+            <header className="cks-idea-h">
+              <span className="cks-idea-k"><i>{kind[1]}</i>{kind[2]}</span>
+              <button type="button" className="cks-link" onClick={() => setPicked(false)}>Change</button>
+            </header>
+            <div className="cks-idea-b">
+              <label htmlFor="cks-brief"><b>Tell Clickwise your idea</b><em>One or two lines is enough: who it is for and what you want them to do.</em></label>
+              <div className="cks-box">
+                <textarea id="cks-brief" className="cks-ta" value={brief} onChange={(e) => setBrief(e.target.value)} rows={4} maxLength={1200} autoFocus
+                  placeholder={make === "audience" ? "e.g. Finance leaders at industrial companies in Madrid and Barcelona" : make === "template" ? "e.g. A friendly reminder that our e-invoicing webinar starts tomorrow" : "e.g. Invite CFOs in healthcare to a 30-minute demo of our Power BI reports"}
+                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void go(); }} />
+              </div>
+              {ideas.length > 0 && (
+                <div className="cks-ideas"><small>Or start from an idea</small>
+                  <div>{ideas.map((e, i) => <button key={e.text} type="button" style={stag(i)} className={brief === e.text ? "is-on" : ""} onClick={() => setBrief(e.text)}><i>{kind[1]}</i><span>{e.text}</span></button>)}</div>
+                </div>
+              )}
+              {err && <p className="cks-err">{err}</p>}
+            </div>
+            <footer className="cks-idea-f">
+              <button type="button" className={`cks-learn ${learn ? "is-on" : ""}`} onClick={() => setLearn(!learn)} aria-pressed={learn} disabled={!an.ok}
+                title={an.ok ? "Use what worked and what flopped in your own campaigns" : "Needs at least three sent campaigns"}>
+                <i className="cks-sw" /><span><b>Learn from my history</b><small>{an.ok && learn ? `${fmtN(an.cms.length)} campaigns, best day and time, what flopped` : "Best practice only"}</small></span>
+              </button>
+              <button type="button" className="cks-btn is-ghost" onClick={() => setPicked(false)}>Back</button>
+              <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={!brief.trim()}>{I.spark}<span>Make it</span></button>
+            </footer>
+          </section>
+          <KnowCard an={an} learn={learn && an.ok} />
+        </div>
+      )}
+
       {busy && <Thinking make={make} learn={learn && an.ok} />}
-      {plan && asked && <PlanView key={JSON.stringify(plan).length} x={x} plan={plan} make={asked.make} brief={asked.brief} tpls={tpls} again={() => go(asked.brief, asked.make, asked.learn)} onTemplates={onTemplates} />}
+      {plan && asked && (
+        <>
+          <PlanView key={JSON.stringify(plan).length} x={x} plan={plan} make={asked.make} brief={asked.brief} tpls={tpls} again={() => go(asked.brief, asked.make, asked.learn)} onTemplates={onTemplates} />
+          <button type="button" className="cks-link cks-restart" onClick={restart}>{I.refresh}Start something new</button>
+        </>
+      )}
     </div>
+  );
+}
+
+/** where you are: what to create → your idea → review and save */
+function Stepper({ step, onStep }: { step: number; done: boolean; onStep: (n: number) => void }) {
+  const xs = ["What to create", "Your idea", "Review and save"];
+  return (
+    <nav className="cks-card cks-stepper" aria-label="Steps">
+      {xs.map((t, i) => {
+        const n = i + 1, st = n < step ? "is-done" : n === step ? "is-on" : "";
+        return (
+          <button key={t} type="button" className={`cks-step ${st}`} onClick={() => n < step && onStep(n)} disabled={n >= step} aria-current={n === step ? "step" : undefined}>
+            <i>{n < step ? I.check : n}</i><span><small>{`Step ${n}`}</small><b>{t}</b></span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -720,22 +767,6 @@ function KnowCard({ an, learn }: { an: Analysis; learn: boolean }) {
         ))}</ul>
       ) : <p className="cks-know-none">Once a few campaigns have gone out, Clickwise learns your best moments, the people who answer and what gets opened here.</p>}
       <p className="cks-know-f">{I.check}A mix of what many campaigns have in common — never a copy of one</p>
-    </section>
-  );
-}
-
-function HowItWorks({ make }: { make: Make }) {
-  const all: [Make[], React.ReactNode, string, string][] = [
-    [["campaign", "template"], I.tpl, "The e-mail", "Written for the brief, with the subject style that opens best for you"],
-    [["campaign", "audience"], I.people, "The audience", "A dynamic list from your CRM, with how many match today"],
-    [["campaign"], I.clock, "The moment", "The day and hour your contacts open most"],
-    [["campaign"], I.flow, "The follow-up", "A workflow that replies in the same thread and gives you a task when someone answers"],
-  ];
-  const xs = all.filter(([m]) => m.includes(make));
-  return (
-    <section className="cks-card cks-how">
-      <div className="cks-how-l"><b>What you get</b><small>{I.check}Nothing is sent — everything is saved as drafts you check first</small></div>
-      <ol>{xs.map(([, ico, t, d], i) => <li key={t} style={stag(i)}><u>{i + 1}</u><i>{ico}</i><span><b>{t}</b><small>{d}</small></span></li>)}</ol>
     </section>
   );
 }

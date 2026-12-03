@@ -225,6 +225,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 11:25 · Base · Clickwise › Create is a 3-step guide
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+15)
+- A stepper on top: 1 What to create → 2 Your idea → 3 Review and save (done steps get a check and can be clicked to go back).
+- Step 1: three big cards (A full campaign — recommended · Just the e-mail · Just who to reach), each says what it makes and what it includes; one click moves on.
+- Step 2: the chosen type (with "Change"), "Tell Clickwise your idea" with a big box, the ideas for that type only, then Learn from my history · Back · Make it. Beside it, the lime "What Clickwise will use" (patterns), same height.
+- Step 3: the live steps while it thinks, then the plan as before; "Start something new" under it.
+- "What you get" strip removed (each type's card says it now).
+
 ### 2026-12-03 11:10 · Base · Clickwise learns from patterns, never from one example
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; supabase/functions/ai-gateway/index.ts (mk_brain plan prompt); i18n en/es (+7)
 - Create › "What Clickwise will use" no longer names one best audience / one best template. It shows mixes: When (the 3 best day-and-hour slots with enough e-mails), Who answers (top roles + sectors above average), What gets opened (up to 3 traits that lift opens across ≥3 campaigns), What it will avoid (up to 3 that cost opens) — each with its range and how much backs it, and "A mix of what many campaigns have in common — never a copy of one".
