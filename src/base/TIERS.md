@@ -225,6 +225,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 10:40 · Base · Clickstein renamed Clickwise (user-facing)
+- files: src/base/pages/growth/campaigns/MarketingHub.tsx (E-mail drop-down label), brain/Clickstein.tsx (every visible text, the "Clickwise AI" label, the folder of the drafts it creates and the brief note); i18n en/es: a Clickwise twin for each Clickstein entry (+13; the old ones stay, unused).
+- Code names stay (file brain/Clickstein.tsx, component Clickstein, cks- classes, emView "brain") — nothing the user sees. Lists / workflows created earlier keep the folder "Clickstein".
+
 ### 2026-12-03 10:30 · Base · Clickstein › Winners and flops: name + numbers, the why on hover
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+15)
 - Each row now shows only the ring, the name and open / click / reply (sub-line and chips gone; `Chips` removed).

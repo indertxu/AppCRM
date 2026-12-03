@@ -1,8 +1,8 @@
 /* =====================================================================
-   BASE · Marketing › E-mail › Clickstein — the marketing brain (2026-12-03).
+   BASE · Marketing › E-mail › Clickwise — the marketing brain (2026-12-03).
    Insights: what worked and what flopped, measured by the app (brainEngine, no tokens) — leaderboards of
    campaigns / templates / audiences / senders with reasons, the drivers, the send-time grid, A/B tests, who
-   responds, workflows — and "Ask Clickstein why": the AI reads that summary and explains (ai-gateway mk_brain).
+   responds, workflows — and "Ask Clickwise why": the AI reads that summary and explains (ai-gateway mk_brain).
    Create: one box ("a campaign to …"), with or without what the history taught → a plan (template, audience,
    campaign, follow-up workflow) the app creates as drafts. Nothing is sent from here.
    ===================================================================== */
@@ -17,7 +17,7 @@ import {
 } from "./brainEngine";
 import "./Clickstein.css";
 
-/** What Clickstein reads from Marketing (the hub's context has all of it). */
+/** What Clickwise reads from Marketing (the hub's context has all of it). */
 export interface BrainCtx {
   campaigns: BCampaign[]; lists: BList[]; agg: { by: Map<string, BAgg> };
   w: { contacts: any[]; companies: any[] } | null; eng: { evaluate: (entity: any, def: any) => any[] } | null;
@@ -164,7 +164,7 @@ function Skeleton() {
 /* ═════════════════════════════ Insights ═════════════════════════════ */
 function InsightsView({ x, an, ins, insErr, tplN, onCreate }: { x: BrainCtx; an: Analysis; ins: Insights | null; insErr: string | null; tplN: number; onCreate: () => void }) {
   if (!an.ok) return (
-    <div className="cks-empty is-big">{I.brain}<b>Not enough history yet</b><span>Clickstein learns from sent campaigns. Once three or more have gone out, it shows what works.</span>
+    <div className="cks-empty is-big">{I.brain}<b>Not enough history yet</b><span>Clickwise learns from sent campaigns. Once three or more have gone out, it shows what works.</span>
       <button type="button" className="cks-btn is-main" onClick={onCreate}>{I.wand}Plan a campaign anyway</button></div>
   );
   return (
@@ -211,7 +211,7 @@ function Hero({ an, tplN, listN }: { an: Analysis; tplN: number; listN: number }
   return (
     <section className="cks-card cks-hero" style={stag(0)}>
       <header className="cks-hero-h">
-        <span className="cks-brand"><i>{I.brain}</i><b>Clickstein</b></span>
+        <span className="cks-brand"><i>{I.brain}</i><b>Clickwise</b></span>
         <h2>How your e-mail is doing</h2>
         <span className="cks-hero-meta">{`${fmtN(an.cms.length)} campaigns · ${fmtN(delivered)} e-mails · ${fmtN(tplN)} templates · ${fmtN(listN)} audiences`}</span>
       </header>
@@ -430,7 +430,7 @@ function Board({ x, an }: { x: BrainCtx; an: Analysis }) {
     </section>
   );
 }
-/** Why one campaign, template, audience or sender works or flops — what Clickstein measured, plus the AI's words when it named it. */
+/** Why one campaign, template, audience or sender works or flops — what Clickwise measured, plus the AI's words when it named it. */
 interface WhyR { t: string; v?: string; tone: "up" | "down" | "info" }
 const MET: [Metric, string][] = [["open", "Opens"], ["click", "Clicks"], ["reply", "Replies"]];
 function whyOf(r: CM | Group, an: Analysis, good: boolean): WhyR[] {
@@ -470,7 +470,7 @@ function WhyPop({ r, an, good, sub, isC, up }: { r: CM | Group; an: Analysis; go
     <div className={`cks-why-pop ${good ? "is-good" : "is-bad"} ${up ? "is-above" : ""}`} role="tooltip">
       <header><i>{good ? I.up : I.down}</i><span><b>{good ? "Why it works" : "Why it flops"}</b><small>{sub}</small></span><em>{vs}</em></header>
       <ul>{why.map((w, i) => <li key={i} className={`t-${w.tone}`} style={stag(i)}><i>{w.tone === "up" ? I.check : w.tone === "down" ? I.warn : I.arrow}</i><span>{w.t}</span>{w.v && <u>{w.v}</u>}</li>)}</ul>
-      {ai.length > 0 && <div className="cks-why-ai"><small>{I.spark}Clickstein AI</small>{ai.map((a, i) => <p key={i}><b>{a.title}</b> {a.detail}</p>)}</div>}
+      {ai.length > 0 && <div className="cks-why-ai"><small>{I.spark}Clickwise AI</small>{ai.map((a, i) => <p key={i}><b>{a.title}</b> {a.detail}</p>)}</div>}
       {isC && <footer>{I.arrow}Click to open the campaign</footer>}
     </div>
   );
@@ -647,7 +647,7 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
       <section className="cks-card cks-prompt">
         <div className="cks-prompt-h">
           <span className="cks-h-ico is-lime">{I.wand}</span>
-          <div><b>What do you want to send?</b><em>Describe it in one line. Clickstein builds the template, picks the audience, sets the day and time and adds the follow-up — all as drafts you check before anything goes out.</em></div>
+          <div><b>What do you want to send?</b><em>Describe it in one line. Clickwise builds the template, picks the audience, sets the day and time and adds the follow-up — all as drafts you check before anything goes out.</em></div>
         </div>
         <div className="cks-makes" role="radiogroup">
           {([["campaign", I.mail, "Full campaign", "template + audience + timing + follow-up"], ["template", I.tpl, "Template", "just the e-mail"], ["audience", I.people, "Audience", "just who to reach"]] as [Make, React.ReactNode, string, string][]).map(([k, ico, l, s]) => (
@@ -662,7 +662,7 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
             title={an.ok ? "Use what worked and what flopped in your own campaigns" : "Needs at least three sent campaigns"}>
             <i className="cks-sw" /><span><b>Learn from my history</b><small>{an.ok && learn ? `${fmtN(an.cms.length)} campaigns, best day and time, what flopped` : "Best practice only"}</small></span>
           </button>
-          <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={busy || !brief.trim()}>{busy ? <i className="cks-spin" /> : I.spark}<span>{busy ? "Clickstein is thinking…" : "Make it"}</span></button>
+          <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={busy || !brief.trim()}>{busy ? <i className="cks-spin" /> : I.spark}<span>{busy ? "Clickwise is thinking…" : "Make it"}</span></button>
         </div>
         {!plan && !busy && (
           <div className="cks-ex">
@@ -716,7 +716,7 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
       if (a && make !== "template") {
         if (a.mode === "reuse" && reuseList) listId = reuseList.id;
         else {
-          const { data, error } = await supabase.from("marketing_lists").insert({ name: a.name || plan.title, description: a.description || `Made by Clickstein: ${brief}`.slice(0, 240), entity: a.entity, kind: "dynamic", definition: defOf(a), member_count: count ?? 0, folder: "Clickstein" }).select("id").single();
+          const { data, error } = await supabase.from("marketing_lists").insert({ name: a.name || plan.title, description: a.description || `Made by Clickwise: ${brief}`.slice(0, 240), entity: a.entity, kind: "dynamic", definition: defOf(a), member_count: count ?? 0, folder: "Clickwise" }).select("id").single();
           if (error) throw error;
           listId = data.id;
         }
@@ -724,7 +724,7 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
       }
       // 3 · the campaign, as a draft
       if (make === "campaign" && c) {
-        const when = `Clickstein suggests sending on ${DOW_LONG[DOW.indexOf(c.send_day)] || c.send_day} at ${c.send_time} (Madrid).`;
+        const when = `Clickwise suggests sending on ${DOW_LONG[DOW.indexOf(c.send_day)] || c.send_day} at ${c.send_time} (Madrid).`;
         const { data, error } = await supabase.from("marketing_campaigns").insert({
           status: "draft", name: c.name || plan.title, list_id: listId, from_mailbox: c.sender || x.me.email || null, subject, preheader: pre || null, body_html: body,
           template_id: tplId, template_name: tplId ? tplName : null, tags: [...new Set([...(c.tags ?? []), "clickstein"])], ai_brief: `${brief}\n\n${when}`, track_opens: true, track_clicks: true,
@@ -742,7 +742,7 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
             ids.push(td.id);
           }
           const { data: wd, error: we } = await supabase.from("mk_workflows").insert({
-            name: w.name || `${c.name || plan.title} — follow-up`, status: "draft", folder: "Clickstein", owner_id: x.me.id,
+            name: w.name || `${c.name || plan.title} — follow-up`, status: "draft", folder: "Clickwise", owner_id: x.me.id,
             trigger: { kind: "campaign", campaign_id: data.id, event: w.trigger ?? "not_opened", ...(w.trigger === "not_opened" ? { days: w.days ?? 4 } : {}), backfill: false },
             flow: flowOf(w.steps ?? [], ids),
           }).select("id").single();

@@ -1512,7 +1512,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
       { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
       { k: "workflows", ico: MhIco.flow, label: "Workflows", hint: "Steps that start by themselves after an e-mail, a post or a form", count: flowsOn || undefined, on: tab === "workflows", pick: () => go("workflows") },
       // BASE: the marketing brain (brain/Clickstein.tsx)
-      { k: "brain", ico: MhIco.spark, label: "Clickstein", hint: "AI: why campaigns win or flop — and your next campaign, built from what worked", on: tab === "email" && emView === "brain", pick: () => { setEmView("brain"); go("email"); } },
+      { k: "brain", ico: MhIco.spark, label: "Clickwise", hint: "AI: why campaigns win or flop — and your next campaign, built from what worked", on: tab === "email" && emView === "brain", pick: () => { setEmView("brain"); go("email"); } },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
       { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
