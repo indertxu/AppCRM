@@ -223,6 +223,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 · Base · Clickstein v2 — scrolls, one top bar, light and animated
+- Asked: the page didn't scroll (couldn't see it all); two KPI bars (the Clickstein hero + the KPIs) should be one centred bar; less dark, more modern, reactive, animated.
+- files: src/base/pages/growth/campaigns/brain/{Clickstein.tsx, Clickstein.css}; i18n en/es (+10).
+- Scroll: .cks is its own scroll area (the hub body is fixed-height, overflow hidden); content centred, max 1480 px.
+- One top bar: brand (lime icon floating with a sheen, gradient wordmark, tagline) + six stats (open rate with 12-month sparkline drawn in and the 3-month change, click, reply, bounces · unsubscribes, best time, learned from N campaigns · e-mails · templates · audiences); numbers count up.
+- Light everywhere: the AI card is white with an animated gradient border and a drifting glow; quick read (measured) now 6 tiles incl. best audience / best template; results in mint / rose / lime panels.
+- Reactive: sliding-pill tabs; Opens | Clicks | Replies switch on the drivers, the send-time heatmap and who responds; heatmap hover highlights its day and hour and shows the numbers below; who responds has dimension chips; leaderboard rows lift, link rows open the campaign, index bars grow; engagement as one animated stacked bar; skeleton while loading; staggered entrances, bars grow from 0; prefers-reduced-motion respected.
+
 ### 2026-12-03 · Base · Marketing › E-mail › Clickstein — the marketing brain (AI)
 - Asked: an AI entry in the E-mail drop-down (Campaigns / Templates / Audiences / Workflows) with a playful name; analyse which campaigns, templates and audiences work and WHY they win or flop; generate templates, audiences and campaigns (+ workflow) from one box, with or without learning from the history.
 - Name: **Clickstein** (the Einstein of clicks). E-mail drop-down › "Clickstein" (emView "brain", kept in sessionStorage). Bar: Insights | Create.
