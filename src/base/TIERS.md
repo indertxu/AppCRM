@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **180** (179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **181** (180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -224,6 +224,13 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-12-03 · Base · Clickstein v4 — simple, always pointing to the next campaign, and a memory that improves
+- Asked: too much information — make it simple (what's going well / badly); always recommend using the AI for the next campaign; analysis must be incremental: each new analysis improves the last one with the new information, never from zero.
+- files: src/base/pages/growth/campaigns/brain/{Clickstein.tsx, Clickstein.css}; NEW src/base/sql/180_base_mk_brain_notes.sql (applied); supabase/functions/ai-gateway/index.ts (mk_brain: "previous" + "since" → update + changes[]; plans read "knowledge") — DEPLOY ai-gateway; i18n en/es (+39).
+- Insights is now: the numbers + trend | "Your next campaign" (lime, always there: the AI's latest first advice, or a measured suggestion — best template × best audience × best moment; "Build it with AI" opens Create and makes the plan at once, "Something else") · "What's working" / "What's not working" (4 plain sentences each, measured) · "What Clickstein has learned" · "See the details" (folded: winners and flops, best time, who responds, drivers, A/B, people).
+- Memory (mk_brain_notes, RLS per company): "Study my e-mail" the first time; afterwards "Update with N new campaigns" sends the previous analysis + only the campaigns since (basis.last_at) → the AI keeps / revises / drops / adds and lists the changes (Confirmed / New / Revised / Dropped badges), version stepper v1 → v2…; "Up to date" when nothing new. Each "What to do next" has "Build it". Create sends the latest analysis as knowledge when "Learn from my history" is on. localStorage cache of v1–v3 is gone.
+- Tabs: the active tab is a dark pill on the button itself (the measured sliding pill drifted after the words were translated).
 
 ### 2026-12-03 09:00 · Enterprise · Audiences reach everyone (Marketing + Customer success)
 - files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/companies/companiesApi.ts, src/components/pages/clients/ClientsPage.tsx, supabase/functions/cs-engine/index.ts
