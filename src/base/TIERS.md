@@ -225,6 +225,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 09:25 · Base · Clickstein back to v3 (user's call)
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css — restored byte-for-byte from d87d764 (v3: full-width bento, big-number hero with 12-month trend, lime best-time card, winners/flops rings, AI explain).
+- v4 (683296f) and v5 (b34c11f) designs dropped, and with them the incremental-memory card. brainEngine, MarketingHub, i18n, SQL 180 and ai-gateway stay as they are (compatible; extra i18n strings are harmless).
+
 ### 2026-12-03 09:30 · Base · Clickstein v5: action centre instead of rates
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+59)
 - Rates (open / click / reply) removed from Clickstein — they live in Overview. The page now leads with what to do:
