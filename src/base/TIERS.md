@@ -225,6 +225,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 09:50 · Base · Clickstein (v3 design): equal-height rows, tabs that fit, cleaner headers
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+1)
+- Layout is now rows, not two free columns: cards side by side always share one height (Hero | Best time · Board | What moves the needle · Who responds | Your people). "Why they win / flop" (grows with the AI answer) and A/B tests (tests laid out side by side) take the full width, so nothing is left half-empty.
+- The hero trend chart fills the room it has (measures its own height).
+- Opens / Clicks / Replies and the other tabs: the active one is drawn on the button itself (CSS), no measured sliding pill — it no longer gets cut or misplaced when the labels are translated.
+- Headers: one style for every card (40px icon, 18px title, subtitle that wraps, hairline under the header); Best time gets a proper title + subtitle; Insights / Create switch icon sized.
+- Smaller fixes: month labels capitalised in any language, "Before 8" no longer wraps, cards adapt to their own width (container queries): rate tiles 4→2 columns and winner/flop rates go under the name on narrower screens.
+
 ### 2026-12-03 09:25 · Base · Clickstein back to v3 (user's call)
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css — restored byte-for-byte from d87d764 (v3: full-width bento, big-number hero with 12-month trend, lime best-time card, winners/flops rings, AI explain).
 - v4 (683296f) and v5 (b34c11f) designs dropped, and with them the incremental-memory card. brainEngine, MarketingHub, i18n, SQL 180 and ai-gateway stay as they are (compatible; extra i18n strings are harmless).

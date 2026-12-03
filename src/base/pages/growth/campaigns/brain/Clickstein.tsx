@@ -146,8 +146,7 @@ export default function Clickstein({ x, onTemplates }: { x: BrainCtx; onTemplate
 function Skeleton() {
   return (
     <div className="cks-bento">
-      <div className="cks-col">{[260, 220, 300].map((h, i) => <div key={i} className="cks-card cks-skel" style={{ height: h, ...stag(i) }}><i /><i /><i /><i /></div>)}</div>
-      <div className="cks-col">{[240, 300].map((h, i) => <div key={i} className="cks-card cks-skel" style={{ height: h, ...stag(i + 1) }}><i /><i /><i /></div>)}</div>
+      {[[420, 420], [300, 300]].map((r, j) => <div key={j} className="cks-row">{r.map((h, i) => <div key={i} className="cks-card cks-skel" style={{ height: h, ...stag(j * 2 + i) }}><i /><i /><i /><i /></div>)}</div>)}
     </div>
   );
 }
@@ -160,33 +159,20 @@ function InsightsView({ x, an, ins, insErr, tplN, onCreate }: { x: BrainCtx; an:
   );
   return (
     <div className="cks-bento">
-      <div className="cks-col">
-        <Hero an={an} tplN={tplN} listN={x.lists.length} />
-        <AskCard x={x} an={an} ins={ins} />
-        <Board x={x} an={an} />
-        <Segments an={an} insErr={insErr} />
-      </div>
-      <div className="cks-col">
-        <BestTime an={an} />
-        <Drivers an={an} />
-        <AbCard an={an} />
-        <Workflows an={an} ins={ins} insErr={insErr} />
-      </div>
+      {/* rows, not columns: the two cards side by side always share one height */}
+      <div className="cks-row"><Hero an={an} tplN={tplN} listN={x.lists.length} /><BestTime an={an} /></div>
+      <AskCard x={x} an={an} ins={ins} />
+      <div className="cks-row"><Board x={x} an={an} /><Drivers an={an} /></div>
+      <div className="cks-row"><Segments an={an} insErr={insErr} /><Workflows an={an} ins={ins} insErr={insErr} /></div>
+      <AbCard an={an} />
     </div>
   );
 }
-/** segmented tabs with a sliding pill */
+/** segmented tabs — the active one is drawn by CSS on the button itself, so it always fits its label (in any language) */
 function Tabs<T extends string>({ value, onChange, items, dark = false }: { value: T; onChange: (v: T) => void; items: [T, string][]; dark?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pill, setPill] = useState<{ l: number; w: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current?.querySelector<HTMLButtonElement>("button.is-on");
-    if (el) setPill({ l: el.offsetLeft, w: el.offsetWidth });
-  }, [value, items.length]);
   return (
-    <div className={`cks-tabs ${dark ? "is-dark" : ""}`} ref={ref}>
-      {pill && <i className="cks-tabs-pill" style={{ transform: `translateX(${pill.l - 4}px)`, width: pill.w }} />}
-      {items.map(([k, l]) => <button key={k} type="button" className={value === k ? "is-on" : ""} onClick={() => onChange(k)}>{l}</button>)}
+    <div className={`cks-tabs ${dark ? "is-dark" : ""}`} role="tablist">
+      {items.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={value === k} className={value === k ? "is-on" : ""} onClick={() => onChange(k)}>{l}</button>)}
     </div>
   );
 }
@@ -233,21 +219,24 @@ function Trend({ months, m }: { months: { k: string; d: number; n: number; open:
   const [hov, setHov] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(900);
+  const [H, setH] = useState(200);
   useLayoutEffect(() => {
+    // the chart fills whatever room the card has (it sits beside the best-time card, same height)
     const el = ref.current; if (!el) return;
-    const ro = new ResizeObserver(() => setW(Math.max(300, el.clientWidth - 44)));
-    ro.observe(el); setW(Math.max(300, el.clientWidth - 44));
+    const fit = () => { setW(Math.max(300, el.clientWidth - 44)); setH(Math.max(180, el.clientHeight - 44)); };
+    const ro = new ResizeObserver(fit);
+    ro.observe(el); fit();
     return () => ro.disconnect();
   }, []);
   if (months.length < 2) return <div ref={ref} />;
-  const H = 200, P = 18;
+  const P = 18;
   const vals = months.map((x) => x[m]);
   const hi = Math.max(...vals) * 1.15 || 0.01;
   const dmax = Math.max(...months.map((x) => x.d)) || 1;
   const X = (i: number) => P + (i / (months.length - 1)) * (W - 2 * P);
   const Y = (v: number) => H - 26 - (v / hi) * (H - 50);
   const line = vals.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
-  const mon = (k: string) => new Date(`${k}-01T12:00:00Z`).toLocaleDateString(loc(), { month: "short" });
+  const mon = (k: string) => { const t = new Date(`${k}-01T12:00:00Z`).toLocaleDateString(loc(), { month: "short" }).replace(/\.$/, ""); return t.charAt(0).toUpperCase() + t.slice(1); };
   const h = hov != null ? months[hov] : null;
   const move = (e: React.MouseEvent) => {
     const r = ref.current!.getBoundingClientRect();
@@ -265,7 +254,7 @@ function Trend({ months, m }: { months: { k: string; d: number; n: number; open:
         {hov != null && <line className="cks-trend-x" x1={X(hov)} x2={X(hov)} y1={10} y2={H - 26} />}
         {vals.map((v, i) => <circle key={i} cx={X(i)} cy={Y(v)} r={hov === i ? 6.5 : 4} className={`cks-trend-p ${hov === i ? "is-on" : ""}`} style={stag(i)} />)}
       </svg>
-      <div className="cks-trend-m" style={{ width: W }}>{months.map((x, i) => <small key={x.k} className={hov === i ? "is-on" : ""} style={{ left: X(i) }}>{mon(x.k)}</small>)}</div>
+      <div className="cks-trend-m" style={{ width: W }}>{months.map((x, i) => <small key={x.k} className={hov === i ? "is-on" : ""} style={{ left: X(i) }} data-m={mon(x.k)} />)}</div>
       {h && hov != null && (
         <div className="cks-trend-tip" style={{ left: X(hov) + 22 }}>
           <b>{new Date(`${h.k}-01T12:00:00Z`).toLocaleDateString(loc(), { month: "long", year: "numeric" })}</b>
@@ -293,7 +282,7 @@ function BestTime({ an }: { an: Analysis }) {
   const worst = [...an.grid].filter((g) => g.n >= 150).sort((a, b) => a.open - b.open)[0];
   return (
     <section className="cks-card cks-best" style={stag(1)}>
-      <header className="cks-best-h"><span>{I.clock}</span><small>Best time to send</small></header>
+      <header className="cks-best-h"><i>{I.clock}</i><span className="cks-h-t"><b>Best time to send</b><em>When your e-mails get opened most</em></span></header>
       <div className="cks-best-big">
         <b>{best ? DOW_LONG[best.dow] : "—"}</b>
         <span>{best ? `${BANDS[best.band].label}h` : ""}</span>

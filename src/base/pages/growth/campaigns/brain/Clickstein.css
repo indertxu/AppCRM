@@ -26,32 +26,32 @@
 .cks-seg-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.08), 0 6px 16px -10px rgba(16, 26, 21, 0.35); transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .cks-seg[data-on="create"] .cks-seg-pill { transform: translateX(100%); }
 .cks-seg button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--m-mute); font-size: 13px; font-weight: 600; cursor: pointer; transition: color 0.25s; }
-.cks-seg button svg { font-size: 15px; transition: color 0.25s, transform 0.3s; }
+.cks-seg button svg { width: 15px; height: 15px; flex: none; transition: color 0.25s, transform 0.3s; }
 .cks-seg button:hover, .cks-seg button.is-on { color: var(--m-ink); }
 .cks-seg button.is-on svg { color: var(--m-green); transform: scale(1.1); }
 
-/* bento: two columns that flow on their own (no stretched, empty cards) */
-.cks-bento { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(340px, 1fr); gap: 18px; align-items: start; }
-.cks-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+/* bento: rows of two — cards side by side always share the same height */
+.cks-bento { display: flex; flex-direction: column; gap: 18px; }
+.cks-row { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(340px, 1fr); gap: 18px; align-items: stretch; }
+.cks-row > .cks-card { min-height: 0; }
 
 /* cards */
 .cks-card { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--cks-r); background: #fff; box-shadow: var(--cks-sh); animation: cks-rise 0.6s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 90ms + 60ms); transition: box-shadow 0.35s; }
 .cks-card:hover { box-shadow: var(--cks-sh-h); }
-.cks-h { display: flex; align-items: center; gap: 12px; padding: 22px 24px 14px; min-width: 0; }
+.cks-h { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; margin: 0 24px 14px; padding: 22px 0 16px; border-bottom: 1px solid rgba(16, 26, 21, 0.07); min-width: 0; }
 .cks-h.is-col { flex-direction: column; align-items: stretch; gap: 14px; }
-.cks-h-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.cks-h-ico { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 13px; background: var(--m-soft); color: var(--m-ink); font-size: 18px; transition: transform 0.35s var(--cks-ease), background 0.3s, color 0.3s; }
+.cks-h-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.cks-h-ico { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 14px; background: var(--m-soft); color: var(--m-ink); font-size: 18px; transition: transform 0.35s var(--cks-ease), background 0.3s, color 0.3s; }
 .cks-card:hover .cks-h-ico:not(.is-ai) { transform: rotate(-8deg); background: var(--m-lime); color: var(--m-lime-ink); }
 .cks-h-ico.is-lime { background: var(--m-lime); color: var(--m-lime-ink); }
 .cks-h-ico.is-ai { background: linear-gradient(140deg, #1fb98a, #0c875f); color: #fff; box-shadow: 0 10px 20px -12px rgba(12, 135, 95, 0.9); }
-.cks-h-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-.cks-h-t b { font-size: 16px; font-weight: 650; letter-spacing: -0.015em; }
-.cks-h-t em { color: var(--m-mute); font-size: 12.5px; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cks-tabs { position: relative; display: inline-flex; align-self: flex-start; gap: 2px; padding: 4px; border-radius: 999px; background: var(--m-soft); flex: none; }
-.cks-tabs-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 999px; background: var(--m-ink); box-shadow: 0 6px 14px -8px rgba(16, 26, 21, 0.6); transition: transform 0.4s var(--cks-ease), width 0.4s var(--cks-ease); }
-.cks-tabs button { position: relative; z-index: 1; height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--m-mute); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: color 0.25s; }
-.cks-tabs button:hover { color: var(--m-ink); }
-.cks-tabs button.is-on { color: #fff; }
+.cks-h-t { display: flex; flex-direction: column; gap: 2px; min-width: 200px; flex: 1; }
+.cks-h-t b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 18px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
+.cks-h-t em { color: var(--m-mute); font-size: 13px; font-style: normal; line-height: 1.4; }
+.cks-tabs { display: inline-flex; align-items: center; align-self: flex-start; gap: 2px; max-width: 100%; padding: 3px; border-radius: 999px; background: var(--m-soft); box-shadow: inset 0 0 0 1px rgba(16, 26, 21, 0.05); flex: none; }
+.cks-tabs button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--m-mute); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.25s, color 0.25s, box-shadow 0.25s; }
+.cks-tabs button:hover:not(.is-on) { color: var(--m-ink); background: rgba(255, 255, 255, 0.7); }
+.cks-tabs button.is-on { background: var(--m-ink); color: #fff; box-shadow: 0 6px 14px -8px rgba(16, 26, 21, 0.6); }
 .cks-mute { margin: 0; color: var(--m-mute); font-size: 13px; }
 .cks-pad { padding: 4px 24px 24px; }
 .cks-padx { padding: 0 24px; }
@@ -68,7 +68,7 @@
 
 /* hero: the three rates and their trend */
 .cks-hero { overflow: hidden; }
-.cks-hero-h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 22px 26px 6px; }
+.cks-hero-h { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 0 24px; padding: 22px 0 16px; border-bottom: 1px solid rgba(16, 26, 21, 0.07); }
 .cks-brand { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 4px; border-radius: 999px; background: var(--m-ink); color: #fff; font-size: 13px; }
 .cks-brand i { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; background: var(--m-lime); color: var(--m-lime-ink); font-size: 15px; }
 .cks-brand i::after { content: ""; position: absolute; inset: 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent); animation: cks-sheen 4s ease-in-out infinite 1s; }
@@ -83,13 +83,14 @@
 .cks-big.is-on::after { transform: scaleX(1); }
 .cks-big small { color: var(--m-mute); font-size: 12.5px; font-weight: 600; }
 .cks-big b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 42px; font-weight: 600; line-height: 1.05; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
-.cks-big em { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-style: normal; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cks-big em { display: inline-flex; align-items: flex-start; gap: 3px; font-size: 12px; font-style: normal; font-weight: 600; line-height: 1.35; max-width: 100%; }
+.cks-big em svg { margin-top: 2px; }
 .cks-big.is-health { cursor: default; }
 .cks-big.is-health:hover { background: transparent; }
 .cks-big.is-health b { font-size: 30px; color: var(--m-ink2); margin-top: 8px; }
 .cks-big.is-health em { color: var(--m-mute); font-weight: 500; }
-.cks-trend { position: relative; padding: 8px 22px 18px; cursor: crosshair; }
-.cks .cks-trend > svg { display: block; width: auto; height: auto; overflow: visible; }
+.cks-trend { position: relative; flex: 1 1 auto; min-height: 224px; cursor: crosshair; }
+.cks .cks-trend > svg { position: absolute; top: 8px; left: 22px; display: block; width: auto; height: auto; overflow: visible; }
 .cks-trend-grid { stroke: #eef1ef; stroke-width: 1; stroke-dasharray: 4 6; vector-effect: non-scaling-stroke; }
 .cks-trend-bar { fill: #f0f3f1; transform-origin: bottom; transform-box: fill-box; animation: cks-grow-y 0.7s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 40ms + 200ms); transition: fill 0.2s; }
 .cks-trend-bar.is-on { fill: #dff3a4; }
@@ -98,9 +99,10 @@
 .cks-trend-x { stroke: var(--m-ink); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; opacity: 0.4; }
 .cks-trend-p { fill: #fff; stroke: #0c875f; stroke-width: 2.4; vector-effect: non-scaling-stroke; animation: cks-pop 0.4s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 60ms + 700ms); transition: r 0.2s; }
 .cks-trend-p.is-on { fill: var(--m-lime); stroke: var(--m-ink); }
-.cks-trend-m { position: relative; height: 18px; margin-top: 2px; }
+.cks-trend-m { position: absolute; left: 22px; bottom: 16px; height: 18px; }
 .cks-trend-m small { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; color: var(--m-mute); font-size: 11px; font-weight: 600; text-transform: capitalize; transition: color 0.2s; }
 .cks-trend-m small.is-on { color: var(--m-ink); }
+.cks-trend-m small::before { content: attr(data-m); } /* drawn from the attribute: already in the app's language, capitalised */
 .cks-trend-tip { position: absolute; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 3px; min-width: 170px; padding: 12px 14px; border-radius: 16px; background: var(--m-ink); color: #fff; font-size: 12.5px; box-shadow: 0 20px 40px -18px rgba(16, 26, 21, 0.7); transform: translateX(-50%); pointer-events: none; animation: cks-fade 0.2s ease both; }
 .cks-trend-tip b { font-size: 13px; text-transform: capitalize; margin-bottom: 2px; }
 .cks-trend-tip span { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
@@ -113,9 +115,9 @@
 /* best time: the lime card */
 .cks-best { padding: 22px 24px 20px; gap: 16px; background: linear-gradient(150deg, #eafb9e 0%, #d4f25c 70%, #c9ec4c 100%); color: var(--m-lime-ink); overflow: hidden; }
 .cks-best::before { content: ""; position: absolute; right: -70px; top: -70px; width: 220px; height: 220px; border-radius: 50%; border: 1px solid rgba(35, 48, 6, 0.1); box-shadow: 0 0 0 26px rgba(255, 255, 255, 0.12), 0 0 0 60px rgba(255, 255, 255, 0.08); pointer-events: none; }
-.cks-best-h { position: relative; display: flex; align-items: center; gap: 10px; }
-.cks-best-h span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; background: var(--m-ink); color: var(--m-lime); font-size: 17px; }
-.cks-best-h small { font-size: 13px; font-weight: 650; }
+.cks-best-h { position: relative; display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid rgba(35, 48, 6, 0.12); }
+.cks-best-h > i { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 14px; background: var(--m-ink); color: var(--m-lime); font-size: 18px; }
+.cks-best-h .cks-h-t em { color: inherit; opacity: 0.7; }
 .cks-best-big { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
 .cks-best-big b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 44px; font-weight: 600; line-height: 1; letter-spacing: -0.035em; color: #142003; }
 .cks-best-big span { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
@@ -127,8 +129,9 @@
 .cks-best-days span.is-best i { background: var(--m-ink); box-shadow: 0 10px 20px -10px rgba(16, 26, 21, 0.7); }
 .cks-best-days small { font-size: 11px; font-weight: 650; opacity: 0.75; }
 .cks-best-days span.is-best small { opacity: 1; }
-.cks-best-hours { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.45); }
-.cks-best-hours span { display: grid; grid-template-columns: 64px minmax(0, 1fr) 36px; align-items: center; gap: 10px; font-size: 11.5px; font-weight: 600; }
+.cks-best-hours { position: relative; display: grid; grid-template-columns: max-content minmax(0, 1fr) 36px; align-items: center; gap: 7px 12px; padding: 12px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.45); font-size: 11.5px; font-weight: 600; }
+.cks-best-hours span { display: contents; }
+.cks-best-hours small { white-space: nowrap; }
 .cks-best-hours i { height: 6px; border-radius: 4px; background: rgba(35, 48, 6, 0.1); overflow: hidden; }
 .cks-best-hours u { display: block; height: 100%; border-radius: 4px; background: var(--m-ink); transition: width 1s var(--cks-ease); }
 .cks-best-hours em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
@@ -241,7 +244,7 @@
 .cks-lr:hover .cks-chip.is-info, .cks-lr:hover .cks-chip.is-more { background: #fff; }
 
 /* A/B */
-.cks-ab-b { display: flex; flex-direction: column; gap: 10px; padding: 0 18px 18px; }
+.cks-ab-b { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; padding: 0 18px 18px; }
 .cks-ab-r { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; border-radius: 20px; background: var(--m-soft); animation: cks-fade 0.4s var(--cks-ease) both; animation-delay: calc(var(--i, 0) * 60ms + 200ms); }
 .cks-ab-top { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; }
 .cks-ab-what { margin: 0; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--m-ink2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -417,13 +420,25 @@
 .cks-done b { font-size: 14.5px; }
 .cks-done small { color: var(--m-ink2); font-size: 12.5px; }
 
-@media (max-width: 1500px) {
+/* cards adapt to their own width, not the window's */
+.cks-hero, .cks-board { container-type: inline-size; }
+@container (max-width: 860px) {
   .cks-bigs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cks-big b { font-size: 36px; }
 }
+@container (max-width: 1100px) {
+  /* narrower board: the three rates go under the name, so names stay readable */
+  .cks-lr { grid-template-columns: auto minmax(0, 1fr); row-gap: 6px; }
+  .cks-lr > svg, .cks-lr > .cks-ring { grid-row: span 2; }
+  .cks-lr-m { grid-column: 2; gap: 14px; }
+  .cks-lr-m .cks-rate { flex-direction: row; align-items: baseline; gap: 4px; }
+}
+@container (max-width: 700px) {
+  .cks-lb { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .cks-lb-col + .cks-lb-col::before { display: none; }
+}
 @media (max-width: 1240px) {
-  .cks-bento { grid-template-columns: minmax(0, 1fr); }
-  .cks-bigs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cks-row { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 980px) {
   .cks-lb, .cks-ask-cols, .cks-plan-g, .cks-makes, .cks-sg { grid-template-columns: minmax(0, 1fr); }
