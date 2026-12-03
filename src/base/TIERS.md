@@ -225,6 +225,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 11:50 · Base · Clickwise AI: no forced tool_choice (fixes "tool_choice: type tool and any are not supported for this model")
+- files: supabase/functions/ai-gateway/index.ts (mk_brain)
+- mk_brain (explain + plan) forced `tool_choice: {type:"tool"}`, which Sonnet 5.5 refuses. Now like the blueprints / review agents: forced only for Haiku, else `auto` + "answer with exactly one call to the tool" in the message, and one retry asking for the call if it answered in words. Error text says Clickwise.
+- Note (not changed, not Base): site-ai and proposal-ai still force tool_choice — they will fail the same way on Sonnet 5.5.
+- **Needs deploy: `npx supabase functions deploy ai-gateway --project-ref eloadnqjcrvdnvdcoqap`.**
+
 ### 2026-12-03 11:40 · Base · Clickwise › Create: polish
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+4)
 - Stepper: compact steps joined by progress lines that fill green as you advance (no stray dashes, no full-width pill).

@@ -661,14 +661,21 @@ async function mkBrain(b: any, meter: Spend[]) {
     ? (b?.data?.previous ? `Update your previous analysis with what is new since then (see "previous" and "since"); return the full current analysis and the changes.` : `Explain this e-mail history.`)
     : `Make: ${what === "template" ? "only the template (plus reasoning and expected)" : what === "audience" ? "only the audience (plus reasoning)" : "the full campaign: template, audience, campaign and, if useful, a follow-up workflow"}.\n` +
       `Learn from the history: ${b?.use_history ? "yes — the history is in the data" : "no — ignore any history, use best practice"}.\nBrief: ${rs(b?.brief, 1200)}`;
-  const out = await claude(meter, {
+  const req = {
     model: MK_MODEL, max_tokens: explain ? 1800 : 2600,
     system: [{ type: "text", text: MK_BRIEF, cache_control: { type: "ephemeral" } }],
-    tools: [tool], tool_choice: { type: "tool", name: tool.name },
-    messages: [{ role: "user", content: `Reply in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}.\nData: ${data}\n\n${ask}` }],
-  });
-  const u = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === tool.name)?.input;
-  if (!u) throw new Error("Clickstein didn't answer — try again.");
+    // some models (Sonnet 5.5) refuse a forced tool_choice ("tool"/"any"): let it choose, the message says to call the tool
+    tools: [tool], tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: tool.name } : { type: "auto" },
+    messages: [{ role: "user", content: `Reply in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}.\nData: ${data}\n\n${ask}\n\nAnswer with exactly one call to the "${tool.name}" tool.` }] as any[],
+  };
+  let out = await claude(meter, req);
+  const toolOf = (o: any) => (o?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === tool.name)?.input;
+  if (!toolOf(out)) {
+    // without a forced tool_choice it may answer in words first: ask once more for the call itself
+    out = await claude(meter, { ...req, messages: [...req.messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Now answer with exactly one call to the "${tool.name}" tool.` }] });
+  }
+  const u = toolOf(out);
+  if (!u) throw new Error("Clickwise didn't answer — try again.");
   if (explain) {
     const item = (x: any) => ({ title: rs(x?.title, 140), detail: rs(x?.detail, 420), evidence: rs(x?.evidence, 260) });
     return {
