@@ -561,6 +561,8 @@ HOW TO READ THE NUMBERS
 - A/B tests: trust a winner only when marked clear.
 
 EXPLAIN (tool "insight")
+- Plain words for busy people: short sentences, no jargon ("pp" is fine with a number).
+- If "previous" is in the data, you are UPDATING your own earlier analysis, never starting from zero: keep what the new numbers still support, revise what they contradict, drop what no longer holds, add what the new campaigns ("since") teach. List those moves in "changes" (kind confirmed / new / revised / dropped, one short sentence each, citing the new evidence). The wins / flops / next you return are the full, current analysis.
 - headline: one sentence, the single most useful truth about their e-mail.
 - wins / flops: 3–5 each. Each names a concrete cause (timing, subject style, audience fit, list quality, language, sequence position, offer, sender, fatigue…), with the evidence from the data (cite the figures and campaign / template / list names). Never invent a number.
 - next: 3–5 concrete actions: what to send, to whom (an existing list or a segment), when, which subject style, which follow-up.
@@ -568,6 +570,7 @@ EXPLAIN (tool "insight")
 
 PLAN (tool "plan")
 - Build what the user asked for so it has the best chance to work.
+- If "knowledge" is in the data (your own latest analysis of their history), use it: it is what you have learned so far; the plan should apply its "next" advice where it fits the brief and avoid its flops.
 - With history: choose day and time, audience, subject style, template structure and follow-ups that did best for similar goals and audiences, and avoid what failed. Every reasoning point cites its evidence. Without history: use sound B2B e-mail practice and say the plan is not based on their data.
 - Audience: reuse an existing list (by id) only when it fits the brief well; otherwise define a new dynamic list with conditions on the catalogue fields, values copied EXACTLY from the catalogue. Combine sensibly (e.g. position + sector + country). Avoid lists with high bounces unless the goal is to clean them.
 - Template: reuse an existing template (by id) only when it matches the brief closely; otherwise write a new one in the audience's language (Spanish for Spain, Portuguese for Portugal, English for the UK/Germany/France unless the catalogue says otherwise). Subject under 60 characters; merge tags allowed: {{first_name}}, {{company}}, {{position}}, {{city}} — nothing else. 2–3 short paragraphs, plain and specific, no hype, no ALL CAPS, no "!!". One call to action; its URL on the company's own site if you know it, else empty. "plain": true for short personal notes (follow-ups, bumps) — no button, reads like a 1:1 e-mail.
@@ -629,6 +632,7 @@ const MK_INSIGHT_TOOL = {
       flops: { type: "array", items: { type: "object", properties: { title: { type: "string" }, detail: { type: "string" }, evidence: { type: "string" } }, required: ["title", "detail"] }, maxItems: 5 },
       next: { type: "array", items: { type: "object", properties: { action: { type: "string" }, why: { type: "string" } }, required: ["action"] }, maxItems: 5 },
       watch: { type: "array", items: { type: "string" }, maxItems: 3 },
+      changes: { type: "array", items: { type: "object", properties: { kind: { type: "string", enum: ["confirmed", "new", "revised", "dropped"] }, text: { type: "string" } }, required: ["kind", "text"] }, maxItems: 8 },
     },
     required: ["headline", "wins", "flops", "next"],
   },
@@ -653,7 +657,7 @@ async function mkBrain(b: any, meter: Spend[]) {
   const tool = explain ? MK_INSIGHT_TOOL : MK_PLAN_TOOL;
   const what = String(b?.make ?? "campaign");
   const ask = explain
-    ? `Explain this e-mail history.`
+    ? (b?.data?.previous ? `Update your previous analysis with what is new since then (see "previous" and "since"); return the full current analysis and the changes.` : `Explain this e-mail history.`)
     : `Make: ${what === "template" ? "only the template (plus reasoning and expected)" : what === "audience" ? "only the audience (plus reasoning)" : "the full campaign: template, audience, campaign and, if useful, a follow-up workflow"}.\n` +
       `Learn from the history: ${b?.use_history ? "yes — the history is in the data" : "no — ignore any history, use best practice"}.\nBrief: ${rs(b?.brief, 1200)}`;
   const out = await claude(meter, {
@@ -672,6 +676,7 @@ async function mkBrain(b: any, meter: Spend[]) {
       flops: (Array.isArray(u.flops) ? u.flops : []).slice(0, 5).map(item).filter((x: any) => x.title),
       next: (Array.isArray(u.next) ? u.next : []).slice(0, 5).map((x: any) => ({ action: rs(x?.action, 300), why: rs(x?.why, 300) })).filter((x: any) => x.action),
       watch: (Array.isArray(u.watch) ? u.watch : []).slice(0, 3).map((x: unknown) => rs(x, 240)).filter(Boolean),
+      changes: (Array.isArray(u.changes) ? u.changes : []).slice(0, 8).map((x: any) => ({ kind: ["confirmed", "new", "revised", "dropped"].includes(String(x?.kind)) ? String(x.kind) : "new", text: rs(x?.text, 260) })).filter((x: any) => x.text),
       model: out?.model ?? MK_MODEL,
     };
   }

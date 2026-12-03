@@ -51,6 +51,18 @@ export interface FormSettings {
   list_id?: string | null;
   /** what else an answer does in the CRM (147_mk_form_actions.sql) */
   actions?: FormActionsCfg;
+  /* ---- the page around the form (2026-12-02; all optional — older forms look as before) ---- */
+  /** a background from BG_PRESETS ("soft" when not set), "color" for bg_color */
+  bg?: string; bg_color?: string;
+  /** a picture behind everything (wins over the preset); bg_dim: 0–70, a veil over it so the form reads */
+  bg_image?: string; bg_dim?: number;
+  /** a picture at the bottom of the form, and a small logo above the title (the header picture is `cover`) */
+  footer_img?: string; logo?: string;
+  card?: "card" | "glass" | "plain"; font?: "modern" | "classic" | "rounded"; width?: "narrow" | "wide";
+  /** the answer boxes: fill ("white" | "soft" | "tint" | "clear" | "#rrggbb"), border, corners */
+  field_bg?: string; field_border?: "line" | "none"; field_radius?: "square" | "soft" | "pill";
+  /** your own HTML above / below the form — shown in a sealed frame (its scripts and styles can't reach the page) */
+  html_top?: string; html_bottom?: string;
 }
 export interface FormActionsCfg {
   /** false: companies are left alone (default true) */
@@ -66,6 +78,8 @@ export type FormStatus = "draft" | "live" | "closed";
 export interface MkForm {
   id: string; name: string; token: string; status: FormStatus; fields: FormField[]; settings: FormSettings;
   response_count: number; last_response_at: string | null; created_at: string; updated_at: string; created_by?: string | null;
+  /** a folder in Marketing › Forms (178_mk_form_folders.sql; null = none) */
+  folder?: string | null;
 }
 export interface MkFormResponse {
   id: string; form_id: string; answers: Record<string, any>; contact_id: string | null; company_id: string | null;
@@ -79,6 +93,90 @@ export const newId = () => Math.random().toString(36).slice(2, 9);
 export const formUrl = (token: string) => `${publicOrigin()}/f/${token}`;
 export const ACCENTS = ["#0f8a5f", "#2563eb", "#7c3aed", "#db2777", "#ea580c", "#0891b2", "#111827"];
 const DEFAULT_ACCENT = ACCENTS[0];
+
+/* ══════════════════════════ backgrounds ══════════════════════════ */
+/** Ready-made page backgrounds (pure CSS, so they cost nothing to load). `dark`: light text around the form. */
+export const BG_PRESETS: { key: string; label: string; css: string; dark?: boolean }[] = [
+  { key: "soft", label: "Soft", css: "radial-gradient(1200px 520px at 50% -140px, color-mix(in srgb, var(--fv-accent) 16%, #f3f6f4), #f3f6f4 70%)" },
+  { key: "white", label: "White", css: "#ffffff" },
+  { key: "lime", label: "Neon", css: "radial-gradient(900px 500px at 10% -10%, #e8ff9e 0%, transparent 60%), radial-gradient(800px 520px at 100% 10%, #c9f6d9 0%, transparent 60%), #f6faf3" },
+  { key: "aurora", label: "Aurora", css: "radial-gradient(700px 480px at 0% 0%, #b9f3df 0%, transparent 60%), radial-gradient(800px 520px at 100% 0%, #c7d7ff 0%, transparent 62%), radial-gradient(900px 600px at 50% 110%, #f4d9ff 0%, transparent 60%), #f7f8fb" },
+  { key: "sunset", label: "Sunset", css: "linear-gradient(160deg, #fff1e0 0%, #ffd9d0 45%, #f6d4ef 100%)" },
+  { key: "ocean", label: "Ocean", css: "linear-gradient(165deg, #e3f1ff 0%, #cfe3ff 40%, #d9f4f1 100%)" },
+  { key: "accent", label: "Tint", css: "linear-gradient(160deg, color-mix(in srgb, var(--fv-accent) 22%, #fff) 0%, color-mix(in srgb, var(--fv-accent) 8%, #fff) 100%)" },
+  { key: "dots", label: "Dots", css: "radial-gradient(circle at 1px 1px, rgba(14, 28, 22, 0.14) 1.2px, transparent 0) 0 0 / 22px 22px, #f7f9f8" },
+  { key: "grid", label: "Grid", css: "linear-gradient(rgba(14, 28, 22, 0.06) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, rgba(14, 28, 22, 0.06) 1px, transparent 1px) 0 0 / 28px 28px, #fbfcfb" },
+  { key: "paper", label: "Paper", css: "linear-gradient(180deg, #fbf7ef 0%, #f4ede0 100%)" },
+  { key: "pine", label: "Pine", css: "radial-gradient(900px 520px at 80% -10%, #1f6b4c 0%, transparent 60%), linear-gradient(160deg, #0e2a1f 0%, #071a12 100%)", dark: true },
+  { key: "night", label: "Night", css: "radial-gradient(800px 520px at 0% 0%, #2a3d8f 0%, transparent 60%), radial-gradient(800px 520px at 100% 100%, #5b2a8f 0%, transparent 60%), #0d1022", dark: true },
+];
+const isDarkHex = (c: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 140; };
+const cssUrl = (u: string) => `url("${u.replace(/["\\\n]/g, "")}")`;
+/** The page background of a form's settings: the CSS, and whether it is dark. */
+export function pageBackground(st: FormSettings): { css: string; dark: boolean } {
+  if (st.bg_image) {
+    const dim = Math.max(0, Math.min(70, Number(st.bg_dim ?? 0))) / 100;
+    return { css: `linear-gradient(rgba(8, 16, 12, ${dim}), rgba(8, 16, 12, ${dim})), ${cssUrl(st.bg_image)} center / cover no-repeat fixed, #e9eeeb`, dark: dim >= 0.3 };
+  }
+  if (st.bg === "color" && st.bg_color) return { css: st.bg_color, dark: isDarkHex(st.bg_color) };
+  const p = BG_PRESETS.find((x) => x.key === (st.bg || "soft")) ?? BG_PRESETS[0];
+  return { css: p.css, dark: !!p.dark };
+}
+
+/** Fills for the answer boxes. */
+export const FIELD_FILLS: { key: string; label: string; css: string }[] = [
+  { key: "white", label: "White", css: "#ffffff" },
+  { key: "soft", label: "Grey", css: "#f2f5f3" },
+  { key: "tint", label: "Tint", css: "color-mix(in srgb, var(--fv-accent) 8%, #ffffff)" },
+  { key: "clear", label: "Clear", css: "rgba(255, 255, 255, 0.5)" },
+];
+/** The CSS variables of a form's answer boxes. */
+export function fieldVars(st: FormSettings): Record<string, string> {
+  const f = st.field_bg || "white";
+  const bg = FIELD_FILLS.find((x) => x.key === f)?.css ?? (/^#[0-9a-f]{6}$/i.test(f) ? f : "#ffffff");
+  const dark = /^#[0-9a-f]{6}$/i.test(f) && isDarkHex(f);
+  const r = st.field_radius ?? (st.font === "rounded" ? "pill" : "soft");
+  return {
+    "--fv-field-bg": bg,
+    "--fv-field-ink": dark ? "#f4f7f5" : "var(--fv-ink)",
+    "--fv-field-line": st.field_border === "none" ? "transparent" : "var(--fv-line)",
+    "--fv-field-hover": st.field_border === "none" ? "transparent" : "#c5d3cc",
+    "--fv-field-r": r === "square" ? "6px" : r === "pill" ? "999px" : "12px",
+    "--fv-field-ra": r === "square" ? "6px" : r === "pill" ? "22px" : "12px",
+  };
+}
+
+/** Your own HTML, in a sealed frame that grows with what's inside. Its scripts run apart from the page
+ *  (no cookies, no storage, no access to the form or the app), links open in a new tab. */
+let hbSeq = 0;
+export function HtmlBlock({ html, className, dark = false }: { html: string; className?: string; dark?: boolean }) {
+  const id = useMemo(() => `fvh${++hbSeq}${Math.random().toString(36).slice(2, 7)}`, []);
+  const [h, setH] = useState(40);
+  useEffect(() => {
+    const on = (e: MessageEvent) => { const d = e.data as any; if (d && d.__fvh === id && typeof d.h === "number") setH(Math.max(8, Math.min(5000, Math.ceil(d.h)))); };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, [id]);
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">`
+    + `<style>html{display:flow-root}html,body{margin:0;padding:0;background:transparent;font-family:"Schibsted Grotesk",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:${dark ? "#f2f6f4" : "#0e1c16"};line-height:1.5}img,video{max-width:100%;height:auto}*{box-sizing:border-box}</style></head>`
+    + `<body>${html}<script>(function(){var t=0;function s(){var h=document.documentElement.getBoundingClientRect().height;if(Math.abs(h-t)>1){t=h;parent.postMessage({__fvh:${JSON.stringify(id)},h:h},"*")}}try{new ResizeObserver(s).observe(document.documentElement)}catch(e){}addEventListener("load",s);setTimeout(s,60);setTimeout(s,700);s()})();</script></body></html>`;
+  return <iframe className={`fvp-html ${className ?? ""}`} title="Custom content" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} style={{ height: h }} />;
+}
+
+/** The page around a form: its background, your HTML above and below, and the form (children). */
+export function FormPage({ settings, children, frame = false, mobile = false, accent }: { settings: FormSettings; children: ReactNode; frame?: boolean; mobile?: boolean; accent?: string }) {
+  const bg = pageBackground(settings);
+  return (
+    <div className={`fvp ${frame ? "is-frame" : ""} ${mobile ? "is-mobile" : ""} ${bg.dark ? "is-dark" : ""} is-w-${settings.width || "narrow"}`}
+      style={{ ["--fv-accent" as string]: accent || settings.accent || DEFAULT_ACCENT, background: bg.css } as CSSProperties}>
+      <div className="fvp-in">
+        {settings.html_top?.trim() && <HtmlBlock html={settings.html_top} className="is-top" dark={bg.dark} />}
+        {children}
+        {settings.html_bottom?.trim() && <HtmlBlock html={settings.html_bottom} className="is-bottom" dark={bg.dark} />}
+      </div>
+    </div>
+  );
+}
 
 /* ══════════════════════════ the field types ══════════════════════════ */
 type Group = "Contact details" | "Choices" | "Ratings" | "Other" | "Layout";
@@ -224,11 +322,12 @@ export function FormView({ form, values, onChange, errors = {}, onSubmit, busy, 
   const accent = st.accent || DEFAULT_ACCENT;
   const shown = form.fields.filter((f) => f.type !== "hidden" || preview);
   return (
-    <div className={`fv ${preview ? "is-preview" : ""} ${width === "mobile" ? "is-mobile" : ""}`} style={{ ["--fv-accent" as string]: accent } as CSSProperties} translate="no">
+    <div className={`fv ${preview ? "is-preview" : ""} ${width === "mobile" ? "is-mobile" : ""} is-card-${st.card || "card"} is-font-${st.font || "modern"} is-w-${st.width || "narrow"}`} style={{ ["--fv-accent" as string]: accent, ...fieldVars(st) } as CSSProperties} translate="no">
       {st.cover && <div className="fv-cover" style={{ backgroundImage: `url("${st.cover.replace(/"/g, "")}")` }} />}
-      <div className="fv-card">
+      <div className={`fv-card ${st.footer_img ? "has-foot-img" : ""}`}>
         <header className="fv-head">
-          {form.company && <span className="fv-org">{form.company}</span>}
+          {st.logo && <img className="fv-logo" src={st.logo} alt="" />}
+          {form.company && !st.logo && <span className="fv-org">{form.company}</span>}
           <h1>{st.title || form.name || "Untitled form"}</h1>
           {st.intro && <p>{st.intro}</p>}
         </header>
@@ -242,11 +341,12 @@ export function FormView({ form, values, onChange, errors = {}, onSubmit, busy, 
               {preview && selected === f.id && renderTools?.(f, i)}
             </div>
           ))}
-          {preview && !shown.length && <div className="fv-empty">Add questions from the left — or drop them here.</div>}
+          {preview && !shown.length && <div className="fv-empty">Add your first question in step 3 — or let AI build the form in step 1.</div>}
           <div className="fv-foot">
             <button type="submit" className="fv-submit" disabled={busy}>{busy ? "Sending…" : st.button || "Send"}</button>
           </div>
         </form>
+        {st.footer_img && <div className="fv-foot-img" style={{ backgroundImage: `url("${st.footer_img.replace(/"/g, "")}")` }} />}
       </div>
       <p className="fv-small">{form.company ? `${form.company} · ` : ""}Your answers go only to {form.company || "the team that sent you this form"}.</p>
     </div>

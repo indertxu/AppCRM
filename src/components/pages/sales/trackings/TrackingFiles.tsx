@@ -63,12 +63,26 @@ const KIND_FA: Record<string, string> = {
   PDF: "fa-file-pdf", DOC: "fa-file-word", XLS: "fa-file-excel",
   PPT: "fa-file-powerpoint", IMG: "fa-file-image", ZIP: "fa-file-zipper",
 };
+// (2026-12-02) The official file-type icons (PDF, Word, Excel, PowerPoint, HTML…) — Microsoft's Fluent UI
+// "item-types" set, loaded from Microsoft's own CDN (the same icons OneDrive / SharePoint show). If one doesn't
+// load (offline, blocked), the Font Awesome glyph above takes its place.
+const OFFICE_ICONS = "https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/item-types/48/";
+const KIND_OFFICE: Record<string, string> = {
+  PDF: "pdf", DOC: "docx", XLS: "xlsx", PPT: "pptx", IMG: "photo", ZIP: "zip",
+  HTM: "html", TXT: "txt", RTF: "rtf", XML: "xml", EML: "email", MSG: "email", ONE: "one", VSD: "vsdx", MPP: "mpp",
+  MP4: "video", MOV: "video", AVI: "video", WEB: "video", MP3: "audio", WAV: "audio", M4A: "audio", OGG: "audio",
+  JS: "code", TS: "code", TSX: "code", JSX: "code", PY: "code", SQL: "code", JSO: "code", CSS: "code", MD: "txt", LOG: "txt",
+};
 export function FileIcon({ kind }: { kind: string }) {
+  const [broken, setBroken] = useState(false);
   const color = KIND_COLOR[kind] ?? "#5a7d6d";
   const fa = KIND_FA[kind] ?? "fa-file-lines";
+  const office = KIND_OFFICE[kind] ?? "genericfile";
   return (
-    <span className="tf-fi" style={{ ["--fi" as any]: color }}>
-      <i className={`fa-solid ${fa}`} aria-hidden="true" />
+    <span className={`tf-fi ${broken ? "" : "is-off"}`} style={{ ["--fi" as any]: color }}>
+      {broken
+        ? <i className={`fa-solid ${fa}`} aria-hidden="true" />
+        : <img src={`${OFFICE_ICONS}${office}.svg`} alt="" aria-hidden="true" draggable={false} onError={() => setBroken(true)} />}
     </span>
   );
 }

@@ -7,13 +7,13 @@
  * already picked) and any parameter a hidden question reads (utm_source…).
  * Sending calls mk_form_submit, which saves the response and fills in the CRM.
  */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../../api/supabase";
-import { FormView, checkAnswers, type Answer, type FormLike, type FormField } from "./formsKit";
+import { FormView, FormPage, checkAnswers, type Answer, type FormLike, type FormField, type FormSettings } from "./formsKit";
 import "./FormView.css";
 
-type Load = { k: "loading" } | { k: "missing" } | { k: "closed"; name: string; accent?: string } | { k: "form"; form: FormLike & { id: string } };
+type Load = { k: "loading" } | { k: "missing" } | { k: "closed"; name: string; accent?: string; settings: FormSettings } | { k: "form"; form: FormLike & { id: string } };
 
 export default function FormPublicPage() {
   const { token = "" } = useParams();
@@ -31,7 +31,7 @@ export default function FormPublicPage() {
     supabase.rpc("mk_form_public", { p_token: token }).then(({ data, error }: any) => {
       if (!alive) return;
       if (error || !data) { setLoad({ k: "missing" }); return; }
-      if (data.closed) { setLoad({ k: "closed", name: data.settings?.title || data.name, accent: data.settings?.accent }); return; }
+      if (data.closed) { setLoad({ k: "closed", name: data.settings?.title || data.name, accent: data.settings?.accent, settings: data.settings ?? {} }); return; }
       const form = { id: data.id, name: data.name, fields: (data.fields ?? []) as FormField[], settings: data.settings ?? {}, company: data.company ?? null };
       document.title = form.settings.title || form.name;
       // what the link already says: hidden values, and the answer picked in the e-mail
@@ -74,8 +74,10 @@ export default function FormPublicPage() {
   };
 
   const accent = load.k === "form" ? load.form.settings.accent : load.k === "closed" ? load.accent : undefined;
+  // the page around it: the form's own background, pictures and HTML (2026-12-02)
+  const settings: FormSettings = load.k === "form" ? load.form.settings : load.k === "closed" ? { ...load.settings, html_top: undefined, html_bottom: undefined } : {};
   return (
-    <div className="fvp" style={{ ["--fv-accent" as string]: accent || "#0f8a5f" } as CSSProperties}>
+    <FormPage settings={settings} accent={accent || "#0f8a5f"}>
       {load.k === "loading" && <div className="fvp-msg"><span className="fvp-spin" /></div>}
       {load.k === "missing" && <Msg title="This form isn't available" text="The link may be wrong, or the form isn't open yet." />}
       {load.k === "closed" && <Msg title={load.name} text="This form is closed and no longer takes answers. Thank you for your interest." />}
@@ -88,7 +90,7 @@ export default function FormPublicPage() {
           {fail && <div className="fvp-fail" role="alert">{fail}</div>}
         </>
       ))}
-    </div>
+    </FormPage>
   );
 }
 

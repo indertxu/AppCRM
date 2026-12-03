@@ -23,6 +23,8 @@ import { FIELDS, type FieldDef } from "./sectionFields";
 import {
   aiEdit, aiGenerate, addVersion, createSite, deleteSite, listLiveForms, listSites, listVersions, publishSite, saveSite, setStatus, slugFree, uploadAsset,
 } from "./siteApi";
+import Select from "../../../framework/Select";
+import "../forms/FormStudio.css";
 import "./Website.css";
 
 /* ---------------------------------------------------------------- icons */
@@ -46,7 +48,7 @@ const LANGS = [{ v: "es", l: "Español" }, { v: "en", l: "English" }, { v: "nl",
 const TONES = ["Professional", "Friendly", "Bold", "Elegant", "Playful", "Minimal", "Technical", "Warm"];
 const PAGE_CHOICES = ["About", "Services", "Pricing", "FAQ", "Contact"];
 const LOOKS: { k: string; label: string; c: string[] }[] = [
-  { k: "AI decides", label: "Let the AI choose", c: ["#0c875f", "#d6f46c", "#fff"] },
+  { k: "AI decides", label: "AI picks", c: ["#0c875f", "#d6f46c", "#fff"] },
   { k: "Fresh green and lime, light", label: "Fresh", c: ["#0c875f", "#d6f46c", "#ffffff"] },
   { k: "Deep navy and warm orange, light", label: "Trust", c: ["#1e3a8a", "#f97316", "#ffffff"] },
   { k: "Black, white and one bold accent, minimal", label: "Mono", c: ["#111111", "#ff4d2e", "#ffffff"] },
@@ -63,18 +65,20 @@ const emptyBrief = (): Brief => ({ name: "", about: "", offer: "", audience: "",
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /* ================================================================ the tab */
+const LS_OPEN = "mk-site-open";
 export default function WebsiteTab({ bar, toast }: { bar: HTMLElement | null; toast: (s: string) => void }) {
   const [state, setState] = useState<{ loading: boolean; missing: boolean; error?: string; sites: SiteRow[] }>({ loading: true, missing: false, sites: [] });
-  const [openId, setOpenId] = useState<string | null>(null);
+  // (2026-12-03) an overview of every website first (like Forms); a site opens in the editor, "New website" opens the brief
+  const [openId, setOpenIdRaw] = useState<string | null>(() => { try { return sessionStorage.getItem(LS_OPEN); } catch { return null; } });
+  const setOpenId = (id: string | null) => { setOpenIdRaw(id); try { if (id) sessionStorage.setItem(LS_OPEN, id); else sessionStorage.removeItem(LS_OPEN); } catch { /* */ } };
   const [creating, setCreating] = useState(false);
   const reload = useCallback(async () => {
     const r = await listSites();
     setState({ loading: false, missing: r.missing, error: r.missing ? undefined : r.error, sites: r.sites });
-    setOpenId((cur) => cur ?? r.sites[0]?.id ?? null);
   }, []);
   useEffect(() => { void reload(); }, [reload]);
 
-  if (state.loading) return <div className="wsb wsb-load"><span className="wsb-spin" />Loading your website…</div>;
+  if (state.loading) return <div className="wsb wsb-load"><span className="wsb-spin" />Loading your websites…</div>;
   if (state.missing) return (
     <div className="wsb wsb-setup">
       <div className="wsb-setup-card"><span className="wsb-setup-ico">{I.globe}</span><b>One SQL file switches Website on</b>
@@ -82,14 +86,113 @@ export default function WebsiteTab({ bar, toast }: { bar: HTMLElement | null; to
     </div>
   );
   const site = state.sites.find((s) => s.id === openId) ?? null;
-  if (!site || creating) return (
-    <Wizard bar={bar} hasSites={state.sites.length > 0} onCancel={state.sites.length ? () => setCreating(false) : undefined}
+  if (creating) return (
+    <Wizard bar={bar} hasSites={state.sites.length > 0} onCancel={() => setCreating(false)}
       onCreated={(s) => { setState((x) => ({ ...x, sites: [...x.sites.filter((y) => y.id !== s.id), s] })); setOpenId(s.id); setCreating(false); toast("Your website is ready"); }} />
   );
-  return <Editor key={site.id} row={site} sites={state.sites} bar={bar} toast={toast}
-    onSwitch={(id) => setOpenId(id)} onNew={() => setCreating(true)}
+  if (!site) return (
+    <SitesList sites={state.sites} bar={bar} toast={toast} onOpen={setOpenId} onNew={() => setCreating(true)}
+      onAdded={(s) => setState((x) => ({ ...x, sites: [...x.sites, s] }))}
+      onDeleted={(id) => setState((x) => ({ ...x, sites: x.sites.filter((y) => y.id !== id) }))} />
+  );
+  return <Editor key={site.id} row={site} bar={bar} toast={toast}
+    onNew={() => { setOpenId(null); setCreating(true); }} onBack={() => setOpenId(null)}
     onChanged={(r) => setState((x) => ({ ...x, sites: x.sites.map((s) => (s.id === r.id ? r : s)) }))}
     onDeleted={(id) => { setState((x) => ({ ...x, sites: x.sites.filter((s) => s.id !== id) })); setOpenId(null); }} />;
+}
+
+/* ================================================================ every website */
+const fmtAgo = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 2880 ? "yesterday" : m < 43200 ? `${Math.round(m / 1440)} days ago` : new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+const ST_LABEL: Record<SiteRow["status"], string> = { live: "Live", draft: "Draft", paused: "Offline" };
+function SitesList({ sites, bar, toast, onOpen, onNew, onAdded, onDeleted }: {
+  sites: SiteRow[]; bar: HTMLElement | null; toast: (s: string) => void; onOpen: (id: string) => void; onNew: () => void; onAdded: (s: SiteRow) => void; onDeleted: (id: string) => void;
+}) {
+  const [st, setSt] = useState<"all" | SiteRow["status"]>("all");
+  const [q, setQ] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
+  const by = (k: SiteRow["status"]) => sites.filter((x) => x.status === k).length;
+  const nq = q.trim().toLowerCase();
+  const shown = sites.filter((x) => (st === "all" || x.status === st) && (!nq || `${x.name} ${x.slug}`.toLowerCase().includes(nq)))
+    .sort((a, b) => new Date(b.updated_at || b.created_at).getTime() - new Date(a.updated_at || a.created_at).getTime());
+  const duplicate = async (x: SiteRow) => {
+    let slug = slugify(`${x.slug}-copy`).slice(0, 44), n = 2;
+    while (!(await slugFree(slug)) && n < 30) slug = `${slugify(`${x.slug}-copy`).slice(0, 40)}-${n++}`;
+    const c = await createSite({ name: `${x.name} (copy)`, slug, draft: x.draft, seo: x.seo, brief: x.brief as Brief });
+    if (!c.site) { toast(c.error ?? "Couldn't copy it"); return; }
+    await addVersion(c.site.id, "manual", `Copied from ${x.name}`, x.draft, x.seo);
+    onAdded(c.site); toast("Copied — the copy is a draft");
+  };
+  const remove = async (id: string) => { const e = await deleteSite(id); setAsk(null); if (e) { toast(e); return; } onDeleted(id); toast("Website deleted"); };
+  const tools = (
+    <div className="em-tools wsb-lt">
+      <div className="em-status">
+        <Select size="sm" value={st} onChange={(v) => setSt((v || "all") as "all" | SiteRow["status"])} aria-label="Show"
+          options={(["all", "live", "draft", "paused"] as const).map((k) => ({ value: k, label: `${k === "all" ? "All" : ST_LABEL[k]} · ${k === "all" ? sites.length : by(k)}` }))} />
+      </div>
+      <label className={`em-search ${q ? "has-q" : ""}`}><svg className="x-ico0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a website" />{q && <button type="button" onClick={() => setQ("")} aria-label="Clear">{I.x}</button>}</label>
+      <button type="button" className="em-new" onClick={onNew} title="New website">{I.plus}<span>New website</span></button>
+    </div>
+  );
+  return (
+    <div className="mkx-page wsb-list2">
+      {bar ? createPortal(tools, bar) : <div className="mkx-bar">{tools}</div>}
+      <div className="mkx-scroll">
+        <div className="mfl mfl2 wsl">
+          <div className="mfl-row is-head"><span>Website</span><span>Status</span><span className="is-num">Pages</span><span>Published</span><span>Edited</span><span /></div>
+          <div className="mfl-body">
+            {shown.map((x) => {
+              const live = x.status === "live";
+              const nSec = x.draft.pages.reduce((a, p) => a + p.sections.length, 0);
+              return (
+                <div key={x.id} className={`mfl-row mfl-tr is-${x.status}`} role="button" tabIndex={0} onClick={() => onOpen(x.id)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(x.id); }}>
+                  <span className="mfl-name"><SiteThumb s={x.draft} /><span><b>{x.name}</b><em>{siteHost(x.slug)}</em></span></span>
+                  <span><span className={`mf-st is-${live ? "live" : x.status === "paused" ? "closed" : "draft"}`}><i />{ST_LABEL[x.status]}</span></span>
+                  <span className="is-num" title={`${nSec} sections`}>{x.draft.pages.length}</span>
+                  <span className="mfl-when">{x.published_at ? fmtAgo(x.published_at) : "Not yet"}</span>
+                  <span className="mfl-when">{fmtAgo(x.updated_at || x.created_at)}</span>
+                  <span className="mfl-acts" onClick={(e) => e.stopPropagation()}>
+                    {ask === x.id ? (
+                      <><button type="button" className="is-danger" onClick={() => void remove(x.id)}>Delete</button><button type="button" onClick={() => setAsk(null)}>Keep</button></>
+                    ) : (
+                      <>
+                        <a className={`wsl-ic ${live ? "" : "is-off"}`} href={live ? siteUrl(x.slug) : undefined} target="_blank" rel="noreferrer" title={live ? "Open the live site" : "Not published yet"} aria-disabled={!live}>{I.ext}</a>
+                        <button type="button" onClick={() => void navigator.clipboard?.writeText(siteUrl(x.slug)).then(() => toast("Link copied"))} title="Copy the address" disabled={!live}>{I.copy}</button>
+                        <button type="button" onClick={() => void duplicate(x)} title="Make a copy">{I.layers}</button>
+                        <button type="button" onClick={() => setAsk(x.id)} title="Delete">{I.trash}</button>
+                      </>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+            {!sites.length ? (
+              <div className="wsl-empty">
+                <span className="wsl-empty-ico">{I.globe}</span>
+                <b>No websites yet</b>
+                <p>Tell the AI about your business in five short steps — it writes every page, picks the colours and lays it out. Make as many sites as you need: one per product, event or country.</p>
+                <button type="button" className="fs-go" onClick={onNew}>{I.spark}Create a website</button>
+              </div>
+            ) : !shown.length && <div className="mf-none">No websites match.</div>}
+          </div>
+          {sites.length > 0 && <p className="mfl-foot"><b>{sites.length}</b> website{sites.length === 1 ? "" : "s"} · {by("live")} live</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+/** A small swatch of a site: its colours and a tiny page. */
+function SiteThumb({ s }: { s: Site }) {
+  const t = s.theme;
+  return (
+    <span className="wsl-thumb" style={{ background: t.bg, ["--p" as string]: t.primary, ["--a" as string]: t.accent } as React.CSSProperties} aria-hidden="true">
+      <i /><b /><em /><u />
+    </span>
+  );
 }
 
 /* ================================================================ wizard */
@@ -144,62 +247,135 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
       </div>
     </div>
   );
+  // (2026-12-03) step by step, like the form studio: the brief on the left, a live sketch of the site on the right
+  const [open, setOpen] = useState<number | null>(1);
+  const look = LOOKS.find((l) => l.k === b.colors) ?? LOOKS[0];
+  const go = (n: number | null) => setOpen(n);
+  const canAi = ready && !busy && !!(b.about.trim() || b.offer.trim());
+  const head = (
+    <div className="em-tools wsb-wh">
+      {onCancel && <button type="button" className="mf-edh-ic" onClick={onCancel} title="All websites" aria-label="Back to all websites">{I.back}</button>}
+      <span className="wsb-wh-t">{I.spark}{hasSites ? "A new website" : "Your website, written and designed by AI"}</span>
+      <span className="mf-edh-grow" />
+      <button type="button" className="mf-edh-btn wsb-wh-tpl" disabled={!ready || !!busy} onClick={() => void make(false)}>{busy === "blank" ? "Creating…" : "Start from a template"}</button>
+      <button type="button" className="mf-edh-btn is-lime" disabled={!canAi} onClick={() => void make(true)} title={!ready ? "Give it a name and a free address first" : !b.about.trim() && !b.offer.trim() ? "Say what you do first" : undefined}>{I.spark}Create with AI</button>
+    </div>
+  );
   return (
-    <div className="wsb wsb-wiz">
-      {bar && onCancel && createPortal(<button type="button" className="wsb-tbtn" onClick={onCancel}>{I.back}Back to your website</button>, bar)}
-      <div className="wsb-wiz-in">
-        <div className="wsb-wiz-intro">
-          <span className="wsb-pill">{I.spark}AI website builder</span>
-          <h2>{hasSites ? "A new website" : "Your website, written and designed by AI"}</h2>
-          <p>Tell it about your business. It writes every page, picks colours and fonts, and lays it out — then you change anything by asking, like you'd ask a designer.</p>
-          <div className="wsb-wiz-art" aria-hidden="true"><div className="wsb-wiz-win"><i /><i /><i /><div className="wsb-wiz-l1" /><div className="wsb-wiz-l2" /><div className="wsb-wiz-l3" /><div className="wsb-wiz-cards"><span /><span /><span /></div></div></div>
-        </div>
-        <div className="wsb-wiz-form">
-          <div className="wsb-f2">
-            <label className="wsb-f"><span>Business name</span><input value={b.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Brazo Consulting" autoFocus /></label>
-            <label className="wsb-f"><span>Language</span><select value={b.lang} onChange={(e) => set({ lang: e.target.value })}>{LANGS.map((l) => <option key={l.v} value={l.v}>{l.l}</option>)}</select></label>
-          </div>
-          <label className="wsb-f"><span>What you do</span><textarea rows={3} value={b.about} onChange={(e) => set({ about: e.target.value })} placeholder="Two or three sentences: what you offer, what makes you different, where you work." /></label>
-          <div className="wsb-f2">
-            <label className="wsb-f"><span>Products or services</span><textarea rows={2} value={b.offer} onChange={(e) => set({ offer: e.target.value })} placeholder="One per line, with prices if you want them shown" /></label>
-            <label className="wsb-f"><span>Who it's for</span><textarea rows={2} value={b.audience} onChange={(e) => set({ audience: e.target.value })} placeholder="e.g. CFOs of mid-size groups in Spain" /></label>
-          </div>
-          <div className="wsb-f"><span>Tone</span><div className="wsb-chips">{TONES.map((t) => <button type="button" key={t} className={b.tone === t ? "is-on" : ""} onClick={() => set({ tone: t })}>{t}</button>)}</div></div>
-          <div className="wsb-f"><span>Look</span><div className="wsb-looks">{LOOKS.map((l) => (
-            <button type="button" key={l.k} className={b.colors === l.k ? "is-on" : ""} onClick={() => set({ colors: l.k })}>
-              <i style={{ background: l.c[2] }}><em style={{ background: l.c[0] }} /><em style={{ background: l.c[1] }} /></i>{l.label}
-            </button>
-          ))}</div></div>
-          <div className="wsb-f"><span>Pages besides Home</span><div className="wsb-chips">{PAGE_CHOICES.map((p) => (
-            <button type="button" key={p} className={b.pages.includes(p) ? "is-on" : ""} onClick={() => set({ pages: b.pages.includes(p) ? b.pages.filter((x) => x !== p) : [...b.pages, p] })}>{b.pages.includes(p) && I.check}{p}</button>
-          ))}</div></div>
-          <label className="wsb-f"><span>Contact details to show <em>(optional)</em></span><input value={b.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="E-mail, phone, address — only what you want public" /></label>
-          <label className="wsb-f"><span>Anything else <em>(optional)</em></span><input value={b.extra} onChange={(e) => set({ extra: e.target.value })} placeholder="Facts you want on the site, things to avoid, a site you like…" /></label>
-          <div className="wsb-f"><span>Address</span>
-            <div className={`wsb-slug ${slugOk === false ? "is-bad" : slugOk ? "is-ok" : ""}`}>
-              <input value={slug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")); }} placeholder="your-name" />
-              <em>{SITES_DOMAIN ? `.${SITES_DOMAIN}` : " · /w/"}</em>
-              <i>{slugOk === null ? "" : slugOk ? "Free" : slug && !slugValid(slug) ? "3–48 letters, digits or dashes" : "Taken"}</i>
+    <div className="fs wsb-new">
+      {bar && createPortal(head, bar)}
+      <aside className="fs-side">
+        <div className="fs-steps">
+          <WStep n={1} open={open} setOpen={go} title="Your business" sum={b.name ? `${b.name} · ${LANGS.find((l) => l.v === b.lang)?.l}` : "Name, language and what you do"} onNext={() => go(2)}>
+            <div className="fs-two">
+              <label className="fs-f"><span className="fs-f-l">Business name</span><input className="fs-in" value={b.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Brazo Consulting" autoFocus /></label>
+              <div className="fs-f"><span className="fs-f-l">Language</span><Select value={b.lang} onChange={(v) => set({ lang: v || "es" })} options={LANGS.map((l) => ({ value: l.v, label: l.l }))} aria-label="Language" /></div>
             </div>
-            <small>Your site goes live here; your own domain comes later.</small>
-          </div>
-          {err && <p className="wsb-err">{err}</p>}
-          <div className="wsb-wiz-go">
-            <button type="button" className="wsb-btn is-ai" disabled={!ready || !!busy || (!b.about.trim() && !b.offer.trim())} onClick={() => void make(true)}
-              title={!b.about.trim() && !b.offer.trim() ? "Say what you do first" : undefined}>{I.spark}Create with AI</button>
-            <button type="button" className="wsb-btn is-ghost" disabled={!ready || !!busy} onClick={() => void make(false)}>{busy === "blank" ? "Creating…" : "Start from a template"}</button>
-          </div>
-          <p className="wsb-fine">The AI only writes what it knows: reviews, client names and figures are left as [placeholders] for you to fill in.</p>
+            <label className="fs-f"><span className="fs-f-l">What you do</span><textarea className="fs-in" rows={4} value={b.about} onChange={(e) => set({ about: e.target.value })} placeholder="Two or three sentences: what you offer, what makes you different, where you work." /></label>
+          </WStep>
+          <WStep n={2} open={open} setOpen={go} title="What you offer" sum={[b.offer.split("\n").filter((x) => x.trim()).length ? `${b.offer.split("\n").filter((x) => x.trim()).length} products or services` : "", b.audience].filter(Boolean).join(" · ") || "Products, who it's for, contact details"} onNext={() => go(3)}>
+            <label className="fs-f"><span className="fs-f-l">Products or services <em>one per line</em></span><textarea className="fs-in" rows={4} value={b.offer} onChange={(e) => set({ offer: e.target.value })} placeholder={"Group consolidation — from 900 €/month\nPower BI reporting\nImplementation and training"} /></label>
+            <label className="fs-f"><span className="fs-f-l">Who it's for</span><input className="fs-in" value={b.audience} onChange={(e) => set({ audience: e.target.value })} placeholder="e.g. CFOs of mid-size groups in Spain" /></label>
+            <label className="fs-f"><span className="fs-f-l">Contact details to show <em>optional</em></span><input className="fs-in" value={b.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="E-mail, phone, address — only what you want public" /></label>
+            <label className="fs-f"><span className="fs-f-l">Anything else <em>optional</em></span><textarea className="fs-in" rows={2} value={b.extra} onChange={(e) => set({ extra: e.target.value })} placeholder="Facts you want on the site, things to avoid, a site you like…" /></label>
+          </WStep>
+          <WStep n={3} open={open} setOpen={go} title="Look and tone" sum={`${look.label} · ${b.tone}`} onNext={() => go(4)}>
+            <div className="fs-f"><span className="fs-f-l">Look</span>
+              <div className="wsb-looks2">{LOOKS.map((l) => (
+                <button type="button" key={l.k} className={b.colors === l.k ? "is-on" : ""} onClick={() => set({ colors: l.k })}>
+                  <i style={{ background: l.c[2] }}><em style={{ background: l.c[0] }} /><em style={{ background: l.c[1] }} /></i><span>{l.label}</span>
+                </button>
+              ))}</div>
+            </div>
+            <div className="fs-f"><span className="fs-f-l">Tone</span><div className="wsb-chips2">{TONES.map((t) => <button type="button" key={t} className={b.tone === t ? "is-on" : ""} onClick={() => set({ tone: t })}>{t}</button>)}</div></div>
+          </WStep>
+          <WStep n={4} open={open} setOpen={go} title="Pages" sum={["Home", ...b.pages].join(" · ")} onNext={() => go(5)}>
+            <p className="fs-note">Home is always there. Pick the other pages — you can add, rename or remove pages later.</p>
+            <div className="wsb-chips2">{PAGE_CHOICES.map((p) => (
+              <button type="button" key={p} className={b.pages.includes(p) ? "is-on" : ""} onClick={() => set({ pages: b.pages.includes(p) ? b.pages.filter((x) => x !== p) : [...b.pages, p] })}>{b.pages.includes(p) && I.check}{p}</button>
+            ))}</div>
+          </WStep>
+          <WStep n={5} open={open} setOpen={go} title="Address and create" sum={slug ? `${slug}${SITES_DOMAIN ? `.${SITES_DOMAIN}` : ""}` : "Where the site goes live"}>
+            <div className="fs-f"><span className="fs-f-l">Address</span>
+              <div className={`wsb-slug2 ${slugOk === false ? "is-bad" : slugOk ? "is-ok" : ""}`}>
+                <input value={slug} onChange={(e) => { setSlugTouched(true); setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")); }} placeholder="your-name" />
+                <em>{SITES_DOMAIN ? `.${SITES_DOMAIN}` : " · /w/"}</em>
+                <i>{slugOk === null ? "" : slugOk ? "Free" : slug && !slugValid(slug) ? "3–48 letters, digits or dashes" : "Taken"}</i>
+              </div>
+              <small className="fs-note">Your site goes live here; your own domain comes later.</small>
+            </div>
+            {err && <p className="fs-err">{err}</p>}
+            <div className="wsb-go2">
+              <button type="button" className="fs-go" disabled={!canAi} onClick={() => void make(true)}>{I.spark}Create with AI</button>
+              <button type="button" className="fs-next is-ghost" disabled={!ready || !!busy} onClick={() => void make(false)}>{busy === "blank" ? "Creating…" : "Start from a template"}</button>
+            </div>
+            {!b.about.trim() && !b.offer.trim() && <p className="fs-note">Say what you do (step 1) or what you offer (step 2) so the AI has something to write about.</p>}
+            <p className="fs-note">The AI only writes what it knows: reviews, client names and figures are left as [placeholders] for you to fill in.</p>
+          </WStep>
         </div>
+      </aside>
+      <section className="fs-prev">
+        <div className="fs-prev-bar"><span className="fs-prev-t"><i />What you'll get</span><span className="fs-grow" /><span className="wsb-sk-hint">A sketch — the AI writes the real thing</span></div>
+        <div className="fs-stage wsb-sk-stage">
+          <Sketch name={b.name} about={b.about} offer={b.offer} pages={["Home", ...b.pages]} look={look} slug={slug} tone={b.tone} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** One step of the brief (the same rail as the form studio). */
+function WStep({ n, open, setOpen, title, sum, children, onNext }: { n: number; open: number | null; setOpen: (n: number | null) => void; title: string; sum: string; children: ReactNode; onNext?: () => void }) {
+  const on = open === n;
+  const box = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setTimeout(() => {
+      const el = box.current, sc = el?.closest(".fs-steps") as HTMLElement | null;
+      if (el && sc) sc.scrollTo({ top: sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4, behavior: "smooth" });
+    }, 40);
+    return () => window.clearTimeout(t);
+  }, [on]);
+  return (
+    <section ref={box} className={`fs-step ${on ? "is-open" : ""}`}>
+      <button type="button" className="fs-step-h" onClick={() => setOpen(on ? null : n)} aria-expanded={on}>
+        <span className="fs-step-n">{n}</span>
+        <span className="fs-step-t"><b>{title}</b>{!on && <em>{sum}</em>}</span>
+        <i className="fs-step-c">{P("M6 9l6 6 6-6", 2.2)}</i>
+      </button>
+      {on && <div className="fs-step-b">{children}{onNext && <div className="fs-step-f"><button type="button" className="fs-next" onClick={onNext}>Next{P("M6 9l6 6 6-6", 2.2)}</button></div>}</div>}
+    </section>
+  );
+}
+
+/** A live sketch of the site from the brief: its name, pages, colours and first lines. */
+function Sketch({ name, about, offer, pages, look, slug, tone }: { name: string; about: string; offer: string; pages: string[]; look: { label: string; c: string[] }; slug: string; tone: string }) {
+  const [p, a, bg] = look.c;
+  const dark = bg.toLowerCase() === "#0b0b14";
+  const items = offer.split("\n").map((x) => x.replace(/\s+[—–-]\s+.*$/, "").trim()).filter(Boolean).slice(0, 3);
+  const first = about.split(/(?<=[.!?])\s/)[0]?.trim() ?? "";
+  return (
+    <div className={`wsb-sk ${dark ? "is-dark" : ""}`} style={{ ["--sk-p" as string]: p, ["--sk-a" as string]: a, ["--sk-bg" as string]: bg } as React.CSSProperties}>
+      <div className="wsb-sk-bar"><i /><i /><i /><span>{slug ? `${slug}${SITES_DOMAIN ? `.${SITES_DOMAIN}` : ""}` : "your-name"}</span></div>
+      <div className="wsb-sk-page">
+        <nav><b>{name || "Your business"}</b><span>{pages.slice(1, 5).map((x) => <em key={x}>{x}</em>)}</span><i>Contact</i></nav>
+        <header>
+          <small>{tone}</small>
+          <h3>{first || (name ? `${name}, explained in one clear line` : "Your headline, written by the AI")}</h3>
+          <p>{about && first !== about.trim() ? about.slice(first.length).trim().slice(0, 140) : "A short paragraph that says what you do, for whom, and why you."}</p>
+          <div><span className="is-p">Get in touch</span><span>See what we do</span></div>
+        </header>
+        <section>{(items.length ? items : ["Your first service", "Your second service", "Your third service"]).map((x, i) => <div key={i}><i /><b>{x}</b><em /><em /></div>)}</section>
+        <footer><span /><span /><span /></footer>
       </div>
     </div>
   );
 }
 
 /* ================================================================ editor */
-function Editor({ row, sites, bar, toast, onSwitch, onNew, onChanged, onDeleted }: {
-  row: SiteRow; sites: SiteRow[]; bar: HTMLElement | null; toast: (s: string) => void;
-  onSwitch: (id: string) => void; onNew: () => void; onChanged: (r: SiteRow) => void; onDeleted: (id: string) => void;
+function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
+  row: SiteRow; bar: HTMLElement | null; toast: (s: string) => void;
+  onNew: () => void; onBack: () => void; onChanged: (r: SiteRow) => void; onDeleted: (id: string) => void;
 }) {
   const [draft, setDraftRaw] = useState<Site>(row.draft);
   const [seo, setSeo] = useState<Seo>(row.seo);
@@ -266,23 +442,25 @@ function Editor({ row, sites, bar, toast, onSwitch, onNew, onChanged, onDeleted 
     void addVersion(row.id, "restore", note, d, s);
   };
 
+  // (2026-12-03) the header, like a form's: website and page as drop-downs, device, save tick, history / preview / settings, publish
   const tools = (
-    <div className="wsb-tools">
-      {sites.length > 1 && <select className="wsb-tsel" value={row.id} onChange={(e) => onSwitch(e.target.value)} aria-label="Website">{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
-      <div className="wsb-pages" role="tablist" aria-label="Pages">
-        {draft.pages.map((p) => <button type="button" key={p.id} role="tab" aria-selected={p.id === page.id} className={p.id === page.id ? "is-on" : ""} onClick={() => { setPageId(p.id); setSel(null); }}>{p.title}</button>)}
-      </div>
-      <div className="wsb-dev" role="radiogroup" aria-label="Preview size">
+    <div className="em-tools wsb-edh">
+      <button type="button" className="mf-edh-ic" onClick={onBack} title="All websites" aria-label="Back to all websites">{I.back}</button>
+      <span className="mf-edh-name is-static" title={siteHost(meta.slug)}><b>{meta.name}</b></span>
+      <div className="em-status wsb-edh-page"><Select size="sm" value={page.id} onChange={(v) => { if (v) { setPageId(v); setSel(null); } }} aria-label="Page"
+        options={draft.pages.map((x) => ({ value: x.id, label: `${x.title} · ${x.sections.length}` }))} /></div>
+      <div className="wsb-edh-dev" role="radiogroup" aria-label="Preview size">
         {([["desktop", I.desk, "Desktop"], ["tablet", I.tab, "Tablet"], ["phone", I.phone, "Phone"]] as [Device, ReactNode, string][]).map(([k, ic, l]) => (
           <button type="button" key={k} role="radio" aria-checked={device === k} title={l} className={device === k ? "is-on" : ""} onClick={() => setDevice(k)}>{ic}</button>
         ))}
       </div>
-      <span className={`wsb-save is-${save}`}>{save === "saving" ? "Saving…" : save === "error" ? "Not saved" : "Saved"}</span>
-      <button type="button" className="wsb-tbtn is-ico" title="History" onClick={() => setPanel("history")}>{I.hist}</button>
-      <button type="button" className="wsb-tbtn is-ico" title="Full-screen preview" onClick={() => setPanel("preview")}>{I.eye}</button>
-      <button type="button" className="wsb-tbtn is-ico" title="Settings: address, SEO, domain" onClick={() => setPanel("settings")}>{I.gear}</button>
-      <button type="button" className={`wsb-pub ${meta.status === "live" && !changed ? "is-live" : ""}`} disabled={publishing || (meta.status === "live" && !changed)} onClick={() => void publish()}>
-        {meta.status === "live" && !changed ? <><i className="wsb-dot" />Live</> : publishing ? "Publishing…" : <>{I.rocket}{meta.status === "live" ? "Publish changes" : "Publish"}</>}
+      <i className={`mf-edh-save ${save === "error" ? "is-err" : save === "saving" ? "is-saving" : "is-saved"}`} title={save === "saving" ? "Saving…" : save === "error" ? "Not saved" : "Saved"}>{save === "saved" ? I.check : null}</i>
+      <span className="mf-edh-grow" />
+      <button type="button" className="mf-edh-ic" title="History" aria-label="History" onClick={() => setPanel("history")}>{I.hist}</button>
+      <button type="button" className="mf-edh-ic" title="Full-screen preview" aria-label="Full-screen preview" onClick={() => setPanel("preview")}>{I.eye}</button>
+      <button type="button" className="mf-edh-ic" title="Settings: address, SEO, domain" aria-label="Settings" onClick={() => setPanel("settings")}>{I.gear}</button>
+      <button type="button" className={`mf-edh-btn ${meta.status === "live" && !changed ? "is-live" : "is-primary"}`} disabled={publishing || (meta.status === "live" && !changed)} onClick={() => void publish()}>
+        {meta.status === "live" && !changed ? <><i className="wsb-dot" /><span>Live</span></> : publishing ? "Publishing…" : <>{I.rocket}Publish{meta.status === "live" && <span className="wsb-pub-x"> changes</span>}</>}
       </button>
     </div>
   );

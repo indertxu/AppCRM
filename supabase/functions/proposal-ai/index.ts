@@ -8,6 +8,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
    Returns { fields: {...order form fields}, model } — reads a signed contract.
    POST { action: "marketing_write", kind: "email" | "posts", brief, … }
    Returns { email | posts, model } — writes campaign e-mails and social posts.
+   POST { action: "form_write", mode: "form", brief, lang, design, maps[], types[], presets[], current? }
+   Returns { form: { name, title, intro, button, thanks, accent?, bg?, card?, font?, fields[] }, model } — builds a Marketing form.
+   POST { action: "form_write", mode: "html", where: "top" | "bottom", brief, current?, accent, title, intro }
+   Returns { html, model } — a self-contained HTML block shown above / below a form (in a sealed frame).
    Only text goes to the model (no pictures, no files).
    Secrets: ANTHROPIC_API_KEY (required), PROPOSAL_AI_MODEL (optional).
    Every call's tokens are written to platform_ai_usage (the superadmin cost panel).
@@ -41,7 +45,7 @@ const json = (o: unknown, status = 200) =>
 interface Item { id: string; page: number; text: string; size?: number; role?: string }
 interface Page { page: number; title?: string }
 interface Body {
-  action?: "plan" | "extract_contract" | "marketing_write"; text?: string;
+  action?: "plan" | "extract_contract" | "marketing_write" | "form_write"; text?: string;
   kind?: "proposal" | "contract"; lang?: "es" | "en"; provider?: string; model?: string;
   items?: Item[]; pages?: Page[]; vars?: { key: string; label: string; example?: string }[];
   catalog?: { products?: string[]; services?: string[] };
@@ -313,6 +317,104 @@ ${String(b.brief ?? "").slice(0, 6000)}`;
   throw new Error(last || "The model did not answer.");
 }
 
+/* ───────────── Marketing forms (2026-12-02) ───────────── */
+interface FormBody {
+  mode?: "form" | "html"; brief?: string; lang?: string; design?: boolean; company?: string; maps?: string[]; types?: string[]; presets?: string[];
+  current?: string; where?: "top" | "bottom"; accent?: string; title?: string; intro?: string; dark?: boolean;
+}
+const FORM_TOOL = {
+  name: "form_draft",
+  description: "A web form (landing form) ready to publish.",
+  input_schema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "Internal name of the form, 2-5 words." },
+      title: { type: "string", description: "The big title people see. Short and inviting." },
+      intro: { type: "string", description: "One or two sentences under the title: what it is for, how long it takes." },
+      button: { type: "string", description: "The send button, 1-3 words." },
+      thanks: { type: "string", description: "The thank-you message after sending, one or two sentences." },
+      accent: { type: "string", description: "Main colour as #rrggbb, fitting the topic (readable white text on it)." },
+      bg: { type: "string", description: "One page background key from the list given." },
+      card: { type: "string", enum: ["card", "glass", "plain"], description: "card = white card (default), glass = frosted card (good on pictures / colourful backgrounds), plain = no card." },
+      font: { type: "string", enum: ["modern", "classic", "rounded"] },
+      fields: {
+        type: "array",
+        description: "The questions in order. 3-12 is usual. Group with 'heading' only for long forms.",
+        items: {
+          type: "object",
+          properties: {
+            type: { type: "string", description: "One of the field types given." },
+            label: { type: "string", description: "The question as people read it (for heading / text_block: the text)." },
+            help: { type: "string", description: "Optional short hint under the question." },
+            placeholder: { type: "string" },
+            required: { type: "boolean" },
+            options: { type: "array", items: { type: "string" }, description: "For single / multi / dropdown only." },
+            map: { type: "string", description: "Optional: where the answer is saved in the CRM, one of the destinations given (e.g. contact.email). Use each destination once." },
+            half: { type: "boolean", description: "Half width, next to another half (short fields like first name + surname)." },
+            max: { type: "number", description: "scale only: 5, 7 or 10." },
+            minLabel: { type: "string" }, maxLabel: { type: "string" },
+          },
+          required: ["type", "label"],
+        },
+      },
+    },
+    required: ["title", "fields"],
+  },
+};
+const FORM_HTML_TOOL = {
+  name: "html_block",
+  description: "A self-contained HTML block.",
+  input_schema: { type: "object", properties: { html: { type: "string", description: "The HTML: one <style> block (scoped with a unique class prefix) followed by the markup. No <html>, <head> or <body>. No external scripts, no forms, no tracking. Images only from https URLs the marketer gave (otherwise none: use colour, gradients, emoji or inline SVG)." } }, required: ["html"] },
+};
+async function formWrite(b: FormBody, model: string, meter: Spend[]): Promise<unknown> {
+  const lang = ({ en: "English", ca: "Catalan", pt: "Portuguese", fr: "French" } as Record<string, string>)[b.lang ?? ""] ?? "Spanish (Spain)";
+  const isHtml = b.mode === "html";
+  const content = isHtml
+    ? `Write an HTML block shown ${b.where === "bottom" ? "BELOW" : "ABOVE"} a web form, on a landing page.
+The form: "${String(b.title ?? "").slice(0, 200)}" — ${String(b.intro ?? "").slice(0, 600)}
+Main colour: ${b.accent || "#0f8a5f"}. The page background is ${b.dark ? "DARK: use light text (#fff / rgba(255,255,255,.75)) and transparent or translucent backgrounds" : "light: use dark text"}. Modern, clean, generous spacing, responsive (works at 360px wide), max width 920px centred.
+No invented facts, names, dates or figures beyond what the brief says. Write in the language of the brief.
+${b.current ? `Improve this current block instead of starting over:
+${String(b.current).slice(0, 12000)}
+` : ""}
+Brief from the marketer:
+${String(b.brief ?? "").slice(0, 6000)}`
+    : `Build a web form (landing form) for ${b.company || "our company"} (B2B).
+Language of every text: ${lang}.
+Field types you can use (type = what it is):
+${(b.types ?? []).slice(0, 40).join("\n")}
+Destinations in the CRM (map) you can use:
+${(b.maps ?? []).slice(0, 120).join("\n")}
+Rules: always ask for the e-mail with type "email" mapped to contact.email (required) unless the brief says otherwise; map first name / surname / company / job title / phone / country to their destinations when you ask them; add a "consent" question mapped to contact.opt_in when it is marketing; keep it as short as the goal allows; no invented facts.
+${b.design ? `Also choose the look: accent colour, one background key from: ${(b.presets ?? []).join(", ")}; card and font.` : "Do not choose colours or backgrounds (leave accent, bg, card and font out)."}
+${b.current ? `The form has these questions now (rebuild it, keeping what still fits):
+${String(b.current).slice(0, 4000)}
+` : ""}
+Brief from the marketer:
+${String(b.brief ?? "").slice(0, 6000)}`;
+  const tool = isHtml ? FORM_HTML_TOOL : FORM_TOOL;
+  let last = "";
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model, max_tokens: isHtml ? 8000 : 4000, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content }] }),
+    });
+    if (r.status === 429 || r.status >= 500) {
+      last = `${r.status} ${await r.text().catch(() => "")}`.slice(0, 300);
+      await new Promise((ok) => setTimeout(ok, Math.min(Number(r.headers.get("retry-after")) * 1000 || 1500 * 2 ** attempt, 12000)));
+      continue;
+    }
+    const out = await r.json().catch(() => null);
+    spend(meter, out, model);
+    if (!r.ok) throw new Error(out?.error?.message ?? `Anthropic API ${r.status}`);
+    const use = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === tool.name);
+    if (use?.input && typeof use.input === "object") return isHtml ? { html: String((use.input as any).html ?? ""), model: out?.model ?? model } : { form: use.input, model: out?.model ?? model };
+    last = "The model gave no answer.";
+  }
+  throw new Error(last || "The model did not answer.");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -339,6 +441,12 @@ Deno.serve(async (req) => {
       const mb = b as unknown as MkBody;
       if (!String(mb.brief ?? "").trim() && !String(mb.current ?? "").trim()) return json({ error: "Write a short brief first." }, 400);
       return json(await marketingWrite(mb, model0, meter));
+    }
+    if (b.action === "form_write") {
+      feature = "form_write";
+      const fb = b as unknown as FormBody;
+      if (!String(fb.brief ?? "").trim()) return json({ error: "Write a short description first." }, 400);
+      return json(await formWrite(fb, model0, meter));
     }
     if (b.action === "extract_contract") {
       feature = "contract_extract";

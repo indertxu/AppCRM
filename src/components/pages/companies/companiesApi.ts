@@ -220,19 +220,21 @@ async function readAll<T = any>(table: string, cols: string, orders: string[]): 
  * `build(count)` returns a fresh query with a stable order; when `count` is
  * true it must ask for the exact count (select(cols, { count: "exact" })).
  * `strict`: an error on the first page is thrown (otherwise: what was read).
+ * `strict = "every"`: a page that still can't be read after its retries is thrown too, never a list cut short
+ * (audiences: a campaign must reach everyone, or say it couldn't read them).
  */
-export async function pagedAll<T = any>(build: (count?: boolean) => any, strict = false, page = 1000): Promise<T[]> {
+export async function pagedAll<T = any>(build: (count?: boolean) => any, strict: boolean | "every" = false, page = 1000): Promise<T[]> {
   // Every page is retried (a busy database or a deep page timing out used to end the read
   // silently and leave the list cut at 1,000 / 3,000 rows).
   const tryRange = async (count: boolean, from: number, to: number) => {
     let last: any = null;
-    for (let a = 0; a < 3; a++) {
+    for (let a = 0; a < 5; a++) {
       try {
         const r = await build(count).range(from, to);
         if (!r.error && r.data) return r;
         last = r;
       } catch (e) { last = { data: null, error: e, count: null }; }
-      await new Promise((res) => setTimeout(res, 250 * (a + 1) * (a + 1)));
+      if (a < 4) await new Promise((res) => setTimeout(res, 250 * (a + 1) * (a + 1)));
     }
     return last;
   };
@@ -270,7 +272,7 @@ export async function pagedAll<T = any>(build: (count?: boolean) => any, strict 
   // no count (or a page failed): page after page
   for (let n = 1; ; n++) {
     const r = await get(n);
-    if (!r) break;
+    if (!r) { if (strict === "every") throw new Error(`Could not read every row (stopped at ${out.length}).`); break; }
     out.push(...r);
     if (r.length < page) break;
   }

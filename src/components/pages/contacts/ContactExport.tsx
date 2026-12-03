@@ -11,7 +11,7 @@ import { useCloseGuard } from "../../framework/Dock";
 import { downloadBlob, tableToCsv, tableToXlsx, type ExportCell } from "../../framework/exportFile";
 import { inPeriod, PERIODS } from "../sales/extras/salesReportEngine";
 import { listTrackingFields, type TrackingField } from "../sales/extras/trackingFieldsApi";
-import { listTrackings, loadAllTrackingOwners, loadAllTrackingEmployees, loadPotentialTotals, type Tracking } from "../sales/sales/salesApi";
+import { listTrackings, loadAllTrackingOwners, loadAllTrackingEmployees, loadPotentialTotals, rowsIncomplete, type Tracking } from "../sales/sales/salesApi";
 import { listPipelines } from "../settings/pipelineApi";
 import { loadProducts } from "../settings/catalogApi";
 import {
@@ -70,12 +70,17 @@ export type ExportExtra = {
   phaseEntered?: Record<string, PhaseHit[]>;
   imports: Record<string, string>;
 };
-export async function loadExportWorld(): Promise<{ trackings: Tracking[]; extra: ExportExtra }> {
-  const rows = (q: any) => q.then((r: any) => r.data ?? [], () => []);
+export async function loadExportWorld(): Promise<{ trackings: Tracking[]; extra: ExportExtra; incomplete?: boolean }> {
+  // Every row, page after page: the API gives at most 1,000 rows a call, so `.range(0, 99999)` quietly kept the
+  // first 1,000 deal products / phase events and "Deal · Products" audiences came out short.
+  let incomplete = false;
+  const every = (table: string, cols: string) => pagedAll<any>((count) => supabase.from(table).select(cols, count ? { count: "exact" } : undefined).order("id"), "every")
+    .catch(() => { incomplete = true; return [] as any[]; });
+  const flagged = rowsIncomplete();
   const [t, pl, ph, pr, cf, rs, emp, ca, coa, own, tm, totals, tp, ev, ib, df, pix] = await Promise.all([
-    listTrackings().catch(() => []),
+    listTrackings().catch(() => { incomplete = true; return []; }),
     listPipelines().catch(() => []),
-    rows(supabase.from("pipeline_phases").select("id, name, pipeline_id").range(0, 99999)),
+    every("pipeline_phases", "id, name, pipeline_id"),
     loadProducts().catch(() => []),
     listCompanyFields().catch(() => []),
     loadRelationshipSets().catch(() => null),
@@ -85,17 +90,21 @@ export async function loadExportWorld(): Promise<{ trackings: Tracking[]; extra:
     loadAllTrackingOwners().catch(() => ({})),
     loadAllTrackingEmployees().catch(() => ({})),
     loadPotentialTotals().catch(() => ({})),
-    rows(supabase.from("tracking_products").select("tracking_id, product_id").range(0, 99999)),
-    rows(supabase.from("tracking_phase_events").select("tracking_id, phase_id").range(0, 99999)),
+    every("tracking_products", "tracking_id, product_id"),
+    Promise.resolve([] as any[]), // phase events: read below, only when the phase index can't be
+
     listImportBatches().catch(() => []),
     listTrackingFields().catch(() => []),
     loadDealPhaseIndex().catch(() => null),
   ]);
+  // the phase history without the index: the plain events, every page of them
+  const evRows: any[] = pix ? (ev as any[]) : await every("tracking_phase_events", "tracking_id, phase_id");
+  if (rowsIncomplete() > flagged || !pix) incomplete = true;
   const people = Object.fromEntries((emp as any[]).map((e) => [e.id, e.name]));
   const pipelines = Object.fromEntries((pl as any[]).map((p) => [p.id, p.name]));
   const group = (list: any[], k: string, v: string) => { const o: Record<string, string[]> = {}; list.forEach((r) => { if (r[k] && r[v]) (o[r[k]] ??= []).push(r[v]); }); return o; };
   return {
-    trackings: t as Tracking[],
+    trackings: t as Tracking[], incomplete,
     extra: {
       pipelines,
       phases: Object.fromEntries((ph as any[]).map((p) => [p.id, { name: p.name, pipeline: pipelines[p.pipeline_id] ?? "" }])),
@@ -109,7 +118,7 @@ export async function loadExportWorld(): Promise<{ trackings: Tracking[]; extra:
       dealProducts: group(tp as any[], "tracking_id", "product_id"),
       dealTotals: totals as Record<string, number>,
       // the whole history (one call, not capped at a page of rows) when it came; the plain rows otherwise
-      phaseHistory: pix ? Object.fromEntries([...pix.deal].map(([id, hits]) => [id, [...new Set(hits.map((h) => h.p))]])) : group(ev as any[], "tracking_id", "phase_id"),
+      phaseHistory: pix ? Object.fromEntries([...pix.deal].map(([id, hits]) => [id, [...new Set(hits.map((h) => h.p))]])) : group(evRows, "tracking_id", "phase_id"),
       phaseEntered: pix ? Object.fromEntries(pix.deal) : {},
     },
   };
@@ -904,26 +913,38 @@ function NetBadge({ n, size = "md", off = false }: { n: Net; size?: "sm" | "md" 
 }
 
 /* ---------- data ---------- */
-async function mkAll<T = any>(table: string, cols = "*", filter?: (q: any) => any, orderBy: string[] = ["id"]): Promise<{ rows: T[]; missing: boolean }> {
-  try {
-    const rows = await pagedAll<T>((count) => {
-      let q = supabase.from(table).select(cols, count ? { count: "exact" } : undefined);
-      if (filter) q = filter(q);
-      orderBy.forEach((o) => { q = q.order(o); });
-      return q;
-    }, true);
-    return { rows, missing: false };
-  } catch (e: any) {
-    return { rows: [], missing: MK_MISSING.test(String(e?.message ?? e)) };
+/**
+ * Every row of a marketing table — all of them or an error, never a list cut short: each page is retried,
+ * then the whole read once more (a page that failed used to end the read quietly, and an audience came out short).
+ * `failed`: it still couldn't be read (the caller keeps what it had and says so).
+ */
+async function mkAll<T = any>(table: string, cols = "*", filter?: (q: any) => any, orderBy: string[] = ["id"]): Promise<{ rows: T[]; missing: boolean; failed?: boolean }> {
+  const read = () => pagedAll<T>((count) => {
+    let q = supabase.from(table).select(cols, count ? { count: "exact" } : undefined);
+    if (filter) q = filter(q);
+    orderBy.forEach((o) => { q = q.order(o); });
+    return q;
+  }, "every");
+  let err: any = null;
+  for (let a = 0; a < 2; a++) {
+    try { return { rows: await read(), missing: false }; } catch (e: any) {
+      err = e;
+      if (MK_MISSING.test(String(e?.message ?? e))) return { rows: [], missing: true };
+      if (a === 0) await new Promise((r) => setTimeout(r, 1200));
+    }
   }
+  console.warn(`[marketing] ${table} could not be read in full:`, err?.message ?? err);
+  return { rows: [], missing: false, failed: true };
 }
-interface MkWorld { contacts: Contact[]; companies: Company[]; contactFields: ContactField[]; trackings: Tracking[]; extra: ExportExtra; touch?: LastTouch }
+interface MkWorld { contacts: Contact[]; companies: Company[]; contactFields: ContactField[]; trackings: Tracking[]; extra: ExportExtra; touch?: LastTouch; partial?: boolean }
 /** The CRM the marketing tools read (every contact, company, deal…): kept for a few minutes, so coming back to Marketing is instant. */
 let mkWorldCache: { at: number; p: Promise<MkWorld> } | null = null;
 const MK_WORLD_TTL = 5 * 60_000;
-function marketingWorld(fresh = false): Promise<MkWorld> {
+/** Younger than this, the cached CRM is used as it is; older, it shows at once and is read again behind it. */
+const MK_WORLD_FRESH = 45_000;
+function marketingWorld(fresh = false, lenient = false): Promise<MkWorld> {
   if (!fresh && mkWorldCache && Date.now() - mkWorldCache.at < MK_WORLD_TTL) return mkWorldCache.p;
-  const p = loadMarketingWorld();
+  const p = loadMarketingWorld(lenient);
   mkWorldCache = { at: Date.now(), p };
   p.catch(() => { mkWorldCache = null; });
   return p;
@@ -935,11 +956,13 @@ function marketingTouch(w: MkWorld): Promise<LastTouch | undefined> {
   if (!mkTouchCache.has(w)) mkTouchCache.set(w, loadLastTouch(w.contacts, w.trackings).catch(() => undefined));
   return mkTouchCache.get(w)!;
 }
-async function loadMarketingWorld(): Promise<MkWorld> {
+async function loadMarketingWorld(lenient = false): Promise<MkWorld> {
   const [ct, links, cos, cf, w] = await Promise.all([
     mkAll<any>("contacts"), mkAll<any>("company_contacts", "contact_id, company_id"), mkAll<any>("companies"),
     listContactFields().catch(() => [] as ContactField[]), loadExportWorld(),
   ]);
+  // half a CRM would make every audience short without saying so: fail, and the page reads it again
+  if (!lenient && (ct.failed || links.failed || cos.failed || w.incomplete)) throw new Error("The contacts could not be read in full.");
   const by: Record<string, string[]> = {};
   links.rows.forEach((l: any) => { (by[l.contact_id] ??= []).push(l.company_id); });
   const contacts = ct.rows.map((r: any) => ({ ...r, companyIds: by[r.id] ?? [] })) as Contact[];
@@ -947,6 +970,7 @@ async function loadMarketingWorld(): Promise<MkWorld> {
     contacts,
     companies: (cos.rows as Company[]).sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""))),
     contactFields: cf, trackings: w.trackings, extra: w.extra,
+    partial: !!(ct.failed || links.failed || cos.failed || w.incomplete),
   };
 }
 
@@ -1382,10 +1406,12 @@ export function MarketingPage() {
       .then(({ data }: any) => setForms(((data ?? []) as any[]).map((f) => ({ ...f, fields: f.fields ?? [], settings: f.settings ?? {} }))));
     setMissing(l.missing || c.missing);
     setHubMissing(p.missing || !g.tracked);
-    setLists(l.rows.map((x) => ({ ...x, definition: { ...emptyDef(), ...(x.definition ?? {}) } })));
+    // a list or its members that couldn't be read in full keep what was there (never a fixed list cut short)
+    if (l.failed || m.failed) setToast("Some lists couldn't be read in full — reload the page to try again.");
+    if (!l.failed) setLists(l.rows.map((x) => ({ ...x, definition: { ...emptyDef(), ...(x.definition ?? {}) } })));
     const mm = new Map<string, string[]>();
     m.rows.forEach((r: any) => { const arr = mm.get(r.list_id) ?? []; arr.push(r.contact_id ?? r.company_id); mm.set(r.list_id, arr); });
-    setMembers(mm);
+    if (!m.failed) setMembers(mm);
     setCampaigns(c.rows.map((x) => ({ ...x, stats: x.stats ?? {} })));
     setUnsubs(u.rows);
     setPosts(p.rows.map((x) => ({ ...x, variants: x.variants ?? {}, networks: (x.networks ?? []) as Net[], media: x.media ?? [], results: x.results ?? {} })));
@@ -1400,12 +1426,23 @@ export function MarketingPage() {
   const startWorld = () => {
     if (worldAsked.current) return;
     worldAsked.current = true;
-    marketingWorld().then((w0) => {
+    const show = (w0: MkWorld) => {
       if (!alive.current) return;
       setW(w0);
-      // last contact dates come after, and the world is refreshed in the background when it's a few minutes old
+      // last contact dates come after
       marketingTouch(w0).then((touch) => { if (alive.current && touch) setW((cur) => (cur === w0 ? { ...w0, touch } : cur)); });
-    }).catch(() => { if (alive.current) setW({ contacts: [], companies: [], contactFields: [], trackings: [], extra: {} as any }); });
+    };
+    // a read that couldn't get every contact / deal is tried again; if it still can't, what was read shows with a warning
+    const fresh = () => marketingWorld(true).catch(() => new Promise<MkWorld>((r) => window.setTimeout(r, 1500)).then(() => marketingWorld(true)))
+      .catch(() => marketingWorld(true, true).then((w0) => { if (alive.current) setToast("Some contacts or deals couldn't be read — audiences may be short. Reload the page to try again."); return w0; }));
+    const fail = () => { if (alive.current) setW({ contacts: [], companies: [], contactFields: [], trackings: [], extra: {} as any }); };
+    // a copy read a few seconds ago is used as it is; an older one shows at once and a fresh read replaces it
+    // (contacts added, deals that moved since — they used to stay out of the audiences for up to 5 minutes)
+    const cached = mkWorldCache && Date.now() - mkWorldCache.at < MK_WORLD_TTL ? mkWorldCache : null;
+    if (cached && Date.now() - cached.at <= MK_WORLD_FRESH) { cached.p.then(show, () => fresh().then(show, fail)); return; }
+    let gotFresh = false;
+    if (cached) cached.p.then((w0) => { if (!gotFresh) show(w0); }, () => {});
+    fresh().then((w1) => { gotFresh = true; show(w1); }, cached ? () => {} : fail);
   };
   useEffect(() => { if (tab !== "overview" || camp) startWorld(); }, [tab, camp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -5053,6 +5090,9 @@ function ListsTab({ w, eng, lists, members, optOut, missing, onChange, sel, setS
       while (i < todo.length && (got.length === 0 || performance.now() - t0 < 12)) {
         const l = todo[i++]; const nn = listRecords(eng, w, l, members, l.id).length;
         c.set(keyOf(l), nn); got.push([l.id, nn]);
+        // a dynamic list's saved count is only what it was when it was saved: keep it up to date, so the overview
+        // and the list's first paint show who is in it now (not 131 when 515 are)
+        if (l.kind === "dynamic" && !w.partial && l.member_count !== nn) void Promise.resolve(supabase.from("marketing_lists").update({ member_count: nn }).eq("id", l.id)).catch(() => {});
       }
       setSizes((m) => { const n2 = new Map(m); got.forEach(([id, nn]) => n2.set(id, nn)); return n2; });
       t = window.setTimeout(step, 0);

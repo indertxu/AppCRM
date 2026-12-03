@@ -123,3 +123,58 @@
 @keyframes fvp-spin { to { transform: rotate(360deg); } }
 .fvp-fail { max-width: 680px; margin: 14px auto 0; padding: 12px 16px; border-radius: 12px; background: #fdecea; color: #a12c24; font-size: 14px; font-weight: 600; text-align: center; }
 @media (max-width: 620px) { .fvp { padding: 0 0 40px; } .fvp-msg { padding: 20px; } }
+
+/* ===== the page around the form (2026-12-02): backgrounds, pictures, card styles, fonts, your HTML ===== */
+.fvp { background-attachment: fixed; }
+.fvp-in { display: flex; flex-direction: column; gap: 22px; width: 100%; max-width: 680px; margin: 0 auto; }
+.fvp.is-w-wide .fvp-in { max-width: 920px; }
+.fv.is-w-wide { max-width: 920px; }
+.fvp-html { display: block; width: 100%; border: 0; background: transparent; color-scheme: light; }
+.fvp.is-dark .fv-small { color: rgba(255, 255, 255, 0.72); }
+/* in the builder: the page inside the preview, not the whole window */
+.fvp.is-frame { min-height: 100%; padding: 40px 28px 48px; background-attachment: scroll !important; box-sizing: border-box; }
+.fvp.is-frame.is-mobile { padding: 22px 12px 30px; }
+.fvp.is-mobile .fvp-in { max-width: 390px; }
+
+/* header picture (cover), logo, footer picture */
+.fv-logo { display: block; max-width: 180px; max-height: 52px; margin: 0 0 16px; object-fit: contain; }
+.fv-foot-img { height: 150px; background: center / cover no-repeat var(--fv-soft); border-top: 1px solid var(--fv-line); }
+.fv.is-mobile .fv-foot-img { height: 110px; }
+
+/* card styles */
+.fv.is-card-glass .fv-card { background: rgba(255, 255, 255, 0.74); border-color: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); }
+.fv.is-card-glass .fv-cover { border: 1px solid rgba(255, 255, 255, 0.6); border-bottom: 0; }
+.fvp.is-dark .fv.is-card-glass .fv-card { background: rgba(255, 255, 255, 0.9); }
+.fv.is-card-plain .fv-card { background: transparent; border-color: transparent; box-shadow: none; }
+.fv.is-card-plain .fv-card::before { display: none; }
+.fv.is-card-plain .fv-head, .fv.is-card-plain .fv-grid { padding-left: 4px; padding-right: 4px; }
+.fvp.is-dark .fv.is-card-plain { --fv-ink: #f2f6f4; --fv-mute: rgba(242, 246, 244, 0.72); --fv-line: rgba(255, 255, 255, 0.22); --fv-soft: rgba(255, 255, 255, 0.08); }
+.fvp.is-dark .fv.is-card-plain .fv-in, .fvp.is-dark .fv.is-card-plain .fv-opt, .fvp.is-dark .fv.is-card-plain .fv-ynb, .fvp.is-dark .fv.is-card-plain .fv-sc { background: rgba(255, 255, 255, 0.08); color: #f2f6f4; }
+
+/* fonts */
+.fv.is-font-classic .fv-head h1, .fv.is-font-classic .fv-h2 { font-family: "Fraunces", "Playfair Display", Georgia, "Times New Roman", serif; font-weight: 650; letter-spacing: -0.01em; }
+.fv.is-font-classic .fv-head p { font-family: Georgia, "Times New Roman", serif; }
+.fv.is-font-rounded { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, sans-serif; }
+.fv.is-font-rounded .fv-in, .fv.is-font-rounded .fv-opt, .fv.is-font-rounded .fv-submit, .fv.is-font-rounded .fv-ynb { border-radius: 999px; }
+.fv.is-font-rounded .fv-in.is-area { border-radius: 18px; }
+
+@media (max-width: 620px) {
+  .fvp-in { gap: 14px; }
+  .fv-foot-img { height: 110px; }
+}
+
+/* ===== (2026-12-02) answer boxes you can style (fill, border, corners) · no outer border around the card ===== */
+.fv { --fv-field-bg: #fff; --fv-field-ink: var(--fv-ink); --fv-field-line: var(--fv-line); --fv-field-hover: #c5d3cc; --fv-field-r: 12px; --fv-field-ra: 12px; }
+.fv .fv-in, .fv .fv-opt, .fv .fv-ynb, .fv .fv-sc { background: var(--fv-field-bg); color: var(--fv-field-ink); border-color: var(--fv-field-line); }
+.fv .fv-in, .fv .fv-opt, .fv .fv-ynb { border-radius: var(--fv-field-r); }
+.fv .fv-in.is-area { border-radius: var(--fv-field-ra); }
+.fv .fv-sc { border-radius: min(var(--fv-field-r), 14px); }
+.fv .fv-in:hover, .fv .fv-opt:hover { border-color: var(--fv-field-hover); }
+.fv .fv-in:focus, .fv .fv-in.is-open { border-color: var(--fv-accent); }
+.fv .fv-opt.is-on { border-color: var(--fv-accent); background: color-mix(in srgb, var(--fv-accent) 10%, var(--fv-field-bg)); }
+.fv .fv-in::placeholder { color: color-mix(in srgb, var(--fv-field-ink) 45%, transparent); }
+.fv.is-font-rounded .fv-in, .fv.is-font-rounded .fv-opt, .fv.is-font-rounded .fv-ynb { border-radius: var(--fv-field-r); }
+.fv.is-font-rounded .fv-in.is-area { border-radius: var(--fv-field-ra); }
+.fv .fv-card, .fv.is-card-glass .fv-card { border: 0; }
+.fv .fv-cover, .fv.is-card-glass .fv-cover { border: 0; }
+.fv .fv-foot-img { border-top: 0; }

@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **177** (164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **180** (179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -207,6 +207,8 @@ Next free number: **177** (164–165 Base, 166–167 Enterprise, 168 twice: Base
 | 174 | sql/174_mk_send_agg.sql | Enterprise | `mk_send_agg()` (security invoker, RLS applies): per-campaign send counts in one query — Marketing opens without paging every send — applied 2026-12-01 |
 | 175 | sql/175_cs_offerings.sql | Enterprise | `cs_offerings` (what we offer: name, linked catalog products, colour) + `cs_client_offerings` (client × offering: has true/false): Customer success › Accounts › Products matrix and audiences "has / doesn't have" — claimed 2026-12-02 |
 | 176 | sql/176_mk_post_folders.sql | Enterprise | `marketing_posts.folder` (text, null = no folder): Marketing › Social groups posts in folders — claimed 2026-12-02 |
+| 177 | sql/177_mk_form_assets.sql | Enterprise | storage bucket `form-assets` (public pictures of Marketing forms: background, header, footer, logo; <tenant>/<form>/<file>) — claimed 2026-12-02 |
+| 178 | sql/178_mk_form_folders.sql | Enterprise | `mk_forms.folder` (text, null = no folder): Marketing › Forms groups forms in folders — claimed 2026-12-02 |
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
@@ -222,6 +224,14 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-12-03 09:00 · Enterprise · Audiences reach everyone (Marketing + Customer success)
+- files: src/components/pages/contacts/ContactExport.tsx, src/components/pages/companies/companiesApi.ts, src/components/pages/clients/ClientsPage.tsx, supabase/functions/cs-engine/index.ts
+- Marketing: deal products, phase events and phases were read with `.range(0, 99999)` (the API stops at 1,000 rows) → "Deal · Products" audiences came out short; now read page after page. `pagedAll(…, "every")`: a page that still fails after 5 tries throws instead of ending the list quietly; mkAll retries the whole read once and says `failed`. The CRM behind audiences is read again when the cached copy is older than 45 s (new contacts / deals used to stay out for up to 5 minutes); a read that can't be complete is retried, then shown with a warning. Lists / members that fail keep what was there.
+- Marketing › Audiences: a dynamic list's saved `member_count` (from when it was saved: 131 shown while 515 match) is updated when the list is counted, so the overview and first paint are right.
+- Customer success: clients, their products, companies, company contacts and contacts are read in full (chunks paged + retried; a failed chunk used to drop its people quietly), with a warning if something still can't be read. cs-engine: same (rowsIn); a company whose people can't all be read is skipped that round instead of being sent to part of the audience.
+- PORT? companiesApi.pagedAll gained the "every" mode (default unchanged; 5 tries per page instead of 3).
+- deploy: written to the Mac · user to commit · `npx supabase functions deploy cs-engine --no-verify-jwt --project-ref eloadnqjcrvdnvdcoqap`
 
 ### 2026-12-03 · Base · Clickstein v3 — full width bento, modern and airy
 - Asked: use the whole width, things overlapped / overflowed, too dense, dated — make it much better (references: light bento dashboards, big numbers, lime accents, pills).
@@ -248,12 +258,39 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - AI (ai-gateway mk_brain, Sonnet by default via AI_MODEL_MARKETING, cached brief): "explain" → headline, why they win, why they flop (with evidence), what to do next, watch (kept in localStorage per history signature, "Again" re-asks); "plan" → template (reuse or new, audience language, merge tags only first_name/company/position/city), audience (reuse a list or a new dynamic list on catalogue fields with exact CRM values), campaign (name, subject, preheader, day + time Madrid, sender, tags), follow-up workflow (trigger on the new campaign, e-mail / task / branch steps), expected rates, risks. History is a ~4k-token summary (historyForAi); without "Learn from my history" it gets only the catalogue.
 - Create makes DRAFTS only: mk_templates (+ one per workflow e-mail), marketing_lists (dynamic, folder "Clickstein", count from the list engine), marketing_campaigns (status draft, tag clickstein, the suggested day/time in ai_brief), mk_workflows (status draft, folder "Clickstein", trigger on the campaign, backfill false). Nothing is sent or scheduled.
 
+### 2026-12-03 01:10 · Enterprise · Marketing › Website: the overview also with no website yet
+- files: src/components/pages/contacts/website/WebsiteTab.tsx, Website.css
+- Website always opens on the overview, even with no sites (an empty state with "Create a website"); the step-by-step brief always has its back button to the overview.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-03 01:00 · Enterprise · Marketing › Website: an overview of every website (several sites)
+- files: src/components/pages/contacts/website/WebsiteTab.tsx, Website.css
+- Website now opens on a list of all the company's websites (one sheet, like Forms): a swatch in each site's colours, name and address, status (Live / Draft / Offline), pages, published, edited; status drop-down (All · Live · Draft · Offline with counts), search and "New website" in the header. Row actions: open the live site, copy the address, make a copy (new free address, a draft, history starts with "Copied from …"), delete (asks first).
+- A site opens in the editor; the editor's header has a back button to the list (the website drop-down is gone — the list is where you switch). "New website" opens the step-by-step brief, whose back button returns to the list. No sites yet: straight to the brief. The open site is remembered for the browser session.
+- tags: PORT? (Base's builder still opens its single site)
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-03 · Base · Demo data: Marketing analytics for Brazo (no code change)
 - Asked: realistic history to play with before building the AI — 200+ campaigns, ~50 templates, 100–200 audiences, 10–20 workflows, all from the CRM.
 - Supabase, tenant Brazo (076c824d…), ids prefixed so they can be removed: de5eed01 campaigns, de5eed02 lists, de5eed03 templates, de5eed04 workflows. Removal script: src/base/sql/demo_marketing_brazo_cleanup.sql (not a migration).
 - 55 templates (ES/EN/PT/IT). 220 lists (77 dynamic with real definitions on contact:position / country / city / language, company:sector / relationship / source / country; 143 static incl. 53 "didn't open" / "no reply" / registrants / attended lists made from the sends, engagement lists, A/B halves, events). 225 campaigns Jun 2025 – Nov 2026: newsletters, 15 outbound sector sequences E1→E4 (bump to non-openers, case study / breakup to no-reply), 6 webinars × 5 e-mails, fairs, breakfasts, 6 A/B tests, launches, regulation, clients (onboarding, NPS, renewals, KAM, prices), investors, bought list, spammy promo, failed mailbox, 3 cancelled, 12 drafts; 27 archived, 30 closed.
 - ~46k campaign sends + ~46k events (open / click with URL / reply / bounce / unsubscribe, user agents). Learnable patterns: per-contact propensity (same people always open), 1.8% addresses always bounce, Tue–Thu mornings best, Fri afternoon / weekends worst, August dip, {{first_name}} subjects +7%, sector effects, follow-ups weaker, breakups get replies, Spanish e-mail to Portugal underperforms, newsletter fatigue. 196 unsubscribes (later campaigns skip them). The 4 older sent Brazo campaigns got opens/clicks too.
 - 17 workflows (5 active, 9 paused, 3 draft) with 1,348 finished runs, ~2.8k workflow e-mails, branches, ~330 done tasks. Safety: no queued sends, no scheduled/sending campaigns, no active runs; the 5 active workflows are triggered by past campaigns and re-activated 2026-12-02, so nothing new enrols. Nothing was e-mailed.
+
+### 2026-12-03 00:40 · Enterprise · Marketing › Website v2: step-by-step brief with a live sketch, header tools, light look
+- files: src/components/pages/contacts/website/WebsiteTab.tsx, Website.css; src/components/pages/contacts/forms/FormStudio.css
+- New website: the brief is now 5 steps on the form-studio rail (Your business · What you offer · Look and tone · Pages · Address and create), one open at a time, with a live sketch of the site on the right (name, pages, headline from "what you do", the products as cards, the chosen look's colours). "Create with AI" / "Start from a template" also sit in Marketing's header (+ back to the site when there is one). The dark intro panel is gone.
+- Editor: its tools are in the header in the forms' style — website (drop-down when there are several, else its name), page as a drop-down (with section counts), device switch, saved tick, history / full preview / settings, Publish. Panels are light sheets with the same clean fields (native selects get the same look), lime accents instead of the dark pine (AI button, AI icon, send, generating orb), lime rings on chosen backgrounds.
+- FormStudio.css: under 1360 px only the form's "Open" link shrinks to an icon (other header buttons keep their text).
+- tags: PORT? (src/base/pages/growth/website has the original builder)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 23:45 · Enterprise · DB: 178_mk_form_folders · Marketing › Forms: folders
+- files: src/components/pages/contacts/forms/MarketingForms.tsx, formsKit.tsx, FormStudio.css; NEW sql/178_mk_form_folders.sql
+- DB: `mk_forms.folder` (text, null = none) + index (tenant_id, folder) — applied in Supabase. Base doesn't use it.
+- Forms list: a Folders panel on the left (All forms · each folder with its count · No folder), + makes one (name selected to type over), double-click or ✎ renames (renames it on its forms), × removes it (its forms stay, without folder). Drag a form row onto a folder, or use the folder button in the row's actions ("Move to" menu, also makes a new folder). A new form is made in the open folder; a copy stays in its folder. The open folder is remembered in this browser; empty folders too (until something goes in).
+- tags: DB
+- deploy: written to the Mac; SQL applied; user to commit
 
 ### 2026-12-02 · Base · Growth (Marketing) = Enterprise Marketing, ported 1:1
 - Asked: "the Growth page must be exactly the Marketing Enterprise page". Enterprise `src/components/pages/contacts/*` copied into `src/base/pages/growth/campaigns/*` with imports remapped; Base keeps its own spots.
@@ -264,10 +301,42 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Ads is now Enterprise's (sample wallet, store key `next-ads-ent-v1`). Forms use Enterprise's FormStudio: pictures need Enterprise's `sql/177_mk_form_assets.sql` (bucket `form-assets`) and the public page is the shared FormPublic (Enterprise's uncommitted change). Lusha import needs the shared `lusha` function.
 - Checked: Base-only tsc (13 pre-existing errors, none new), lightningcss on all CSS, harness screenshots of Overview, E-mail, Social, Ads, Forms, Customer success, New workflow, Lusha.
 
+### 2026-12-02 23:30 · Enterprise · Marketing › Forms: style the answer boxes; no outer border round the card
+- files: src/components/pages/contacts/forms/formsKit.tsx, FormView.css, FormStudio.tsx, FormStudio.css
+- Design › Answer boxes: fill (White / Grey / Tint of the form's colour / Clear / any colour — light text on a dark one), border (Line / None), corners (Square / Soft / Round). FormSettings + field_bg, field_border, field_radius; FIELD_FILLS + fieldVars() set CSS variables on .fv that every box uses (text, choices, yes/no, scales).
+- The card, the header picture and the footer picture have no outer border any more (also the glass card's light rim) — only the shadow.
+- tags: PORT? (the public page /f/<token> also shows Base forms: they lose the 1px card border too)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 23:20 · Enterprise · Marketing › Forms: the form's tools in the header, studio v2 (one sheet, rail of steps, clean fields)
+- files: src/components/pages/contacts/forms/MarketingForms.tsx, FormStudio.css, formsKit.tsx
+- One form: back, name (with a saved tick), status (Draft / Live / Closed) and page (Build / Actions / Answers / Share) as drop-downs, Publish / Open, copy and delete now sit in Marketing's own header (portal into .mkh-tools); the row under it is gone, so the studio gets that height. The "Forms" sub-picker hides while a form is open, and below 1360 px the "Marketing" title too.
+- Studio v2: the steps are one white sheet with a rail of numbers (no separate cards, nothing clipped), every box has the same clean white field look (text, areas, drop-downs), the step body lines up with its title.
+- formsKit: background "Your colour" renamed "Tint".
+- tags: none
+- deploy: written to the Mac / user to commit
+
+### 2026-12-02 16:55 · Enterprise · Marketing › Forms: list only + status drop-down; new step-by-step form studio (AI, backgrounds, pictures, your HTML)
+- files: src/components/pages/contacts/forms/MarketingForms.tsx, formsKit.tsx, FormPublic.tsx, FormView.css; NEW FormStudio.tsx, FormStudio.css; supabase/functions/proposal-ai/index.ts; NEW sql/177_mk_form_assets.sql
+- List: the cards view is gone (one sheet, like the Social list); All / Live / Draft / Closed is a drop-down (the e-mail campaigns' one); each form shows a small swatch of its page.
+- Build is now a studio: steps on the left, one open at a time (1 Start: describe it and AI builds the questions, texts and look — or a ready-made form · 2 Texts · 3 Questions: list with drag to reorder, each opens inline to edit · 4 Design · 5 Your HTML), and the live page on the right (computer / phone); a click on a question in the page opens it in step 3.
+- Design: 12 ready-made page backgrounds (pure CSS) or any colour, a background picture with a veil, card White / Glass / None, font Modern / Classic / Round, width Narrow / Wide, header picture (`cover`), footer picture, logo. Pictures are dropped or picked and go to the new public bucket `form-assets` (<tenant>/<form>/<file>).
+- Your HTML: blocks above / below the form (written by hand or by AI), shown in a sealed iframe (sandbox allow-scripts without same-origin: no cookies, storage or access to the page), auto-height.
+- formsKit: FormSettings + bg, bg_color, bg_image, bg_dim, footer_img, logo, card, font, width, html_top, html_bottom (all optional — older forms look the same); BG_PRESETS, pageBackground(), HtmlBlock, FormPage. The public page /f/<token> (FormPublic, also used by Base forms through the shared route) renders FormPage; closed / thank-you pages keep the background.
+- proposal-ai: new action "form_write" (mode "form": the whole form as JSON with fields mapped to the CRM; mode "html": an HTML block). Usage booked as feature form_write.
+- tags: DB (177: storage bucket only) · PORT? (src/base/pages/growth/campaigns/forms/* could adopt FormStudio / FormPage)
+- deploy: written to the Mac; user to apply 177 if not applied, deploy proposal-ai, commit
+
 ### 2026-12-02 11:25 · Base · AI: "the chat needs AI switched on" when the real problem is an ended session
 - Cause (from the logs): ai-gateway's `auth.getUser()` answered **Session not found** (auth 403 → the function's 401) for the user's browser since 10:03 UTC — the sign-in that token belongs to was ended elsewhere. Other functions only check the token's signature, so everything else kept working; `aiStatus()` read any error as "AI off". Brazo's AI is on (5 € limit, 0,02 € used).
 - `src/base/api/ai.ts`: `aiStatus()` on a 401 refreshes the session and asks again; if it's still 401 → `session: false`. `agent/BillingAgent.tsx`: the composer says "Your session has ended — sign in again to use the chat" (or "The AI isn't answering right now" for other errors) instead of "needs AI switched on".
 - i18n: 2 strings.
+
+### 2026-12-02 11:25 · Enterprise · Deal documents: official file-type icons
+- files: src/components/pages/sales/trackings/TrackingFiles.tsx, src/components/pages/sales/trackings/TrackingFiles.css
+- `FileIcon` (deal documents, line docs, hand-over and Incoming documents) now shows the official file-type icons — PDF, Word, Excel, PowerPoint, HTML, text, image, zip, video, audio, e-mail, code — from Microsoft's Fluent UI "item-types" set on Microsoft's CDN (res-1.cdn.office.net), on a neutral tile. If an icon can't load it falls back to the Font Awesome glyph.
+- tags: none (Enterprise only)
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-02 11:15 · Base · Workflows › "Who gets what" header redone
 - `flows/BillingFlows.tsx` / `.css`: the header had title and line glued together ("Who gets whatEvery client…"). Now: green icon tile · **Who gets what** over its line · a coverage chip (**All covered** / **N not covered**, amber) · **N clients** · search (with icon) and Invoiced / All clients when open · the fold button on the right (dark with lime when open). The whole bar opens / closes it; when open, a line under it lists the clients no workflow covers. Checked with lightningcss.

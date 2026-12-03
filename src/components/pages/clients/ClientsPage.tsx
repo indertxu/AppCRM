@@ -30,7 +30,7 @@ import { downloadBlob, tableToXlsx, type ExportCell } from "../../framework/expo
 import { ClientImport } from "../contacts/ContactImport";
 import { FilterBar, FilterChips, applyView, emptyView, useSavedViews, useStoredView, BulkBar, BulkCheck, useBulkSelection, type BulkAction, type FField, type SavedView } from "../companies/CompaniesPage";
 import { PicOr } from "../../framework/avatars";
-import { loadPrefs, savePref } from "../companies/companiesApi";
+import { loadPrefs, savePref, pagedAll } from "../companies/companiesApi";
 import { countryLabel } from "../contacts/contactProfile";
 import { ensureRenewalDeals, createTracking, setTrackingOwner } from "../sales/sales/salesApi";
 import { loadPipeline } from "../settings/pipelineApi";
@@ -52,6 +52,25 @@ import { ColumnHead } from "../../framework/ColumnHead";
 import { useDealPhaseIndex, usePhaseOptions } from "../../api/dealPhaseIndex";
 
 /** every row of the contact history, newest first — one read only returns the first 1000 rows (the API's cap), so it reads page by page */
+/**
+ * Every row of a table (optionally only where `col` is one of `ids`, asked in chunks so the address stays short):
+ * page after page — the API gives at most 1,000 rows a call — and every call retried. A chunk that failed used to
+ * be skipped quietly, and its clients' people dropped out of the e-mails. `bad.n` counts what still couldn't be read.
+ */
+async function csRows(table: string, cols: string, bad: { n: number }, col?: string, ids?: string[], size = 150): Promise<any[]> {
+  const one = (part?: string[]) => pagedAll<any>((count) => {
+    let q = supabase.from(table).select(cols, count ? { count: "exact" } : undefined);
+    if (col && part) q = q.in(col, part);
+    return q.order("id");
+  }, "every").catch(() => pagedAll<any>((count) => {
+    let q = supabase.from(table).select(cols, count ? { count: "exact" } : undefined);
+    if (col && part) q = q.in(col, part);
+    return q.order("id");
+  }, "every")).catch((e) => { bad.n += 1; console.warn(`[cs] ${table} could not be read in full:`, e?.message ?? e); return [] as any[]; });
+  if (!col) return one();
+  const parts = Array.from({ length: Math.ceil((ids ?? []).length / size) }, (_, i) => ids!.slice(i * size, i * size + size));
+  return (await Promise.all(parts.map((p) => one(p)))).flat();
+}
 async function allContactLogs(cols: string): Promise<{ data: any[] | null; error: any }> {
   const out: any[] = [];
   for (let from = 0; from < 200000;) {
@@ -4470,24 +4489,26 @@ export function CustomerSuccessPage() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [cl, cp, pr, lg] = await Promise.all([
-        supabase.from("clients").select("*").order("name"),
-        supabase.from("client_products").select("*"),
+      const bad = { n: 0 };
+      const [clRows, cpRows, pr, lg] = await Promise.all([
+        csRows("clients", "*", bad),
+        csRows("client_products", "*", bad),
         supabase.from("products").select("id, name"),
         allContactLogs("client_id, contacted_at, reason, channel, contact_name, direction, source, logged_by"),
       ]);
+      const cl = { data: [...clRows].sort((a: any, b: any) => String(a.name ?? "").localeCompare(String(b.name ?? ""))) };
+      const cp = { data: cpRows };
       // websites (logos) of the clients' own companies only — not the whole directory
       const coIds = [...new Set(((cl.data ?? []) as any[]).map((x) => x.company_id).filter(Boolean))] as string[];
-      const coRows = (await Promise.all(Array.from({ length: Math.ceil(coIds.length / 150) }, (_, i) => coIds.slice(i * 150, i * 150 + 150))
-        .map((ids) => Promise.resolve(supabase.from("companies").select("id, website").in("id", ids)).then((r: any) => (r.data ?? []) as any[]))).catch(() => [] as any[][])).flat();
-      const co = { data: coRows };
-      // the people of each client's company (Companies › Contacts) get the e-mails too, not only the client's own list
-      const chunk = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
-      const links = (await Promise.all(chunk(coIds, 150).map((ids) => Promise.resolve(supabase.from("company_contacts").select("company_id, contact_id").in("company_id", ids)).then((r: any) => (r.data ?? []) as any[]))).catch(() => [] as any[][])).flat();
+      const co = { data: await csRows("companies", "id, website", bad, "id", coIds) };
+      // the people of each client's company (Companies › Contacts) get the e-mails too, not only the client's own list —
+      // every one of them (each chunk read in full and retried, never skipped)
+      const links = await csRows("company_contacts", "company_id, contact_id", bad, "company_id", coIds);
       const ctIds = [...new Set(links.map((l) => l.contact_id))] as string[];
       const people = new Map<string, any>();
-      (await Promise.all(chunk(ctIds, 200).map((ids) => Promise.resolve(supabase.from("contacts").select("id, first_name, last_name, email, is_billing").in("id", ids)).then((r: any) => (r.data ?? []) as any[]))).catch(() => [] as any[][]))
-        .flat().forEach((k: any) => { if (k.email && /@/.test(k.email)) people.set(k.id, k); });
+      (await csRows("contacts", "id, first_name, last_name, email, is_billing", bad, "id", ctIds, 200))
+        .forEach((k: any) => { if (k.email && /@/.test(k.email)) people.set(k.id, k); });
+      if (bad.n) say("Some clients' contacts couldn't be read — e-mail audiences may be short. Reload the page to try again.");
       const coPeople: Record<string, { name: string; email: string; billing: boolean }[]> = {};
       links.forEach((l) => { const k = people.get(l.contact_id); if (k) (coPeople[l.company_id] ??= []).push({ name: [k.first_name, k.last_name].filter(Boolean).join(" "), email: String(k.email).trim(), billing: !!k.is_billing }); });
       const withPeople = (c: any) => {

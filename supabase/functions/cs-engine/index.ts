@@ -107,6 +107,32 @@ const graph = (token: string, path: string, method = "GET", body?: unknown) =>
   });
 
 const lc = (s: unknown) => String(s ?? "").trim().toLowerCase();
+/**
+ * Every row where `col` is one of `ids`: asked in chunks, each chunk page after page (the API gives at most 1,000
+ * rows a call) and every call retried. A chunk that failed used to be skipped quietly, and its clients' people
+ * didn't get the e-mail; now it throws, and the next round tries again.
+ */
+async function rowsIn(table: string, cols: string, col: string, ids: string[], size = 150, more?: (q: any) => any): Promise<any[]> {
+  const out: any[] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    const part = ids.slice(i, i + size);
+    for (let from = 0; ; from += 1000) {
+      let r: any = null;
+      for (let a = 0; a < 4; a++) {
+        let q = admin.from(table).select(cols).in(col, part);
+        if (more) q = more(q);
+        r = await q.order("id").range(from, from + 999);
+        if (!r.error) break;
+        if (a < 3) await new Promise((res) => setTimeout(res, 300 * (a + 1) * (a + 1)));
+      }
+      if (r.error) throw new Error(`${table} could not be read: ${r.error.message}`);
+      const rows = (r.data ?? []) as any[];
+      out.push(...rows);
+      if (rows.length < 1000) break;
+    }
+  }
+  return out;
+}
 
 const CS_DAY = 86400000;
 const csAddYears = (d0: Date, y: number) => { const d = new Date(d0); d.setFullYear(d.getFullYear() + Math.floor(y)); d.setMonth(d.getMonth() + Math.round((y % 1) * 12)); return d; };
@@ -322,15 +348,12 @@ async function csTenantData(tenant: string) {
   // the people of each client's company (Companies › Contacts) count as its contacts too, after its own list
   const coIds = [...new Set(clients.map((c) => c.company_id).filter(Boolean))] as string[];
   const coPeople = new Map<string, any[]>();
-  for (let i = 0; i < coIds.length; i += 150) {
-    const { data: links } = await admin.from("company_contacts").select("company_id, contact_id").in("company_id", coIds.slice(i, i + 150));
-    const ls = (links ?? []) as any[];
-    const cids = [...new Set(ls.map((l) => l.contact_id))];
+  {
+    const ls = await rowsIn("company_contacts", "company_id, contact_id", "company_id", coIds);
+    const cids = [...new Set(ls.map((l) => l.contact_id))] as string[];
     const ppl = new Map<string, any>();
-    for (let j = 0; j < cids.length; j += 200) {
-      const { data: cts } = await admin.from("contacts").select("id, first_name, last_name, email, is_billing").in("id", cids.slice(j, j + 200)).not("email", "is", null);
-      ((cts ?? []) as any[]).forEach((k) => { if (/@/.test(String(k.email ?? ""))) ppl.set(k.id, k); });
-    }
+    (await rowsIn("contacts", "id, first_name, last_name, email, is_billing", "id", cids, 200, (q) => q.not("email", "is", null)))
+      .forEach((k) => { if (/@/.test(String(k.email ?? ""))) ppl.set(k.id, k); });
     ls.forEach((l) => { const k = ppl.get(l.contact_id); if (k) coPeople.set(l.company_id, [...(coPeople.get(l.company_id) ?? []), { name: [k.first_name, k.last_name].filter(Boolean).join(" "), email: String(k.email).trim(), billing: !!k.is_billing }]); });
   }
   clients.forEach((c) => {
@@ -455,15 +478,11 @@ async function csAddressBook(tenant: string) {
   const clientsOfCo = new Map<string, string[]>();
   clients.forEach((c) => { if (c.company_id) clientsOfCo.set(c.company_id, [...(clientsOfCo.get(c.company_id) ?? []), c.id]); });
   const coIds = [...clientsOfCo.keys()];
-  for (let i = 0; i < coIds.length; i += 100) {
-    const { data: links } = await admin.from("company_contacts").select("company_id, contact_id").in("company_id", coIds.slice(i, i + 100));
-    const ls = (links ?? []) as any[];
-    const ids = [...new Set(ls.map((l) => l.contact_id))];
+  {
+    const ls = await rowsIn("company_contacts", "company_id, contact_id", "company_id", coIds, 100);
+    const ids = [...new Set(ls.map((l) => l.contact_id))] as string[];
     const people = new Map<string, any>();
-    for (let j = 0; j < ids.length; j += 200) {
-      const { data: cts } = await admin.from("contacts").select("id, first_name, last_name, email").in("id", ids.slice(j, j + 200)).not("email", "is", null);
-      ((cts ?? []) as any[]).forEach((k) => people.set(k.id, k));
-    }
+    (await rowsIn("contacts", "id, first_name, last_name, email", "id", ids, 200, (q) => q.not("email", "is", null))).forEach((k) => people.set(k.id, k));
     ls.forEach((l) => { const k = people.get(l.contact_id); if (k) (clientsOfCo.get(l.company_id) ?? []).forEach((cid) => add(k.email, cid, [k.first_name, k.last_name].filter(Boolean).join(" "))); });
   }
   const mine = new Set(((pr.data ?? []) as any[]).map((p) => p.id));
@@ -595,7 +614,8 @@ async function csMailScanAll(tenantOnly: string | null, maxPages: number, deadli
   for (const [tenant, ps] of byTenant) {
     if (!ps.some((p) => linked.has(p.id))) continue;   // a company that doesn't use Outlook here
     if (Date.now() > deadline) { total.more = true; break; }
-    const book = await csAddressBook(tenant);
+    const book = await csAddressBook(tenant).catch((e) => { console.warn("[cs] address book skipped this round:", e?.message ?? e); return null; });
+    if (!book) continue;
     for (const p of ps) {
       const name = [p.first_name, p.last_name].filter(Boolean).join(" ") || p.email || "Someone";
       if (Date.now() > deadline) { total.more = true; break; }
@@ -754,7 +774,9 @@ async function csRun(tenantOnly: string | null, budget = 60, seqOnly: string | n
   const now = Date.now();
   for (const tenant of tenants) {
     await admin.rpc("cs_mark_replies", { p_tenant: tenant }).then(() => {}, () => {});
-    const d = await csTenantData(tenant);
+    // its clients and people couldn't all be read: skip it this round (never send to part of an audience)
+    const d = await csTenantData(tenant).catch((e) => { console.warn("[cs] company skipped this round:", e?.message ?? e); return null; });
+    if (!d) continue;
     let lastOf: Map<string, { all: number; human: number }> | null = null;
     const lastContacts = async () => {
       if (lastOf) return lastOf;
@@ -1092,7 +1114,8 @@ async function csTeamScanAll(tenantOnly: string | null, maxPages: number, deadli
   for (const t of tenants) {
     const boxes = await csTeamBoxes(t);
     if (!boxes.length) continue;
-    const book = await csAddressBook(t);
+    const book = await csAddressBook(t).catch((e) => { console.warn("[cs] address book skipped this round:", e?.message ?? e); return null; });
+    if (!book) continue;
     for (const b of boxes) {
       if (Date.now() > deadline) break;
       out.push(await csMailboxScan(b, t, book, maxPages, deadline).catch((e) => ({ address: b, error: String(e) })));
