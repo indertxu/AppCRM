@@ -2,8 +2,9 @@
 /**
  * Marketing › Website — the AI website builder (a copy of the Base app's, src/base/pages/growth/website).
  *
- *   No site yet: a short brief (name, what you do, who for, tone, look, pages, language,
- *   address) → "Create with AI" (edge function site-ai) or a blank template.
+ *   A new site always starts with the AI (2026-12-03: no blank template): a short brief (name, what you do,
+ *   who for, tone, look, pages, language, address) → "Create with AI" (edge function site-ai). Afterwards every
+ *   section can be edited by hand or by the AI; a section or page you add is written by the AI too.
  *   A site: the live preview in the middle (desktop / tablet / phone; click a section to
  *   pick it), the page's sections and the look on the left, and the AI on the right —
  *   ask for any change in your own words; every change is kept in History and can be undone.
@@ -16,7 +17,7 @@ import { createPortal } from "react-dom";
 import SiteRender from "./SiteRender";
 import { SiteIcon } from "./SiteRender";
 import {
-  BODY_FONTS, HEADING_FONTS, ICONS, SECTION_INFO, blankSection, cleanSeo, newId, siteHost, siteUrl, slugValid, slugify, starterSite, SITES_DOMAIN,
+  BODY_FONTS, HEADING_FONTS, ICONS, SECTION_INFO, blankSection, newId, siteHost, siteUrl, slugValid, slugify, SITES_DOMAIN,
   type Brief, type Section, type SectionBg, type SectionType, type Seo, type Site, type SiteRow, type SiteVersion,
 } from "./siteTypes";
 import { FIELDS, type FieldDef } from "./sectionFields";
@@ -60,6 +61,8 @@ const GEN_STEPS = ["Reading your brief", "Choosing colours and fonts", "Writing 
 
 type Device = "desktop" | "tablet" | "phone";
 interface Msg { id: string; role: "user" | "assistant"; text: string; undo?: { draft: Site; seo: Seo } | null; err?: boolean }
+/** Something the editor asks the AI to do by itself (a section or page you just added: the AI writes it). */
+interface AiAsk { n: number; label: string; q: string; page: string; sid: string | null }
 
 const emptyBrief = (): Brief => ({ name: "", about: "", offer: "", audience: "", tone: "Professional", colors: "AI decides", contact: "", lang: "es", pages: ["About", "Services", "Contact"], extra: "" });
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -201,9 +204,10 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [slugOk, setSlugOk] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState<"ai" | "blank" | null>(null);
+  const [busy, setBusy] = useState<"ai" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [step, setStep] = useState(0);
+  const [open, setOpen] = useState<number | null>(1);
   const set = (p: Partial<Brief>) => setB((x) => ({ ...x, ...p }));
   useEffect(() => { if (!slugTouched) setSlug(b.name ? slugify(b.name) : ""); }, [b.name, slugTouched]);
   useEffect(() => {
@@ -219,20 +223,15 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
     return () => window.clearInterval(t);
   }, [busy]);
   const ready = b.name.trim().length > 1 && slugValid(slug) && slugOk !== false;
-  const make = async (withAi: boolean) => {
-    setErr(null); setBusy(withAi ? "ai" : "blank");
-    let draft: Site, seo: Seo;
-    if (withAi) {
-      const r = await aiGenerate({ ...b, pages: ["Home", ...b.pages], colors: b.colors === "AI decides" ? "" : b.colors });
-      if (!r.answer) { setBusy(null); setErr(r.error); return; }
-      draft = r.answer.site; seo = { ...r.answer.seo, lang: b.lang };
-    } else {
-      draft = starterSite(b.name.trim());
-      seo = cleanSeo({ title: b.name.trim(), description: b.about.trim().slice(0, 160), lang: b.lang }, draft);
-    }
+  // every site starts with the AI: it writes every page from the brief, then you edit what you like
+  const make = async () => {
+    setErr(null); setBusy("ai");
+    const r = await aiGenerate({ ...b, pages: ["Home", ...b.pages], colors: b.colors === "AI decides" ? "" : b.colors });
+    if (!r.answer) { setBusy(null); setErr(r.error ?? "The AI couldn't write it — try again."); setOpen(5); return; }
+    const draft: Site = r.answer.site, seo: Seo = { ...r.answer.seo, lang: b.lang };
     const c = await createSite({ name: b.name.trim(), slug, draft, seo, brief: b });
-    if (!c.site) { setBusy(null); setErr(c.error); return; }
-    await addVersion(c.site.id, withAi ? "ai" : "manual", withAi ? "Created with AI" : "Started from the template", draft, seo);
+    if (!c.site) { setBusy(null); setErr(c.error); setOpen(5); return; }
+    await addVersion(c.site.id, "ai", "Created with AI", draft, seo);
     setBusy(null);
     onCreated(c.site);
   };
@@ -248,7 +247,6 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
     </div>
   );
   // (2026-12-03) step by step, like the form studio: the brief on the left, a live sketch of the site on the right
-  const [open, setOpen] = useState<number | null>(1);
   const look = LOOKS.find((l) => l.k === b.colors) ?? LOOKS[0];
   const go = (n: number | null) => setOpen(n);
   const canAi = ready && !busy && !!(b.about.trim() || b.offer.trim());
@@ -257,8 +255,7 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
       {onCancel && <button type="button" className="mf-edh-ic" onClick={onCancel} title="All websites" aria-label="Back to all websites">{I.back}</button>}
       <span className="wsb-wh-t">{I.spark}{hasSites ? "A new website" : "Your website, written and designed by AI"}</span>
       <span className="mf-edh-grow" />
-      <button type="button" className="mf-edh-btn wsb-wh-tpl" disabled={!ready || !!busy} onClick={() => void make(false)}>{busy === "blank" ? "Creating…" : "Start from a template"}</button>
-      <button type="button" className="mf-edh-btn is-lime" disabled={!canAi} onClick={() => void make(true)} title={!ready ? "Give it a name and a free address first" : !b.about.trim() && !b.offer.trim() ? "Say what you do first" : undefined}>{I.spark}Create with AI</button>
+      <button type="button" className="mf-edh-btn is-lime" disabled={!canAi} onClick={() => void make()} title={!ready ? "Give it a name and a free address first" : !b.about.trim() && !b.offer.trim() ? "Say what you do first" : undefined}>{I.spark}Create with AI</button>
     </div>
   );
   return (
@@ -306,11 +303,10 @@ function Wizard({ bar, hasSites, onCancel, onCreated }: { bar: HTMLElement | nul
             </div>
             {err && <p className="fs-err">{err}</p>}
             <div className="wsb-go2">
-              <button type="button" className="fs-go" disabled={!canAi} onClick={() => void make(true)}>{I.spark}Create with AI</button>
-              <button type="button" className="fs-next is-ghost" disabled={!ready || !!busy} onClick={() => void make(false)}>{busy === "blank" ? "Creating…" : "Start from a template"}</button>
+              <button type="button" className="fs-go" disabled={!canAi} onClick={() => void make()}>{I.spark}Create with AI</button>
             </div>
             {!b.about.trim() && !b.offer.trim() && <p className="fs-note">Say what you do (step 1) or what you offer (step 2) so the AI has something to write about.</p>}
-            <p className="fs-note">The AI only writes what it knows: reviews, client names and figures are left as [placeholders] for you to fill in.</p>
+            <p className="fs-note">The AI writes every page; then you change any section by hand or by asking it. It only writes what it knows: reviews, client names and figures are left as [placeholders] for you to fill in.</p>
           </WStep>
         </div>
       </aside>
@@ -389,6 +385,7 @@ function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
   const [publishing, setPublishing] = useState(false);
   const [forms, setForms] = useState<{ token: string; name: string }[]>([]);
   useEffect(() => { void listLiveForms().then(setForms); }, []);
+  const [ask, setAsk] = useState<AiAsk | null>(null);
 
   const page = draft.pages.find((p) => p.id === pageId) ?? draft.pages[0];
   const section = page.sections.find((s) => s.id === sel) ?? null;
@@ -410,11 +407,15 @@ function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
   const move = (id: string, d: -1 | 1) => patchPage((ss) => { const i = ss.findIndex((x) => x.id === id); const j = i + d; if (i < 0 || j < 0 || j >= ss.length) return ss; const n = [...ss]; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const remove = (id: string) => { patchPage((ss) => ss.filter((x) => x.id !== id)); if (sel === id) setSel(null); };
   const duplicate = (id: string) => patchPage((ss) => { const i = ss.findIndex((x) => x.id === id); if (i < 0) return ss; const c = { ...JSON.parse(JSON.stringify(ss[i])), id: newId() }; const n = [...ss]; n.splice(i + 1, 0, c); return n; });
+  // a section you add is written by the AI for this site (not left as a template to fill in by hand)
   const addSection = (type: SectionType) => {
     const s = blankSection(type);
     if (page.sections.some((x) => x.id === s.id)) s.id = newId();
     patchPage((ss) => (type === "hero" ? [s, ...ss] : [...ss, s]));
     setSel(s.id); setPanel(null); setLeft("sections");
+    const label = SECTION_INFO[type].label;
+    setAsk({ n: Date.now(), page: page.id, sid: s.id, label: `Write the new ${label.toLowerCase()} section`,
+      q: `A new "${label}" section (id ${s.id}) was just added to the page "${page.title}" and still has placeholder text. Write all of its content for this business, in the site's language and tone, so it fits the sections around it. Change nothing else.` });
     window.setTimeout(() => document.querySelector(`.wsb-frame [data-sid="${CSS.escape(s.id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
   };
   const pickSection = (id: string, scroll = false) => {
@@ -493,7 +494,9 @@ function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
               onMove={(d) => move(section.id, d)} onCopy={() => duplicate(section.id)} onDelete={() => remove(section.id)} toast={toast} />
             : <SectionList page={page} sel={sel} onPick={(id) => pickSection(id, true)} onMove={move} onDelete={remove} onAdd={() => setPanel("add")} />)}
           {left === "style" && <StyleEditor site={draft} siteId={row.id} onChange={(f) => setDraft(f)} toast={toast} />}
-          {left === "pages" && <PagesEditor site={draft} current={page.id} onPick={(id) => { setPageId(id); setSel(null); }} onChange={(f) => setDraft(f)} />}
+          {left === "pages" && <PagesEditor site={draft} current={page.id} onPick={(id) => { setPageId(id); setSel(null); }} onChange={(f) => setDraft(f)}
+            onWrite={(id, title, path) => setAsk({ n: Date.now(), page: id, sid: null, label: `Write the new page “${title}”`,
+              q: `A new page "${title}" (/${path}) was just added and only has a placeholder section. Write the whole page for this business: replace the placeholder with the sections such a page needs (3 to 6), with real content in the site's language and tone, and add the page to the top menu if the site has one. Leave the other pages as they are.` })} />}
         </div>
       </aside>
 
@@ -511,7 +514,7 @@ function Editor({ row, bar, toast, onNew, onBack, onChanged, onDeleted }: {
       </div>
 
       {/* right: the AI */}
-      <AiPanel row={{ ...row, ...meta } as SiteRow} draft={draft} seo={seo} page={page.id} section={section}
+      <AiPanel row={{ ...row, ...meta } as SiteRow} draft={draft} seo={seo} page={page.id} section={section} ask={ask}
         onClearSection={() => setSel(null)}
         onApply={(d, s, note) => {
           setDraftRaw(d); setSeo(s);
@@ -562,7 +565,7 @@ function AddSection({ onPick, onClose }: { onPick: (t: SectionType) => void; onC
   return createPortal(
     <div className="wsb-modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="wsb-modal is-add" role="dialog" aria-label="Add a section">
-        <header><b>Add a section</b><button type="button" className="wsb-x" onClick={onClose} aria-label="Close">{I.x}</button></header>
+        <header><b>Add a section</b><span className="wsb-add-ai">{I.spark}The AI writes it for your site</span><button type="button" className="wsb-x" onClick={onClose} aria-label="Close">{I.x}</button></header>
         <div className="wsb-addgrid">
           {(Object.keys(SECTION_INFO) as SectionType[]).map((t, i) => (
             <button type="button" key={t} onClick={() => onPick(t)} style={{ ["--i" as string]: i } as React.CSSProperties}>
@@ -765,7 +768,17 @@ function StyleEditor({ site, siteId, onChange, toast }: { site: Site; siteId: st
 }
 
 /* ---------------------------------------------------------------- left: pages */
-function PagesEditor({ site, current, onPick, onChange }: { site: Site; current: string; onPick: (id: string) => void; onChange: (f: (s: Site) => Site) => void }) {
+function PagesEditor({ site, current, onPick, onChange, onWrite }: { site: Site; current: string; onPick: (id: string) => void; onChange: (f: (s: Site) => Site) => void; onWrite: (id: string, title: string, path: string) => void }) {
+  const [adding, setAdding] = useState<string | null>(null);
+  // a new page: you name it, the AI writes it
+  const addPage = () => {
+    const title = (adding ?? "").trim();
+    if (!title) return;
+    const id = newId("p"); const base = slugify(title).slice(0, 40) || "page"; let path = base; let n = 2;
+    while (site.pages.some((x) => x.path === path)) path = `${base}-${n++}`;
+    onChange((s) => ({ ...s, pages: [...s.pages, { id, path, title, description: "", sections: [blankSection("hero")] }] }));
+    onPick(id); setAdding(null); onWrite(id, title, path);
+  };
   const setPage = (id: string, p: Partial<Site["pages"][number]>) => onChange((s) => ({ ...s, pages: s.pages.map((x) => (x.id === id ? { ...x, ...p } : x)) }));
   return (
     <div className="wsb-list">
@@ -780,19 +793,24 @@ function PagesEditor({ site, current, onPick, onChange }: { site: Site; current:
           {i > 0 && <button type="button" className="wsb-pg-x" title="Delete this page" onClick={() => { onChange((s) => ({ ...s, pages: s.pages.filter((x) => x.id !== p.id) })); if (current === p.id) onPick(site.pages[0].id); }}>{I.trash}</button>}
         </div>
       ))}
-      <button type="button" className="wsb-add" onClick={() => {
-        const id = newId("p"); let path = "new-page"; let n = 2; while (site.pages.some((x) => x.path === path)) path = `new-page-${n++}`;
-        onChange((s) => ({ ...s, pages: [...s.pages, { id, path, title: "New page", description: "", sections: [blankSection("hero"), blankSection("text")] }] }));
-        onPick(id);
-      }}>{I.plus}Add a page</button>
+      {adding == null ? <button type="button" className="wsb-add" onClick={() => setAdding("")}>{I.plus}Add a page</button> : (
+        <div className="wsb-newpg">
+          <input autoFocus value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Page name, e.g. Pricing"
+            onKeyDown={(e) => { if (e.key === "Enter") addPage(); if (e.key === "Escape") setAdding(null); }} aria-label="New page name" />
+          <span>
+            <button type="button" className="is-go" disabled={!adding.trim()} onClick={addPage}>{I.spark}Write it with AI</button>
+            <button type="button" onClick={() => setAdding(null)}>Cancel</button>
+          </span>
+        </div>
+      )}
       <p className="wsb-fine">Link to a page from a button or the top bar with “/address”, e.g. /services.</p>
     </div>
   );
 }
 
 /* ---------------------------------------------------------------- right: the AI */
-function AiPanel({ row, draft, seo, page, section, onApply, onUndo, onClearSection }: {
-  row: SiteRow; draft: Site; seo: Seo; page: string; section: Section | null;
+function AiPanel({ row, draft, seo, page, section, ask, onApply, onUndo, onClearSection }: {
+  row: SiteRow; draft: Site; seo: Seo; page: string; section: Section | null; ask?: AiAsk | null;
   onApply: (d: Site, s: Seo, note: string) => void; onUndo: (d: Site, s: Seo) => void; onClearSection: () => void;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>(() => [{ id: "hi", role: "assistant", text: `Hi! Tell me what to change on ${row.name} — the words, the look, a new section or page, the SEO… Pick a section in the preview to talk about just that one.` }]);
@@ -800,23 +818,30 @@ function AiPanel({ row, draft, seo, page, section, onApply, onUndo, onClearSecti
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement | null>(null);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [msgs, busy]);
-  const send = async (q0?: string) => {
+  const send = async (q0?: string, auto?: AiAsk) => {
     const q = (q0 ?? text).trim();
     if (!q || busy) return;
-    setText("");
+    if (!auto) setText("");
     const before = { draft, seo };
-    const mine: Msg = { id: newId("m"), role: "user", text: section ? `${q}` : q };
+    const mine: Msg = { id: newId("m"), role: "user", text: auto ? auto.label : q };
     setMsgs((m) => [...m, mine]);
     setBusy(true);
     const r = await aiEdit({
-      site: draft, seo, brief: row.brief ?? {}, instruction: q, page_id: page, section_id: section?.id ?? null,
+      site: draft, seo, brief: row.brief ?? {}, instruction: q, page_id: auto ? auto.page : page, section_id: auto ? auto.sid : section?.id ?? null,
       history: msgs.filter((m) => m.id !== "hi" && !m.err).map((m) => ({ role: m.role, text: m.text })),
     });
     setBusy(false);
-    if (!r.answer) { setMsgs((m) => [...m, { id: newId("m"), role: "assistant", text: r.error ?? "That didn't work.", err: true }]); return; }
-    onApply(r.answer.site, r.answer.seo, q);
+    if (!r.answer) { setMsgs((m) => [...m, { id: newId("m"), role: "assistant", text: `${r.error ?? "That didn't work."}${auto ? " Ask me again, or fill it in on the left." : ""}`, err: true }]); return; }
+    onApply(r.answer.site, r.answer.seo, auto ? auto.label : q);
     setMsgs((m) => [...m, { id: newId("m"), role: "assistant", text: r.answer!.summary || "Done.", undo: before }]);
   };
+  // a section or page just added: write it at once (once per ask)
+  const asked = useRef(0);
+  useEffect(() => {
+    if (!ask || asked.current === ask.n || busy) return;
+    asked.current = ask.n;
+    void send(ask.q, ask);
+  }, [ask, busy]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <aside className="wsb-ai">
       <header className="wsb-ai-h"><span className="wsb-ai-ico">{I.spark}</span><b>Change it with AI</b></header>

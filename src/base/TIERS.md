@@ -225,6 +225,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 09:10 · Enterprise · Marketing › Website: always starts with the AI
+- files: src/components/pages/contacts/website/WebsiteTab.tsx, Website.css
+- No more "Start from a template": a new website is always written by the AI from the brief, then edited section by section (by hand or with the AI).
+- A section you add is written by the AI for the site at once (shown in the AI panel, with Undo); a page you add is named first, then the AI writes the whole page and adds it to the menu.
+- Fixed a hook-order bug in the brief (a hook after the "generating" early return).
+- PORT? src/base/pages/growth/website has the same wizard (template button) if the Base chat wants the same.
+- deploy: written to the Mac · user to commit
+
 ### 2026-12-03 · Base · Clickstein v4 — simple, always pointing to the next campaign, and a memory that improves
 - Asked: too much information — make it simple (what's going well / badly); always recommend using the AI for the next campaign; analysis must be incremental: each new analysis improves the last one with the new information, never from zero.
 - files: src/base/pages/growth/campaigns/brain/{Clickstein.tsx, Clickstein.css}; NEW src/base/sql/180_base_mk_brain_notes.sql (applied); supabase/functions/ai-gateway/index.ts (mk_brain: "previous" + "since" → update + changes[]; plans read "knowledge") — DEPLOY ai-gateway; i18n en/es (+39).
