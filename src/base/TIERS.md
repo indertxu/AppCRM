@@ -225,6 +225,17 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 09:30 · Base · Clickstein v5: action centre instead of rates
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+59)
+- Rates (open / click / reply) removed from Clickstein — they live in Overview. The page now leads with what to do:
+  - health score ring (0–100) + one-line headline + counters (things working / things to fix / actions ready);
+  - lime "Your next campaign" card (AI advice or measured suggestion, one-click "Build it with AI");
+  - "Do this next": up to 6 action cards sorted by impact (clean a bouncing list, send at the best time, refresh a tiring template, win back never-openers, turn repliers into meetings, reuse the best template, write more to the best role, calmer subjects, start A/B tests, AI next steps), each with category, impact badge, big number, why and a CTA;
+  - What's working / What's not working with category icons and a number per line ("+7.5 pp", "16% bounced", "+145% vs avg");
+  - Best time | What moves the needle | Who to write to (role / sector; click to build a campaign);
+  - incremental memory card unchanged; "See the details" folds the old boards.
+- No DB change. Needs ai-gateway deployed (from v4) for the AI study / update / plan.
+
 ### 2026-12-03 09:10 · Enterprise · Marketing › Website: always starts with the AI
 - files: src/components/pages/contacts/website/WebsiteTab.tsx, Website.css
 - No more "Start from a template": a new website is always written by the AI from the brief, then edited section by section (by hand or with the AI).

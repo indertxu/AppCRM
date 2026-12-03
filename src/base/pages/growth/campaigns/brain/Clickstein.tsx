@@ -6,7 +6,7 @@
    Create: one box ("a campaign to …"), with or without what the history taught → a plan (template, audience,
    campaign, follow-up workflow) the app creates as drafts. Nothing is sent from here.
    ===================================================================== */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import { getLang } from "../../../../../components/framework/i18n/i18n";
@@ -97,7 +97,6 @@ function Count({ to, fmt, ms = 900 }: { to: number; fmt: (n: number) => string; 
   return <>{fmt(v)}</>;
 }
 const stag = (i: number) => ({ ["--i" as any]: i });
-const pc1 = (n: number) => `${n.toFixed(1)}%`;
 
 export default function Clickstein({ x, onTemplates }: { x: BrainCtx; onTemplates: () => void }) {
   const [view, setViewRaw] = useState<View>(() => { try { return sessionStorage.getItem(VIEW_KEY) === "create" ? "create" : "insights"; } catch { return "insights"; } });
@@ -122,8 +121,8 @@ export default function Clickstein({ x, onTemplates }: { x: BrainCtx; onTemplate
   }, []);
   const an = useMemo(() => analyze(x.campaigns, x.agg.by, x.lists, tpls, ins), [x.campaigns, x.agg, x.lists, tpls, ins]);
   const mem = useMemory();
-  const [seed, setSeed] = useState<{ brief: string; n: number } | null>(null);
-  const toCreate = (brief?: string) => { setSeed({ brief: brief ?? "", n: Date.now() }); setView("create"); };
+  const [seed, setSeed] = useState<{ brief: string; make: Make; n: number } | null>(null);
+  const toCreate = (brief?: string, make: Make = "campaign") => { setSeed({ brief: brief ?? "", make, n: Date.now() }); setView("create"); };
 
   const bar = x.bar && createPortal(
     <div className="cks-bar">
@@ -140,7 +139,7 @@ export default function Clickstein({ x, onTemplates }: { x: BrainCtx; onTemplate
       <div className="cks-in">
         {!loaded ? <Skeleton />
           : view === "insights" ? <InsightsView key="i" x={x} an={an} ins={ins} insErr={insErr} tplN={tpls.length} mem={mem} onCreate={toCreate} />
-          : <CreateView key={`c${seed?.n ?? 0}`} x={x} an={an} ins={ins} tpls={tpls} mem={mem} seed={seed?.brief ?? ""} onTemplates={onTemplates} />}
+          : <CreateView key={`c${seed?.n ?? 0}`} x={x} an={an} ins={ins} tpls={tpls} mem={mem} seed={seed?.brief ?? ""} seedMake={seed?.make ?? "campaign"} onTemplates={onTemplates} />}
       </div>
     </div>
   );
@@ -155,37 +154,201 @@ function Skeleton() {
 }
 
 /* ═════════════════════════════ Insights ═════════════════════════════ */
-function InsightsView({ x, an, ins, insErr, tplN, mem, onCreate }: { x: BrainCtx; an: Analysis; ins: Insights | null; insErr: string | null; tplN: number; mem: Memory; onCreate: (brief?: string) => void }) {
+function InsightsView({ x, an, ins, insErr, tplN, mem, onCreate }: { x: BrainCtx; an: Analysis; ins: Insights | null; insErr: string | null; tplN: number; mem: Memory; onCreate: (brief?: string, make?: Make) => void }) {
   const [more, setMoreRaw] = useState(() => { try { return sessionStorage.getItem("cks-more") === "1"; } catch { return false; } });
   const setMore = (v: boolean) => { setMoreRaw(v); try { sessionStorage.setItem("cks-more", v ? "1" : "0"); } catch { /* private mode */ } };
+  const gb = useMemo(() => goodBad(an), [an]);
+  const acts = useMemo(() => actionsOf(an, ins, mem), [an, ins, mem]);
   if (!an.ok) return (
     <div className="cks-empty is-big">{I.brain}<b>Not enough history yet</b><span>Clickstein learns from sent campaigns. Once three or more have gone out, it shows what works.</span>
       <button type="button" className="cks-btn is-main" onClick={() => onCreate()}>{I.wand}Plan a campaign anyway</button></div>
   );
   return (
     <div className="cks-flow">
-      <Hero an={an} tplN={tplN} listN={x.lists.length} />
+      <ScoreHero an={an} tplN={tplN} listN={x.lists.length} gb={gb} acts={acts} mem={mem} />
       <NextCard an={an} mem={mem} onCreate={onCreate} />
-      <GoodBad an={an} />
+      <Actions x={x} acts={acts} onCreate={onCreate} />
+      <GoodBad gb={gb} />
+      <BestTime an={an} />
+      <Drivers an={an} />
+      <WhoToWrite an={an} insErr={insErr} onCreate={onCreate} />
       <MemoryCard x={x} an={an} ins={ins} mem={mem} onCreate={onCreate} />
       <button type="button" className={`cks-more ${more ? "is-on" : ""}`} onClick={() => setMore(!more)} aria-expanded={more}>
-        <span>{more ? "Hide the details" : "See the details"}</span><small>Winners and flops · best time · who responds · what moves the needle · A/B tests · your people</small><i>{I.down}</i>
+        <span>{more ? "Hide the details" : "See the details"}</span><small>Winners and flops · who responds · A/B tests · your people</small><i>{I.down}</i>
       </button>
       {more && (
         <div className="cks-bento is-more">
-          <div className="cks-col">
-            <Board x={x} an={an} />
-            <Segments an={an} insErr={insErr} />
-            <AbCard an={an} />
-          </div>
-          <div className="cks-col">
-            <BestTime an={an} />
-            <Drivers an={an} />
-            <Workflows an={an} ins={ins} insErr={insErr} />
-          </div>
+          <div className="cks-col"><Board x={x} an={an} /><Segments an={an} insErr={insErr} /></div>
+          <div className="cks-col"><AbCard an={an} /><Workflows an={an} ins={ins} insErr={insErr} /></div>
         </div>
       )}
     </div>
+  );
+}
+
+/* ---------- categories: an icon and a colour each ---------- */
+type Cat = "timing" | "subject" | "audience" | "template" | "list" | "people" | "test" | "ai" | "flop";
+const CAT_ICO: Record<Cat, React.ReactNode> = { timing: I.clock, subject: I.mail, audience: I.people, template: I.tpl, list: I.warn, people: I.user, test: I.ab, ai: I.spark, flop: I.down };
+const CAT_LBL: Record<Cat, string> = { timing: "Timing", subject: "Subject", audience: "Audience", template: "Template", list: "List health", people: "Contacts", test: "Testing", ai: "Clickstein", flop: "Campaign" };
+function catOf(group: string): Cat { return group === "Day" || group === "Time" || group === "Season" ? "timing" : group === "Subject" ? "subject" : group === "Sequence" ? "template" : "audience"; }
+
+/** What works and what doesn't, in plain sentences with their number — measured by the app, no AI. */
+interface GB { cat: Cat; t: string; s: string; m: string }
+const vsAvg = (idx: number) => `${idx >= 100 ? "+" : "−"}${Math.abs(idx - 100)}% vs avg`;
+function goodBad(an: Analysis): { good: GB[]; bad: GB[] } {
+  const good: GB[] = [], bad: GB[] = [];
+  const best = an.best;
+  if (best) good.push({ cat: "timing", t: `${DOW_LONG[best.dow]} ${BANDS[best.band].label}h is your best moment to send`, s: "Every e-mail sent then, Madrid time", m: `${pct(best.open, 0)} open` });
+  an.drivers.filter((d) => d.dOpen > 0.01 && d.group !== "Day" && d.group !== "Time").sort((a, b) => b.dOpen - a.dOpen).slice(0, 2)
+    .forEach((d) => good.push({ cat: catOf(d.group), t: `${d.label} lifts opens`, s: `Against similar campaigns · ${d.n} campaigns`, m: pp(d.dOpen) }));
+  const topAud = [...an.audiences].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
+  if (topAud && topAud.idx > 105) good.push({ cat: "audience", t: `“${topAud.name}” is your best audience`, s: `${pct(topAud.open, 0)} open · ${pct(topAud.reply)} reply`, m: vsAvg(topAud.idx) });
+  const topTpl = [...an.templates].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
+  if (topTpl && topTpl.idx > 105) good.push({ cat: "template", t: `“${topTpl.name}” is your best template`, s: `${pct(topTpl.open, 0)} open · ${pct(topTpl.click)} click`, m: vsAvg(topTpl.idx) });
+  an.drivers.filter((d) => d.dOpen < -0.01).sort((a, b) => a.dOpen - b.dOpen).slice(0, 2)
+    .forEach((d) => bad.push({ cat: catOf(d.group), t: `${d.label} costs opens`, s: `Against similar campaigns · ${d.n} campaigns`, m: pp(d.dOpen) }));
+  const flop = [...an.cms].sort((a, b) => flopScore(a) - flopScore(b)).find((m) => m.flags.some((f) => f.tone === "bad"));
+  if (flop) bad.push({ cat: "flop", t: `“${flop.c.name}” flopped`, s: flop.flags.filter((f) => f.tone === "bad").map((f) => f.label).slice(0, 2).join(" · "), m: vsAvg(flop.idx) });
+  const dirty = [...an.audiences].filter((g) => g.bounce >= 0.05 && g.deliv >= 40).sort((a, b) => b.bounce - a.bounce)[0];
+  if (dirty) bad.push({ cat: "list", t: `“${dirty.name}” bounces too much`, s: "Bounces hurt the delivery of every other campaign", m: `${pct(dirty.bounce, 0)} bounced` });
+  const tired = [...an.templates, ...an.audiences].find((g) => g.flags.some((f) => f.label.startsWith("Wearing out")));
+  if (tired) { const f = tired.flags.find((x) => x.label.startsWith("Wearing out"))!.label.replace(/^Wearing out: opens /, ""); bad.push({ cat: "template", t: `“${tired.name}” is wearing out`, s: "Opens keep falling campaign after campaign", m: f }); }
+  return { good: good.slice(0, 5), bad: bad.slice(0, 5) };
+}
+function GoodBad({ gb }: { gb: { good: GB[]; bad: GB[] } }) {
+  const col = (tone: "good" | "bad", title: string, sub: string, xs: GB[]) => (
+    <section className={`cks-card cks-gb is-${tone}`} style={stag(tone === "good" ? 3 : 4)}>
+      <header><i>{tone === "good" ? I.up : I.down}</i><span><b>{title}</b><small>{sub}</small></span><em>{xs.length}</em></header>
+      <ul>{xs.map((x, i) => (
+        <li key={i} style={stag(i)}>
+          <span className={`cks-cat c-${x.cat}`} title={CAT_LBL[x.cat]}>{CAT_ICO[x.cat]}</span>
+          <span className="cks-gb-t"><b>{x.t}</b><small>{x.s}</small></span>
+          <i className="cks-gb-m">{x.m}</i>
+        </li>
+      ))}</ul>
+      {!xs.length && <p className="cks-mute">Nothing clear yet.</p>}
+    </section>
+  );
+  return <>{col("good", "What's working", "Keep doing it", gb.good)}{col("bad", "What's not working", "Fix or stop it", gb.bad)}</>;
+}
+
+/** The score on top: how healthy the e-mail is, in one number, with what's behind it. */
+function scoreOf(an: Analysis) {
+  const k = 0.45 * Math.min(1, an.avg.open / 0.45) + 0.25 * Math.min(1, an.avg.click / 0.08) + 0.2 * Math.min(1, an.avg.reply / 0.04) + 0.1 * (1 - Math.min(1, an.avg.bounce / 0.05));
+  return Math.max(0, Math.min(100, Math.round(k * 100)));
+}
+function ScoreHero({ an, tplN, listN, gb, acts, mem }: { an: Analysis; tplN: number; listN: number; gb: { good: GB[]; bad: GB[] }; acts: Act[]; mem: Memory }) {
+  const score = scoreOf(an);
+  const grow = useGrow();
+  const level = score >= 75 ? "Strong" : score >= 55 ? "Good, with room to grow" : score >= 40 ? "Fair" : "Needs work";
+  const delivered = an.cms.reduce((s, m) => s + m.deliv, 0);
+  const best = an.best;
+  const worst = gb.bad[0];
+  const headline = mem.last?.body?.headline || [best ? `Your e-mail works best on ${DOW_LONG[best.dow]}s at ${BANDS[best.band].label}h` : "", worst ? `${worst.t.replace(/^“/, "“")} is what holds you back most` : ""].filter(Boolean).join(" — ");
+  return (
+    <section className="cks-card cks-score" style={stag(0)}>
+      <i className="cks-blob is-a" /><i className="cks-blob is-b" />
+      <div className="cks-score-ring">
+        <svg viewBox="0 0 120 120">
+          <defs><linearGradient id="cks-rg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#c4ec3f" /><stop offset="1" stopColor="#0c875f" /></linearGradient></defs>
+          <circle cx="60" cy="60" r="50" className="cks-score-bg" />
+          <circle cx="60" cy="60" r="50" className="cks-score-fg" pathLength={1} style={{ strokeDasharray: `${grow ? score / 100 : 0} 1` }} />
+        </svg>
+        <span><b><Count to={score} fmt={(n) => String(Math.round(n))} /></b><small>/ 100</small></span>
+      </div>
+      <div className="cks-score-t">
+        <span className="cks-brand"><i>{I.brain}</i><b>Clickstein</b></span>
+        <small className="cks-score-k">{`E-mail health · ${level}`}</small>
+        <h2>{headline}</h2>
+        <div className="cks-score-c">
+          <span className="is-good"><b>{gb.good.length}</b>things working</span>
+          <span className="is-bad"><b>{gb.bad.length}</b>things to fix</span>
+          <span className="is-do"><b>{acts.length}</b>actions ready</span>
+        </div>
+        <small className="cks-score-meta">{`Read from ${fmtN(an.cms.length)} campaigns · ${fmtN(delivered)} e-mails · ${fmtN(tplN)} templates · ${fmtN(listN)} audiences`}</small>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- do this next: concrete actions, most useful first ---------- */
+interface Act { id: string; cat: Cat; impact: "high" | "medium" | "low"; title: string; why: string; metric: string; mlabel: string; cta: { label: string; kind: "create" | "audiences" | "campaign"; brief?: string; make?: Make; id?: string } }
+function actionsOf(an: Analysis, ins: Insights | null, mem: Memory): Act[] {
+  const out: Act[] = [];
+  const best = an.best;
+  const bestTxt = best ? `${DOW_LONG[best.dow]} ${BANDS[best.band].label}h` : "";
+  const dirty = [...an.audiences].filter((g) => g.bounce >= 0.05 && g.deliv >= 40).sort((a, b) => b.bounce - a.bounce)[0];
+  if (dirty) out.push({ id: "dirty", cat: "list", impact: "high", title: `Clean “${dirty.name}”`, why: "Its bounces hurt how every other campaign gets delivered. Remove the bad addresses or stop using it.", metric: pct(dirty.bounce, 0), mlabel: "bounced", cta: { label: "Open Audiences", kind: "audiences" } });
+  const slow = an.drivers.filter((d) => (d.group === "Day" || d.group === "Time") && d.dOpen < -0.02).sort((a, b) => a.dOpen - b.dOpen)[0];
+  if (slow && best) out.push({ id: "time", cat: "timing", impact: "high", title: `Send on ${bestTxt}, not ${slow.label.replace(/^Sent /, "")}`, why: `${slow.n} campaigns went out at a weak moment. The same e-mails open much more on ${bestTxt}.`, metric: pp(Math.abs(slow.dOpen)), mlabel: "more opens", cta: { label: "Plan one with AI", kind: "create", brief: `My next campaign, sent on ${bestTxt}` } });
+  const tired = an.templates.find((g) => g.flags.some((f) => f.label.startsWith("Wearing out")));
+  if (tired) out.push({ id: "tired", cat: "template", impact: "medium", title: `Refresh “${tired.name}”`, why: "People are getting used to it: opens fall a little each time. A new subject and opening line usually bring them back.", metric: tired.flags.find((f) => f.label.startsWith("Wearing out"))!.label.replace(/^Wearing out: opens /, ""), mlabel: "opens", cta: { label: "Rewrite it with AI", kind: "create", make: "template", brief: `A fresher version of the template “${tired.name}”: new subject, shorter, more personal` } });
+  const never = ins?.engagement?.never ?? 0;
+  if (never >= 20) out.push({ id: "never", cat: "people", impact: "medium", title: `Win back ${fmtN(never)} contacts who never open`, why: "They got 3 or more e-mails and opened none. One last friendly e-mail, then stop writing to the ones who stay silent.", metric: fmtN(never), mlabel: "never open", cta: { label: "Build it with AI", kind: "create", brief: `A re-engagement e-mail for contacts who never open our e-mails, asking if they still want to hear from us` } });
+  const rep = ins?.engagement?.repliers ?? 0;
+  if (rep >= 20) out.push({ id: "rep", cat: "people", impact: "medium", title: `Turn ${fmtN(rep)} repliers into meetings`, why: "They already answered you once — the warmest people you have. A short, personal invitation works best.", metric: fmtN(rep), mlabel: "have replied", cta: { label: "Build it with AI", kind: "create", brief: "A short personal e-mail to contacts who replied to us before, offering a 20-minute meeting" } });
+  const topTpl = [...an.templates].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
+  if (topTpl) out.push({ id: "tpl", cat: "template", impact: "medium", title: `Use what makes “${topTpl.name}” work`, why: "Your best template: its structure and tone can lift your weaker campaigns.", metric: pct(topTpl.open, 0), mlabel: "open", cta: { label: "Build one like it", kind: "create", brief: `A new campaign in the style of “${topTpl.name}” for prospects` } });
+  const seg = (an.segments.position ?? []).filter((r) => r.n >= 200).sort((a, b) => b.open - a.open)[0];
+  if (seg && seg.open > an.avg.open * 1.1) out.push({ id: "seg", cat: "audience", impact: "medium", title: `Write more to ${seg.k}s`, why: `They open more than anyone else. A campaign made for them is likely to do well.`, metric: pct(seg.open, 0), mlabel: "open", cta: { label: "Build it with AI", kind: "create", brief: `A campaign for ${seg.k}s` } });
+  const shouty = an.cms.find((m) => m.feats.includes("subj:shouty"));
+  if (shouty) out.push({ id: "shout", cat: "subject", impact: "low", title: "No more shouty subjects", why: `Capitals and “!!” look like spam: “${shouty.c.name}” opened ${pct(shouty.open, 0)} and lost people.`, metric: pct(shouty.unsub), mlabel: "unsubscribed", cta: { label: "Rewrite it with AI", kind: "create", make: "template", brief: `A calmer version of “${shouty.c.name}” with a short, honest subject` } });
+  if (an.ab.length < 3) out.push({ id: "ab", cat: "test", impact: "low", title: "Test one subject against another", why: "Send two subjects to two halves of a list. After a few tests you'll know what your people open.", metric: String(an.ab.length), mlabel: "tests so far", cta: { label: "Build a test with AI", kind: "create", brief: "An A/B test: the same e-mail with two different subjects for two halves of my best audience" } });
+  (mem.last?.body?.next ?? []).slice(1, 3).forEach((n, i) => out.push({ id: `ai${i}`, cat: "ai", impact: "high", title: n.action, why: n.why ?? "From what Clickstein has learned.", metric: `v${mem.last!.version}`, mlabel: "Clickstein", cta: { label: "Build it with AI", kind: "create", brief: n.action } }));
+  const rank = { high: 0, medium: 1, low: 2 };
+  return out.sort((a, b) => rank[a.impact] - rank[b.impact]).slice(0, 6);
+}
+function Actions({ x, acts, onCreate }: { x: BrainCtx; acts: Act[]; onCreate: (brief?: string, make?: Make) => void }) {
+  if (!acts.length) return null;
+  const go = (a: Act) => (a.cta.kind === "audiences" ? x.go("audiences") : a.cta.kind === "campaign" && a.cta.id ? x.openCampaign(a.cta.id) : onCreate(a.cta.brief, a.cta.make));
+  return (
+    <section className="cks-acts" style={stag(2)}>
+      <header className="cks-acts-h"><span><b>Do this next</b><small>The changes that will help most, ready to start in one click</small></span></header>
+      <div className="cks-acts-g">
+        {acts.map((a, i) => (
+          <article key={a.id} className={`cks-act c-${a.cat}`} style={stag(i)}>
+            <div className="cks-act-top">
+              <span className={`cks-cat c-${a.cat}`}>{CAT_ICO[a.cat]}</span>
+              <small>{CAT_LBL[a.cat]}</small>
+              <i className={`cks-imp is-${a.impact}`}>{a.impact === "high" ? "High impact" : a.impact === "medium" ? "Medium impact" : "Quick win"}</i>
+            </div>
+            <div className="cks-act-m"><b>{a.metric}</b><small>{a.mlabel}</small></div>
+            <h3>{a.title}</h3>
+            <p>{a.why}</p>
+            <button type="button" className={`cks-btn ${a.cta.kind === "create" ? "is-main" : "is-ghost"}`} onClick={() => go(a)}>{a.cta.kind === "create" ? I.spark : I.arrow}<span>{a.cta.label}</span></button>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Who to write to more, and who less — every campaign e-mail by role and sector. */
+function WhoToWrite({ an, insErr, onCreate }: { an: Analysis; insErr: string | null; onCreate: (brief?: string, make?: Make) => void }) {
+  const rows = [...(an.segments.position ?? []).map((r) => ({ ...r, d: "position" })), ...(an.segments.sector ?? []).map((r) => ({ ...r, d: "sector" }))].filter((r) => r.n >= 200);
+  const more = [...rows].sort((a, b) => b.open - a.open).slice(0, 4);
+  const less = [...rows].sort((a, b) => a.open - b.open).slice(0, 3);
+  const max = Math.max(0.01, ...rows.map((r) => r.open));
+  const grow = useGrow();
+  if (insErr || !rows.length) return null;
+  const line = (r: typeof rows[number], i: number, tone: "up" | "down") => (
+    <button key={`${r.d}${r.k}`} type="button" className={`cks-ww-r t-${tone}`} style={stag(i)} onClick={() => tone === "up" && onCreate(r.d === "position" ? `A campaign for ${r.k}s` : `A campaign for companies in ${r.k}`)} disabled={tone !== "up"}>
+      <span className="cks-ww-n"><b>{r.k}</b><small>{r.d === "position" ? "Role" : "Sector"}</small></span>
+      <span className="cks-ww-bar"><i style={{ width: grow ? `${(r.open / max) * 100}%` : 0 }} /></span>
+      <em>{pct(r.open, 0)}</em>
+      {tone === "up" && <span className="cks-ww-go">{I.spark}</span>}
+    </button>
+  );
+  return (
+    <section className="cks-card cks-ww" style={stag(7)}>
+      <header className="cks-h"><span className="cks-h-ico">{I.people}</span><div className="cks-h-t"><b>Who to write to</b><em>Open rate by role and sector — click one to build a campaign for them</em></div></header>
+      <div className="cks-ww-b">
+        <small className="cks-ww-k is-up">{I.up}Write more to</small>
+        {more.map((r, i) => line(r, i, "up"))}
+        <small className="cks-ww-k is-down">{I.down}Write less, or differently, to</small>
+        {less.map((r, i) => line(r, i + 4, "down"))}
+      </div>
+    </section>
   );
 }
 
@@ -205,37 +368,8 @@ function useMemory(): Memory {
   return { notes, last: notes[0] ?? null, loaded, missing, add: (n) => setNotes((xs) => [n, ...xs]) };
 }
 
-/** What works and what doesn't, in plain sentences — measured by the app, no AI. */
-function GoodBad({ an }: { an: Analysis }) {
-  const good: { t: string; s: string }[] = [], bad: { t: string; s: string }[] = [];
-  const best = an.best;
-  if (best) good.push({ t: `${DOW_LONG[best.dow]} ${BANDS[best.band].label}h is your best moment to send`, s: `${pct(best.open, 0)} of the e-mails sent then are opened` });
-  const ups = an.drivers.filter((d) => d.dOpen > 0.01 && d.group !== "Day" && d.group !== "Time").sort((a, b) => b.dOpen - a.dOpen);
-  if (ups[0]) good.push({ t: `${ups[0].label} lifts opens`, s: `${pp(ups[0].dOpen)} against similar campaigns · ${ups[0].n} campaigns` });
-  const topAud = [...an.audiences].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
-  if (topAud) good.push({ t: `“${topAud.name}” is your best audience`, s: `${pct(topAud.open, 0)} open · ${pct(topAud.reply)} reply` });
-  const topTpl = [...an.templates].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
-  if (topTpl) good.push({ t: `“${topTpl.name}” is your best template`, s: `${pct(topTpl.open, 0)} open · ${pct(topTpl.click)} click` });
-  const downs = an.drivers.filter((d) => d.dOpen < -0.01).sort((a, b) => a.dOpen - b.dOpen);
-  if (downs[0]) bad.push({ t: `${downs[0].label} costs opens`, s: `${pp(downs[0].dOpen)} against similar campaigns · ${downs[0].n} campaigns` });
-  const flop = [...an.cms].sort((a, b) => flopScore(a) - flopScore(b)).find((m) => m.flags.some((f) => f.tone === "bad"));
-  if (flop) bad.push({ t: `“${flop.c.name}” flopped`, s: flop.flags.filter((f) => f.tone === "bad").map((f) => f.label).slice(0, 2).join(" · ") });
-  const dirty = [...an.audiences].filter((g) => g.bounce >= 0.05 && g.deliv >= 40).sort((a, b) => b.bounce - a.bounce)[0];
-  if (dirty) bad.push({ t: `“${dirty.name}” bounces too much`, s: `${pct(dirty.bounce, 0)} bounced — clean or stop using it` });
-  const tired = [...an.templates, ...an.audiences].find((g) => g.flags.some((f) => f.label.startsWith("Wearing out")));
-  if (tired) bad.push({ t: `“${tired.name}” is wearing out`, s: tired.flags.find((f) => f.label.startsWith("Wearing out"))!.label.replace(/^Wearing out: /, "") });
-  const col = (tone: "good" | "bad", title: string, xs: { t: string; s: string }[]) => (
-    <section className={`cks-card cks-gb is-${tone}`} style={stag(tone === "good" ? 2 : 3)}>
-      <header><i>{tone === "good" ? I.up : I.down}</i><b>{title}</b></header>
-      <ul>{xs.slice(0, 4).map((x, i) => <li key={i} style={stag(i)}><b>{x.t}</b><span>{x.s}</span></li>)}</ul>
-      {!xs.length && <p className="cks-mute">Nothing clear yet.</p>}
-    </section>
-  );
-  return <>{col("good", "What's working", good)}{col("bad", "What's not working", bad)}</>;
-}
-
 /** Always here: the next campaign to send, and the way to build it with AI. */
-function NextCard({ an, mem, onCreate }: { an: Analysis; mem: Memory; onCreate: (brief?: string) => void }) {
+function NextCard({ an, mem, onCreate }: { an: Analysis; mem: Memory; onCreate: (brief?: string, make?: Make) => void }) {
   const topAud = [...an.audiences].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
   const topTpl = [...an.templates].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
   const ai = mem.last?.body?.next?.[0]?.action;
@@ -267,7 +401,7 @@ function NextCard({ an, mem, onCreate }: { an: Analysis; mem: Memory; onCreate: 
 
 const KIND_LBL: Record<string, string> = { new: "New", revised: "Revised", confirmed: "Confirmed", dropped: "Dropped" };
 /** What Clickstein has learned: the latest analysis, how it got there, and an update with only what's new. */
-function MemoryCard({ x, an, ins, mem, onCreate }: { x: BrainCtx; an: Analysis; ins: Insights | null; mem: Memory; onCreate: (brief?: string) => void }) {
+function MemoryCard({ x, an, ins, mem, onCreate }: { x: BrainCtx; an: Analysis; ins: Insights | null; mem: Memory; onCreate: (brief?: string, make?: Make) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const last = mem.last;
@@ -348,92 +482,6 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
   return (
     <div className="cks-tabs">
       {items.map(([k, l]) => <button key={k} type="button" className={value === k ? "is-on" : ""} onClick={() => onChange(k)}>{l}</button>)}
-    </div>
-  );
-}
-
-/** The big card: the three rates that matter, their trend month by month. */
-function Hero({ an, tplN, listN }: { an: Analysis; tplN: number; listN: number }) {
-  const months = useMemo(() => {
-    const by = new Map<string, { d: number; o: number; c: number; r: number; n: number }>();
-    an.cms.forEach((m) => { const k = m.date.slice(0, 7); const v = by.get(k) ?? { d: 0, o: 0, c: 0, r: 0, n: 0 }; v.d += m.deliv; v.o += m.open * m.deliv; v.c += m.click * m.deliv; v.r += m.reply * m.deliv; v.n++; by.set(k, v); });
-    return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-12).map(([k, v]) => ({ k, d: v.d, n: v.n, open: v.o / Math.max(1, v.d), click: v.c / Math.max(1, v.d), reply: v.r / Math.max(1, v.d) }));
-  }, [an]);
-  const [m, setM] = useState<Metric>("open");
-  const half = (xs: typeof months, f: Metric) => xs.reduce((s, x) => s + x[f] * x.d, 0) / Math.max(1, xs.reduce((s, x) => s + x.d, 0));
-  const delta = (f: Metric) => (months.length >= 6 ? half(months.slice(-3), f) - half(months.slice(-6, -3), f) : null);
-  const delivered = an.cms.reduce((s, x) => s + x.deliv, 0);
-  const stat = (f: Metric, label: string, v: number) => {
-    const d = delta(f);
-    return (
-      <button type="button" className={`cks-big ${m === f ? "is-on" : ""}`} onClick={() => setM(f)}>
-        <small>{label}</small>
-        <b><Count to={v * 100} fmt={pc1} /></b>
-        {d != null && <em className={d >= 0 ? "is-up" : "is-down"}>{d >= 0 ? I.up : I.down}{`${pp(d)} vs 3 months before`}</em>}
-      </button>
-    );
-  };
-  return (
-    <section className="cks-card cks-hero" style={stag(0)}>
-      <header className="cks-hero-h">
-        <span className="cks-brand"><i>{I.brain}</i><b>Clickstein</b></span>
-        <h2>How your e-mail is doing</h2>
-        <span className="cks-hero-meta">{`${fmtN(an.cms.length)} campaigns · ${fmtN(delivered)} e-mails · ${fmtN(tplN)} templates · ${fmtN(listN)} audiences`}</span>
-      </header>
-      <div className="cks-bigs">
-        {stat("open", "Open rate", an.avg.open)}
-        {stat("click", "Click rate", an.avg.click)}
-        {stat("reply", "Reply rate", an.avg.reply)}
-        <div className="cks-big is-health"><small>List health</small><b>{pct(an.avg.bounce)}</b><em>{`bounced · ${pct(an.avg.unsub, 2)} unsubscribed`}</em></div>
-      </div>
-      <Trend months={months} m={m} />
-    </section>
-  );
-}
-function Trend({ months, m }: { months: { k: string; d: number; n: number; open: number; click: number; reply: number }[]; m: Metric }) {
-  const [hov, setHov] = useState<number | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const [W, setW] = useState(900);
-  useLayoutEffect(() => {
-    const el = ref.current; if (!el) return;
-    const ro = new ResizeObserver(() => setW(Math.max(300, el.clientWidth - 44)));
-    ro.observe(el); setW(Math.max(300, el.clientWidth - 44));
-    return () => ro.disconnect();
-  }, []);
-  if (months.length < 2) return <div ref={ref} />;
-  const H = 200, P = 18;
-  const vals = months.map((x) => x[m]);
-  const hi = Math.max(...vals) * 1.15 || 0.01;
-  const dmax = Math.max(...months.map((x) => x.d)) || 1;
-  const X = (i: number) => P + (i / (months.length - 1)) * (W - 2 * P);
-  const Y = (v: number) => H - 26 - (v / hi) * (H - 50);
-  const line = vals.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
-  const mon = (k: string) => new Date(`${k}-01T12:00:00Z`).toLocaleDateString(loc(), { month: "short" });
-  const h = hov != null ? months[hov] : null;
-  const move = (e: React.MouseEvent) => {
-    const r = ref.current!.getBoundingClientRect();
-    const fx = ((e.clientX - r.left) / r.width) * W;
-    setHov(Math.max(0, Math.min(months.length - 1, Math.round(((fx - P) / (W - 2 * P)) * (months.length - 1)))));
-  };
-  return (
-    <div className="cks-trend" ref={ref} onMouseMove={move} onMouseLeave={() => setHov(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} key={m}>
-        <defs><linearGradient id="cks-tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#1fb98a" stopOpacity="0.26" /><stop offset="1" stopColor="#1fb98a" stopOpacity="0" /></linearGradient></defs>
-        {[0.25, 0.5, 0.75].map((g) => <line key={g} x1={P} x2={W - P} y1={Y(hi * g)} y2={Y(hi * g)} className="cks-trend-grid" />)}
-        {months.map((x, i) => { const bw = Math.min(26, ((W - 2 * P) / months.length) * 0.34); const bh = (x.d / dmax) * 34; return <rect key={x.k} className={`cks-trend-bar ${hov === i ? "is-on" : ""}`} x={X(i) - bw / 2} y={H - 26 - bh} width={bw} height={bh} rx="4" style={stag(i)} />; })}
-        <path className="cks-trend-a" d={`${line} L${X(months.length - 1)} ${H - 26} L${X(0)} ${H - 26} Z`} />
-        <path className="cks-trend-l" d={line} pathLength={1} />
-        {hov != null && <line className="cks-trend-x" x1={X(hov)} x2={X(hov)} y1={10} y2={H - 26} />}
-        {vals.map((v, i) => <circle key={i} cx={X(i)} cy={Y(v)} r={hov === i ? 6.5 : 4} className={`cks-trend-p ${hov === i ? "is-on" : ""}`} style={stag(i)} />)}
-      </svg>
-      <div className="cks-trend-m" style={{ width: W }}>{months.map((x, i) => <small key={x.k} className={hov === i ? "is-on" : ""} style={{ left: X(i) }}>{mon(x.k)}</small>)}</div>
-      {h && hov != null && (
-        <div className="cks-trend-tip" style={{ left: X(hov) + 22 }}>
-          <b>{new Date(`${h.k}-01T12:00:00Z`).toLocaleDateString(loc(), { month: "long", year: "numeric" })}</b>
-          <span><i className="is-open" />{`${pct(h.open)} open`}</span><span><i className="is-click" />{`${pct(h.click)} click`}</span><span><i className="is-reply" />{`${pct(h.reply)} reply`}</span>
-          <em>{`${h.n} campaigns · ${fmtN(h.d)} e-mails`}</em>
-        </div>
-      )}
     </div>
   );
 }
@@ -656,9 +704,9 @@ const EXAMPLES: { make: Make; text: string }[] = [
   { make: "template", text: "A short, personal follow-up for people who clicked but didn't book" },
   { make: "audience", text: "Finance leaders in Portugal and Spain who reply to us the most" },
 ];
-function CreateView({ x, an, ins, tpls, mem, seed, onTemplates }: { x: BrainCtx; an: Analysis; ins: Insights | null; tpls: BTpl[]; mem: Memory; seed: string; onTemplates: () => void }) {
+function CreateView({ x, an, ins, tpls, mem, seed, seedMake, onTemplates }: { x: BrainCtx; an: Analysis; ins: Insights | null; tpls: BTpl[]; mem: Memory; seed: string; seedMake: Make; onTemplates: () => void }) {
   const [brief, setBrief] = useState(seed);
-  const [make, setMake] = useState<Make>("campaign");
+  const [make, setMake] = useState<Make>(seedMake);
   const [learn, setLearn] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -667,7 +715,7 @@ function CreateView({ x, an, ins, tpls, mem, seed, onTemplates }: { x: BrainCtx;
   const catalog = useMemo(() => catalogOf(x.w?.contacts ?? [], x.w?.companies ?? []), [x.w]);
   // "Build it with AI" from Insights: go straight to the plan
   const auto = useRef(false);
-  useEffect(() => { if (seed.trim() && !auto.current) { auto.current = true; void go(seed, "campaign", learn); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (seed.trim() && !auto.current) { auto.current = true; void go(seed, seedMake, learn); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const senders = useMemo(() => [...new Set([x.me.email, ...(x.conn?.mail ?? []).map((m) => m.email ?? ""), ...x.campaigns.map((c) => c.from_mailbox ?? "")].map((s) => s.trim().toLowerCase()).filter(Boolean))].slice(0, 12), [x]);
   const go = async (b = brief, m = make, l = learn) => {
     if (!b.trim()) return;
