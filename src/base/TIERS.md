@@ -223,6 +223,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 · Base · Clickstein v3 — full width bento, modern and airy
+- Asked: use the whole width, things overlapped / overflowed, too dense, dated — make it much better (references: light bento dashboards, big numbers, lime accents, pills).
+- files: src/base/pages/growth/campaigns/brain/{Clickstein.tsx, Clickstein.css, brainEngine.ts (pp ±0)}; i18n en/es (+32).
+- Layout: no max width; two columns that flow on their own (main 2.15fr / side ≥340px), so no card stretches with empty space; one column under 1240 px.
+- Main: Hero (Clickstein pill, "How your e-mail is doing", four big rates as switches with the change vs the 3 months before, a 12-month trend chart sized to its card — line drawn in, monthly e-mails as bars, hover crosshair with a dark tooltip); "Why they win, why they flop" (6 measured tiles: lifts opens, best audience, best template, costs opens, biggest flop, wearing out; Explain button in the header; AI answer below); Winners and flops (engagement ring, one line of chips + "+N", arrow on hover, divider between the columns — the old index bar that ran into the flops column is gone); Who responds (two columns, average line on each bar, dimension chips).
+- Side: Best time to send (lime card: best day + hours, day bars, hour bars scaled from the weakest, the time to avoid); What moves the needle (compact, bar under each line); A/B tests (hidden when none); Your people (stacked engagement bar, legend, repliers / bounced, top workflows).
+- Tabs are dark sliding pills; staggered entrances; skeleton bento while loading.
+
 ### 2026-12-03 · Base · Clickstein v2 — scrolls, one top bar, light and animated
 - Asked: the page didn't scroll (couldn't see it all); two KPI bars (the Clickstein hero + the KPIs) should be one centred bar; less dark, more modern, reactive, animated.
 - files: src/base/pages/growth/campaigns/brain/{Clickstein.tsx, Clickstein.css}; i18n en/es (+10).

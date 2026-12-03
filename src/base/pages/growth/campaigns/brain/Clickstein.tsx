@@ -59,12 +59,22 @@ const fmtD = (iso: string) => new Date(iso).toLocaleDateString(loc(), { day: "nu
 const EXPLAIN_KEY = "cks-explain-v1";
 const VIEW_KEY = "cks-view";
 
-function Chips({ flags, max = 3 }: { flags: Flag[]; max?: number }) {
+function Chips({ flags, max = 2 }: { flags: Flag[]; max?: number }) {
   if (!flags.length) return null;
-  return <span className="cks-chips">{flags.slice(0, max).map((f, i) => <i key={i} className={`cks-chip is-${f.tone}`}>{f.label}</i>)}</span>;
+  const xs = [...flags].sort((a, b) => (a.tone === "info" ? 1 : 0) - (b.tone === "info" ? 1 : 0)).slice(0, max);
+  return <span className="cks-chips">{xs.map((f, i) => <i key={i} className={`cks-chip is-${f.tone}`}>{f.label}</i>)}{flags.length > max && <i className="cks-chip is-more" title={flags.slice(max).map((f) => f.label).join(" · ")}>{`+${flags.length - max}`}</i>}</span>;
 }
-function Idx({ v }: { v: number }) {
-  return <b className={`cks-idx ${v >= 120 ? "is-up" : v <= 80 ? "is-down" : ""}`} title="Engagement index: 100 = your average"><Count to={v} fmt={(n) => String(Math.round(n))} /></b>;
+/** the engagement index as a ring (100 = average, a full ring = 200) */
+function Ring({ v }: { v: number }) {
+  const grow = useGrow();
+  const k = Math.max(0.04, Math.min(1, v / 200));
+  const tone = v >= 115 ? "is-up" : v <= 85 ? "is-down" : "";
+  return (
+    <span className={`cks-ring ${tone}`} title="Engagement index: 100 = your average">
+      <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16.5" className="cks-ring-bg" /><circle cx="20" cy="20" r="16.5" className="cks-ring-fg" pathLength={1} style={{ strokeDasharray: `${grow ? k : 0} 1` }} /></svg>
+      <b><Count to={v} fmt={(n) => String(Math.round(n))} /></b>
+    </span>
+  );
 }
 function Rate({ k, v }: { k: string; v: number }) {
   return <span className="cks-rate"><small>{k}</small><b>{pct(v)}</b></span>;
@@ -81,13 +91,14 @@ function Count({ to, fmt, ms = 900 }: { to: number; fmt: (n: number) => string; 
   const from = useRef(0);
   useEffect(() => {
     let raf = 0; const t0 = performance.now(); const a = from.current;
-    const tick = (t: number) => { const k = Math.min(1, (t - t0) / ms); const e = 1 - Math.pow(1 - k, 3); const n = a + (to - a) * e; setV(n); if (k < 1) raf = requestAnimationFrame(tick); else from.current = to; };
+    const tick = (t: number) => { const k = Math.min(1, (t - t0) / ms); const e = 1 - Math.pow(1 - k, 3); setV(a + (to - a) * e); if (k < 1) raf = requestAnimationFrame(tick); else from.current = to; };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [to, ms]);
   return <>{fmt(v)}</>;
 }
 const stag = (i: number) => ({ ["--i" as any]: i });
+const pc1 = (n: number) => `${n.toFixed(1)}%`;
 
 export default function Clickstein({ x, onTemplates }: { x: BrainCtx; onTemplates: () => void }) {
   const [view, setViewRaw] = useState<View>(() => { try { return sessionStorage.getItem(VIEW_KEY) === "create" ? "create" : "insights"; } catch { return "insights"; } });
@@ -125,105 +136,47 @@ export default function Clickstein({ x, onTemplates }: { x: BrainCtx; onTemplate
     <div className="cks">
       {bar}
       <div className="cks-in">
-        <Top an={an} loaded={loaded} tplN={tpls.length} listN={x.lists.length} />
         {!loaded ? <Skeleton />
-          : view === "insights" ? <InsightsView key="i" x={x} an={an} ins={ins} insErr={insErr} onCreate={() => setView("create")} />
+          : view === "insights" ? <InsightsView key="i" x={x} an={an} ins={ins} insErr={insErr} tplN={tpls.length} onCreate={() => setView("create")} />
           : <CreateView key="c" x={x} an={an} ins={ins} tpls={tpls} onTemplates={onTemplates} />}
       </div>
     </div>
   );
 }
-
-/** One bar on top: who it is, and the numbers that matter — counting up, with the open-rate trend. */
-function Top({ an, loaded, tplN, listN }: { an: Analysis; loaded: boolean; tplN: number; listN: number }) {
-  const months = useMemo(() => {
-    const by = new Map<string, { d: number; o: number }>();
-    an.cms.forEach((m) => { const k = m.date.slice(0, 7); const v = by.get(k) ?? { d: 0, o: 0 }; v.d += m.deliv; v.o += m.open * m.deliv; by.set(k, v); });
-    return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-12).map(([k, v]) => ({ k, v: v.o / Math.max(1, v.d) }));
-  }, [an]);
-  const last3 = months.slice(-3), prev3 = months.slice(-6, -3);
-  const mean = (xs: { v: number }[]) => xs.reduce((s, x) => s + x.v, 0) / Math.max(1, xs.length);
-  const delta = last3.length && prev3.length ? mean(last3) - mean(prev3) : null;
-  const best = an.best;
-  const delivered = an.cms.reduce((s, m) => s + m.deliv, 0);
-  return (
-    <section className="cks-top">
-      <div className="cks-brand">
-        <span className="cks-brand-ico">{I.brain}</span>
-        <span className="cks-brand-t"><b>Clickstein</b><small>Your marketing brain: why campaigns win, why they flop, and what to send next.</small></span>
-      </div>
-      <div className="cks-stats">
-        <div className="cks-stat is-main" style={stag(0)}>
-          <small>Open rate</small>
-          <b>{loaded ? <Count to={an.avg.open * 100} fmt={(n) => `${n.toFixed(1)}%`} /> : "—"}</b>
-          <span className="cks-stat-f">
-            {delta != null && <em className={delta >= 0 ? "is-up" : "is-down"}>{delta >= 0 ? I.up : I.down}{pp(delta)}</em>}
-            <Spark pts={months.map((m) => m.v)} />
-          </span>
-        </div>
-        <div className="cks-stat" style={stag(1)}><small>Click rate</small><b>{loaded ? <Count to={an.avg.click * 100} fmt={(n) => `${n.toFixed(1)}%`} /> : "—"}</b><em>{`${pct(an.avg.click / Math.max(0.0001, an.avg.open), 0)} of who opened`}</em></div>
-        <div className="cks-stat" style={stag(2)}><small>Reply rate</small><b>{loaded ? <Count to={an.avg.reply * 100} fmt={(n) => `${n.toFixed(1)}%`} /> : "—"}</b><em>real conversations</em></div>
-        <div className="cks-stat" style={stag(3)}><small>Bounces · unsubscribes</small><b>{`${pct(an.avg.bounce)} · ${pct(an.avg.unsub, 2)}`}</b><em>list health</em></div>
-        <div className="cks-stat is-lime" style={stag(4)}><small>Best time to send</small><b>{best ? `${DOW[best.dow]} ${BANDS[best.band].label}h` : "—"}</b><em>{best ? `${pct(best.open, 0)} open, Madrid time` : "not enough e-mails yet"}</em></div>
-        <div className="cks-stat is-read" style={stag(5)}>
-          <small>Learned from</small>
-          <b>{loaded ? <Count to={an.cms.length} fmt={(n) => fmtN(Math.round(n))} /> : "—"}<i>campaigns</i></b>
-          <em>{`${fmtN(delivered)} e-mails · ${fmtN(tplN)} templates · ${fmtN(listN)} audiences`}</em>
-        </div>
-      </div>
-    </section>
-  );
-}
-function Spark({ pts }: { pts: number[] }) {
-  if (pts.length < 2) return null;
-  const w = 96, h = 30, lo = Math.min(...pts), hi = Math.max(...pts);
-  const xy = pts.map((v, i) => [(i / (pts.length - 1)) * w, h - 3 - ((v - lo) / Math.max(0.0001, hi - lo)) * (h - 6)]);
-  const d = xy.map(([a, b], i) => `${i ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`).join(" ");
-  return (
-    <svg className="cks-spark" viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true">
-      <defs><linearGradient id="cks-sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#1fb98a" stopOpacity="0.28" /><stop offset="1" stopColor="#1fb98a" stopOpacity="0" /></linearGradient></defs>
-      <path className="cks-spark-a" d={`${d} L${w} ${h} L0 ${h} Z`} fill="url(#cks-sg)" />
-      <path className="cks-spark-l" d={d} pathLength={1} />
-      <circle cx={xy[xy.length - 1][0]} cy={xy[xy.length - 1][1]} r="2.6" />
-    </svg>
-  );
-}
 function Skeleton() {
   return (
-    <div className="cks-grid">
-      {[7, 5, 12, 7, 5].map((s, i) => <div key={i} className="cks-card cks-skel" style={{ gridColumn: `span ${s}`, ...stag(i) }}><i /><i /><i /><i /></div>)}
+    <div className="cks-bento">
+      <div className="cks-col">{[260, 220, 300].map((h, i) => <div key={i} className="cks-card cks-skel" style={{ height: h, ...stag(i) }}><i /><i /><i /><i /></div>)}</div>
+      <div className="cks-col">{[240, 300].map((h, i) => <div key={i} className="cks-card cks-skel" style={{ height: h, ...stag(i + 1) }}><i /><i /><i /></div>)}</div>
     </div>
   );
 }
 
 /* ═════════════════════════════ Insights ═════════════════════════════ */
-function InsightsView({ x, an, ins, insErr, onCreate }: { x: BrainCtx; an: Analysis; ins: Insights | null; insErr: string | null; onCreate: () => void }) {
-  const [board, setBoard] = useState<Board>("campaigns");
+function InsightsView({ x, an, ins, insErr, tplN, onCreate }: { x: BrainCtx; an: Analysis; ins: Insights | null; insErr: string | null; tplN: number; onCreate: () => void }) {
   if (!an.ok) return (
     <div className="cks-empty is-big">{I.brain}<b>Not enough history yet</b><span>Clickstein learns from sent campaigns. Once three or more have gone out, it shows what works.</span>
       <button type="button" className="cks-btn is-main" onClick={onCreate}>{I.wand}Plan a campaign anyway</button></div>
   );
   return (
-    <div className="cks-grid">
-      <AskCard x={x} an={an} ins={ins} />
-      <Drivers an={an} />
-      <section className="cks-card cks-board" style={stag(2)}>
-        <header className="cks-h">
-          <span className="cks-h-ico">{I.chart}</span>
-          <div className="cks-h-t"><b>Winners and flops</b><em>Ranked by engagement against your average (100), with the reasons the numbers show</em></div>
-          <Tabs value={board} onChange={setBoard} items={[["campaigns", "Campaigns"], ["templates", "Templates"], ["audiences", "Audiences"], ["senders", "Senders"]]} />
-        </header>
-        <Leader key={board} x={x} an={an} board={board} />
-      </section>
-      <TimeGrid an={an} />
-      <AbCard an={an} />
-      <Segments an={an} insErr={insErr} />
-      <Workflows an={an} ins={ins} insErr={insErr} />
+    <div className="cks-bento">
+      <div className="cks-col">
+        <Hero an={an} tplN={tplN} listN={x.lists.length} />
+        <AskCard x={x} an={an} ins={ins} />
+        <Board x={x} an={an} />
+        <Segments an={an} insErr={insErr} />
+      </div>
+      <div className="cks-col">
+        <BestTime an={an} />
+        <Drivers an={an} />
+        <AbCard an={an} />
+        <Workflows an={an} ins={ins} insErr={insErr} />
+      </div>
     </div>
   );
 }
 /** segmented tabs with a sliding pill */
-function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string][] }) {
+function Tabs<T extends string>({ value, onChange, items, dark = false }: { value: T; onChange: (v: T) => void; items: [T, string][]; dark?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ l: number; w: number } | null>(null);
   useLayoutEffect(() => {
@@ -231,10 +184,135 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
     if (el) setPill({ l: el.offsetLeft, w: el.offsetWidth });
   }, [value, items.length]);
   return (
-    <div className="cks-tabs" ref={ref}>
-      {pill && <i className="cks-tabs-pill" style={{ transform: `translateX(${pill.l - 3}px)`, width: pill.w }} />}
+    <div className={`cks-tabs ${dark ? "is-dark" : ""}`} ref={ref}>
+      {pill && <i className="cks-tabs-pill" style={{ transform: `translateX(${pill.l - 4}px)`, width: pill.w }} />}
       {items.map(([k, l]) => <button key={k} type="button" className={value === k ? "is-on" : ""} onClick={() => onChange(k)}>{l}</button>)}
     </div>
+  );
+}
+
+/** The big card: the three rates that matter, their trend month by month. */
+function Hero({ an, tplN, listN }: { an: Analysis; tplN: number; listN: number }) {
+  const months = useMemo(() => {
+    const by = new Map<string, { d: number; o: number; c: number; r: number; n: number }>();
+    an.cms.forEach((m) => { const k = m.date.slice(0, 7); const v = by.get(k) ?? { d: 0, o: 0, c: 0, r: 0, n: 0 }; v.d += m.deliv; v.o += m.open * m.deliv; v.c += m.click * m.deliv; v.r += m.reply * m.deliv; v.n++; by.set(k, v); });
+    return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-12).map(([k, v]) => ({ k, d: v.d, n: v.n, open: v.o / Math.max(1, v.d), click: v.c / Math.max(1, v.d), reply: v.r / Math.max(1, v.d) }));
+  }, [an]);
+  const [m, setM] = useState<Metric>("open");
+  const half = (xs: typeof months, f: Metric) => xs.reduce((s, x) => s + x[f] * x.d, 0) / Math.max(1, xs.reduce((s, x) => s + x.d, 0));
+  const delta = (f: Metric) => (months.length >= 6 ? half(months.slice(-3), f) - half(months.slice(-6, -3), f) : null);
+  const delivered = an.cms.reduce((s, x) => s + x.deliv, 0);
+  const stat = (f: Metric, label: string, v: number) => {
+    const d = delta(f);
+    return (
+      <button type="button" className={`cks-big ${m === f ? "is-on" : ""}`} onClick={() => setM(f)}>
+        <small>{label}</small>
+        <b><Count to={v * 100} fmt={pc1} /></b>
+        {d != null && <em className={d >= 0 ? "is-up" : "is-down"}>{d >= 0 ? I.up : I.down}{`${pp(d)} vs 3 months before`}</em>}
+      </button>
+    );
+  };
+  return (
+    <section className="cks-card cks-hero" style={stag(0)}>
+      <header className="cks-hero-h">
+        <span className="cks-brand"><i>{I.brain}</i><b>Clickstein</b></span>
+        <h2>How your e-mail is doing</h2>
+        <span className="cks-hero-meta">{`${fmtN(an.cms.length)} campaigns · ${fmtN(delivered)} e-mails · ${fmtN(tplN)} templates · ${fmtN(listN)} audiences`}</span>
+      </header>
+      <div className="cks-bigs">
+        {stat("open", "Open rate", an.avg.open)}
+        {stat("click", "Click rate", an.avg.click)}
+        {stat("reply", "Reply rate", an.avg.reply)}
+        <div className="cks-big is-health"><small>List health</small><b>{pct(an.avg.bounce)}</b><em>{`bounced · ${pct(an.avg.unsub, 2)} unsubscribed`}</em></div>
+      </div>
+      <Trend months={months} m={m} />
+    </section>
+  );
+}
+function Trend({ months, m }: { months: { k: string; d: number; n: number; open: number; click: number; reply: number }[]; m: Metric }) {
+  const [hov, setHov] = useState<number | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(900);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(300, el.clientWidth - 44)));
+    ro.observe(el); setW(Math.max(300, el.clientWidth - 44));
+    return () => ro.disconnect();
+  }, []);
+  if (months.length < 2) return <div ref={ref} />;
+  const H = 200, P = 18;
+  const vals = months.map((x) => x[m]);
+  const hi = Math.max(...vals) * 1.15 || 0.01;
+  const dmax = Math.max(...months.map((x) => x.d)) || 1;
+  const X = (i: number) => P + (i / (months.length - 1)) * (W - 2 * P);
+  const Y = (v: number) => H - 26 - (v / hi) * (H - 50);
+  const line = vals.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
+  const mon = (k: string) => new Date(`${k}-01T12:00:00Z`).toLocaleDateString(loc(), { month: "short" });
+  const h = hov != null ? months[hov] : null;
+  const move = (e: React.MouseEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    const fx = ((e.clientX - r.left) / r.width) * W;
+    setHov(Math.max(0, Math.min(months.length - 1, Math.round(((fx - P) / (W - 2 * P)) * (months.length - 1)))));
+  };
+  return (
+    <div className="cks-trend" ref={ref} onMouseMove={move} onMouseLeave={() => setHov(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} key={m}>
+        <defs><linearGradient id="cks-tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#1fb98a" stopOpacity="0.26" /><stop offset="1" stopColor="#1fb98a" stopOpacity="0" /></linearGradient></defs>
+        {[0.25, 0.5, 0.75].map((g) => <line key={g} x1={P} x2={W - P} y1={Y(hi * g)} y2={Y(hi * g)} className="cks-trend-grid" />)}
+        {months.map((x, i) => { const bw = Math.min(26, ((W - 2 * P) / months.length) * 0.34); const bh = (x.d / dmax) * 34; return <rect key={x.k} className={`cks-trend-bar ${hov === i ? "is-on" : ""}`} x={X(i) - bw / 2} y={H - 26 - bh} width={bw} height={bh} rx="4" style={stag(i)} />; })}
+        <path className="cks-trend-a" d={`${line} L${X(months.length - 1)} ${H - 26} L${X(0)} ${H - 26} Z`} />
+        <path className="cks-trend-l" d={line} pathLength={1} />
+        {hov != null && <line className="cks-trend-x" x1={X(hov)} x2={X(hov)} y1={10} y2={H - 26} />}
+        {vals.map((v, i) => <circle key={i} cx={X(i)} cy={Y(v)} r={hov === i ? 6.5 : 4} className={`cks-trend-p ${hov === i ? "is-on" : ""}`} style={stag(i)} />)}
+      </svg>
+      <div className="cks-trend-m" style={{ width: W }}>{months.map((x, i) => <small key={x.k} className={hov === i ? "is-on" : ""} style={{ left: X(i) }}>{mon(x.k)}</small>)}</div>
+      {h && hov != null && (
+        <div className="cks-trend-tip" style={{ left: X(hov) + 22 }}>
+          <b>{new Date(`${h.k}-01T12:00:00Z`).toLocaleDateString(loc(), { month: "long", year: "numeric" })}</b>
+          <span><i className="is-open" />{`${pct(h.open)} open`}</span><span><i className="is-click" />{`${pct(h.click)} click`}</span><span><i className="is-reply" />{`${pct(h.reply)} reply`}</span>
+          <em>{`${h.n} campaigns · ${fmtN(h.d)} e-mails`}</em>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Lime card: the best moment to send, by day and by hour. */
+function BestTime({ an }: { an: Analysis }) {
+  const grow = useGrow();
+  const agg = (key: "dow" | "band", n: number) => Array.from({ length: n }, (_, i) => {
+    const cs = an.grid.filter((g) => (key === "dow" ? g.dow === i + 1 : g.band === i));
+    const d = cs.reduce((s, g) => s + g.n, 0);
+    return { i, d, open: d ? cs.reduce((s, g) => s + g.open * g.n, 0) / d : 0 };
+  });
+  const days = agg("dow", 7), bands = agg("band", BANDS.length).filter((b) => b.d > 0);
+  const dMax = Math.max(0.01, ...days.map((d) => d.open)), bMax = Math.max(0.01, ...bands.map((b) => b.open));
+  const bLo = Math.min(...bands.map((b) => b.open)) * 0.7;
+  const best = an.best;
+  const bestDay = [...days].filter((d) => d.d >= 100).sort((a, b) => b.open - a.open)[0];
+  const worst = [...an.grid].filter((g) => g.n >= 150).sort((a, b) => a.open - b.open)[0];
+  return (
+    <section className="cks-card cks-best" style={stag(1)}>
+      <header className="cks-best-h"><span>{I.clock}</span><small>Best time to send</small></header>
+      <div className="cks-best-big">
+        <b>{best ? DOW_LONG[best.dow] : "—"}</b>
+        <span>{best ? `${BANDS[best.band].label}h` : ""}</span>
+        <em>{best ? `${pct(best.open, 0)} open · Madrid time` : "Not enough e-mails yet"}</em>
+      </div>
+      <div className="cks-best-days">
+        {days.map((d) => (
+          <span key={d.i} className={`${bestDay && d.i === bestDay.i ? "is-best" : ""} ${!d.d ? "is-none" : ""}`} title={d.d ? `${DOW_LONG[d.i + 1]} · ${pct(d.open)} open · ${fmtN(d.d)} e-mails` : ""}>
+            <i style={{ height: grow && d.d ? `${Math.max(8, (d.open / dMax) * 100)}%` : 4, ...stag(d.i) }} /><small>{DOW[d.i + 1]}</small>
+          </span>
+        ))}
+      </div>
+      <div className="cks-best-hours">
+        {bands.map((b) => (
+          <span key={b.i} title={`${BANDS[b.i].label}h · ${pct(b.open)} open`}><small>{BANDS[b.i].label}</small><i><u style={{ width: grow ? `${Math.max(6, ((b.open - bLo) / Math.max(0.0001, bMax - bLo)) * 100)}%` : 0 }} /></i><em>{pct(b.open, 0)}</em></span>
+        ))}
+      </div>
+      {worst && <p className="cks-best-worst">{I.down}<span>{`Avoid ${DOW_LONG[worst.dow]} ${BANDS[worst.band].label}h — ${pct(worst.open, 0)} open`}</span></p>}
+    </section>
   );
 }
 
@@ -253,23 +331,17 @@ function AskCard({ x, an, ins }: { x: BrainCtx; an: Analysis; ins: Insights | nu
     try { localStorage.setItem(EXPLAIN_KEY, JSON.stringify(v)); } catch { /* full */ }
   };
   return (
-    <section className={`cks-card cks-ask ${res ? "has-res" : ""} ${busy ? "is-busy" : ""}`} style={stag(0)}>
+    <section className={`cks-card cks-ask ${res ? "has-res" : ""} ${busy ? "is-busy" : ""}`} style={stag(1)}>
       <i className="cks-ask-glow" />
       <header className="cks-h">
         <span className="cks-h-ico is-ai">{I.spark}</span>
-        <div className="cks-h-t"><b>Ask Clickstein why</b><em>{res ? `Read on ${fmtD(res.at)}` : "The AI reads what the app measured and explains it in plain words"}</em></div>
-        {res && <button type="button" className="cks-btn is-ghost" onClick={ask} disabled={busy}>{busy ? <i className="cks-spin" /> : I.refresh}<span>Again</span></button>}
+        <div className="cks-h-t"><b>Why they win, why they flop</b><em>{res ? `Read on ${fmtD(res.at)}` : "What the numbers say on their own — and the AI's explanation in one click"}</em></div>
+        {res
+          ? <button type="button" className="cks-btn is-ghost" onClick={ask} disabled={busy}>{busy ? <i className="cks-spin" /> : I.refresh}<span>Again</span></button>
+          : <button type="button" className="cks-btn is-ai" onClick={ask} disabled={busy}>{busy ? <i className="cks-spin" /> : I.spark}<span>{busy ? "Thinking…" : "Explain my e-mail"}</span></button>}
       </header>
-      {!res ? (
-        <div className="cks-ask-go">
-          <QuickRead an={an} />
-          <div className="cks-ask-cta">
-            <p>{`Why do some campaigns fly and others sink? Clickstein compares ${fmtN(an.cms.length)} campaigns — timing, subjects, audiences, templates, follow-ups — and tells you what to do next.`}</p>
-            <button type="button" className="cks-btn is-ai" onClick={ask} disabled={busy}>{busy ? <i className="cks-spin" /> : I.spark}<span>{busy ? "Thinking…" : "Explain my e-mail"}</span></button>
-          </div>
-          {err && <p className="cks-err">{err}</p>}
-        </div>
-      ) : (
+      {err && <p className="cks-err cks-padx">{err}</p>}
+      {!res ? <QuickRead an={an} /> : (
         <div className="cks-ask-res" key={res.at}>
           <p className="cks-headline">{res.r.headline}</p>
           <div className="cks-ask-cols">
@@ -278,7 +350,6 @@ function AskCard({ x, an, ins }: { x: BrainCtx; an: Analysis; ins: Insights | nu
           </div>
           {res.r.next.length > 0 && <div className="cks-next"><h4>{I.arrow}What to do next</h4><ol>{res.r.next.map((n, i) => <li key={i} style={stag(i)}><b>{n.action}</b>{n.why && <span>{n.why}</span>}</li>)}</ol></div>}
           {res.r.watch.length > 0 && <div className="cks-watch">{I.warn}<span>{res.r.watch.join(" · ")}</span></div>}
-          {err && <p className="cks-err">{err}</p>}
         </div>
       )}
     </section>
@@ -290,23 +361,25 @@ function QuickRead({ an }: { an: Analysis }) {
   const downs = an.drivers.filter((d) => d.dOpen < 0).sort((a, b) => a.dOpen - b.dOpen);
   const worst = [...an.cms].sort((a, b) => flopScore(a) - flopScore(b)).find((m) => m.flags.some((f) => f.tone === "bad"));
   const tired = [...an.templates, ...an.audiences].find((g) => g.flags.some((f) => f.label.startsWith("Wearing out")));
-  const items: { tone: "up" | "down"; b: string; s: string }[] = [];
-  if (an.best) items.push({ tone: "up", b: `Best window: ${DOW_LONG[an.best.dow]} ${BANDS[an.best.band].label}h`, s: `${pct(an.best.open, 0)} of e-mails sent then are opened` });
-  if (ups[0]) items.push({ tone: "up", b: ups[0].label, s: `${pp(ups[0].dOpen)} opens · ${ups[0].n} campaigns` });
-  if (downs[0]) items.push({ tone: "down", b: downs[0].label, s: `${pp(downs[0].dOpen)} opens · ${downs[0].n} campaigns` });
-  if (worst) items.push({ tone: "down", b: worst.c.name, s: worst.flags.filter((f) => f.tone === "bad").map((f) => f.label).join(" · ") });
-  if (tired) items.push({ tone: "down", b: tired.name, s: tired.flags.find((f) => f.label.startsWith("Wearing out"))!.label });
   const topAud = [...an.audiences].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
   const topTpl = [...an.templates].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0];
-  if (topAud) items.splice(2, 0, { tone: "up", b: topAud.name, s: `Best audience · ${pct(topAud.open, 0)} open · ${pct(topAud.reply)} reply` });
-  if (topTpl) items.splice(3, 0, { tone: "up", b: topTpl.name, s: `Best template · ${pct(topTpl.open, 0)} open · ${pct(topTpl.click)} click` });
+  const items: { tone: "up" | "down"; k: string; b: string; s: string }[] = [];
+  if (ups[0]) items.push({ tone: "up", k: "Lifts opens", b: ups[0].label, s: `${pp(ups[0].dOpen)} · ${ups[0].n} campaigns` });
+  if (topAud) items.push({ tone: "up", k: "Best audience", b: topAud.name, s: `${pct(topAud.open, 0)} open · ${pct(topAud.reply)} reply` });
+  if (topTpl) items.push({ tone: "up", k: "Best template", b: topTpl.name, s: `${pct(topTpl.open, 0)} open · ${pct(topTpl.click)} click` });
+  if (downs[0]) items.push({ tone: "down", k: "Costs opens", b: downs[0].label, s: `${pp(downs[0].dOpen)} · ${downs[0].n} campaigns` });
+  if (worst) items.push({ tone: "down", k: "Biggest flop", b: worst.c.name, s: worst.flags.filter((f) => f.tone === "bad").map((f) => f.label).slice(0, 2).join(" · ") });
+  if (tired) items.push({ tone: "down", k: "Wearing out", b: tired.name, s: tired.flags.find((f) => f.label.startsWith("Wearing out"))!.label.replace(/^Wearing out: /, "") });
   if (!items.length) return null;
   return (
     <div className="cks-quick">
-      <small>Quick read · measured, no AI</small>
-      <div className="cks-quick-g">
-        {items.slice(0, 6).map((it, i) => <div key={i} className={`cks-quick-i is-${it.tone}`} style={stag(i)}><i>{it.tone === "up" ? I.up : I.down}</i><span><b>{it.b}</b><em>{it.s}</em></span></div>)}
-      </div>
+      {items.slice(0, 6).map((it, i) => (
+        <div key={i} className={`cks-quick-i t-${it.tone}`} style={stag(i)}>
+          <small><i>{it.tone === "up" ? I.up : I.down}</i>{it.k}</small>
+          <b title={it.b}>{it.b}</b>
+          <em title={it.s}>{it.s}</em>
+        </div>
+      ))}
     </div>
   );
 }
@@ -319,121 +392,95 @@ const M_LBL: [Metric, string][] = [["open", "Opens"], ["click", "Clicks"], ["rep
 function Drivers({ an }: { an: Analysis }) {
   const [m, setM] = useState<Metric>("open");
   const val = (d: Analysis["drivers"][number]) => (m === "open" ? d.dOpen : m === "click" ? d.dClick : d.dReply);
-  const xs = [...an.drivers].sort((a, b) => Math.abs(val(b)) * Math.sqrt(b.n) - Math.abs(val(a)) * Math.sqrt(a.n)).slice(0, 8);
+  const xs = [...an.drivers].filter((d) => Math.abs(val(d)) > 0.0005).sort((a, b) => Math.abs(val(b)) * Math.sqrt(b.n) - Math.abs(val(a)) * Math.sqrt(a.n)).slice(0, 7).sort((a, b) => val(b) - val(a));
   const max = Math.max(m === "open" ? 0.05 : 0.01, ...xs.map((d) => Math.abs(val(d))));
   const grow = useGrow(m);
   return (
-    <section className="cks-card cks-drv" style={stag(1)}>
-      <header className="cks-h">
-        <span className="cks-h-ico">{I.chart}</span>
-        <div className="cks-h-t"><b>What moves the needle</b><em>Each campaign against similar ones (same template or kind)</em></div>
+    <section className="cks-card cks-drv" style={stag(2)}>
+      <header className="cks-h is-col">
+        <div className="cks-h-row"><span className="cks-h-ico">{I.chart}</span><div className="cks-h-t"><b>What moves the needle</b><em>Against similar campaigns</em></div></div>
         <Tabs value={m} onChange={setM} items={M_LBL} />
       </header>
-      <div className="cks-drv-b">
+      <div className="cks-drv-b" key={m}>
         {xs.length === 0 && <p className="cks-mute">Nothing stands out yet — more campaigns will tell.</p>}
         {xs.map((d, i) => {
           const v = val(d);
           return (
-            <div key={d.key} className="cks-drv-r" style={stag(i)} title={`${d.n} campaigns · ${fmtN(d.people)} e-mails`}>
-              <span className="cks-drv-l"><b>{d.label}</b><small>{d.group}{" · "}{`${d.n} campaigns`}</small></span>
-              <span className="cks-drv-bar"><i className={v >= 0 ? "is-up" : "is-down"} style={{ width: grow ? `${(Math.abs(v) / max) * 50}%` : 0 }} /></span>
-              <span className={`cks-drv-v ${v >= 0 ? "is-up" : "is-down"}`}>{pp(v)}</span>
+            <div key={d.key} className={`cks-drv-r ${v >= 0 ? "t-up" : "t-down"}`} style={stag(i)} title={`${d.group} · ${d.n} campaigns · ${fmtN(d.people)} e-mails`}>
+              <span className="cks-drv-l"><b>{d.label}</b><small>{`${d.n} campaigns`}</small></span>
+              <span className="cks-drv-v">{pp(v)}</span>
+              <span className="cks-drv-bar"><i style={{ width: grow ? `${(Math.abs(v) / max) * 50}%` : 0 }} /></span>
             </div>
           );
         })}
       </div>
-      <p className="cks-foot">A trait that goes with better numbers is a strong hint, not proof — campaigns differ in more than one way.</p>
     </section>
   );
 }
 
+function Board({ x, an }: { x: BrainCtx; an: Analysis }) {
+  const [board, setBoard] = useState<Board>("campaigns");
+  return (
+    <section className="cks-card cks-board" style={stag(2)}>
+      <header className="cks-h">
+        <span className="cks-h-ico">{I.chart}</span>
+        <div className="cks-h-t"><b>Winners and flops</b><em>Ring = engagement against your average (100)</em></div>
+        <Tabs value={board} onChange={setBoard} items={[["campaigns", "Campaigns"], ["templates", "Templates"], ["audiences", "Audiences"], ["senders", "Senders"]]} />
+      </header>
+      <Leader key={board} x={x} an={an} board={board} />
+    </section>
+  );
+}
 function Leader({ x, an, board }: { x: BrainCtx; an: Analysis; board: Board }) {
   const listBy = useMemo(() => new Map(x.lists.map((l) => [l.id, l.name])), [x.lists]);
   const rows: (CM | Group)[] = board === "campaigns" ? an.cms : board === "templates" ? an.templates : board === "audiences" ? an.audiences : an.senders;
   const ok = rows.filter((r) => r.deliv >= (board === "campaigns" ? 15 : 40));
   const sorted = [...ok].sort((a, b) => b.idx - a.idx);
-  const top = sorted.slice(0, 6), flop = sorted.length > 6 ? [...sorted.slice(6)].sort((a, b) => flopScore(a) - flopScore(b)).slice(0, 6) : [];
-  const maxIdx = Math.max(150, ...ok.map((r) => r.idx));
-  const grow = useGrow();
+  const top = sorted.slice(0, 5), flop = sorted.length > 5 ? [...sorted.slice(5)].sort((a, b) => flopScore(a) - flopScore(b)).slice(0, 5) : [];
   const line = (r: CM | Group, i: number) => {
     const isC = "c" in r;
     const name = isC ? r.c.name : r.name;
-    const sub = isC ? <>{`${fmtD(r.c.started_at!)} · ${listBy.get(r.c.list_id ?? "") ?? "—"}`}</> : <>{r.n === 1 ? "1 campaign" : `${r.n} campaigns`}{" · "}{`${fmtN(r.deliv)} e-mails`}{r.sub && <>{" · "}{r.sub}</>}</>;
+    const sub = isC ? `${fmtD(r.c.started_at!)} · ${listBy.get(r.c.list_id ?? "") ?? "—"}` : `${r.n === 1 ? "1 campaign" : `${r.n} campaigns`} · ${fmtN(r.deliv)} e-mails`;
     return (
       <button key={isC ? r.c.id : r.id} type="button" className={`cks-lr ${isC ? "is-link" : ""}`} style={stag(i)} onClick={() => isC && x.openCampaign(r.c.id)} disabled={!isC}>
-        <Idx v={r.idx} />
-        <span className="cks-lr-t"><b>{name}</b><small>{sub}</small><Chips flags={r.flags} /></span>
+        <Ring v={r.idx} />
+        <span className="cks-lr-t"><b title={name}>{name}</b><small title={sub}>{sub}</small><Chips flags={r.flags} /></span>
         <span className="cks-lr-m"><Rate k="open" v={r.open} /><Rate k="click" v={r.click} /><Rate k="reply" v={r.reply} /></span>
-        <i className={`cks-lr-bar ${r.idx >= 100 ? "is-up" : "is-down"}`} style={{ width: grow ? `${Math.min(100, (r.idx / maxIdx) * 100)}%` : 0 }} />
+        {isC && <i className="cks-lr-go">{I.arrow}</i>}
       </button>
     );
   };
   if (!ok.length) return <p className="cks-mute cks-pad">Not enough sent e-mails to rank yet.</p>;
   return (
     <div className="cks-lb">
-      <div className="cks-lb-col"><h4 className="is-good">{I.up}Winners</h4>{top.map(line)}</div>
-      <div className="cks-lb-col"><h4 className="is-bad">{I.down}Flops</h4>{flop.length ? flop.map(line) : <p className="cks-mute">Too few to call any a flop.</p>}</div>
+      <div className="cks-lb-col is-good"><h4>{I.up}Winners</h4>{top.map(line)}</div>
+      <div className="cks-lb-col is-bad"><h4>{I.down}Flops</h4>{flop.length ? flop.map(line) : <p className="cks-mute">Too few to call any a flop.</p>}</div>
     </div>
-  );
-}
-
-function TimeGrid({ an }: { an: Analysis }) {
-  const [m, setM] = useState<Metric>("open");
-  const [hov, setHov] = useState<{ d: number; b: number } | null>(null);
-  const by = new Map(an.grid.map((g) => [`${g.dow}:${g.band}`, g]));
-  const vals = an.grid.filter((g) => g.n >= 60).map((g) => g[m]);
-  const lo = Math.min(...vals, 1), hi = Math.max(...vals, 0);
-  const g = hov ? by.get(`${hov.d}:${hov.b}`) : null;
-  return (
-    <section className="cks-card cks-time" style={stag(3)}>
-      <header className="cks-h">
-        <span className="cks-h-ico">{I.clock}</span>
-        <div className="cks-h-t"><b>When people respond</b><em>By day and hour sent (Madrid) — every e-mail</em></div>
-        <Tabs value={m} onChange={setM} items={M_LBL} />
-      </header>
-      <div className="cks-hm" onMouseLeave={() => setHov(null)}>
-        <span />
-        {BANDS.map((b, bi) => <small key={b.label} className={`cks-hm-x ${hov?.b === bi ? "is-on" : ""}`}>{b.label}</small>)}
-        {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-          <div key={d} className="cks-hm-row">
-            <small className={`cks-hm-y ${hov?.d === d ? "is-on" : ""}`}>{DOW[d]}</small>
-            {BANDS.map((_, bi) => {
-              const c = by.get(`${d}:${bi}`);
-              const k = c && c.n >= 60 ? (c[m] - lo) / Math.max(0.0001, hi - lo) : -1;
-              return <span key={`${m}${bi}`} className={`cks-hm-c ${k < 0 ? "is-none" : k > 0.5 ? "is-dark" : ""} ${hov && hov.d === d && hov.b === bi ? "is-hov" : ""}`}
-                style={{ ...(k >= 0 ? { ["--k" as any]: k.toFixed(3) } : {}), ["--i" as any]: d + bi }} onMouseEnter={() => setHov({ d, b: bi })}>{k >= 0 ? pct(c![m], m === "open" ? 0 : 1) : ""}</span>;
-            })}
-          </div>
-        ))}
-      </div>
-      <div className={`cks-hm-tip ${g ? "is-on" : ""}`}>
-        {g && hov ? <><b>{`${DOW_LONG[hov.d]} · ${BANDS[hov.b].label}h`}</b><span>{`${pct(g.open)} open`}</span><span>{`${pct(g.click)} click`}</span><span>{`${pct(g.reply)} reply`}</span><em>{`${fmtN(g.n)} e-mails`}</em></>
-          : <em>Point at a cell to see its numbers</em>}
-      </div>
-    </section>
   );
 }
 
 function AbCard({ an }: { an: Analysis }) {
   const grow = useGrow();
+  if (!an.ab.length) return null;
   return (
-    <section className="cks-card cks-ab" style={stag(4)}>
+    <section className="cks-card cks-ab" style={stag(3)}>
       <header className="cks-h">
         <span className="cks-h-ico">{I.ab}</span>
-        <div className="cks-h-t"><b>A/B tests</b><em>Campaigns tagged ab-1, ab-2… compared in pairs</em></div>
+        <div className="cks-h-t"><b>A/B tests</b><em>Campaigns tagged ab-1, ab-2…</em></div>
       </header>
       <div className="cks-ab-b">
-        {an.ab.length === 0 && <p className="cks-mute">No A/B tests yet. Tag two campaigns “ab-1” to compare them here.</p>}
-        {an.ab.map((t, i) => {
+        {an.ab.slice(0, 4).map((t, i) => {
           const m = Math.max(t.a.open, t.b.open, 0.01);
           return (
             <div key={t.key} className="cks-ab-r" style={stag(i)}>
-              <p className="cks-ab-what">{t.what}</p>
+              <div className="cks-ab-top">
+                <p className="cks-ab-what" title={t.what}>{t.what}</p>
+                <span className={`cks-chip ${t.winner && t.clear ? "is-good" : "is-info"}`}>{t.winner ? (t.clear ? `${t.winner} wins · ${pp(Math.abs(t.lift))}` : `${t.winner} ahead · could be luck`) : "Too close to call"}</span>
+              </div>
               {(["A", "B"] as const).map((s) => {
                 const m2 = s === "A" ? t.a : t.b;
-                return <div key={s} className={`cks-ab-l ${t.winner === s ? "is-win" : ""}`}><b>{s}</b><span className="cks-ab-bar"><i style={{ width: grow ? `${(m2.open / m) * 100}%` : 0 }} /></span><em>{pct(m2.open)}</em><small>{`${pct(m2.click)} click`}</small></div>;
+                return <div key={s} className={`cks-ab-l ${t.winner === s ? "is-win" : ""}`}><b>{s}</b><span className="cks-ab-bar"><i style={{ width: grow ? `${(m2.open / m) * 100}%` : 0 }} /></span><em>{pct(m2.open)}</em></div>;
               })}
-              <span className={`cks-chip ${t.winner && t.clear ? "is-good" : "is-info"}`}>{t.winner ? (t.clear ? `${t.winner} wins · ${pp(Math.abs(t.lift))} opens` : `${t.winner} wins · ${pp(Math.abs(t.lift))} opens · could be luck`) : "Too close to call"}</span>
             </div>
           );
         })}
@@ -446,30 +493,28 @@ function Segments({ an, insErr }: { an: Analysis; insErr: string | null }) {
   const dims = (["position", "sector", "country", "language", "relationship"] as const).filter((d) => (an.segments[d] ?? []).length > 0);
   const [d, setD] = useState<string>(dims[0] ?? "position");
   const [m, setM] = useState<Metric>("open");
-  const rows = [...(an.segments[d] ?? [])].sort((a, b) => b[m] - a[m]).slice(0, 10);
+  const rows = [...(an.segments[d] ?? [])].sort((a, b) => b[m] - a[m]).slice(0, 12);
   const max = Math.max(0.005, ...rows.map((r) => r[m]));
+  const avg = m === "open" ? an.avg.open : m === "click" ? an.avg.click : an.avg.reply;
   const grow = useGrow(`${d}${m}`);
   const LBL: Record<string, string> = { position: "Role", sector: "Sector", country: "Country", language: "Language", relationship: "Relationship" };
   return (
-    <section className="cks-card cks-seg-c" style={stag(5)}>
+    <section className="cks-card cks-segs" style={stag(3)}>
       <header className="cks-h">
         <span className="cks-h-ico">{I.people}</span>
-        <div className="cks-h-t"><b>Who responds</b><em>Every campaign e-mail, by who got it</em></div>
+        <div className="cks-h-t"><b>Who responds</b><em>Every campaign e-mail, by who got it · line = your average</em></div>
         <Tabs value={m} onChange={setM} items={M_LBL} />
       </header>
       {dims.length > 0 && <div className="cks-dims">{dims.map((k) => <button key={k} type="button" className={d === k ? "is-on" : ""} onClick={() => setD(k)}>{LBL[k]}</button>)}</div>}
       {insErr ? <p className="cks-mute cks-pad">{insErr}</p> : rows.length === 0 ? <p className="cks-mute cks-pad">Not enough e-mails per group yet.</p> : (
-        <div className="cks-sg" key={`${d}${m}`}>
-          {rows.map((r, i) => {
-            const avg = m === "open" ? an.avg.open : m === "click" ? an.avg.click : an.avg.reply;
-            return (
-              <div key={r.k} className="cks-sg-r" style={stag(i)}>
-                <span className="cks-sg-n"><b title={segLabel(d, r.k)}>{segLabel(d, r.k)}</b><small>{`${fmtN(r.n)} e-mails`}</small></span>
-                <span className="cks-sg-bar"><i style={{ width: grow ? `${(r[m] / max) * 100}%` : 0 }} className={r[m] >= avg ? "is-up" : "is-down"} /></span>
-                <em className={r[m] >= avg * 1.15 ? "is-up" : r[m] <= avg * 0.85 ? "is-down" : ""}>{pct(r[m])}</em>
-              </div>
-            );
-          })}
+        <div className="cks-sg" key={`${d}${m}`} style={{ ["--avg" as any]: `${(avg / max) * 100}%`, gridTemplateRows: `repeat(${Math.ceil(rows.length / 2)}, auto)` }}>
+          {rows.map((r, i) => (
+            <div key={r.k} className="cks-sg-r" style={stag(i)} title={`${fmtN(r.n)} e-mails`}>
+              <b title={segLabel(d, r.k)}>{segLabel(d, r.k)}</b>
+              <span className="cks-sg-bar"><i style={{ width: grow ? `${(r[m] / max) * 100}%` : 0 }} className={r[m] >= avg ? "is-up" : "is-down"} /><u /></span>
+              <em className={r[m] >= avg * 1.15 ? "is-up" : r[m] <= avg * 0.85 ? "is-down" : ""}>{pct(r[m])}</em>
+            </div>
+          ))}
         </div>
       )}
     </section>
@@ -477,39 +522,34 @@ function Segments({ an, insErr }: { an: Analysis; insErr: string | null }) {
 }
 
 function Workflows({ an, ins, insErr }: { an: Analysis; ins: Insights | null; insErr: string | null }) {
-  const xs = [...an.workflows].sort((a, b) => b.runs - a.runs).slice(0, 6);
+  const xs = [...an.workflows].sort((a, b) => b.runs - a.runs).slice(0, 5);
   const e = ins?.engagement;
   const grow = useGrow();
-  const parts = e ? ([["champions", "Champions", "open 70%+"], ["engaged", "Engaged", "open 30–70%"], ["passive", "Passive", "open now and then"], ["never", "Never open", "3+ e-mails, no open"]] as const) : [];
+  const parts = e ? ([["champions", "Champions"], ["engaged", "Engaged"], ["passive", "Passive"], ["never", "Never open"]] as const) : [];
   const tot = e ? parts.reduce((s, [k]) => s + ((e as any)[k] ?? 0), 0) : 0;
+  if (insErr) return null;
   return (
-    <section className="cks-card cks-wf" style={stag(6)}>
+    <section className="cks-card cks-wf" style={stag(4)}>
       <header className="cks-h">
         <span className="cks-h-ico">{I.flow}</span>
-        <div className="cks-h-t"><b>Workflows and people</b><em>What runs by itself, and how engaged your contacts are</em></div>
+        <div className="cks-h-t"><b>Your people</b><em>How engaged contacts are, after 3+ e-mails</em></div>
       </header>
-      {insErr ? <p className="cks-mute cks-pad">{insErr}</p> : (
-        <div className="cks-wf-b">
-          {e && tot > 0 && (
-            <div className="cks-eng">
-              <div className="cks-eng-bar">{parts.map(([k]) => <i key={k} className={`is-${k}`} style={{ flexGrow: grow ? ((e as any)[k] ?? 0) / tot : 0.0001 }} />)}</div>
-              <div className="cks-eng-l">
-                {parts.map(([k, l, s]) => <span key={k}><i className={`is-${k}`} /><b>{fmtN((e as any)[k] ?? 0)}</b><small>{l}</small><em>{s}</em></span>)}
-              </div>
-              <div className="cks-eng-x">
-                <span>{I.user}<b>{fmtN(e.repliers)}</b><small>Have replied</small></span>
-                <span>{I.warn}<b>{fmtN(e.bouncing)}</b><small>Bounced</small></span>
-              </div>
-            </div>
-          )}
-          {xs.length === 0 ? <p className="cks-mute">No workflow has run yet.</p> : xs.map((w, i) => (
-            <div key={w.id} className="cks-wf-r" style={stag(i)}>
-              <span className="cks-wf-t"><b>{w.name}</b><small><i className={`cks-dot is-${w.status}`} />{w.status === "active" ? "On" : w.status === "paused" ? "Paused" : "Draft"}{" · "}{`${fmtN(w.runs)} people`}{" · "}{`${fmtN(w.tasks)} tasks`}</small></span>
-              <span className="cks-lr-m"><Rate k="open" v={w.open} /><Rate k="click" v={w.click} /><Rate k="reply" v={w.reply} /></span>
-            </div>
-          ))}
+      {e && tot > 0 && (
+        <div className="cks-eng">
+          <div className="cks-eng-bar">{parts.map(([k]) => <i key={k} className={`is-${k}`} style={{ flexGrow: grow ? ((e as any)[k] ?? 0) / tot : 0.0001 }} />)}</div>
+          <div className="cks-eng-l">{parts.map(([k, l]) => <span key={k}><i className={`is-${k}`} /><small>{l}</small><b>{fmtN((e as any)[k] ?? 0)}</b></span>)}</div>
+          <div className="cks-eng-x"><span>{I.user}<b>{fmtN(e.repliers)}</b><small>have replied</small></span><span>{I.warn}<b>{fmtN(e.bouncing)}</b><small>bounced</small></span></div>
         </div>
       )}
+      {xs.length > 0 && <h4 className="cks-sub">Workflows</h4>}
+      <div className="cks-wf-b">
+        {xs.map((w, i) => (
+          <div key={w.id} className="cks-wf-r" style={stag(i)}>
+            <i className={`cks-dot is-${w.status}`} />
+            <span className="cks-wf-t"><b title={w.name}>{w.name}</b><small>{`${fmtN(w.runs)} people · ${pct(w.open, 0)} open · ${pct(w.reply)} reply`}</small></span>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

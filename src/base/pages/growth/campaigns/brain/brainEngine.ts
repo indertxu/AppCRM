@@ -53,7 +53,7 @@ function madrid(iso: string): { dow: number; hour: number; month: number; day: n
   return { dow, hour: Number(p.hour) % 24, month: Number(p.month), day: Number(p.day), date: `${p.year}-${p.month}-${p.day}` };
 }
 export const pct = (v: number, d = 1) => `${(v * 100).toFixed(v > 0 && v < 0.1 ? Math.max(d, 1) : d).replace(/\.0$/, "")}%`;
-export const pp = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v * 100).toFixed(1).replace(/\.0$/, "")} pp`;
+export const pp = (v: number) => (Math.abs(v * 100) < 0.05 ? "±0 pp" : `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(/\.0$/, "")} pp`);
 const plain = (s: string) => s.replace(/\{\{[^}]*\}\}/g, "Xxxxx");
 
 function rates(a: { sent: number; failed?: number; opened: number; clicked: number; replied: number; bounced: number; unsub: number; total?: number }): Rates {
