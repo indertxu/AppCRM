@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **181** (180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **182** (181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -209,6 +209,7 @@ Next free number: **181** (180 Base = src/base/sql/180_base_mk_brain_notes.sql, 
 | 176 | sql/176_mk_post_folders.sql | Enterprise | `marketing_posts.folder` (text, null = no folder): Marketing › Social groups posts in folders — claimed 2026-12-02 |
 | 177 | sql/177_mk_form_assets.sql | Enterprise | storage bucket `form-assets` (public pictures of Marketing forms: background, header, footer, logo; <tenant>/<form>/<file>) — claimed 2026-12-02 |
 | 178 | sql/178_mk_form_folders.sql | Enterprise | `mk_forms.folder` (text, null = no folder): Marketing › Forms groups forms in folders — claimed 2026-12-02 |
+| 181 | sql/181_lusha_autosync.sql | Enterprise | Lusha AutoSync: `lusha_sync_rules`, `lusha_sync_runs`, `lusha_sync_changes`, `lusha_contact_checks`, `lusha_sync_candidates()`, hourly `lusha_sync_due()` (pg_cron → edge function lusha) — claimed 2026-12-03 |
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
@@ -225,11 +226,23 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 10:50 · Enterprise · DB: 181_lusha_autosync · Lusha AutoSync (our own "CRM AutoSync")
+- files: NEW sql/181_lusha_autosync.sql (applied); supabase/functions/lusha/index.ts (sync_run, sync_apply, cron — DEPLOY lusha); src/components/api/lusha.ts; NEW src/components/pages/companies/LushaAutoSync.tsx + .css; contacts/ContactsPage.tsx (Actions › "Lusha AutoSync · n to review"); settings/integrations/Integrations.tsx (Lusha panel › AutoSync)
+- Lusha's CRM AutoSync only works with Salesforce / HubSpot, so the app has its own: workflows (`lusha_sync_rules`: people on open deals, clients' people, a marketing list or everyone · compare job title, company, LinkedIn, city, country · optionally reveal e-mails / phones · weekly / monthly / manual · N per run · recheck after N days) check the contacts not checked for a while (`lusha_sync_candidates()`, `lusha_contact_checks`) with /v3/contacts/search-and-enrich, 100 at a time, and keep what changed in `lusha_sync_changes` (pending). Nothing is written until someone applies it (a new company becomes a line in the notes). Runs in `lusha_sync_runs` (checked, found, changes, credits). Hourly pg_cron `lusha-sync-hourly` → `lusha_sync_due()` → edge function (x-cs-cron, same key as customer success).
+- DB: new tables only (contacts untouched); Base doesn't use them.
+- deploy: written to the Mac · SQL applied · user to commit · `npx supabase functions deploy lusha --project-ref eloadnqjcrvdnvdcoqap`
+
 ### 2026-12-03 11:50 · Base · Clickwise AI: no forced tool_choice (fixes "tool_choice: type tool and any are not supported for this model")
 - files: supabase/functions/ai-gateway/index.ts (mk_brain)
 - mk_brain (explain + plan) forced `tool_choice: {type:"tool"}`, which Sonnet 5.5 refuses. Now like the blueprints / review agents: forced only for Haiku, else `auto` + "answer with exactly one call to the tool" in the message, and one retry asking for the call if it answered in words. Error text says Clickwise.
 - Note (not changed, not Base): site-ai and proposal-ai still force tool_choice — they will fail the same way on Sonnet 5.5.
 - **Needs deploy: `npx supabase functions deploy ai-gateway --project-ref eloadnqjcrvdnvdcoqap`.**
+
+### 2026-12-03 10:25 · Enterprise · Social calendar: nothing cut off, more relief
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingCalendar.css
+- What a day of the month shows is fitted to the day's real height (ResizeObserver): a lone post's text gets 1–3 lines, or the day shows as many one-line posts as fit plus "+n more" — no card cut at the bottom; cells no longer clip shadows.
+- Relief: days are raised tiles (soft gradient, top light, drop shadow), posts and Up next rows are lifted cards that rise on hover; today glows lime.
+- deploy: written to the Mac · user to commit
 
 ### 2026-12-03 11:40 · Base · Clickwise › Create: polish
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+4)

@@ -105,3 +105,22 @@ export async function lushaReveal(kind: LushaKind, ids: string[], reveal?: ("ema
   if (r?.error) return { results: [], error: r.error };
   return { results: r.results ?? [] };
 }
+
+/* ---------- AutoSync (SQL 181): workflows that keep contacts up to date from Lusha; changes wait to be applied ---------- */
+export type LushaSyncScope = "all" | "open_deals" | "clients" | "list";
+export type LushaSyncRule = {
+  id: string; name: string; active: boolean; scope: LushaSyncScope; list_id: string | null;
+  fields: string[]; reveal: string[]; stale_days: number; max_per_run: number; cadence: "weekly" | "monthly" | "manual";
+  last_run_at: string | null; next_run_at: string | null; created_at: string; updated_at?: string;
+};
+export type LushaSyncRun = { id: string; rule_id: string | null; started_at: string; finished_at: string | null; status: "running" | "done" | "failed"; checked: number; found: number; changes: number; credits: number; error: string | null };
+export type LushaSyncChange = { id: string; contact_id: string; rule_id: string | null; field: string; old_value: string | null; new_value: string; detail: string | null; status: string; created_at: string };
+
+export async function lushaSyncRun(ruleId: string): Promise<{ run?: LushaSyncRun | null; error?: string }> {
+  const r = await call("sync_run", { ruleId });
+  return r?.error && !r.run ? { error: r.error } : { run: r.run ?? null, error: r.run?.status === "failed" ? r.run.error ?? undefined : undefined };
+}
+export async function lushaSyncApply(ids: string[], dismiss = false): Promise<{ applied?: number; error?: string }> {
+  const r = await call("sync_apply", { ids, dismiss });
+  return r?.error ? { error: r.error, applied: r.applied } : { applied: r.applied ?? r.dismissed ?? 0 };
+}

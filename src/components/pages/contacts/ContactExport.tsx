@@ -4756,6 +4756,15 @@ function CalendarTab({ x }: { x: HubCtx }) {
   const [dayPop, setDayPop] = useState<{ k: string; from: DOMRect } | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
   const calRef = useRef<HTMLDivElement | null>(null);
+  // how tall a day is right now: what a day shows is fitted to it, so no card is ever cut off at the bottom
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [cellH, setCellH] = useState(140);
+  useLayoutEffect(() => {
+    const el = gridRef.current; if (!el) return;
+    const measure = () => { const c = el.querySelector(".mkc-cell") as HTMLElement | null; if (c) setCellH(c.getBoundingClientRect().height); };
+    const ro = new ResizeObserver(measure); ro.observe(el); measure();
+    return () => ro.disconnect();
+  }, [view]);
   useEffect(() => { setDayPop(null); }, [view, anchor]);
   useEffect(() => {
     if (!dayPop) return;
@@ -4901,7 +4910,7 @@ function CalendarTab({ x }: { x: HubCtx }) {
               ? <span key={i} className={`${i > 4 ? "is-we" : ""} ${k === todayK ? "is-today" : ""}`}><em>{d.toLocaleDateString("en-GB", { weekday: "short" })}</em><b>{d.getDate()}</b></span>
               : <span key={i} className={i > 4 ? "is-we" : ""}>{d.toLocaleDateString("en-GB", { weekday: "short" })}</span>;
           })}</div>
-          <div className="mkc-grid" style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
+          <div className="mkc-grid" ref={gridRef} style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
             {cells.map((d) => {
               const k = dayKey(d);
               const its = byDay.get(k) ?? [];
@@ -4909,8 +4918,12 @@ function CalendarTab({ x }: { x: HubCtx }) {
               const we = d.getDay() === 0 || d.getDay() === 6;
               // (2026-12-03) the month stays calm: no pictures in the grid (they show in the week and when you open a day) —
               // a lone post is a small two-line card, several are one line each
-              const cap = view === "week" ? 99 : rows > 5 ? 2 : 3;
-              const lone = view === "month" && its.length === 1;
+              // room under the day number (cell padding 14, number 24, gap 4); a lone card is 40 + 16 per line of text, a line chip 30
+              const room = cellH - 44;
+              const lines = Math.max(0, Math.min(3, Math.floor((room - 40) / 16)));
+              const fit = Math.max(1, Math.floor((room + 4) / 30));
+              const lone = view === "month" && its.length === 1 && lines > 0;
+              const cap = view === "week" ? 99 : its.length > fit ? Math.max(1, fit - 1) : fit;
               return (
                 <div key={k} className={`mkc-cell ${inM ? "" : "is-out"} ${k === todayK ? "is-today" : ""} ${over === k ? "is-over" : ""} ${k < todayK ? "is-past" : ""} ${we ? "is-we" : ""} ${dayPop?.k === k ? "is-open" : ""}`} {...dropProps(k)}
                   onClick={view === "month" ? (e) => { if ((e.target as HTMLElement).closest("button")) return; setDayPop(dayPop?.k === k ? null : { k, from: (e.currentTarget as HTMLElement).getBoundingClientRect() }); } : undefined}>
@@ -4919,7 +4932,7 @@ function CalendarTab({ x }: { x: HubCtx }) {
                     {its.slice(0, cap).map((it, j) => view === "week" ? (
                       <MkcCard key={it.key} it={it} time={evTime(it.t)} st={STL[it.status] ?? it.status} {...evProps(it)} />
                     ) : lone && j === 0 ? (
-                      <button key={it.key} className={`mkc2-one is-${it.kind} is-${it.status}`} {...evProps(it)} title={`${evTime(it.t)} · ${it.label}`}>
+                      <button key={it.key} className={`mkc2-one is-${it.kind} is-${it.status}`} {...evProps(it)} style={{ ...evProps(it).style, ["--lines" as string]: lines } as CSSProperties} title={`${evTime(it.t)} · ${it.label}`}>
                         <span className="mkc2-one-h">{it.kind === "email" ? <i className="mkc2-mail">{MkIco.mail}</i> : <NetBadge n={it.nets[0] ?? "linkedin"} size="sm" />}<em>{evTime(it.t)}</em>
                           {it.kind !== "email" && it.nets.length > 1 ? <small>+{it.nets.length - 1}</small> : null}{it.status === "due" && <i className="mkc2-due" title="Ready now" />}</span>
                         {/* the post's own words (its title is often just a date) */}

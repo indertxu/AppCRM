@@ -31,6 +31,7 @@ import {
 import { createPortal } from "react-dom";
 import { BRANDS } from "./brandIcons";
 import { LUSHA_LOGOS, lushaConnect, lushaDisconnect, lushaStatus, type LushaStatus } from "../../../api/lusha";
+import LushaAutoSync from "../../companies/LushaAutoSync";
 import "./Integrations.css";
 import "./IntegrationsModern.css";
 
@@ -827,6 +828,7 @@ function LushaPanel({ onChanged }: { onChanged: (toast?: string) => Promise<void
   const [err, setErr] = useState<string | null>(null);
   const [replace, setReplace] = useState(false);
   const [sure, setSure] = useState(false);
+  const [sync, setSync] = useState(false);
   const read = useCallback(async () => { setSt(await lushaStatus(true, true)); }, []);
   useEffect(() => { void read(); }, [read]);
   const ok = key.trim().length >= 16 && !/\s/.test(key.trim());
@@ -881,15 +883,18 @@ function LushaPanel({ onChanged }: { onChanged: (toast?: string) => Promise<void
                 <small>{c.used.toLocaleString("en-GB")} of {c.total.toLocaleString("en-GB")} used this period</small>
               </div>
             ) : st.error ? <p className="ig-det-err">{st.error}</p> : null}
-            <p className="ig-det-p">Open a contact or a company and press <b>Enrich with Lusha</b> in its header: you see what Lusha has next to what you have, and tick what to bring in.</p>
+            <p className="ig-det-p">Open a contact or a company and press <b>Enrich with Lusha</b> in its header: you see what Lusha has next to what you have, and tick what to bring in.
+              With <b>AutoSync</b>, workflows check your contacts now and then and keep what changed (a new job, company, LinkedIn…) for you to approve.</p>
             {!replace && (
               <div className="ig-lu-act">
+                <button type="button" className="ig-mini" onClick={() => setSync(true)}><Refresh />AutoSync</button>
                 <button type="button" className="ig-mini" onClick={() => void read()}><Refresh />Check now</button>
                 <button type="button" className="ig-mini" onClick={() => setReplace(true)}>Use another key</button>
                 <button type="button" className={`ig-mini ${sure ? "is-danger" : ""}`} disabled={busy === "off"} onClick={() => void off()}>{busy === "off" ? <span className="ig-spin is-dark" /> : null}{sure ? "Sure? Disconnect" : "Disconnect"}</button>
               </div>
             )}
             {replace && form}
+            {sync && <LushaAutoSync onClose={() => setSync(false)} />}
           </div>
         ) : form}
         {err && <p className="ig-det-err">{err}</p>}

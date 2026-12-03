@@ -30,6 +30,7 @@ import {
 } from "../companies/CompaniesPage";
 import { LushaMark, LushaReview, useLushaOn } from "../companies/LushaEnrich";
 import LushaProspect from "../companies/LushaProspect";
+import LushaAutoSync from "../companies/LushaAutoSync";
 import "../clients/ClientsPage.css";
 import "../companies/CompaniesPage.css";
 import ContactImport from "./ContactImport";
@@ -92,6 +93,13 @@ export default function ContactsPage() {
   const [linkedInOpen, setLinkedInOpen] = useState(false);
   /** Find in Lusha: search Lusha's database and import new people */
   const [prospect, setProspect] = useState(false);
+  /** Lusha AutoSync: workflows that keep contacts up to date; what changed waits here to be applied */
+  const [autoSync, setAutoSync] = useState(false);
+  const [syncWaiting, setSyncWaiting] = useState(0);
+  useEffect(() => {
+    if (autoSync) return;
+    void Promise.resolve(supabase.from("lusha_sync_changes").select("id", { count: "exact", head: true }).eq("status", "pending")).then((r: any) => setSyncWaiting(r?.count ?? 0), () => {});
+  }, [autoSync]);
   const [rel, setRel] = useState<RelationshipSets | null>(null);
   // company types (yours: Partner…) and company fields — contacts are filtered by their companies' ones
   const [crmOptions, setCrmOptions] = useState<CrmOption[]>([]);
@@ -741,6 +749,7 @@ export default function ContactsPage() {
         <ActionsMenu items={[
           { key: "new", group: "Create", label: "New contact", hint: "Add one person by hand", icon: AM_ICON.plus, primary: true, tone: "blue", shortcut: "N", quick: "contact", onSelect: () => setEditing(empty()) },
           { key: "lusha", group: "Data", label: "Find people in Lusha", hint: "Search by title, country, company… and import them as new contacts", icon: <LushaMark className="am-lusha" />, tone: "slate", shortcut: "U", onSelect: () => setProspect(true) },
+          { key: "lusha-sync", group: "Data", label: syncWaiting ? `Lusha AutoSync · ${syncWaiting.toLocaleString("en-GB")} to review` : "Lusha AutoSync", hint: syncWaiting ? "New job titles, companies, LinkedIn… found by Lusha — apply or dismiss" : "Keep contacts up to date from Lusha: you approve every change", icon: <LushaMark className="am-lusha" />, tone: "slate", shortcut: "Y", onSelect: () => setAutoSync(true) },
           { key: "linkedin", group: "Data", label: "Save from LinkedIn", hint: "Browser extension: add people & companies from LinkedIn", icon: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" /></svg>, tone: "blue", shortcut: "L", onSelect: () => setLinkedInOpen(true) },
           { key: "fields", group: "Setup", label: "Columns", hint: "What the list shows, and in which order", icon: AM_ICON.fields, tone: "amber", shortcut: "F", onSelect: () => setShowFieldSettings(true) },
         ]} />
@@ -844,6 +853,7 @@ export default function ContactsPage() {
 
       {linkedInOpen && <LinkedInExtensionModal onClose={() => setLinkedInOpen(false)} />}
       {prospect && <LushaProspect start="contacts" onClose={() => setProspect(false)} onImported={() => { void reload(); setSrvTick((x) => x + 1); }} />}
+      {autoSync && <LushaAutoSync onClose={() => setAutoSync(false)} onApplied={() => { void reload(); setSrvTick((x) => x + 1); }} />}
 
       {showFieldSettings && (
         <FieldSettings

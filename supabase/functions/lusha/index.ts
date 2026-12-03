@@ -21,6 +21,10 @@
 //   filters     { kind: "contacts"|"companies", type, query? }   GET /v3/{kind}/prospecting/filters/{type}
 //   prospect    { kind, filters, page?, size? }                  POST /v3/{kind}/prospecting (a preview: no e-mails / phones)
 //   reveal      { kind, ids, reveal? }                           POST /v3/{kind}/enrich (e-mails / phones cost credits)
+//   (2026-12-03, AutoSync — SQL 181: our own "CRM AutoSync", which Lusha only offers for Salesforce / HubSpot)
+//   sync_run    { ruleId }          runs a workflow now: checks its contacts against Lusha, keeps what changed to review
+//   sync_apply  { ids, dismiss? }   writes the chosen changes to the contacts (or dismisses them)
+//   cron        (x-cs-cron header, lusha_sync_due() hourly) every company's workflows whose time has come
 // =====================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -141,9 +145,187 @@ function peekCompany(r: any) {
 }
 const KINDS = new Set(["contacts", "companies"]);
 
+/* ============================== AutoSync ============================== */
+const DAY = 86400_000;
+const norm = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "").replace(/^00/, "");
+const liKey = (v: unknown) => String(v ?? "").toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^([a-z]{2,3}\.)?(www\.)?/, "").split(/[?#]/)[0].replace(/\/+$/, "");
+const liUrl = (v: unknown) => { const k = liKey(v); return k ? `https://www.${k}` : ""; };
+const coKey = (v: unknown) => norm(v).replace(/[.,]/g, " ").replace(/\b(s\.?l\.?u?|s\.?a\.?u?|sl|sa|slu|sau|ltd|limited|inc|gmbh|bv|srl|spa|group|grupo|holding)\b/g, "").replace(/\s+/g, " ").trim();
+const PUBLIC_MAIL = /@(gmail|googlemail|hotmail|outlook|live|yahoo|icloud|me|msn|aol|proton(mail)?|gmx)\./i;
+const nextRun = (cadence: string) => (cadence === "weekly" ? new Date(Date.now() + 7 * DAY).toISOString() : cadence === "monthly" ? new Date(Date.now() + 30 * DAY).toISOString() : null);
+type Change = { contact_id: string; field: string; old_value: string | null; new_value: string; detail: string | null };
+
+/** What Lusha knows that differs from the contact — only the fields the workflow compares. */
+function diffContact(c: any, cos: { name: string; website: string | null }[], l: any, fields: Set<string>): Change[] {
+  const out: Change[] = [];
+  const put = (field: string, oldV: unknown, newV: unknown, detail?: string | null) => {
+    const nv = String(newV ?? "").trim(); if (!nv) return;
+    out.push({ contact_id: c.id, field, old_value: String(oldV ?? "").trim() || null, new_value: nv, detail: detail || null });
+  };
+  const title = l.jobTitle?.title;
+  if (fields.has("position") && title && norm(title) !== norm(c.position)) put("position", c.position, title, [l.jobTitle?.seniority, ...(l.jobTitle?.departments ?? [])].filter(Boolean).join(" · "));
+  const li = l.socialLinks?.linkedin;
+  if (fields.has("linkedin") && li && liKey(li) !== liKey(c.linkedin)) put("linkedin", c.linkedin, liUrl(li));
+  const city = l.location?.city;
+  if (fields.has("city") && city && norm(city) !== norm(c.city)) put("city", c.city, city);
+  const iso = String(l.location?.countryIso2 ?? "").toUpperCase();
+  const cur = String(c.country ?? "").trim();
+  if (fields.has("country") && /^[A-Z]{2}$/.test(iso) && (!cur || (/^[a-z]{2}$/i.test(cur) && cur.toUpperCase() !== iso))) put("country", cur, iso, l.location?.country ?? null);
+  // a new company: nothing the contact is linked to (by name, website or e-mail domain) matches Lusha's
+  const lc = l.company; const lcName = lc?.name ? String(lc.name) : ""; const lcDom = String(lc?.domain ?? "").toLowerCase().replace(/^www\./, "");
+  if (fields.has("company") && lcName) {
+    const mailDom = String(c.email ?? "").toLowerCase().split("@")[1] ?? "";
+    const same = cos.some((co) => {
+      const d = String(co.website ?? "").toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:]/)[0];
+      const a = coKey(co.name), b = coKey(lcName);
+      return (lcDom && d && d === lcDom) || (a && b && (a === b || a.includes(b) || b.includes(a)));
+    }) || (!!lcDom && mailDom === lcDom && !PUBLIC_MAIL.test(String(c.email ?? "")));
+    if (!same) put("company", cos.map((x) => x.name).join(", "), lcName, lcDom || null);
+  }
+  if (fields.has("email")) {
+    const emails = ((l.emails ?? []) as any[]).filter((e) => e?.email).sort((a, b) => (a.type === "work" ? -1 : 0) - (b.type === "work" ? -1 : 0));
+    if (emails.length && !emails.some((e) => String(e.email).toLowerCase() === String(c.email ?? "").trim().toLowerCase())) put("email", c.email, emails[0].email, [emails[0].type, emails[0].confidence].filter(Boolean).join(" · "));
+  }
+  if (fields.has("phone")) {
+    const phones = ((l.phones ?? []) as any[]).filter((p) => p?.number);
+    const has = (cur: unknown) => { const d = digits(cur); return !!d && phones.some((p) => { const x = digits(p.number); return x.endsWith(d.slice(-9)) || d.endsWith(x.slice(-9)); }); };
+    const mob = phones.filter((p) => p.type === "mobile").sort((a, b) => Number(!!a.doNotCall) - Number(!!b.doNotCall))[0];
+    const land = phones.filter((p) => p.type !== "mobile").sort((a, b) => Number(!!a.doNotCall) - Number(!!b.doNotCall))[0];
+    if (mob && !has(c.phone)) put("phone", c.phone, mob.number, mob.doNotCall ? "mobile · do not call" : "mobile");
+    if (land && !has(c.landline) && !has(c.phone)) put("landline", c.landline, land.number, `${land.type}${land.doNotCall ? " · do not call" : ""}`);
+  }
+  return out;
+}
+
+/** Runs one workflow: its contacts (oldest check first) against Lusha, 100 at a time; what changed is kept to review. */
+async function runRule(rule: any, startedBy: string | null, deadline: number): Promise<{ run?: any; error?: string }> {
+  const t = await tenantKey(rule.tenant_id);
+  const { data: run } = await admin.from("lusha_sync_runs").insert({ tenant_id: rule.tenant_id, rule_id: rule.id, started_by: startedBy }).select("*").single();
+  const finish = async (patch: Record<string, unknown>) => {
+    const done = { finished_at: new Date().toISOString(), ...patch };
+    const { data } = await admin.from("lusha_sync_runs").update(done).eq("id", (run as any).id).select("*").single();
+    await admin.from("lusha_sync_rules").update({ last_run_at: new Date().toISOString(), next_run_at: nextRun(rule.cadence) }).eq("id", rule.id);
+    return data;
+  };
+  if (!t) return { run: await finish({ status: "failed", error: "Lusha isn't connected — Settings › Integrations › Lusha." }) };
+  const { data: idsRaw, error: ce } = await admin.rpc("lusha_sync_candidates", { p_rule: rule.id, p_limit: rule.max_per_run });
+  if (ce) return { run: await finish({ status: "failed", error: ce.message }) };
+  const ids = ((idsRaw ?? []) as string[]).filter(Boolean);
+  const reveal = ((rule.reveal ?? []) as string[]).filter((x) => x === "emails" || x === "phones");
+  const fields = new Set<string>([...((rule.fields ?? []) as string[]), ...(reveal.includes("emails") ? ["email"] : []), ...(reveal.includes("phones") ? ["phone"] : [])]);
+  let checked = 0, found = 0, credits = 0, made = 0, note: string | null = null;
+  for (let i = 0; i < ids.length; i += 100) {
+    if (Date.now() > deadline) { note = "Stopped for time — the rest go in the next run."; break; }
+    const part = ids.slice(i, i + 100);
+    const [{ data: cts }, { data: links }] = await Promise.all([
+      admin.from("contacts").select("id, first_name, last_name, email, linkedin, position, city, country, phone, landline").in("id", part),
+      admin.from("company_contacts").select("contact_id, company_id").in("contact_id", part),
+    ]);
+    const coIds = [...new Set(((links ?? []) as any[]).map((x) => x.company_id))];
+    const { data: cos } = coIds.length ? await admin.from("companies").select("id, name, website").in("id", coIds) : { data: [] as any[] };
+    const coById = new Map(((cos ?? []) as any[]).map((x) => [x.id, x]));
+    const cosOf = new Map<string, { name: string; website: string | null }[]>();
+    ((links ?? []) as any[]).forEach((x) => { const co = coById.get(x.company_id); if (co) cosOf.set(x.contact_id, [...(cosOf.get(x.contact_id) ?? []), { name: co.name ?? "", website: co.website ?? null }]); });
+    const byId = new Map(((cts ?? []) as any[]).map((c) => [c.id, c]));
+    // who Lusha can look for: an e-mail, a LinkedIn profile, or first + last name with the company
+    const ask: any[] = [];
+    part.forEach((id) => {
+      const c = byId.get(id); if (!c) return;
+      const em = String(c.email ?? "").trim(), li = String(c.linkedin ?? "").trim();
+      const co = (cosOf.get(id) ?? [])[0];
+      const dom = co?.website ? String(co.website).toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:]/)[0] : "";
+      if (/@/.test(em)) ask.push({ clientReferenceId: id, email: em });
+      else if (/linkedin\.com/i.test(li)) ask.push({ clientReferenceId: id, linkedinUrl: liUrl(li) });
+      else if (c.first_name && c.last_name && (co?.name || dom)) ask.push({ clientReferenceId: id, firstName: c.first_name, lastName: c.last_name, ...(co?.name ? { companyName: co.name } : {}), ...(dom ? { companyDomain: dom } : {}) });
+    });
+    const seen = new Set(part.filter((id) => byId.has(id)));
+    let results: any[] = [];
+    if (ask.length) {
+      try {
+        const r = await lusha(t.key, "/contacts/search-and-enrich", { contacts: ask, ...(reveal.length ? { reveal } : {}) });
+        results = Array.isArray(r?.results) ? r.results : [];
+        credits += Number(r?.billing?.creditsCharged ?? 0) || 0;
+      } catch (e) {
+        const st = (e as any).status;
+        if (st === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id);
+        note = String((e as Error).message ?? e);
+        if (!checked) return { run: await finish({ status: "failed", error: note, credits }) };
+        break;
+      }
+    }
+    const changes: Change[] = [];
+    const checks: any[] = [];
+    const hitOf = new Map(results.map((x) => [String(x?.clientReferenceId ?? ""), x]));
+    seen.forEach((id) => {
+      const hit = hitOf.get(id);
+      const ok = !!hit && !hit.error;
+      checks.push({ contact_id: id, tenant_id: rule.tenant_id, checked_at: new Date().toISOString(), found: ok, lusha_id: ok ? String(hit.id ?? "") || null : null });
+      if (ok) { found++; changes.push(...diffContact(byId.get(id), cosOf.get(id) ?? [], hit, fields)); }
+    });
+    checked += seen.size;
+    if (checks.length) await admin.from("lusha_contact_checks").upsert(checks, { onConflict: "contact_id" });
+    if (changes.length) {
+      // not twice: a change still waiting, or one already dismissed, for the same value
+      const { data: prev } = await admin.from("lusha_sync_changes").select("contact_id, field, new_value, status").in("contact_id", [...new Set(changes.map((x) => x.contact_id))]).in("status", ["pending", "dismissed"]);
+      const known = new Set(((prev ?? []) as any[]).map((x) => `${x.contact_id}|${x.field}|${norm(x.new_value)}`));
+      const pendingKey = new Set(((prev ?? []) as any[]).filter((x) => x.status === "pending").map((x) => `${x.contact_id}|${x.field}`));
+      const fresh = changes.filter((x) => !known.has(`${x.contact_id}|${x.field}|${norm(x.new_value)}`));
+      // a newer value replaces the one still waiting for the same field
+      const stale = fresh.filter((x) => pendingKey.has(`${x.contact_id}|${x.field}`));
+      for (const x of stale) await admin.from("lusha_sync_changes").update({ status: "dismissed", decided_at: new Date().toISOString() }).eq("contact_id", x.contact_id).eq("field", x.field).eq("status", "pending");
+      if (fresh.length) {
+        await admin.from("lusha_sync_changes").insert(fresh.map((x) => ({ ...x, tenant_id: rule.tenant_id, run_id: (run as any).id, rule_id: rule.id })));
+        made += fresh.length;
+      }
+    }
+  }
+  return { run: await finish({ status: "done", checked, found, changes: made, credits, error: note }) };
+}
+
+/** Writes chosen changes into the contacts (a new company becomes a line in the notes). */
+async function applyChanges(tenant: string, ids: string[], userId: string): Promise<{ applied: number; error?: string }> {
+  const { data: rows } = await admin.from("lusha_sync_changes").select("*").eq("tenant_id", tenant).eq("status", "pending").in("id", ids);
+  const list = (rows ?? []) as any[];
+  if (!list.length) return { applied: 0 };
+  const byContact = new Map<string, any[]>();
+  list.forEach((x) => byContact.set(x.contact_id, [...(byContact.get(x.contact_id) ?? []), x]));
+  const { data: cts } = await admin.from("contacts").select("id, notes").eq("tenant_id", tenant).in("id", [...byContact.keys()]);
+  const notesOf = new Map(((cts ?? []) as any[]).map((c) => [c.id, c.notes ?? ""]));
+  const day = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  let applied = 0;
+  for (const [cid, xs] of byContact) {
+    if (!notesOf.has(cid)) continue;
+    const patch: Record<string, unknown> = {};
+    for (const x of xs) {
+      if (["position", "linkedin", "city", "country", "email", "phone", "landline"].includes(x.field)) patch[x.field] = x.new_value;
+      if (x.field === "company") patch.notes = [String(patch.notes ?? notesOf.get(cid) ?? "").trim(), `Lusha (${day}): now at ${x.new_value}${x.detail ? ` (${x.detail})` : ""}`].filter(Boolean).join("\n");
+    }
+    const { error } = await admin.from("contacts").update(patch).eq("id", cid).eq("tenant_id", tenant);
+    if (error) return { applied, error: error.message };
+    await admin.from("lusha_sync_changes").update({ status: "applied", decided_by: userId, decided_at: new Date().toISOString() }).in("id", xs.map((x) => x.id));
+    applied += xs.length;
+  }
+  return { applied };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
+    // hourly (lusha_sync_due): every company's AutoSync workflows whose time has come
+    const cronKey = req.headers.get("x-cs-cron");
+    if (cronKey) {
+      const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+      if (!k || (k as any).key !== cronKey) return json({ error: "Forbidden" }, 403);
+      const deadline = Date.now() + 120_000;
+      const { data: due } = await admin.from("lusha_sync_rules").select("*").eq("active", true).neq("cadence", "manual").lte("next_run_at", new Date().toISOString()).order("next_run_at").limit(20);
+      const runs: any[] = [];
+      for (const r of (due ?? []) as any[]) {
+        if (Date.now() > deadline - 20_000) break;
+        try { runs.push((await runRule(r, null, deadline)).run); } catch (e) { runs.push({ rule: r.id, error: String((e as Error).message ?? e) }); }
+      }
+      return json({ ok: true, runs: runs.length });
+    }
     const me = await caller(req);
     if (!me) return json({ error: "Not authenticated" }, 401);
     const { action, ...p } = await req.json();
@@ -231,6 +413,23 @@ Deno.serve(async (req) => {
         if (status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id);
         return json({ error: String((e as Error).message ?? e) }, 400);
       }
+    }
+
+    if (action === "sync_run") {
+      const { data: rule } = await admin.from("lusha_sync_rules").select("*").eq("id", String(p.ruleId ?? "")).eq("tenant_id", me.tenant).maybeSingle();
+      if (!rule) return json({ error: "That workflow isn't there any more." }, 404);
+      const r = await runRule(rule, me.id, Date.now() + 120_000);
+      return json({ run: r.run ?? null, error: r.error ?? null });
+    }
+    if (action === "sync_apply") {
+      const ids = (Array.isArray(p.ids) ? p.ids : []).map((x: unknown) => String(x)).filter(Boolean).slice(0, 2000);
+      if (!ids.length) return json({ error: "Nothing chosen" }, 400);
+      if (p.dismiss) {
+        const { error } = await admin.from("lusha_sync_changes").update({ status: "dismissed", decided_by: me.id, decided_at: new Date().toISOString() }).eq("tenant_id", me.tenant).eq("status", "pending").in("id", ids);
+        return json(error ? { error: error.message } : { dismissed: ids.length });
+      }
+      const r = await applyChanges(me.tenant, ids, me.id);
+      return json(r.error ? { error: r.error, applied: r.applied } : { applied: r.applied });
     }
 
     if (action === "contact" || action === "company") {

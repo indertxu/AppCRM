@@ -1,0 +1,140 @@
+/* =====================================================================
+   Lusha AutoSync — review changes, workflows, history (light, lime, lifted cards)
+   ===================================================================== */
+.las-back { position: fixed; inset: 0; z-index: 7000; display: grid; place-items: center; padding: 20px; background: rgba(10, 22, 17, 0.36); backdrop-filter: blur(5px); animation: las-fade 0.2s ease; }
+@keyframes las-fade { from { opacity: 0; } }
+.las { --ink: #0f1a15; --ink2: #3a4741; --mute: #7a8681; --faint: #a6b0ab; --soft: #f3f5f4; --line: #e9edeb; --lime: #d6f46c; --lime-ink: #233006; --lime-soft: #f3fbda;
+  --lift: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.06), 0 1px 2px rgba(16, 26, 21, 0.07), 0 8px 16px -10px rgba(16, 26, 21, 0.28);
+  position: relative; width: min(1080px, 100%); height: min(820px, calc(100vh - 40px)); display: flex; flex-direction: column; border-radius: 24px; background: #fff; color: var(--ink);
+  font-family: "Inter", system-ui, sans-serif; box-shadow: 0 2px 4px rgba(16, 26, 21, 0.06), 0 50px 100px -30px rgba(16, 26, 21, 0.6); overflow: hidden; animation: las-in 0.34s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes las-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
+.las button, .las input { font-family: inherit; }
+.las-grow { flex: 1; }
+
+/* header */
+.las-h { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 14px 16px 14px 18px; border-bottom: 1px solid var(--line); }
+.las-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.las-logo { flex: none; width: 42px; height: 42px; padding: 8px; box-sizing: border-box; border-radius: 13px; box-shadow: inset 0 0 0 1px var(--line), 0 10px 20px -14px rgba(16, 26, 21, 0.45); }
+.las-brand > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.las-brand b { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.las-brand small { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-tabs { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--soft); }
+.las-tabs button { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--ink2); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background 0.18s, color 0.18s, box-shadow 0.18s; }
+.las-tabs button:hover:not(.is-on) { color: var(--ink); background: rgba(255, 255, 255, 0.75); }
+.las-tabs button.is-on { background: var(--lime); color: var(--lime-ink); box-shadow: 0 8px 18px -12px rgba(140, 180, 30, 0.95); }
+.las-tabs em { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; display: inline-grid; place-items: center; border-radius: 999px; background: #fff; font-style: normal; font-size: 11px; font-weight: 750; color: var(--ink); }
+.las-h-r { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.las-cred { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--lime-soft); color: #4b6a06; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.las-x { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--ink2); cursor: pointer; transition: background 0.15s; }
+.las-x:hover { background: var(--lime); color: var(--lime-ink); }
+
+.las-b { flex: 1 1 auto; min-height: 0; overflow-y: auto; background: #f7f9f8; }
+.las-wait { display: flex; align-items: center; justify-content: center; gap: 12px; height: 100%; font-size: 13.5px; color: var(--ink2); }
+.las-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #e3ead0; border-top-color: #6c9a0e; animation: las-rot 0.8s linear infinite; }
+.las-spin.is-sm { width: 13px; height: 13px; border-width: 2px; }
+@keyframes las-rot { to { transform: rotate(360deg); } }
+.las-note { margin: 24px; padding: 16px 18px; border-radius: 16px; background: #fff; box-shadow: var(--lift); font-size: 13.5px; color: var(--ink2); }
+.las-note code { padding: 1px 6px; border-radius: 6px; background: var(--soft); font-size: 12.5px; }
+.las-toast { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100% - 40px); padding: 11px 18px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 16px 30px -14px rgba(16, 26, 21, 0.7); animation: las-in 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* buttons */
+.las-go, .las-ghost, .las-run { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 38px; padding: 0 16px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background 0.15s, box-shadow 0.15s, transform 0.15s, opacity 0.15s; }
+.las-go { background: linear-gradient(180deg, #def97c 0%, #cdee5a 100%); color: var(--lime-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(80, 110, 10, 0.25), 0 10px 18px -10px rgba(130, 170, 20, 0.9); }
+.las-go:hover:not(:disabled) { transform: translateY(-1px); }
+.las-ghost { background: #fff; color: var(--ink); box-shadow: var(--lift); }
+.las-ghost:hover:not(:disabled) { background: var(--soft); }
+.las-ghost.is-icon { width: 38px; padding: 0; color: var(--mute); }
+.las-ghost.is-icon:hover { color: #b4443c; }
+.las-go:disabled, .las-ghost:disabled, .las-run:disabled { opacity: 0.45; cursor: default; transform: none; }
+.las-run { height: 34px; padding: 0 14px; background: var(--ink); color: #fff; box-shadow: 0 8px 16px -10px rgba(16, 26, 21, 0.8); }
+.las-run:hover:not(:disabled) { background: #1f3129; }
+
+/* check boxes */
+.las-ck { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: #fff; box-shadow: inset 0 0 0 1.5px #cfd6d2; color: transparent; cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
+.las-ck.is-sm { width: 18px; height: 18px; border-radius: 6px; }
+.las-ck.is-on { background: var(--ink); box-shadow: none; color: var(--lime); }
+
+/* review */
+.las-rev { display: flex; flex-direction: column; min-height: 100%; }
+.las-rev-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: rgba(247, 249, 248, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.las-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.las-chips button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #fff; box-shadow: var(--lift); color: var(--ink2); font-size: 12.5px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.las-chips button em { font-style: normal; font-size: 11px; font-weight: 750; color: var(--mute); }
+.las-chips button.is-on { background: var(--ink); color: #fff; box-shadow: 0 8px 16px -10px rgba(16, 26, 21, 0.7); }
+.las-chips button.is-on em { color: var(--lime); }
+.las-rev-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; align-content: start; padding: 16px 18px 24px; }
+.las-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 8px; border-radius: 16px; background: linear-gradient(180deg, #ffffff 0%, #fcfdfc 100%); box-shadow: var(--lift); animation: las-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 22ms); transition: box-shadow 0.18s, transform 0.18s; }
+@keyframes las-up { from { opacity: 0; transform: translateY(8px); } }
+.las-card:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.07), 0 16px 26px -14px rgba(16, 26, 21, 0.4); }
+.las-card.is-on { box-shadow: inset 0 0 0 1.5px rgba(150, 196, 30, 0.8), 0 12px 22px -14px rgba(120, 160, 20, 0.6); }
+.las-card > header { display: flex; align-items: center; gap: 10px; padding: 2px 4px 6px; }
+.las-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.las-who b { font-size: 14px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-who em { font-style: normal; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-card > header small { flex: none; max-width: 40%; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-row { display: grid; grid-template-columns: 18px 84px minmax(0, 1fr); align-items: start; gap: 10px; padding: 8px 8px; border-radius: 12px; background: var(--soft); cursor: pointer; transition: background 0.15s; }
+.las-row:hover { background: #edf1ef; }
+.las-row.is-on { background: var(--lime-soft); }
+.las-row .las-ck { margin-top: 1px; }
+.las-l { padding-top: 1px; font-size: 11.5px; font-weight: 700; color: var(--mute); }
+.las-v { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.las-v b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
+.las-v b small { font-size: 11px; font-weight: 600; color: var(--mute); }
+.las-v i { font-style: normal; font-size: 11.5px; color: var(--mute); overflow-wrap: anywhere; }
+.las-v s { color: var(--faint); }
+.las-more { grid-column: 1 / -1; justify-self: center; height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; box-shadow: var(--lift); font-size: 12.5px; font-weight: 650; color: var(--ink2); cursor: pointer; }
+
+.las-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 40px; text-align: center; }
+.las-empty-ico { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: linear-gradient(180deg, #f3fbda 0%, #e6f6b0 100%); color: #4b6a06; box-shadow: inset 0 1px 0 #fff, 0 12px 24px -14px rgba(120, 160, 20, 0.8); }
+.las-empty b { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.las-empty p { max-width: 440px; margin: 0 0 6px; font-size: 13.5px; line-height: 1.5; color: var(--ink2); }
+
+/* workflows */
+.las-wf { display: flex; flex-direction: column; gap: 12px; max-width: 900px; margin: 0 auto; padding: 18px 18px 28px; }
+.las-intro { margin: 0 2px 4px; font-size: 13px; line-height: 1.5; color: var(--ink2); }
+.las-rule { border-radius: 18px; background: linear-gradient(180deg, #ffffff 0%, #fcfdfc 100%); box-shadow: var(--lift); transition: box-shadow 0.18s; }
+.las-rule.is-open { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.07), 0 18px 30px -16px rgba(16, 26, 21, 0.4); }
+.las-rule.is-off .las-rule-t b { color: var(--mute); }
+.las-rule-h { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.las-rule-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; background: none; text-align: left; color: var(--ink); cursor: pointer; }
+.las-rule-t b { max-width: 100%; font-size: 14.5px; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-rule-t em { max-width: 100%; font-style: normal; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-rule-stat { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 11.5px; color: var(--mute); white-space: nowrap; }
+.las-rule-stat b { color: var(--ink); font-weight: 750; }
+.las-rule-stat .is-bad { color: #b4443c; }
+.las-sw { flex: none; position: relative; width: 38px; height: 22px; padding: 0; border: 0; border-radius: 999px; background: #dfe5e2; cursor: pointer; transition: background 0.18s; }
+.las-sw i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(16, 26, 21, 0.3); transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.las-sw.is-on { background: #9fd02a; }
+.las-sw.is-on i { transform: translateX(16px); }
+.las-rule-b { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; padding: 4px 14px 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.las-f { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.las-f.is-wide { grid-column: 1 / -1; }
+.las-f > span { font-size: 12px; font-weight: 700; color: var(--ink2); }
+.las-f > span em { margin-left: 6px; font-style: normal; font-weight: 600; color: #a0741a; }
+.las-f input { height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); font-size: 13.5px; color: var(--ink); outline: none; transition: box-shadow 0.15s, background 0.15s; }
+.las-f input:focus { background: #fff; box-shadow: inset 0 0 0 1.5px #9fd02a, 0 0 0 4px rgba(159, 208, 42, 0.18); }
+.las-tg { display: flex; flex-wrap: wrap; gap: 6px; }
+.las-tg button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border: 0; border-radius: 999px; background: #fff; box-shadow: var(--lift); color: var(--ink2); font-size: 12.5px; font-weight: 650; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.las-tg button.is-on { background: var(--ink); color: #fff; }
+.las-tg button.is-on svg { color: var(--lime); }
+.las-tg button.is-pay { background: #8a5a0a; }
+.las-rule-f { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.las-ask { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--ink2); }
+.las-ask button { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--soft); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.las-ask button.is-danger { background: #fdecea; color: #b4443c; }
+.las-add { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 1.5px dashed #cfdad4; border-radius: 18px; background: rgba(255, 255, 255, 0.6); color: var(--ink2); font-size: 13.5px; font-weight: 700; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.las-add:hover { background: #fff; border-color: #9fd02a; color: var(--ink); }
+
+/* history */
+.las-hist { margin: 16px 18px 24px; border-radius: 18px; background: #fff; box-shadow: var(--lift); overflow: hidden; }
+.las-hrow { display: grid; grid-template-columns: 130px minmax(0, 1.4fr) 76px 66px 76px 70px minmax(0, 1.2fr); align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; }
+.las-hrow.is-head { border-top: 0; background: var(--soft); font-size: 11px; font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; color: var(--mute); }
+.las-hrow .is-n { text-align: right; font-variant-numeric: tabular-nums; }
+.las-hname { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-st { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 12.5px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.las-st i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #9fd02a; }
+.las-st.is-failed i { background: #d9534f; }
+.las-st.is-running i { background: #e8a325; }
+
+@media (max-width: 980px) { .las-h { grid-template-columns: minmax(0, 1fr) auto; } .las-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: start; } .las-rev-list { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .las-rule-b { grid-template-columns: minmax(0, 1fr); } .las-rule-stat { display: none; } .las-hrow { grid-template-columns: 1fr 1fr; } .las-hrow.is-head { display: none; } }
