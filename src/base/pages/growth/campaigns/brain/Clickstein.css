@@ -593,13 +593,18 @@
 .cks-how li b { font-size: 14px; font-weight: 650; }
 .cks-how li small { color: var(--m-mute); font-size: 12.5px; line-height: 1.45; }
 /* thinking: the steps light up one after the other */
-.cks-think { display: flex; flex-direction: row; align-items: center; gap: 26px; padding: 22px 26px; }
+.cks-think { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 26px 34px; text-align: center; }
+.cks-think-t { display: flex; flex-direction: column; gap: 4px; }
+.cks-think-t b { font-family: "Space Grotesk", "Inter", sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.cks-think-t em { color: var(--m-mute); font-size: 13.5px; font-style: normal; }
+.cks-think-bar { width: min(460px, 100%); height: 6px; border-radius: 6px; background: linear-gradient(180deg, #e6ebe8, #eef2f0); box-shadow: inset 0 1px 2px rgba(16, 26, 21, 0.12); overflow: hidden; }
+.cks-think-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #1fb98a, #c9ec4c); transition: width 1.4s var(--cks-ease); }
 .cks-think:hover { transform: none; }
 .cks-think-orb { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 64px; height: 64px; flex: none; border-radius: 22px; background: linear-gradient(150deg, #3fd3a2, #0c875f 75%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 14px 26px -12px rgba(12, 135, 95, 0.8); }
 .cks-think-orb i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: cks-dot 1s ease-in-out infinite; }
 .cks-think-orb i:nth-child(2) { animation-delay: 0.15s; }
 .cks-think-orb i:nth-child(3) { animation-delay: 0.3s; }
-.cks-think ol { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; list-style: none; }
+.cks-think ol { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 4px 0 0; padding: 0; list-style: none; }
 .cks-think li { display: flex; align-items: center; gap: 8px; color: var(--m-mute); font-size: 13.5px; font-weight: 600; transition: color 0.3s; }
 .cks-think li > svg { color: var(--cks-up); }
 .cks-think li.is-on { color: var(--m-ink); }
@@ -620,17 +625,19 @@
 .cks-know li b span { display: inline; font-weight: 650; }
 @media (max-width: 1240px) { .cks-how { grid-template-columns: minmax(0, 1fr); } }
 /* ═══ Create, step by step ═══ */
-.cks-stepper { flex-direction: row; align-items: center; gap: 6px; padding: 10px; }
+.cks-stepper { flex-direction: row; align-items: center; justify-content: center; gap: 14px; padding: 12px 24px; }
 .cks-stepper:hover { transform: none; }
-.cks-step { position: relative; display: flex; align-items: center; gap: 12px; flex: 1 1 0; min-width: 0; padding: 10px 14px; border: 0; border-radius: 18px; background: transparent; color: var(--m-mute); text-align: left; cursor: default; transition: background 0.3s, color 0.3s; }
-.cks-step + .cks-step::before { content: ""; position: absolute; left: -10px; top: 50%; width: 14px; height: 2px; border-radius: 2px; background: rgba(16, 26, 21, 0.12); }
+.cks-step { position: relative; display: flex; align-items: center; gap: 12px; flex: none; min-width: 0; padding: 8px 18px 8px 8px; border: 0; border-radius: 18px; background: transparent; color: var(--m-mute); text-align: left; cursor: default; transition: background 0.3s, color 0.3s; }
+.cks-step-line { position: relative; flex: 1 1 0; max-width: 260px; height: 4px; border-radius: 4px; background: linear-gradient(180deg, #e6ebe8, #eef2f0); box-shadow: inset 0 1px 2px rgba(16, 26, 21, 0.12); overflow: hidden; }
+.cks-step-line::after { content: ""; position: absolute; inset: 0; border-radius: 4px; background: linear-gradient(90deg, #1fb98a, #c9ec4c); transform: scaleX(0); transform-origin: left; transition: transform 0.6s var(--cks-ease); }
+.cks-step-line.is-done::after { transform: scaleX(1); }
 .cks-step > i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: linear-gradient(180deg, #eef2f0, #f6f8f7); box-shadow: inset 0 1px 2px rgba(16, 26, 21, 0.12); color: var(--m-mute); font: 700 14px "Space Grotesk", "Inter", sans-serif; font-style: normal; }
 .cks-step span { display: flex; flex-direction: column; min-width: 0; }
 .cks-step small { font-size: 11px; font-weight: 600; opacity: 0.8; }
 .cks-step b { font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cks-step.is-on { background: linear-gradient(180deg, #f3fbe2, #e9f8b8); color: var(--m-ink); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(110, 140, 10, 0.18), 0 10px 20px -14px rgba(110, 140, 10, 0.7); }
+.cks-step.is-on { border-radius: 999px; background: linear-gradient(180deg, #f3fbe2, #e9f8b8); color: var(--m-ink); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(110, 140, 10, 0.18), 0 10px 20px -14px rgba(110, 140, 10, 0.7); }
 .cks-step.is-on > i { background: linear-gradient(180deg, #34463c, #0c1611); color: var(--m-lime); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 12px -6px rgba(16, 26, 21, 0.7); }
-.cks-step.is-done { color: var(--m-ink2); cursor: pointer; }
+.cks-step.is-done { border-radius: 999px; color: var(--m-ink2); cursor: pointer; }
 .cks-step.is-done:hover { background: var(--m-soft); }
 .cks-step.is-done > i { background: linear-gradient(150deg, #3fd3a2, #0c875f 75%); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 8px -4px rgba(12, 135, 95, 0.8); }
 .cks-step:disabled { opacity: 1; }
@@ -671,6 +678,16 @@
 .cks-idea-f .cks-learn { margin-right: auto; }
 .cks-restart { align-self: center; }
 @media (max-width: 980px) { .cks-kinds { grid-template-columns: minmax(0, 1fr); } .cks-step small { display: none; } }
+/* polish */
+.cks-btn.is-main:disabled, .cks-btn.is-ai:disabled { opacity: 1; background: linear-gradient(180deg, #eef2f0, #e2e8e4); color: #93a099; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.06); }
+.cks-btn.is-main:disabled svg { color: #a9b5ae; }
+.cks-kind { min-height: 270px; }
+.cks-kind > em { padding: 8px 14px; margin-top: auto; border-radius: 999px; background: var(--cks-up-soft); transition: gap 0.3s var(--cks-ease), background 0.3s, color 0.3s; }
+.cks-kind:hover > em { background: linear-gradient(180deg, #2d3e35, #0b1410); color: #fff; }
+.cks-kind > small { min-height: 3em; }
+.cks-why { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.cks-exp { display: grid; grid-template-columns: repeat(3, auto); gap: 6px; }
+.cks-exp > small { grid-column: 1 / -1; padding: 2px 4px 0; writing-mode: horizontal-tb; transform: none; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 /* filters: little raised keys */
 .cks-dims button { background: linear-gradient(180deg, #fff, #f6f8f7); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.08), 0 2px 4px -2px rgba(16, 26, 21, 0.16); }
 .cks-dims button:hover { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(16, 26, 21, 0.12), 0 6px 10px -6px rgba(16, 26, 21, 0.3); }

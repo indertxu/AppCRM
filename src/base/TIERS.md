@@ -225,6 +225,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 11:40 · Base · Clickwise › Create: polish
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+4)
+- Stepper: compact steps joined by progress lines that fill green as you advance (no stray dashes, no full-width pill).
+- Step 1: cards of equal height, "Choose" is a pill that turns dark on hover.
+- Step 2: a disabled "Make it" looks calm (light grey), not broken.
+- Thinking: a centred card — title by type, "Nothing is sent", a progress bar, the steps in a column.
+- Plan: reasoning cards fill the width; "Expected" label reads horizontally above the three numbers; the audience count reads as one sentence (translates whole).
+
 ### 2026-12-03 11:25 · Base · Clickwise › Create is a 3-step guide
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+15)
 - A stepper on top: 1 What to create → 2 Your idea → 3 Review and save (done steps get a check and can be clicked to go back).

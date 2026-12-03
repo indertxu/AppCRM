@@ -6,7 +6,7 @@
    Create: one box ("a campaign to …"), with or without what the history taught → a plan (template, audience,
    campaign, follow-up workflow) the app creates as drafts. Nothing is sent from here.
    ===================================================================== */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import { getLang } from "../../../../../components/framework/i18n/i18n";
@@ -727,9 +727,12 @@ function Stepper({ step, onStep }: { step: number; done: boolean; onStep: (n: nu
       {xs.map((t, i) => {
         const n = i + 1, st = n < step ? "is-done" : n === step ? "is-on" : "";
         return (
-          <button key={t} type="button" className={`cks-step ${st}`} onClick={() => n < step && onStep(n)} disabled={n >= step} aria-current={n === step ? "step" : undefined}>
-            <i>{n < step ? I.check : n}</i><span><small>{`Step ${n}`}</small><b>{t}</b></span>
-          </button>
+          <Fragment key={t}>
+            {i > 0 && <i className={`cks-step-line ${n <= step ? "is-done" : ""}`} aria-hidden="true" />}
+            <button type="button" className={`cks-step ${st}`} onClick={() => n < step && onStep(n)} disabled={n >= step} aria-current={n === step ? "step" : undefined}>
+              <i>{n < step ? I.check : n}</i><span><small>{`Step ${n}`}</small><b>{t}</b></span>
+            </button>
+          </Fragment>
         );
       })}
     </nav>
@@ -778,6 +781,8 @@ function Thinking({ make, learn }: { make: Make; learn: boolean }) {
   return (
     <section className="cks-card cks-think">
       <div className="cks-think-orb"><i /><i /><i /></div>
+      <div className="cks-think-t"><b>{make === "campaign" ? "Clickwise is preparing your campaign" : make === "template" ? "Clickwise is writing your e-mail" : "Clickwise is finding your audience"}</b><em>It takes a few seconds. Nothing is sent.</em></div>
+      <div className="cks-think-bar"><i style={{ width: `${Math.round(((k + 0.6) / steps.length) * 100)}%` }} /></div>
       <ol>{steps.map((s, i) => <li key={s} className={i < k ? "is-done" : i === k ? "is-on" : ""}>{i < k ? I.check : i === k ? <i className="cks-spin" /> : <i className="cks-dot" />}<span>{s}</span></li>)}</ol>
     </section>
   );
@@ -912,7 +917,7 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
                 <div className="cks-conds">
                   {a.conditions.map((k, i) => <span key={i}><small>{({ position: "Role", sector: "Sector", country: "Country", city: "City", language: "Language", relationship: "Relationship", source: "Source" } as Record<string, string>)[k.field]}</small>{k.values.map((v) => <i key={v}>{k.field === "country" ? regionName(v) : k.field === "language" ? langName(v) : v}</i>)}</span>)}
                 </div>
-                <p className={`cks-count ${count === 0 ? "is-zero" : ""}`}>{count == null ? "New dynamic list" : count === 0 ? "Nobody matches yet — check the conditions after saving" : <><b>{fmtN(count)}</b> {a.entity === "companies" ? "companies" : "people"} match today · new dynamic list</>}</p>
+                <p className={`cks-count ${count === 0 ? "is-zero" : ""}`}>{count == null ? "New dynamic list" : count === 0 ? "Nobody matches yet — check the conditions after saving" : <><b>{fmtN(count)}</b> <span>{a.entity === "companies" ? "companies match today · new dynamic list" : "people match today · new dynamic list"}</span></>}</p>
               </>
             )}
           </div>
