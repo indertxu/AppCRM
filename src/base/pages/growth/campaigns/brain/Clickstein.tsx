@@ -642,39 +642,98 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
     setAsked({ brief: b.trim(), make: m, learn: l });
     setPlan(out.plan as Plan);
   };
+  const ideas = !plan && !busy;
+  const ICO: Record<Make, React.ReactNode> = { campaign: I.mail, template: I.tpl, audience: I.people };
   return (
     <div className="cks-create">
-      <section className="cks-card cks-prompt">
-        <div className="cks-prompt-h">
-          <span className="cks-h-ico is-lime">{I.wand}</span>
-          <div><b>What do you want to send?</b><em>Describe it in one line. Clickwise builds the template, picks the audience, sets the day and time and adds the follow-up — all as drafts you check before anything goes out.</em></div>
-        </div>
-        <div className="cks-makes" role="radiogroup">
-          {([["campaign", I.mail, "Full campaign", "template + audience + timing + follow-up"], ["template", I.tpl, "Template", "just the e-mail"], ["audience", I.people, "Audience", "just who to reach"]] as [Make, React.ReactNode, string, string][]).map(([k, ico, l, s]) => (
-            <button key={k} type="button" role="radio" aria-checked={make === k} className={make === k ? "is-on" : ""} onClick={() => setMake(k)}>{ico}<span><b>{l}</b><small>{s}</small></span></button>
-          ))}
-        </div>
-        <textarea className="cks-ta" value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} maxLength={1200}
-          placeholder={make === "audience" ? "e.g. Finance leaders at industrial companies in Madrid and Barcelona" : make === "template" ? "e.g. A friendly reminder that our e-invoicing webinar starts tomorrow" : "e.g. Invite CFOs in healthcare to a 30-minute demo of our Power BI reports"}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void go(); }} />
-        <div className="cks-prompt-f">
-          <button type="button" className={`cks-learn ${learn ? "is-on" : ""}`} onClick={() => setLearn(!learn)} aria-pressed={learn} disabled={!an.ok}
-            title={an.ok ? "Use what worked and what flopped in your own campaigns" : "Needs at least three sent campaigns"}>
-            <i className="cks-sw" /><span><b>Learn from my history</b><small>{an.ok && learn ? `${fmtN(an.cms.length)} campaigns, best day and time, what flopped` : "Best practice only"}</small></span>
-          </button>
-          <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={busy || !brief.trim()}>{busy ? <i className="cks-spin" /> : I.spark}<span>{busy ? "Clickwise is thinking…" : "Make it"}</span></button>
-        </div>
-        {!plan && !busy && (
-          <div className="cks-ex">
-            <small>Try</small>
-            {EXAMPLES.map((e) => <button key={e.text} type="button" onClick={() => { setMake(e.make); setBrief(e.text); }}>{e.text}</button>)}
+      <div className="cks-row">
+        <section className="cks-card cks-prompt">
+          <header className="cks-h">
+            <span className="cks-h-ico is-lime">{I.wand}</span>
+            <div className="cks-h-t"><b>What do you want to send?</b><em>Describe it in one line. Clickwise builds the template, picks the audience, sets the day and time and adds the follow-up — all as drafts you check before anything goes out.</em></div>
+          </header>
+          <div className="cks-pbody">
+            <div className="cks-makes" role="radiogroup">
+              {([["campaign", "Full campaign", "template + audience + timing + follow-up"], ["template", "Template", "just the e-mail"], ["audience", "Audience", "just who to reach"]] as [Make, string, string][]).map(([k, l, sub]) => (
+                <button key={k} type="button" role="radio" aria-checked={make === k} className={make === k ? "is-on" : ""} onClick={() => setMake(k)}>{ICO[k]}<span><b>{l}</b><small>{sub}</small></span></button>
+              ))}
+            </div>
+            <div className={`cks-box ${busy ? "is-busy" : ""}`}>
+              <textarea className="cks-ta" value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} maxLength={1200}
+                placeholder={make === "audience" ? "e.g. Finance leaders at industrial companies in Madrid and Barcelona" : make === "template" ? "e.g. A friendly reminder that our e-invoicing webinar starts tomorrow" : "e.g. Invite CFOs in healthcare to a 30-minute demo of our Power BI reports"}
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void go(); }} />
+              <div className="cks-box-f">
+                <button type="button" className={`cks-learn ${learn ? "is-on" : ""}`} onClick={() => setLearn(!learn)} aria-pressed={learn} disabled={!an.ok}
+                  title={an.ok ? "Use what worked and what flopped in your own campaigns" : "Needs at least three sent campaigns"}>
+                  <i className="cks-sw" /><span><b>Learn from my history</b><small>{an.ok && learn ? `${fmtN(an.cms.length)} campaigns, best day and time, what flopped` : "Best practice only"}</small></span>
+                </button>
+                <span className="cks-kbd" title="Ctrl / ⌘ + Enter">⌘ ↵</span>
+                <button type="button" className="cks-btn is-main is-big" onClick={() => go()} disabled={busy || !brief.trim()}>{busy ? <i className="cks-spin" /> : I.spark}<span>{busy ? "Clickwise is thinking…" : "Make it"}</span></button>
+              </div>
+            </div>
+            {ideas && (
+              <div className="cks-ideas">
+                <small>Ideas to start from</small>
+                <div>{EXAMPLES.map((e, i) => <button key={e.text} type="button" style={stag(i)} className={brief === e.text ? "is-on" : ""} onClick={() => { setMake(e.make); setBrief(e.text); }}><i>{ICO[e.make]}</i><span>{e.text}</span></button>)}</div>
+              </div>
+            )}
+            {err && <p className="cks-err">{err}</p>}
           </div>
-        )}
-        {err && <p className="cks-err">{err}</p>}
-      </section>
-      {busy && <div className="cks-think"><i /><i /><i /><span>{learn ? "Reading what worked, then building the plan…" : "Building the plan…"}</span></div>}
+        </section>
+        <KnowCard an={an} learn={learn && an.ok} />
+      </div>
+      {ideas && <HowItWorks make={make} />}
+      {busy && <Thinking make={make} learn={learn && an.ok} />}
       {plan && asked && <PlanView key={JSON.stringify(plan).length} x={x} plan={plan} make={asked.make} brief={asked.brief} tpls={tpls} again={() => go(asked.brief, asked.make, asked.learn)} onTemplates={onTemplates} />}
     </div>
+  );
+}
+
+/** what Clickwise will lean on — from the user's own history */
+function KnowCard({ an, learn }: { an: Analysis; learn: boolean }) {
+  const topAud = useMemo(() => [...an.audiences].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0], [an]);
+  const topTpl = useMemo(() => [...an.templates].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0], [an]);
+  const worst = useMemo(() => [...an.drivers].filter((d) => d.dOpen < -0.01).sort((a, b) => a.dOpen - b.dOpen)[0], [an]);
+  const items: [React.ReactNode, string, React.ReactNode, string][] = [];
+  if (an.best) items.push([I.clock, "Best moment", <>{DOW_LONG[an.best.dow]}<span>{` ${BANDS[an.best.band].label}h`}</span></>, `${pct(an.best.open, 0)} open`]);
+  if (topAud) items.push([I.people, "Audience that answers", topAud.name, `${pct(topAud.open, 0)} open · ${pct(topAud.reply)} reply`]);
+  if (topTpl) items.push([I.tpl, "Template to learn from", topTpl.name, `${pct(topTpl.open, 0)} open · ${pct(topTpl.click)} click`]);
+  if (worst) items.push([I.warn, "What it will avoid", worst.label, `${pp(worst.dOpen)} opens`]);
+  return (
+    <section className={`cks-card cks-best cks-know ${learn ? "" : "is-off"}`}>
+      <header className="cks-best-h"><i>{I.brain}</i><span className="cks-h-t"><b>What Clickwise will use</b><em>{learn ? `Learned from your ${fmtN(an.cms.length)} campaigns` : "Off — best practice only"}</em></span></header>
+      {items.length ? (
+        <ul>{items.map(([ico, k, v, m], i) => <li key={k} style={stag(i)}><i>{ico}</i><span><small>{k}</small><b>{v}</b><em>{m}</em></span></li>)}</ul>
+      ) : <p className="cks-know-none">Once a few campaigns have gone out, Clickwise learns your best day, audience and template here.</p>}
+    </section>
+  );
+}
+
+function HowItWorks({ make }: { make: Make }) {
+  const all: [Make[], React.ReactNode, string, string][] = [
+    [["campaign", "template"], I.tpl, "The e-mail", "Written for the brief, with the subject style that opens best for you"],
+    [["campaign", "audience"], I.people, "The audience", "A dynamic list from your CRM, with how many match today"],
+    [["campaign"], I.clock, "The moment", "The day and hour your contacts open most"],
+    [["campaign"], I.flow, "The follow-up", "A workflow that replies in the same thread and gives you a task when someone answers"],
+  ];
+  const xs = all.filter(([m]) => m.includes(make));
+  return (
+    <section className="cks-card cks-how">
+      <div className="cks-how-l"><b>What you get</b><small>{I.check}Nothing is sent — everything is saved as drafts you check first</small></div>
+      <ol>{xs.map(([, ico, t, d], i) => <li key={t} style={stag(i)}><u>{i + 1}</u><i>{ico}</i><span><b>{t}</b><small>{d}</small></span></li>)}</ol>
+    </section>
+  );
+}
+
+function Thinking({ make, learn }: { make: Make; learn: boolean }) {
+  const steps = [...(learn ? ["Reading what worked"] : []), ...(make !== "audience" ? ["Writing the e-mail"] : []), ...(make !== "template" ? ["Picking the audience"] : []), ...(make === "campaign" ? ["Choosing the day and time", "Planning the follow-up"] : [])];
+  const [k, setK] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setK((v) => Math.min(steps.length - 1, v + 1)), 1600); return () => window.clearInterval(t); }, [steps.length]);
+  return (
+    <section className="cks-card cks-think">
+      <div className="cks-think-orb"><i /><i /><i /></div>
+      <ol>{steps.map((s, i) => <li key={s} className={i < k ? "is-done" : i === k ? "is-on" : ""}>{i < k ? I.check : i === k ? <i className="cks-spin" /> : <i className="cks-dot" />}<span>{s}</span></li>)}</ol>
+    </section>
   );
 }
 
@@ -846,6 +905,7 @@ function PlanView({ x, plan: p0, make, brief, tpls, again, onTemplates }: { x: B
         </div>
       ) : (
         <div className="cks-plan-f">
+          <small>{I.check}Nothing is sent — you check the drafts first</small>
           <button type="button" className="cks-btn is-ghost" onClick={again} disabled={busy}>{I.refresh}<span>Another idea</span></button>
           <button type="button" className="cks-btn is-main is-big" onClick={create} disabled={busy}>{busy ? <i className="cks-spin" /> : I.check}<span>{make === "campaign" ? "Create it all as drafts" : make === "template" ? "Save the template" : "Save the audience"}</span></button>
         </div>

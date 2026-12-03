@@ -225,6 +225,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 10:55 · Base · Clickwise › Create: composer, what it will use, what you get, live steps
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+25)
+- Top row (equal heights): the composer card | a lime "What Clickwise will use" card (best moment, audience that answers, template to learn from, what it will avoid — from the user's own history; greys out when "Learn from my history" is off or there is no history).
+- Composer: raised make-type keys; one framed prompt box with the learn switch, a ⌘↵ hint and "Make it" inside it (focus ring, shimmer while thinking); "Ideas to start from" as raised cards in one row.
+- "What you get" strip (the e-mail · the audience · the moment · the follow-up, filtered by make type) + "nothing is sent".
+- Thinking: a card whose steps light up one after another (reading what worked → writing → audience → day and time → follow-up).
+- Plan: same relief; template and workflow side by side with equal heights (template no longer spans two rows); the action bar sticks to the bottom while you scroll, with "nothing is sent".
+
 ### 2026-12-03 10:40 · Base · Clickstein renamed Clickwise (user-facing)
 - files: src/base/pages/growth/campaigns/MarketingHub.tsx (E-mail drop-down label), brain/Clickstein.tsx (every visible text, the "Clickwise AI" label, the folder of the drafts it creates and the brief note); i18n en/es: a Clickwise twin for each Clickstein entry (+13; the old ones stay, unused).
 - Code names stay (file brain/Clickstein.tsx, component Clickstein, cks- classes, emView "brain") — nothing the user sees. Lists / workflows created earlier keep the folder "Clickstein".
