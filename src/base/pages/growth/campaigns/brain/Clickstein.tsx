@@ -689,22 +689,37 @@ function CreateView({ x, an, ins, tpls, onTemplates }: { x: BrainCtx; an: Analys
   );
 }
 
-/** what Clickwise will lean on — from the user's own history */
+/** what Clickwise will lean on — patterns shared by many campaigns, never one campaign, list or template copied */
 function KnowCard({ an, learn }: { an: Analysis; learn: boolean }) {
-  const topAud = useMemo(() => [...an.audiences].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0], [an]);
-  const topTpl = useMemo(() => [...an.templates].filter((g) => g.n >= 2 && g.deliv >= 100).sort((a, b) => b.idx - a.idx)[0], [an]);
-  const worst = useMemo(() => [...an.drivers].filter((d) => d.dOpen < -0.01).sort((a, b) => a.dOpen - b.dOpen)[0], [an]);
-  const items: [React.ReactNode, string, React.ReactNode, string][] = [];
-  if (an.best) items.push([I.clock, "Best moment", <>{DOW_LONG[an.best.dow]}<span>{` ${BANDS[an.best.band].label}h`}</span></>, `${pct(an.best.open, 0)} open`]);
-  if (topAud) items.push([I.people, "Audience that answers", topAud.name, `${pct(topAud.open, 0)} open · ${pct(topAud.reply)} reply`]);
-  if (topTpl) items.push([I.tpl, "Template to learn from", topTpl.name, `${pct(topTpl.open, 0)} open · ${pct(topTpl.click)} click`]);
-  if (worst) items.push([I.warn, "What it will avoid", worst.label, `${pp(worst.dOpen)} opens`]);
+  const k = useMemo(() => {
+    const rng = (xs: number[], f: (v: number) => string) => { if (!xs.length) return ""; const lo = f(Math.min(...xs)), hi = f(Math.max(...xs)); return lo === hi ? lo : `${lo} – ${hi}`; };
+    // when: the three best day-and-hour slots that several campaigns back up
+    const when = [...an.grid].filter((g) => g.n >= 3).sort((a, b) => b.open - a.open).slice(0, 3);
+    // who: the roles and sectors that open above average, each with many e-mails behind it
+    const seg = (d: string, n: number) => (an.segments[d] ?? []).filter((r) => r.n >= 200 && r.open > an.avg.open).sort((a, b) => b.open - a.open).slice(0, n);
+    const who = [...seg("position", 2), ...seg("sector", 2)];
+    // what: the traits that lift opens across similar campaigns; and the ones that cost them
+    const up = an.drivers.filter((d) => d.dOpen >= 0.015 && d.group !== "Day" && d.group !== "Time" && d.n >= 3).sort((a, b) => b.dOpen - a.dOpen).slice(0, 3);
+    const down = an.drivers.filter((d) => d.dOpen <= -0.015 && d.n >= 3).sort((a, b) => a.dOpen - b.dOpen).slice(0, 3);
+    return { when, who, up, down, rng, n: when.reduce((s, g) => s + g.n, 0) };
+  }, [an]);
+  const rows: { ico: React.ReactNode; t: string; chips: React.ReactNode[]; m: string; bad?: boolean }[] = [];
+  if (k.when.length) rows.push({ ico: I.clock, t: "When", chips: k.when.map((g) => <>{DOW[g.dow]}<span>{` ${BANDS[g.band].label}h`}</span></>), m: `${k.rng(k.when.map((g) => g.open), (v) => pct(v, 0))} open · ${fmtN(k.n)} e-mails` });
+  if (k.who.length) rows.push({ ico: I.people, t: "Who answers", chips: k.who.map((r) => r.k), m: `${k.rng(k.who.map((r) => r.open), (v) => pct(v, 0))} open · ${fmtN(k.who.reduce((s, r) => s + r.n, 0))} e-mails` });
+  if (k.up.length) rows.push({ ico: I.mail, t: "What gets opened", chips: k.up.map((d) => d.label), m: `${k.rng(k.up.map((d) => d.dOpen), pp)} opens` });
+  if (k.down.length) rows.push({ ico: I.warn, t: "What it will avoid", chips: k.down.map((d) => d.label), m: `${k.rng(k.down.map((d) => d.dOpen), pp)} opens`, bad: true });
   return (
     <section className={`cks-card cks-best cks-know ${learn ? "" : "is-off"}`}>
-      <header className="cks-best-h"><i>{I.brain}</i><span className="cks-h-t"><b>What Clickwise will use</b><em>{learn ? `Learned from your ${fmtN(an.cms.length)} campaigns` : "Off — best practice only"}</em></span></header>
-      {items.length ? (
-        <ul>{items.map(([ico, k, v, m], i) => <li key={k} style={stag(i)}><i>{ico}</i><span><small>{k}</small><b>{v}</b><em>{m}</em></span></li>)}</ul>
-      ) : <p className="cks-know-none">Once a few campaigns have gone out, Clickwise learns your best day, audience and template here.</p>}
+      <header className="cks-best-h"><i>{I.brain}</i><span className="cks-h-t"><b>What Clickwise will use</b><em>{learn ? `Patterns from your ${fmtN(an.cms.length)} campaigns` : "Off — best practice only"}</em></span></header>
+      {rows.length ? (
+        <ul>{rows.map((r, i) => (
+          <li key={r.t} className={r.bad ? "is-bad" : ""} style={stag(i)}>
+            <i>{r.ico}</i>
+            <span><small>{r.t}</small><span className="cks-know-c">{r.chips.map((c, j) => <u key={j}>{c}</u>)}</span><em>{r.m}</em></span>
+          </li>
+        ))}</ul>
+      ) : <p className="cks-know-none">Once a few campaigns have gone out, Clickwise learns your best moments, the people who answer and what gets opened here.</p>}
+      <p className="cks-know-f">{I.check}A mix of what many campaigns have in common — never a copy of one</p>
     </section>
   );
 }

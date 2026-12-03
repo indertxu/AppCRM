@@ -225,6 +225,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-03 11:10 · Base · Clickwise learns from patterns, never from one example
+- files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; supabase/functions/ai-gateway/index.ts (mk_brain plan prompt); i18n en/es (+7)
+- Create › "What Clickwise will use" no longer names one best audience / one best template. It shows mixes: When (the 3 best day-and-hour slots with enough e-mails), Who answers (top roles + sectors above average), What gets opened (up to 3 traits that lift opens across ≥3 campaigns), What it will avoid (up to 3 that cost opens) — each with its range and how much backs it, and "A mix of what many campaigns have in common — never a copy of one".
+- ai-gateway PLAN: new rule "learn from PATTERNS, never from one example" (base choices on what 3+ campaigns / templates / audiences share, cite the pattern and its size, never one campaign's name); reuse an existing list or template only when the brief asks for it; a new template mixes the traits of the best few without copying any. **Needs deploy: `npx supabase functions deploy ai-gateway --project-ref eloadnqjcrvdnvdcoqap`.**
+
 ### 2026-12-03 10:55 · Base · Clickwise › Create: composer, what it will use, what you get, live steps
 - files: src/base/pages/growth/campaigns/brain/Clickstein.tsx, Clickstein.css; i18n en/es (+25)
 - Top row (equal heights): the composer card | a lime "What Clickwise will use" card (best moment, audience that answers, template to learn from, what it will avoid — from the user's own history; greys out when "Learn from my history" is off or there is no history).
