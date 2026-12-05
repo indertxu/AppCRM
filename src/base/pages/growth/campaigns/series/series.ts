@@ -1,7 +1,7 @@
 /* =====================================================================
-   BASE · Marketing › Clickwise › automatic series — when the next send is (Madrid time).
-   The SAME maths runs on the server (supabase/functions/marketing-hub + ai-gateway: recNext) —
-   keep the copies equal. SQL 183 describes the schedule's shape.
+   Marketing › E-mail › Automatic series — when the next send is (Madrid time).
+   A copy of Base's src/base/pages/growth/campaigns/brain/series.ts: the SAME maths runs on the server
+   (supabase/functions/marketing-hub + ai-gateway: recNext) — keep every copy equal. SQL 183 describes the shape.
    ===================================================================== */
 
 export interface SeriesEnd { kind: "never" | "count" | "until"; n?: number; date?: string }
@@ -79,4 +79,21 @@ export function recUpcoming(s: SeriesSchedule, k = 5, fromMs = Date.now(), sent 
   let at = fromMs;
   for (let i = 0; i < k; i++) { const x = recNext(s, at, sent + i); if (x == null) break; out.push(x); at = x; }
   return out;
+}
+
+/** Today in Madrid, "YYYY-MM-DD" */
+export const madridToday = () => {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${g("year")}-${g("month")}-${g("day")}`;
+};
+export const fmtSend = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+const DN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** "Every week · Tue, Thu · 09:30" */
+export function scheduleText(s: SeriesSchedule): string {
+  if (s.kind === "dates") { const n = (s.dates ?? []).length; return n ? `On ${n} chosen date${n === 1 ? "" : "s"}` : "On dates you choose"; }
+  const n = Math.max(1, Number(s.n) || 1), u = s.unit ?? "week";
+  const every = n === 1 ? (u === "day" ? "Every day" : u === "week" ? "Every week" : "Every month") : `Every ${n} ${u}s`;
+  const on = u === "week" ? ` · ${(s.days?.length ? [...s.days].sort((a, b) => a - b) : [2]).map((d) => DN[d - 1]).join(", ")}` : u === "month" ? ` · day ${Number(String(s.start ?? "").slice(8, 10)) || 1}` : "";
+  return `${every}${on} · ${s.time ?? "09:30"}`;
 }

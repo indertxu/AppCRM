@@ -1,10 +1,9 @@
 /* =====================================================================
-   BASE · Marketing › E-mail › Clickstein — the measuring part (no AI, no tokens).
-   From the campaigns, their sends (mk_send_agg), the lists, the templates and mk_insights() (SQL 179):
-   rates per campaign / template / audience / segment / workflow, what each campaign had (day, time, subject
-   style, follow-up, size…), the drivers (with a feature vs without it), reasons per campaign, A/B results,
-   the send-time grid — and the compact summary the AI reads (explain / plan).
-   Plus the builders that turn a plan into drafts: template HTML, list definition, workflow flow.
+   ENTERPRISE · Marketing › Maya — the measuring part (no AI, no tokens).
+   A copy of Base's src/base/pages/growth/campaigns/brain/brainEngine.ts (Clickwise), 2026-12-05 — Enterprise never
+   imports from src/base. From the campaigns, their sends (mk_send_agg), the lists, the templates and mk_insights()
+   (SQL 179): rates per campaign / template / audience / segment / workflow, the drivers, reasons per campaign, A/B
+   results, the send-time grid — and the compact summary the AI reads. If Base improves its copy, port it here.
    ===================================================================== */
 
 export interface BCampaign {
