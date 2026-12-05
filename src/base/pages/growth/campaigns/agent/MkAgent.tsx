@@ -263,8 +263,7 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
     return { n, sent, open: sent ? opened / sent : 0, reply: sent ? replied / sent : 0 };
   };
   const cur = win(now - 30 * DAY, now + DAY), prev = win(now - 60 * DAY, now - 30 * DAY);
-  const weeks = Array.from({ length: 12 }, (_, k) => { const to = now - (11 - k) * 7 * DAY; const x = win(to - 7 * DAY, to); return { sent: x.sent, open: x.open }; });
-  const maxW = Math.max(1, ...weeks.map((x) => x.sent));
+  const weeks = Array.from({ length: 12 }, (_, k) => { const to = now - (11 - k) * 7 * DAY; const x = win(to - 7 * DAY, to); return { to, sent: x.sent, open: x.open }; });
   const delta = (a: number, b: number) => (b ? a - b : null);
   /* what Maya runs: her series' sends */
   let mSent = 0, mOpen = 0, mReply = 0; seriesCamps.forEach((c) => { const g = w.agg.get(c.id); if (g) { mSent += g.sent; mOpen += g.opened; mReply += g.replied; } });
@@ -285,39 +284,37 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
 
       {/* ① how it's going — your marketing, and what Maya already does */}
       <div className="mz-top" style={stag(0)}>
-        <section className="mz-pulse">
-          <header>
+        <section className="mz-box mz-pulse">
+          <header className="mz-hd">
             <Avatar busy={!!busy} />
-            <div>
-              <small>{hello()}{w.me.company ? `, ${w.me.company}` : ""}</small>
-              <b>How your marketing is going</b>
-            </div>
-            <span className="mz-pulse-mem">{note ? (since.length ? `Study v${note.version} · ${since.length} new since` : `Study v${note.version} · up to date`) : "Measured from your numbers"}</span>
+            <div><small>{hello()}{w.me.company ? `, ${w.me.company}` : ""}</small><b>How your marketing is going</b></div>
+            <span className="mz-tag">{note ? (since.length ? `Study v${note.version} · ${since.length} new since` : `Study v${note.version} · up to date`) : "Measured from your numbers"}</span>
           </header>
           <p className="mz-pulse-say">{heads}</p>
-          <div className="mz-pulse-k">
+          <div className="mz-kpis">
             <Stat label="E-mails · 30 days" v={fmtN(cur.sent)} d={delta(cur.sent, prev.sent)} fmt={(x) => `${x > 0 ? "+" : ""}${fmtN(x)}`} />
             <Stat label="Open rate" v={pct(cur.sent ? cur.open : an.avg.open, 0)} d={cur.sent && prev.sent ? delta(cur.open, prev.open) : null} fmt={pp} />
             <Stat label="Reply rate" v={pct(cur.sent ? cur.reply : an.avg.reply)} d={cur.sent && prev.sent ? delta(cur.reply, prev.reply) : null} fmt={pp} />
             <Stat label="Form answers" v={fmtN(answers)} />
           </div>
-          <div className="mz-spark" aria-hidden="true">
-            {weeks.map((x, k) => <i key={k} style={{ ["--h" as string]: `${Math.max(4, (x.sent / maxW) * 100)}%`, ["--o" as string]: x.open.toFixed(2) } as CSSProperties} title={`${fmtN(x.sent)} e-mails · ${pct(x.open, 0)} open`} />)}
-            <span>12 weeks</span>
-          </div>
+          <Trend weeks={weeks} />
         </section>
 
-        <section className="mz-maya">
-          <header><i>{I.loop}</i><div><b>What Maya is running</b><em>{active.length ? (Number.isFinite(nextSend) ? `Next send · ${fmtSend(nextSend)}` : "Running") : "Nothing yet"}</em></div><button type="button" className="ma-link" onClick={() => w.go("series")}>All{I.arrow}</button></header>
+        <section className="mz-box mz-maya">
+          <header className="mz-hd">
+            <i className="mz-ico">{I.loop}</i>
+            <div><b>What Maya is running</b><em>{active.length ? (Number.isFinite(nextSend) ? `Next send · ${fmtSend(nextSend)}` : "Running") : "Nothing yet"}</em></div>
+            <button type="button" className="mz-link" onClick={() => w.go("series")}>All{I.arrow}</button>
+          </header>
           {series.length ? (
             <>
-              <div className="mz-maya-k">
+              <div className="mz-mini">
                 <span><b>{active.length}</b><em>series on</em></span>
                 <span><b>{fmtN(mSent)}</b><em>e-mails sent</em></span>
                 <span><b>{mSent ? pct(mOpen / mSent, 0) : "—"}</b><em>opened</em></span>
                 <span><b>{fmtN(mAnswers || mReply)}</b><em>{mAnswers ? "answers" : "replies"}</em></span>
               </div>
-              <ul className="mz-maya-l">
+              <ul className="mz-runs">
                 {series.slice(0, 4).map((s) => (
                   <li key={s.id} className={`is-${s.status}`} onClick={() => w.go("series")}>
                     <i />
@@ -328,27 +325,27 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
                 ))}
               </ul>
             </>
-          ) : <p className="mz-maya-none">Maya isn't running anything for you yet. Start your first outreach below — she writes it and sends it by herself.</p>}
-          <button type="button" className="mz-maya-new" onClick={toNext}>{I.plus}<span>Start your next outreach with Maya</span>{I.chev}</button>
-        </section>
-
-        <section className="mz-ask2">
-          <header><span className="ma-ask-ava">{AGENT.initial}</span><div><b>{`Ask ${AGENT.name}`}</b><em>She answers with your numbers</em></div></header>
-          <div className="mz-ask-in">
-            <textarea rows={3} value={q} onChange={(e) => setQ(e.target.value)} placeholder="What should I send CFOs in Portugal this month?"
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void doAsk(); } }} disabled={aiOn === false} />
-            <button type="button" className="ma-btn is-go" onClick={() => void doAsk()} disabled={!q.trim() || !!busy || aiOn === false} aria-label="Ask">{I.send}</button>
-          </div>
-          <div className="mz-chips">
-            {["Why do some campaigns flop?", "Who should I write to more?"].map((x) => <button key={x} type="button" onClick={() => void doAsk(x)} disabled={!!busy || aiOn === false}>{x}</button>)}
-          </div>
-          {aiOn === false && <p className="ma-off">{I.warn}<span>My AI is switched off for your company (Superadmin › AI).</span></p>}
-          {err && <p className="ma-off is-err">{I.warn}<span>{err}</span></p>}
+          ) : <p className="mz-empty">Maya isn't running anything for you yet. Start your first outreach below — she writes it and sends it by herself.</p>}
+          <button type="button" className="mz-btn is-line is-full" onClick={toNext}>{I.plus}<span>Start your next outreach with Maya</span></button>
         </section>
       </div>
 
+      <section className="mz-box mz-ask" style={stag(1)}>
+        <span className="mz-ask-who"><Avatar /><span><b>{`Ask ${AGENT.name}`}</b><em>She answers with your numbers</em></span></span>
+        <div className="mz-ask-in">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="What should I send CFOs in Portugal this month?"
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void doAsk(); } }} disabled={aiOn === false} />
+          <button type="button" className="mz-btn is-primary is-icon" onClick={() => void doAsk()} disabled={!q.trim() || !!busy || aiOn === false} aria-label="Ask">{I.send}</button>
+        </div>
+        <div className="mz-chips">
+          {["Why do some campaigns flop?", "Who should I write to more?"].map((x) => <button key={x} type="button" onClick={() => void doAsk(x)} disabled={!!busy || aiOn === false}>{x}</button>)}
+        </div>
+        {aiOn === false && <p className="mz-note">{I.warn}<span>My AI is switched off for your company (Superadmin › AI).</span></p>}
+        {err && <p className="mz-note is-err">{I.warn}<span>{err}</span></p>}
+      </section>
+
       {thread.length > 0 && (
-        <section className="mz-card mz-thread" style={stag(1)}>
+        <section className="mz-box mz-thread" style={stag(1)}>
           {thread.slice(-4).map((t, i) => (
             <div key={i} className="ma-turn">
               <p className="ma-q">{t.q}</p>
@@ -366,22 +363,22 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
       )}
 
       {/* ② your next outreach, with Maya */}
-      <section className="mz-next" ref={nextRef} style={stag(2)}>
+      <section className="mz-box mz-next" ref={nextRef} style={stag(2)}>
         <div className="mz-next-l">
-          <span className="mz-next-tag">{I.spark}Your next outreach</span>
+          <span className="mz-eyebrow">{I.spark}Your next outreach</span>
           <h2>{outreach ? outreach.title : "Tell Maya who you want to reach"}</h2>
-          <p>{outreach ? outreach.why : "She writes the e-mail, picks the audience and the best moment, and sends it — once, or by herself every few weeks."}</p>
+          <p className="mz-next-why">{outreach ? outreach.why : "She writes the e-mail, picks the audience and the best moment, and sends it — once, or by herself every few weeks."}</p>
           {outreach?.evidence && <p className="mz-next-ev">{I.check}<span>{outreach.evidence}</span></p>}
           {outreach?.series && (
-            <div className="mz-next-tags">
-              <span>{I.clock}{scheduleText({ kind: "every", n: outreach.series.every, unit: outreach.series.unit, days: outreach.series.days, time: outreach.series.time })}</span>
-              <span>{I.people}{outreach.series.list_id ? w.lists.find((l) => l.id === outreach.series!.list_id)?.name ?? "A list" : "A new audience each time"}</span>
-              {outreach.series.form && <span>{I.form}A form in every e-mail</span>}
-            </div>
+            <ul className="mz-next-meta">
+              <li>{I.clock}{scheduleText({ kind: "every", n: outreach.series.every, unit: outreach.series.unit, days: outreach.series.days, time: outreach.series.time })}</li>
+              <li>{I.people}{outreach.series.list_id ? w.lists.find((l) => l.id === outreach.series!.list_id)?.name ?? "A list" : "A new audience each time"}</li>
+              {outreach.series.form && <li>{I.form}A form in every e-mail</li>}
+            </ul>
           )}
           {outreach && (
             <div className="mz-next-go">
-              <button type="button" className="ma-btn is-dark is-big" onClick={() => act(outreach)}>{outreach.kind === "series" ? I.loop : I.mail}<span>{outreach.kind === "series" ? "Start it with Maya" : "Write it with Maya"}</span>{I.arrow}</button>
+              <button type="button" className="mz-btn is-primary is-lg" onClick={() => act(outreach)}><span>{outreach.kind === "series" ? "Start it with Maya" : "Write it with Maya"}</span>{I.arrow}</button>
               <em>{outreach.kind === "series" ? "It opens ready — you check it and switch it on" : "It opens in the composer with her brief"}</em>
             </div>
           )}
@@ -394,10 +391,10 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
         </div>
         <div className="mz-next-r">
           <label htmlFor="mz-goal"><b>{outreach ? "Or something else?" : "What do you want to achieve?"}</b><em>Who it is for and what you want them to do</em></label>
-          <textarea id="mz-goal" rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Get 10 demos with finance directors at industrial companies in Spain this quarter" />
+          <textarea id="mz-goal" rows={4} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="e.g. Get 10 demos with finance directors at industrial companies in Spain this quarter" />
           <div className="mz-next-btns">
-            <button type="button" className="ma-btn is-dark" disabled={!goal.trim()} onClick={() => startSeries(goal.trim())}>{I.loop}<span>As an automatic series</span></button>
-            <button type="button" className="ma-btn is-white" disabled={!goal.trim()} onClick={() => w.openCampaign("new", goal.trim())}>{I.mail}<span>As one campaign</span></button>
+            <button type="button" className="mz-btn is-primary" disabled={!goal.trim()} onClick={() => startSeries(goal.trim())}>{I.loop}<span>As an automatic series</span></button>
+            <button type="button" className="mz-btn is-line" disabled={!goal.trim()} onClick={() => w.openCampaign("new", goal.trim())}>{I.mail}<span>As one campaign</span></button>
           </div>
           <ol className="mz-how">
             <li>She picks who to write to</li>
@@ -457,6 +454,28 @@ function Stat({ label, v, d, fmt }: { label: string; v: string; d?: number | nul
 
 const CHG_L: Record<string, string> = { confirmed: "Confirmed", new: "New", revised: "Revised", dropped: "Dropped" };
 /* ---------- pieces ---------- */
+function Trend({ weeks }: { weeks: { to: number; sent: number; open: number }[] }) {
+  const W = 600, H = 120, n = weeks.length, max = Math.max(1, ...weeks.map((x) => x.sent));
+  const pts = weeks.map((x, k) => [n > 1 ? (k / (n - 1)) * W : W / 2, H - 8 - (x.sent / max) * (H - 24)] as const);
+  const line = pts.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const last = pts[pts.length - 1];
+  return (
+    <div className="mz-trend">
+      <div className="mz-trend-h"><em>E-mails per week</em><span>{`Peak ${fmtN(max)}`}</span></div>
+      <div className="mz-trend-c">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="mzTrendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1f7a57" stopOpacity="0.16" /><stop offset="1" stopColor="#1f7a57" stopOpacity="0" /></linearGradient></defs>
+          {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} className="mz-trend-g" />)}
+          <path d={`${line} L${W} ${H} L0 ${H} Z`} fill="url(#mzTrendFill)" />
+          <path d={line} className="mz-trend-l" />
+        </svg>
+        <i className="mz-trend-dot" style={{ left: `${(last[0] / W) * 100}%`, top: `${(last[1] / H) * 100}%` }} />
+        <div className="mz-trend-hit">{weeks.map((x, k) => <span key={k} title={`${fmtDay(new Date(x.to - 7 * 864e5).toISOString())}: ${fmtN(x.sent)} e-mails · ${pct(x.open, 0)} open`} />)}</div>
+      </div>
+      <div className="mz-trend-x"><span>{fmtDay(new Date(weeks[0].to - 7 * 864e5).toISOString())}</span><span>{fmtDay(new Date(weeks[n - 1].to).toISOString())}</span></div>
+    </div>
+  );
+}
 function Avatar({ busy }: { busy?: boolean }) {
   return (
     <span className={`ma-ava ${busy ? "is-busy" : ""}`} aria-hidden="true">

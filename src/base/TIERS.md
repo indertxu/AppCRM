@@ -226,6 +226,16 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-05 08:30 · Base · Marketing › Maya v3: calm design — white cards, one brand green, a real trend chart
+- files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (top, ask and next-outreach markup; new `Trend` SVG chart; weeks carry their date), MkAgent.css (the v1 and v2 `.mz-*` blocks replaced by one v3 block; the `.ma-*` base rules above it untouched); i18n en/es (+2).
+- Same order as v2 (how it's going → ask → your next outreach → the details), new look:
+  - no neon lime band and no dark card; everything is white cards with a 1px border and a soft shadow, one green (#17694b) for actions, good news and the chart; red only for drops and flops.
+  - How it's going: 4 big numbers split by hairlines with a green/red change pill, and an area chart of e-mails per week (12 weeks, hover a week for its numbers). What Maya runs: numbers row, series list, "Start your next outreach with Maya".
+  - Ask Maya is one slim line (input + send + 2 suggestions).
+  - Next outreach: white card with a green left rail, eyebrow, title, why, evidence, schedule as plain icon text, one solid green button; her other ideas as a list; the "Or something else?" panel in light grey with the 4 steps.
+  - The bar above: the state pill and "Study" button are white/translucent on the dark header (were lime). Maya's avatar is green here. Heatmap, role bars and winner badges in the same green.
+- No SQL, no server change. **PORT?** Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-05 07:40 · Base · Marketing › Maya v2: how it's going + your next outreach, full width
 - files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (layout v2; MoveCard, the dismiss and "see all" removed; new `Stat`), MkAgent.css (v2 block at the end: `.mz-top/.mz-pulse/.mz-maya/.mz-ask2/.mz-next/.mz-grid`; `.ma-tools` now carries the colour variables — the bar pill and "Study" button were unreadable because the bar sits outside `.ma`); i18n en/es (+38).
 - The page uses the full width and reads top to bottom:
