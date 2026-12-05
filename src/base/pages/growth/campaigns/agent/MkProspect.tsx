@@ -386,12 +386,20 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
       {/* the band: the plan, its numbers, and the one action */}
       <section className="gp-band" style={stag(0)}>
         <i className="gp-glow" aria-hidden="true" />
-        <div className="gp-id">
-          <button type="button" className="gp-back-b" onClick={onBack} aria-label="All searches" title="All searches">{I.back}</button>
-          <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
-          <span className={`gp-chip ${d.status === "active" ? "is-on" : ""}`}><i />{d.status === "active" ? `${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}</span>
-          {step === "people" && <button type="button" className="gp-edit" onClick={() => setStep("who")}>{I.search}<span>Change who to find</span></button>}
-          <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" /><span>Looking…</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
+        <div className="gp-id is-plan">
+          <div className="gp-id-top">
+            <button type="button" className="gp-back-b" onClick={onBack} aria-label="All searches" title="All searches">{I.back}</button>
+            <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Search name" />
+          </div>
+          <p className={`gp-meta ${d.status === "active" ? "is-on" : ""}`}>
+            <i />
+            <span>{d.status === "active" ? `${d.cadence === "daily" ? "Every day" : d.cadence === "weekly" ? "Every week" : "When you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}</span>
+            {lastRun && <span title={lastRun.error ?? undefined}>{lastRun.status === "running" ? "Running…" : lastRun.error ? `Last search ${fmtAgo(lastRun.started_at)} · failed` : `Last search ${fmtAgo(lastRun.started_at)} · ${fmtN(lastRun.looked)} seen · ${fmtN(lastRun.tier_a)} A`}</span>}
+          </p>
+          <div className="gp-id-act">
+            <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" /><span>Looking…</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
+            {step === "people" && <button type="button" className="gp-go is-glass" onClick={() => setStep("who")}><span>Change who to find</span><i>{I.people}</i></button>}
+          </div>
         </div>
         <div className="gp-kpis">
           <Kpi i={1} label="Seen" v={counts.all ?? 0} sub={lastRun ? `${fmtN(lastRun.looked)} last run` : "no run yet"} />
@@ -520,14 +528,6 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
               <i>{I.people}</i>
               <span><b>{counts.all ? "Nobody here" : "No people yet"}</b><em>{counts.all ? "Try another tab." : "“Find people now” looks in Lusha's database without spending credits."}</em></span>
               {!counts.all && <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}><span>Find people now · free</span><i>{I.search}</i></button>}
-            </div>
-          )}
-          {runs.length > 0 && (
-            <div className="gp-runs">
-              <small>{I.loop}Last runs</small>
-              {runs.slice(0, 4).map((r) => (
-                <span key={r.id} className={`is-${r.status}`} title={r.error ?? undefined}><b>{fmtAgo(r.started_at)}</b>{r.status === "running" ? "Running…" : r.error ? "failed" : `${fmtN(r.looked)} seen · ${fmtN(r.fresh)} new · ${fmtN(r.tier_a)} A${r.revealed ? ` · ${fmtN(r.revealed)} revealed` : ""}`}</span>
-              ))}
             </div>
           )}
         </section>

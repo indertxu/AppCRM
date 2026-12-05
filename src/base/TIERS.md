@@ -230,6 +230,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 02:45 · Base · Find people: a search's band in three tidy rows, the list down to the bottom
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx, MkGrow.css; i18n en/es (+7).
+- The band's left side was a jumble of pills of different sizes; now three rows: ← (40px) + the name (40px field, its own padding — typing no longer slides under the back button) · one line of text: state · next run · last search (seen, A) · two 44px pills side by side: "Find people now · free" (lime) and "Change who to find" (glass, only on People).
+- "Last runs" chips under the list are gone (the last search is in the band's line); the list card goes down to 16px from the bottom with a small shadow that isn't cut.
+- Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-06 02:20 · Base · Find people: an overview of all searches, equal raised number tiles, shadows not cut
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`Overview` — all the plans; `tilt()`; PlanView gets a back button, the bar's plan picker goes), MkGrow.css; i18n en/es (+13).
 - Find people now opens on **Your searches**: the green band with the totals of every search (seen, A, B, credits this month, imported) and a card per search — name, state (every day / week / paused / not on), roles and countries, Seen · Best · Good · Imported, the month's credits, last run — plus a "New search" card. A card opens the search; its band has ← back to all searches. "Plan" is called "search" in the UI.
