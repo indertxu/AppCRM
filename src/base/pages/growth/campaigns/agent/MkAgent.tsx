@@ -12,7 +12,7 @@
      · you can ASK her anything (mk_agent "ask").
    The name lives in AGENT below — change it there.
    ===================================================================== */
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import { analyze, historyForAi, flopScore, pct, pp, DOW, DOW_LONG, BANDS, type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type Insights } from "./brainEngine";
@@ -67,7 +67,6 @@ const I = {
   chat: P(<path d="M4 5h16v11H9l-5 4z" />),
 };
 const fmtN = (n: number) => Math.round(n).toLocaleString("en-GB");
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
 const DISMISS_KEY = "maya-dismissed";
 const slotTime = (band: number) => ["07:30", "09:00", "11:00", "12:30", "15:30", "17:30", "20:30"][band] ?? "09:30";
@@ -254,55 +253,63 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
     </div>
   );
 
-  if (!loaded) return <div className="mkx-page ma"><div className="ma-wait"><Avatar busy /><span>{AGENT.name} is reading your marketing…</span></div></div>;
+  if (!loaded) return <div className="mkx-page ma mv"><div className="ma-wait"><Avatar busy /><span>{AGENT.name} is reading your marketing…</span></div></div>;
 
   const winners = [...an.cms].sort((a, b) => b.idx - a.idx).slice(0, 3);
   const flops = [...an.cms].sort((a, b) => flopScore(a) - flopScore(b)).slice(0, 3);
   const heads = study?.headline || (an.ok
     ? `I measured ${an.cms.length} campaigns and ${fmtN(delivered)} e-mails: ${pct(an.avg.open, 0)} open, ${pct(an.avg.reply)} reply.${an.best ? ` Your best moment is ${DOW_LONG[an.best.dow]} ${BANDS[an.best.band].label}.` : ""}`
     : "There isn't much sent yet to learn from — let's start a series and I'll learn as it goes.");
+  /* the last 12 weeks, from the campaigns' own numbers */
+  const WEEK = 7 * 864e5, now = Date.now();
+  const weeks = Array.from({ length: 12 }, (_, k) => {
+    const to = now - (11 - k) * WEEK, from = to - WEEK;
+    let sent = 0, opened = 0, replied = 0;
+    w.campaigns.forEach((c) => { const t = c.started_at ? Date.parse(c.started_at) : NaN; if (!(t >= from && t < to)) return; const g = w.agg.get(c.id); if (g) { sent += g.sent; opened += g.opened; replied += g.replied; } });
+    return { sent, open: sent ? opened / sent : 0 };
+  });
+  /* month by month (up to 12), for the big chart */
+  const months = (() => {
+    const by = new Map<string, { deliv: number; opened: number; replied: number }>();
+    an.cms.forEach((m) => { const k = String(m.date).slice(0, 7); const x = by.get(k) ?? { deliv: 0, opened: 0, replied: 0 }; x.deliv += m.deliv; x.opened += m.open * m.deliv; x.replied += m.reply * m.deliv; by.set(k, x); });
+    const keys = [...by.keys()].sort().slice(-12);
+    return keys.map((k) => { const x = by.get(k)!; return { k, sent: x.deliv, open: x.deliv ? x.opened / x.deliv : 0, reply: x.deliv ? x.replied / x.deliv : 0 }; });
+  })();
+  const learnedWins = (study?.wins?.length ? study.wins : goodD.map((d) => ({ title: d.label, detail: `${pp(d.dOpen)} opens, ${pp(d.dReply)} replies`, evidence: `${d.n} campaigns · ${fmtN(d.people)} e-mails` }))).slice(0, 3);
+  const learnedFlops = [...(study?.flops?.length ? study.flops : badD.map((d) => ({ title: d.label, detail: `${pp(d.dOpen)} opens, ${pp(d.dReply)} replies`, evidence: `${d.n} campaigns · ${fmtN(d.people)} e-mails` }))), ...(study?.watch ?? []).map((x) => ({ title: "Watch", detail: x }))].slice(0, 3);
+  const top = moves[0], rest = moves.slice(1, allMoves ? 6 : 3);
 
   return (
-    <div className="mkx-page ma">
+    <div className="mkx-page ma mv">
       {w.bar && createPortal(tools, w.bar)}
 
-      {/* 1 · her desk (who she is, what she sees, ask her) | the four numbers */}
-      <section className="ma-row ma-r1">
-        <div className="ma-card ma-desk" style={stag(0)}>
-          <div className="ma-desk-top">
+      {/* ── 1 · the black band: Maya and your four numbers ── */}
+      <section className="mv-hero" style={stag(0)}>
+        <i className="mv-glow" aria-hidden="true" /><i className="mv-glow is-2" aria-hidden="true" />
+        <div className="mv-me">
+          <div className="mv-me-top">
             <Avatar busy={!!busy} />
-            <div className="ma-desk-x">
-              <span className="ma-me-n"><b>{AGENT.name}</b><em>{AGENT.role} · works 24/7</em></span>
-              <div className="ma-say">
-                <small>{hello()}{w.me.company ? `, ${w.me.company}` : ""}</small>
-                <p>{heads}</p>
-              </div>
-              <span className="ma-mem">
-                {note ? <>{I.check}{`Study v${note.version} · ${fmtDay(note.created_at)}`}{since.length ? <b>{` · ${since.length} new since`}</b> : " · up to date"}</> : <>{I.eye}From your numbers{aiOn ? " — not studied with the AI yet" : ""}</>}
-              </span>
-            </div>
+            <div><b>{AGENT.name}</b><em>{hello()}{w.me.company ? `, ${w.me.company}` : ""}</em></div>
+            <span className="mv-chip">{note ? <>{I.check}{`Study v${note.version}`}{since.length ? <u>{`+${since.length}`}</u> : null}</> : <>{I.eye}From your numbers</>}</span>
           </div>
-          {(aiOn === false || err) && <p className={`ma-off ${err ? "is-err" : ""}`}>{I.warn}<span>{err ?? "My AI is off for your company (Superadmin › AI) — until then I work from the numbers alone."}</span></p>}
-          <div className="ma-ask-in">
-            <span className="ma-ask-ava">{I.chat}</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask ${AGENT.name} — “What should I send CFOs in Portugal this month?”`}
+          <p className="mv-say" title={heads}>{heads}</p>
+          <div className="mv-ask">
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask ${AGENT.name} anything…`}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void doAsk(); } }} disabled={aiOn === false} />
-            <button type="button" className="ma-btn is-go" onClick={() => void doAsk()} disabled={!q.trim() || !!busy || aiOn === false}>{I.send}<span>Ask</span></button>
+            <button type="button" onClick={() => void doAsk()} disabled={!q.trim() || !!busy || aiOn === false} aria-label="Ask">{I.send}</button>
           </div>
-          <div className="ma-chips">
-            {["Plan my next month of e-mail", "Who should I write to more?", "Why do some campaigns flop?"].map((x) => <button key={x} type="button" onClick={() => void doAsk(x)} disabled={!!busy || aiOn === false}>{x}</button>)}
-          </div>
+          {(aiOn === false || err) && <p className="mv-off">{I.warn}<span>{err ?? "My AI is off for your company (Superadmin › AI)."}</span></p>}
         </div>
-        <div className="ma-kpis4">
-          <Kpi i={1} ico={I.mail} label="E-mails delivered" v={fmtN(delivered)} sub={`${an.cms.length} campaigns`} />
-          <Kpi i={2} ico={I.eye} label="Open rate" v={pct(an.avg.open)} sub={`click ${pct(an.avg.click)}`} />
-          <Kpi i={3} ico={I.chat} label="Reply rate" v={pct(an.avg.reply)} sub="per delivered e-mail" />
-          <Kpi i={4} ico={I.form} label="Form answers" v={fmtN(answers)} sub={seriesAnswers ? `${fmtN(seriesAnswers)} from series` : `${w.forms.length} forms`} lime />
+        <div className="mv-tiles">
+          <Tile i={1} label="E-mails delivered" value={delivered} fmt={fmtN} foot={`${an.cms.length} campaigns`}><Bars xs={weeks.map((x) => x.sent)} /></Tile>
+          <Tile i={2} label="Open rate" value={an.avg.open} fmt={(v) => pct(v)} foot={`click ${pct(an.avg.click)}`}><Ring v={an.avg.open} /></Tile>
+          <Tile i={3} label="Reply rate" value={an.avg.reply} fmt={(v) => pct(v)} foot="per delivered e-mail"><Ring v={Math.min(1, an.avg.reply * 8)} small /></Tile>
+          <Tile i={4} label="Form answers" value={answers} fmt={fmtN} foot={seriesAnswers ? `${fmtN(seriesAnswers)} from series` : `${w.forms.length} forms`} lime><span className="mv-tile-ico">{I.form}</span></Tile>
         </div>
       </section>
 
       {thread.length > 0 && (
-        <section className="ma-card ma-thread" style={stag(1)}>
+        <section className="mv-card mv-thread" style={stag(1)}>
           {thread.slice(-3).map((t, i) => (
             <div key={i} className="ma-turn">
               <p className="ma-q">{t.q}</p>
@@ -316,83 +323,197 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
               )}
             </div>
           ))}
-          <button type="button" className="ma-link is-end" onClick={() => setThread([])}>Close</button>
+          <button type="button" className="mv-round" onClick={() => setThread([])} aria-label="Close">{I.x}</button>
         </section>
       )}
 
-      {/* 2 · what she would do — one row, same height */}
-      <section className="ma-sec" style={stag(2)}>
-        <header className="ma-h">
-          <b>What I'd do next</b><em>{study ? "From my study and your numbers" : "From your numbers — study them with me for more"}</em>
-          <span className="ma-grow" />
-          {moves.length > 3 && <button type="button" className="ma-link" onClick={() => setAllMoves((x) => !x)}>{allMoves ? "Fewer" : `${moves.length - 3} more idea${moves.length - 3 === 1 ? "" : "s"}`}{I.arrow}</button>}
-        </header>
-        {moves.length ? (
-          <div className="ma-moves" style={{ ["--n" as string]: Math.min(3, moves.length) } as CSSProperties}>
-            {(allMoves ? moves : moves.slice(0, 3)).map((m, i) => <MoveCard key={m.key} m={m} i={i} lists={w.lists} onDo={() => act(m)} onHide={() => hide(m.key)} />)}
+      {/* ── 2 · how it goes (chart) | what to do next ── */}
+      <div className="mv-row mv-r2">
+        <section className="mv-card mv-chart" style={stag(2)}>
+          <Chart months={months} avg={an.avg} />
+        </section>
+        <section className="mv-card mv-next" style={stag(3)}>
+          <header className="mv-h"><b>Next moves</b>
+            {moves.length > 3 && <button type="button" className="mv-pill" onClick={() => setAllMoves((x) => !x)}>{allMoves ? "Fewer" : `+${moves.length - 3}`}</button>}
+            <span className="mv-grow" />
+          </header>
+          {top ? (
+            <article className={`mv-lime is-${top.kind}`} title={`${top.why}${top.evidence ? `\n${top.evidence}` : ""}`}>
+              <span className="mv-lime-ico">{kindIco(top.kind)}</span>
+              <button type="button" className="mv-close" onClick={() => hide(top.key)} aria-label="Not now">{I.x}</button>
+              <em>{KIND_L[top.kind]}{top.by === "ai" ? ` · ${AGENT.name}` : ""}</em>
+              <b>{top.title}</b>
+              {top.evidence && <small>{top.evidence}</small>}
+              <button type="button" className="mv-go" onClick={() => act(top)}><span>{top.kind === "series" ? "Set it up" : top.kind === "campaign" ? "Write it" : "Fix it"}</span><i>{I.up}</i></button>
+            </article>
+          ) : <p className="mv-empty">Nothing pressing — your series are running.</p>}
+          <div className="mv-moves">
+            {rest.map((m, i) => (
+              <button key={m.key} type="button" className="mv-move" style={stag(i)} onClick={() => act(m)} title={`${m.why}${m.evidence ? `\n${m.evidence}` : ""}`}>
+                <i>{kindIco(m.kind)}</i><span><b>{m.title}</b><em>{KIND_L[m.kind]}</em></span><u className={`is-${m.impact}`} /><s>{I.up}</s>
+              </button>
+            ))}
           </div>
-        ) : <p className="ma-empty">Nothing pressing — your series are running. I'll tell you when something changes.</p>}
-      </section>
+        </section>
+      </div>
 
-      {/* 3 · what she learned + when to send — three equal cards */}
-      <section className="ma-row ma-r3" style={stag(3)}>
-        <Card cls="is-good" ico={I.up} title="What's working" sub={study ? "My study" : "Measured"}>
-          <Lines items={(study?.wins?.length ? study.wins : goodD.map((d) => ({ title: d.label, detail: `${pp(d.dOpen)} opens, ${pp(d.dReply)} replies`, evidence: `${d.n} campaigns · ${fmtN(d.people)} e-mails` }))).slice(0, 3)} empty="Not enough campaigns yet to tell." tone="good" />
-        </Card>
-        <Card cls="is-bad" ico={I.down} title="What's not" sub={study?.watch?.length ? `${study.watch.length} to watch` : study ? "My study" : "Measured"}>
-          <Lines items={[...(study?.flops?.length ? study.flops : badD.map((d) => ({ title: d.label, detail: `${pp(d.dOpen)} opens, ${pp(d.dReply)} replies`, evidence: `${d.n} campaigns · ${fmtN(d.people)} e-mails` }))), ...(study?.watch ?? []).map((x) => ({ title: "Watch", detail: x }))].slice(0, 3)} empty="Nothing clearly hurting your e-mails." tone="bad" />
-        </Card>
-        <Card ico={I.clock} title="Best moment" sub="Opens by day and time (Madrid)">
+      {/* ── 3 · what she runs | best moment | who answers ── */}
+      <div className="mv-row mv-r3">
+        <section className="mv-card mv-team" style={stag(4)}>
+          <header className="mv-h"><b>What I'm doing for you</b><span className="mv-grow" /><button type="button" className="mv-round" onClick={() => w.go("series")} aria-label="Automatic series">{I.up}</button></header>
+          <button type="button" className="mv-run is-dark" onClick={() => w.go("series")}>
+            <i>{I.loop}</i><span><b>Automatic series</b><em>{active.length ? (Number.isFinite(nextSend) ? `next ${fmtSend(nextSend)}` : "on") : "none on"}</em></span><strong><Count v={active.length} /></strong>
+          </button>
+          <button type="button" className="mv-run is-lime" onClick={() => w.go("prospect")}>
+            <i>{I.people}</i><span><b>Find people</b><em>{team ? (team.on ? `${fmtN(team.imported)} imported this month` : team.plans ? "Set up · not on" : "Not set up yet") : "…"}</em></span><strong><Count v={team?.found ?? 0} /></strong>
+          </button>
+          <button type="button" className="mv-run" onClick={() => w.go("inbound")}>
+            <i>{I.form}</i><span><b>Inbound leads</b><em>last 30 days</em></span><strong><Count v={team?.leads ?? 0} /></strong>
+          </button>
+        </section>
+        <section className="mv-card" style={stag(5)}>
+          <header className="mv-h"><b>Best moment</b><span className="mv-grow" />{an.best && <span className="mv-tag is-dark">{`${DOW[an.best.dow]} ${BANDS[an.best.band].label} · ${pct(an.best.open, 0)}`}</span>}</header>
           <Heat an={an} />
-        </Card>
-      </section>
-
-      {/* 4 · who, which, and what she runs — three equal cards */}
-      <section className="ma-row ma-r3" style={stag(4)}>
-        <Card ico={I.people} title="Who answers" sub="By role · the line is your average">
+        </section>
+        <section className="mv-card" style={stag(6)}>
+          <header className="mv-h"><b>Who answers</b><span className="mv-grow" /><span className="mv-tag">{`avg ${pct(an.avg.open, 0)}`}</span></header>
           <Who an={an} />
-        </Card>
-        <Card ico={I.trophy} title="Winners and flops" sub="Engagement index · 100 = average">
-          {an.cms.length ? (
-            <div className="ma-wf">
-              {winners.map((m) => <button key={m.c.id} type="button" className="is-win" onClick={() => w.openCampaign(m.c.id)}><b>{m.idx}</b><span><i>{m.c.name}</i><em>{pct(m.open, 0)} open · {pct(m.reply)} reply</em></span></button>)}
-              {flops.map((m) => <button key={m.c.id} type="button" className="is-flop" onClick={() => w.openCampaign(m.c.id)}><b>{m.idx}</b><span><i>{m.c.name}</i><em>{m.flags.find((f) => f.tone === "bad")?.label ?? `${pct(m.open, 0)} open`}</em></span></button>)}
-            </div>
-          ) : <p className="ma-empty">No campaigns sent yet.</p>}
-        </Card>
-        <Card cls="is-team" ico={I.spark} title="What I'm doing for you" sub="By myself, every day">
-          <div className="ma-team">
-            <button type="button" onClick={() => w.go("series")}>
-              <i>{I.loop}</i><span><b>Automatic series</b><em>{active.length ? `${active.length} on · next ${Number.isFinite(nextSend) ? fmtSend(nextSend) : "—"}` : series.length ? `${series.length} set up · none on` : "None yet — pick an idea above"}</em></span><u>{active.length}</u>
-            </button>
-            <button type="button" onClick={() => w.go("prospect")}>
-              <i>{I.people}</i><span><b>Find people</b><em>{team ? (team.on ? `On · ${fmtN(team.imported)} imported this month` : team.plans ? "Set up · not on" : "Not set up yet") : "…"}</em></span><u>{team ? fmtN(team.found) : "—"}</u>
-            </button>
-            <button type="button" onClick={() => w.go("inbound")}>
-              <i>{I.form}</i><span><b>Inbound leads</b><em>{team ? `${fmtN(team.leads)} answers in 30 days` : "…"}</em></span><u>{team ? fmtN(team.leads) : "—"}</u>
-            </button>
+        </section>
+      </div>
+
+      {/* ── 4 · what she learned | winners and flops ── */}
+      <div className="mv-row mv-r4">
+        <section className="mv-card mv-learn" style={stag(7)}>
+          <header className="mv-h"><b>What I've learned</b><span className="mv-grow" /><span className="mv-tag">{study ? `v${note!.version}` : "measured"}</span></header>
+          <div className="mv-learn-2">
+            <Learned items={learnedWins} tone="good" title="Working" empty="Not enough campaigns yet to tell." />
+            <Learned items={learnedFlops} tone="bad" title="Not working" empty="Nothing clearly hurting your e-mails." />
           </div>
-        </Card>
-      </section>
+        </section>
+        <section className="mv-card mv-wf" style={stag(8)}>
+          <header className="mv-h"><b>Winners and flops</b><span className="mv-grow" /><span className="mv-tag">100 = avg</span></header>
+          {an.cms.length ? (
+            <div className="mv-wf-2">
+              <div>{winners.map((m, i) => <Camp key={m.c.id} i={i} win idx={m.idx} name={m.c.name} sub={`${pct(m.open, 0)} open · ${pct(m.reply)} reply`} onClick={() => w.openCampaign(m.c.id)} />)}</div>
+              <div>{flops.map((m, i) => <Camp key={m.c.id} i={i} idx={m.idx} name={m.c.name} sub={m.flags.find((f) => f.tone === "bad")?.label ?? `${pct(m.open, 0)} open`} onClick={() => w.openCampaign(m.c.id)} />)}</div>
+            </div>
+          ) : <p className="mv-empty">No campaigns sent yet.</p>}
+        </section>
+      </div>
     </div>
   );
 }
 
 /* ---------- pieces ---------- */
-function Card({ cls = "", ico, title, sub, children }: { cls?: string; ico: ReactNode; title: string; sub: string; children: ReactNode }) {
+/** a number that counts up when it appears */
+function Count({ v, fmt = (x: number) => fmtN(x) }: { v: number; fmt?: (x: number) => string }) {
+  const [x, setX] = useState(0);
+  useEffect(() => {
+    if (!Number.isFinite(v)) return;
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { setX(v); return; }
+    let raf = 0; const t0 = performance.now(), D = 900;
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / D); setX(v * (1 - Math.pow(1 - k, 3))); if (k < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [v]);
+  return <>{fmt(x)}</>;
+}
+function Tile({ i, label, value, fmt, foot, lime, children }: { i: number; label: string; value: number; fmt: (x: number) => string; foot: string; lime?: boolean; children?: ReactNode }) {
   return (
-    <section className={`ma-card ma-box ${cls}`}>
-      <header className="ma-ch"><i>{ico}</i><span><b>{title}</b><em>{sub}</em></span></header>
-      <div className="ma-box-b">{children}</div>
-    </section>
+    <div className={`mv-tile ${lime ? "is-lime" : ""}`} style={stag(i)}>
+      <span className="mv-tile-l">{label}</span>
+      <b><Count v={value} fmt={fmt} /></b>
+      <em>{foot}</em>
+      <div className="mv-tile-v">{children}</div>
+    </div>
   );
 }
-function Lines({ items, empty, tone }: { items: { title: string; detail: string; evidence?: string }[]; empty: string; tone: "good" | "bad" }) {
-  if (!items.length) return <p className="ma-empty">{empty}</p>;
+function Bars({ xs }: { xs: number[] }) {
+  const max = Math.max(1, ...xs);
+  return <span className="mv-bars">{xs.map((x, k) => <i key={k} style={{ ["--h" as string]: `${Math.max(10, (x / max) * 100)}%`, ["--i" as string]: k } as CSSProperties} className={k === xs.length - 1 ? "is-last" : ""} />)}</span>;
+}
+function Ring({ v, small }: { v: number; small?: boolean }) {
+  const r = 22, c = 2 * Math.PI * r, k = Math.max(0, Math.min(1, v));
   return (
-    <ul className={`ma-lines is-${tone}`}>
-      {items.map((x, i) => <li key={i} style={stag(i)}><i /><span><b>{x.title}</b><em>{x.detail}</em>{x.evidence && <small>{x.evidence}</small>}</span></li>)}
-    </ul>
+    <svg className={`mv-ring ${small ? "is-small" : ""}`} viewBox="0 0 56 56" aria-hidden="true">
+      <circle cx="28" cy="28" r={r} className="mv-ring-bg" />
+      <circle cx="28" cy="28" r={r} className="mv-ring-fg" style={{ strokeDasharray: c, ["--off" as string]: c * (1 - k), ["--c" as string]: c } as CSSProperties} />
+    </svg>
+  );
+}
+type Metric = "sent" | "open" | "reply";
+function Chart({ months, avg }: { months: { k: string; sent: number; open: number; reply: number }[]; avg: { open: number; reply: number } }) {
+  const [m, setM] = useState<Metric>("open");
+  const [hover, setHover] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 640, h: 220 });
+  useEffect(() => {
+    const el = box.current; if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => { const r = e.contentRect; if (r.width > 0 && r.height > 0) setSize({ w: Math.round(r.width), h: Math.round(r.height) }); });
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const W = size.w, H = size.h, n = months.length;
+  const vals = months.map((x) => x[m]);
+  const max = Math.max(...vals, m === "open" ? avg.open : m === "reply" ? avg.reply : 0, 0.0001) * 1.15;
+  const X = (k: number) => (n > 1 ? 24 + (k / (n - 1)) * (W - 48) : W / 2);
+  const Y = (v: number) => H - 10 - (v / max) * (H - 78);
+  const pts = vals.map((v, k) => [X(k), Y(v)] as const);
+  const path = pts.reduce((s, [x, y], k) => {
+    if (!k) return `M${x} ${y}`;
+    const [x0, y0] = pts[k - 1], cx = (x0 + x) / 2;
+    return `${s} C${cx} ${y0} ${cx} ${y} ${x} ${y}`;
+  }, "");
+  const peak = vals.indexOf(Math.max(...vals));
+  const at = hover ?? peak;
+  const fmt = (v: number) => (m === "sent" ? fmtN(v) : pct(v));
+  const label = (k: string) => new Date(`${k}-15`).toLocaleDateString("en-GB", { month: "short" });
+  const avgV = m === "open" ? avg.open : m === "reply" ? avg.reply : null;
+  if (!n) return <><header className="mv-h"><b>How your e-mails go</b></header><p className="mv-empty">No campaigns sent yet.</p></>;
+  return (
+    <>
+      <header className="mv-h">
+        <b>How your e-mails go</b><span className="mv-grow" />
+        <div className="mv-seg" role="tablist">
+          {(["open", "reply", "sent"] as Metric[]).map((k) => <button key={k} type="button" role="tab" aria-selected={m === k} className={m === k ? "is-on" : ""} onClick={() => setM(k)}>{k === "open" ? "Opens" : k === "reply" ? "Replies" : "E-mails"}</button>)}
+        </div>
+      </header>
+      <div className="mv-plot" ref={box} onMouseLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" key={m}>
+          <defs><linearGradient id="mvFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#c6ec2e" stopOpacity="0.35" /><stop offset="1" stopColor="#c6ec2e" stopOpacity="0" /></linearGradient></defs>
+          {avgV != null && <line x1="0" x2={W} y1={Y(avgV)} y2={Y(avgV)} className="mv-plot-avg" />}
+          <path d={`${path} L${X(n - 1)} ${H} L${X(0)} ${H} Z`} fill="url(#mvFill)" className="mv-plot-area" />
+          <path d={path} className="mv-plot-line" pathLength={1} />
+          {n > 0 && <line x1={X(at)} x2={X(at)} y1={Y(vals[at])} y2={H} className="mv-plot-drop" />}
+        </svg>
+        {n > 0 && (
+          <span className="mv-plot-pt" style={{ left: `${(X(at) / W) * 100}%`, top: `${(Y(vals[at]) / H) * 100}%` }}>
+            <i /><b>{fmt(vals[at])}</b>
+          </span>
+        )}
+        <div className="mv-plot-hit">{months.map((x, k) => <span key={x.k} onMouseEnter={() => setHover(k)} />)}</div>
+      </div>
+      <div className="mv-x">{months.map((x, k) => <span key={x.k} className={k === at ? "is-on" : ""} style={{ left: `${(X(k) / W) * 100}%` }} onMouseEnter={() => setHover(k)}>{label(x.k)}</span>)}</div>
+    </>
+  );
+}
+function Learned({ items, tone, title, empty }: { items: { title: string; detail: string; evidence?: string }[]; tone: "good" | "bad"; title: string; empty: string }) {
+  return (
+    <div className={`mv-learned is-${tone}`}>
+      <small><i>{tone === "good" ? I.up : I.down}</i>{title}</small>
+      {items.length ? items.map((x, i) => (
+        <div key={i} className="mv-learned-r" style={stag(i)} title={`${x.detail}${x.evidence ? `\n${x.evidence}` : ""}`}>
+          <b>{x.title}</b><span>{x.detail}</span>
+        </div>
+      )) : <p className="mv-empty">{empty}</p>}
+    </div>
+  );
+}
+function Camp({ i, win, idx, name, sub, onClick }: { i: number; win?: boolean; idx: number; name: string; sub: string; onClick: () => void }) {
+  return (
+    <button type="button" className={`mv-camp ${win ? "is-win" : "is-flop"}`} style={stag(i)} onClick={onClick}>
+      <i>{idx}</i><span><b>{name}</b><em>{sub}</em></span><s>{win ? I.up : I.down}</s>
+    </button>
   );
 }
 function Avatar({ busy }: { busy?: boolean }) {
@@ -404,76 +525,42 @@ function Avatar({ busy }: { busy?: boolean }) {
     </span>
   );
 }
-function Kpi({ i, ico, label, v, sub, lime }: { i: number; ico: ReactNode; label: string; v: string; sub: string; lime?: boolean }) {
-  return <div className={`ma-kpi ${lime ? "is-lime" : ""}`} style={stag(i)}><span>{ico}{label}</span><b>{v}</b><em>{sub}</em></div>;
-}
 const kindIco = (k: Move["kind"]) => (k === "series" ? I.loop : k === "campaign" ? I.mail : I.wrench);
 const KIND_L: Record<Move["kind"], string> = { series: "Automatic series", campaign: "One campaign", fix: "Fix" };
-function MoveCard({ m, i, lists, onDo, onHide }: { m: Move; i: number; lists: BList[]; onDo: () => void; onHide: () => void }) {
-  const s = m.series;
-  const sched = s ? scheduleText({ kind: "every", n: s.every, unit: s.unit, days: s.days, time: s.time }) : null;
-  const list = s?.list_id ? lists.find((l) => l.id === s.list_id)?.name : null;
-  return (
-    <article className={`ma-move is-${m.kind}`} style={stag(i)}>
-      <header>
-        <i className="ma-move-ico">{kindIco(m.kind)}</i>
-        <span><em>{KIND_L[m.kind]}{m.by === "ai" ? ` · ${AGENT.name}'s idea` : " · measured"}</em><b>{m.title}</b></span>
-        <span className={`ma-imp is-${m.impact}`}>{m.impact}</span>
-        <button type="button" className="ma-x" onClick={onHide} aria-label="Not now" title="Not now">{I.x}</button>
-      </header>
-      <p>{m.why}</p>
-      {m.evidence && <p className="ma-ev">{m.evidence}</p>}
-      {s && (
-        <div className="ma-move-tags">
-          <span>{I.clock}{sched}</span>
-          <span>{I.people}{list ?? "A new audience each time"} · ≤{s.max_per_send}</span>
-          {s.form && <span className="is-lime">{I.form}A form in every e-mail</span>}
-        </div>
-      )}
-      <footer>
-        <button type="button" className="ma-btn is-go" onClick={onDo}>
-          {m.kind === "series" ? <>{I.loop}<span>Set it up</span></> : m.kind === "campaign" ? <>{I.mail}<span>Write it</span></> : <>{I.arrow}<span>Go to {m.go === "series" ? "the series" : m.go ?? "it"}</span></>}
-        </button>
-        {m.kind === "series" && <em>You check it and switch it on</em>}
-      </footer>
-    </article>
-  );
-}
 function Heat({ an }: { an: Analysis }) {
   const cells = new Map(an.grid.map((g) => [`${g.dow}:${g.band}`, g]));
   const vals = an.grid.filter((g) => g.n >= 40).map((g) => g.open);
   const lo = Math.min(...vals, 1), hi = Math.max(...vals, 0);
-  if (!vals.length) return <p className="ma-empty">Not enough e-mails yet.</p>;
+  if (!vals.length) return <p className="mv-empty">Not enough e-mails yet.</p>;
   return (
-    <div className="ma-heat">
+    <div className="mv-heat">
       <span />{BANDS.map((b) => <em key={b.label}>{b.label.replace("Before ", "<").replace("After ", ">")}</em>)}
       {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-        <div key={d} className="ma-heat-r">
+        <div key={d} className="mv-heat-r">
           <em>{DOW[d]}</em>
           {BANDS.map((_, b) => {
             const g = cells.get(`${d}:${b}`);
             const ok = g && g.n >= 40;
             const k = ok ? (g!.open - lo) / Math.max(0.0001, hi - lo) : 0;
             const best = an.best && an.best.dow === d && an.best.band === b;
-            return <i key={b} className={`${ok ? "" : "is-none"} ${best ? "is-best" : ""}`} style={{ ["--k" as string]: k.toFixed(2) } as CSSProperties} title={ok ? `${DOW_LONG[d]} ${BANDS[b].label}: ${pct(g!.open, 0)} open · ${fmtN(g!.n)} e-mails` : "Too few e-mails"} />;
+            return <i key={b} className={`${ok ? "" : "is-none"} ${best ? "is-best" : ""}`} style={{ ["--k" as string]: k.toFixed(2), ["--d" as string]: d + b } as CSSProperties} title={ok ? `${DOW_LONG[d]} ${BANDS[b].label}: ${pct(g!.open, 0)} open · ${fmtN(g!.n)} e-mails` : "Too few e-mails"}>{best ? I.check : null}</i>;
           })}
         </div>
       ))}
-      {an.best && <p className="ma-heat-best">{I.check}Best: <b>{DOW_LONG[an.best.dow]} {BANDS[an.best.band].label}</b> · {pct(an.best.open, 0)} open</p>}
     </div>
   );
 }
 function Who({ an }: { an: Analysis }) {
   const rows = (an.segments.position ?? []).filter((x) => x.n >= 120).sort((a, b) => (b.open + 4 * b.reply) - (a.open + 4 * a.reply)).slice(0, 5);
-  if (!rows.length) return <p className="ma-empty">Fill in your contacts' roles to see who answers.</p>;
+  if (!rows.length) return <p className="mv-empty">Fill in your contacts' roles to see who answers.</p>;
   const max = Math.max(...rows.map((r) => r.open), an.avg.open, 0.01);
   return (
-    <div className="ma-who">
+    <div className="mv-who">
       {rows.map((r, i) => (
-        <div key={r.k} className="ma-who-r" style={stag(i)}>
-          <span><b>{r.k}</b><em>{fmtN(r.n)} e-mails · {pct(r.reply)} reply</em></span>
-          <i><u style={{ width: `${(r.open / max) * 100}%` }} /><s style={{ left: `${(an.avg.open / max) * 100}%` }} /></i>
-          <b className={r.open >= an.avg.open ? "is-up" : "is-down"}>{pct(r.open, 0)}</b>
+        <div key={r.k} className="mv-who-r" style={stag(i)} title={`${fmtN(r.n)} e-mails · ${pct(r.reply)} reply`}>
+          <i>{r.k.slice(0, 1).toUpperCase()}</i>
+          <span><b>{r.k}</b><u><s style={{ ["--w" as string]: `${(r.open / max) * 100}%` } as CSSProperties} /><s className="is-avg" style={{ left: `${(an.avg.open / max) * 100}%` }} /></u></span>
+          <strong className={r.open >= an.avg.open ? "is-up" : ""}>{pct(r.open, 0)}</strong>
         </div>
       ))}
     </div>

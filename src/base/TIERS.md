@@ -230,6 +230,17 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-05 23:20 · Base · Marketing › Maya v4: modern and clean — black band with glass tiles, real chart, lime accents, motion
+- files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (the page's layout and pieces: Tile, Count, Bars, Ring, Chart, Learned, Camp, Heat, Who; the data, the study, ask and moves logic unchanged), MkAgent.css (Enterprise's per-card rules replaced by one `.mv` block; the shared `.ma-*` base, avatar, thread and `.mkh-agent-ico` kept); i18n en/es (+13).
+- Asked by the user (too much text, not visual, no motion, not using the width), after lumin / glass-card references:
+  - ① black band with a slow lime glow: Maya, her headline (3 lines max, full text on hover), a glass "Ask Maya" pill | 4 glass tiles — e-mails (12-week bars), open rate and reply rate (animated rings), form answers (the lime tile). Numbers count up.
+  - ② "How your e-mails go": smooth month-by-month curve (Opens / Replies / E-mails switch), line draws in, lime bubble on the peak or the hovered month, month pills underneath | "Next moves": the first one as a big lime card with a black "Set it up ↗" button, the rest as rows; why and evidence on hover.
+  - ③ "What I'm doing for you" as black / lime / white rows (series, Find people, Inbound) · best moment as rounded lime tiles, the best one black with a check · who answers with animated bars.
+  - ④ what I've learned (working | not, one line each, detail on hover) · winners and flops in two columns with round index badges.
+  - Cards lift on hover, the tiles tilt in 3D, round ↗ buttons turn; all motion off with prefers-reduced-motion.
+- **PORT?** Base's Maya now differs from Enterprise's (`MkAgent.tsx/.css`); MkProspect / MkInbound / grow.ts / MkGrow.css are still the same as Enterprise's.
+- No SQL, no server change. Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-05 22:50 · Base · Marketing › the whole Maya from Enterprise: Find people, Inbound leads, Maya's rows landing (HANDOFF done)
 - Answers §8 "Enterprise → Base (2026-12-05): take the whole Maya into Base" — DONE.
 - files: src/base/pages/growth/campaigns/agent/{MkAgent.tsx, MkAgent.css} (replaced by Enterprise's working copy of 2026-12-05 20:40 — rows layout; Base's v3 look is gone), new {MkProspect.tsx, MkInbound.tsx, grow.ts, MkGrow.css}; brainEngine.ts and series/* unchanged (already identical to Enterprise's); MarketingHub.tsx; i18n en/es (+204).
