@@ -226,6 +226,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-05 07:40 · Base · Marketing › Maya v2: how it's going + your next outreach, full width
+- files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (layout v2; MoveCard, the dismiss and "see all" removed; new `Stat`), MkAgent.css (v2 block at the end: `.mz-top/.mz-pulse/.mz-maya/.mz-ask2/.mz-next/.mz-grid`; `.ma-tools` now carries the colour variables — the bar pill and "Study" button were unreadable because the bar sits outside `.ma`); i18n en/es (+38).
+- The page uses the full width and reads top to bottom:
+  - ① How it's going: dark card with Maya's headline, 4 numbers for the last 30 days with the change vs the 30 before (e-mails, open, reply, form answers) and 12 weekly bars · "What Maya is running" (series on, e-mails, opened, answers, up to 4 series with the next send, button "Start your next outreach with Maya" that scrolls down and focuses the box) · Ask Maya (a slim bar under ≤1500px).
+  - ② Your next outreach (lime band): her top series/campaign move with why + evidence + schedule tags and one big button "Start it with Maya" / "Write it with Maya"; her other ideas as chips; on the right "Or something else?" — write a goal and start it "As an automatic series" (opens the series editor with AI on, every 2 weeks on the best day/time, a form in each e-mail) or "As one campaign".
+  - ③ The details in a 4-column grid: what's working / what's not, best moment, who answers, winners and flops; "since my last study" chips.
+- No SQL, no server change. **PORT?** Enterprise's Maya keeps its own layout unless it wants this one.
+- Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-05 06:10 · Base · Marketing › Maya: cleaner page (Base differs from Enterprise from here)
 - files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (the page's layout, MoveCard; Kpi removed), MkAgent.css (new `.mz-*` block at the end; old `.ma-*` rules kept for the shared pieces); i18n en/es (+47).
 - Four numbered blocks, one header style (number tile, title, sub-line, hairline), cards in a row share their height:
