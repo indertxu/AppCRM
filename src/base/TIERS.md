@@ -230,6 +230,16 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 00:10 · Base · Marketing › Maya: opens fast, uses the header's width, clear icons, a readable bar
+- files: src/base/pages/growth/campaigns/agent/MkAgent.tsx, MkAgent.css; src/base/pages/growth/campaigns/MarketingHub.tsx.
+- Opens fast:
+  - MarketingHub: `coreReady` — Maya, Find people and Inbound show as soon as lists, campaigns and their numbers are in; the list members (~20,900 rows in Brazo, 21 pages) load after (`mkReady` as before for the other tabs). Opening those three tabs no longer pulls the whole CRM in at once (`startWorld` still runs right after).
+  - MkAgent: shows after the 3 light reads (templates, series, last study); `mk_insights` (≈1.7 s avg, up to 4 s in pg_stat_statements) and the AI status (edge function) fill in after; the last reads are kept in memory, so coming back to Maya is instant and refreshes behind.
+- Width: the page scrolls with no visible scrollbar and reaches 28px into the canvas margin (`.ma.mv { margin: 0 -28px; padding: 14px 28px }`, `.mkh-body.is-fixed:has(> .ma.mv) { overflow: visible }`), so cards line up with the header and no shadow is cut.
+- Icons: the "fix" icon is a real wrench now (was a shape nobody could read).
+- Bar (on the light canvas): the status pill was white text on white — now a white 44px pill with a green dot; "Study…" is the app's dark-green pill with a lime sparkle, like the actions launcher.
+- No SQL, no server change. Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-05 23:45 · Base · Marketing › Maya v5: the app's dark green instead of black, shadows that aren't cut, more relief and 3D
 - files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (`tilt()` on the page: the card under the pointer leans a little and a soft light follows it), MkAgent.css (the `.mv` block recoloured and deepened). No i18n change.
 - Asked by the user: black drifted from the app's look — use our dark green; shadows were cut straight; more relief, motion and 3D.

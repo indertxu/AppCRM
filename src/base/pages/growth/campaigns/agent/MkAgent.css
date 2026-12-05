@@ -127,7 +127,7 @@
   --r: 28px; --sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.06), 0 2px 4px rgba(7, 37, 25, 0.04), 0 14px 28px -14px rgba(7, 37, 25, 0.16), 0 30px 50px -30px rgba(7, 37, 25, 0.28);
   --sh2: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.09), 0 4px 8px rgba(7, 37, 25, 0.05), 0 22px 40px -16px rgba(7, 37, 25, 0.24), 0 44px 70px -34px rgba(7, 37, 25, 0.4);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  gap: 18px; padding: 14px 18px 48px; color: var(--t); font-feature-settings: "ss01", "cv11";
+  gap: 18px; color: var(--t); font-feature-settings: "ss01", "cv11";
 }
 .ma.mv > * { max-width: none; }
 .mv [style*="--i"] { animation: mv-rise 0.8s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
@@ -345,10 +345,22 @@
 .mv-camp.is-win > s { background: var(--lm-soft); color: #4a6200; }
 .mv-camp.is-flop > s { background: #ffe9e5; color: #b33a2c; }
 
-/* the bar above (outside .ma): black and lime */
-.ma-tools .ma-state { background: rgba(255, 255, 255, 0.1); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); font-weight: 500; }
-.ma-tools .ma-state i { background: #d8f34e; }
-.ma-tools .ma-btn.is-go { background: #d8f34e; color: #1c2400; font-weight: 600; box-shadow: 0 8px 18px -10px rgba(190, 230, 40, 0.9); }
+/* the bar above (outside .ma, on the light canvas): a white status pill and a dark-green "Study" pill, 44px like the rest of the bar */
+.ma-tools { gap: 10px; }
+.ma-tools .ma-state { height: 44px; padding: 0 16px; gap: 9px; border-radius: 999px; background: #fff; color: #101a15; font-size: 13px; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16, 26, 21, 0.04), 0 10px 30px -18px rgba(16, 26, 21, 0.18); }
+.ma-tools .ma-state i { width: 8px; height: 8px; background: #12a374; box-shadow: 0 0 0 4px rgba(18, 163, 116, 0.15); animation: none; }
+.ma-tools .ma-state.is-busy i { background: #e9972f; box-shadow: 0 0 0 4px rgba(233, 151, 47, 0.18); animation: ma-spin 1s linear infinite; border-radius: 2px; }
+.ma-tools .ma-btn.is-go { height: 44px; padding: 0 18px 0 14px; gap: 9px; border-radius: 999px; background: linear-gradient(140deg, #0f5039 0%, #0a3527 55%, #072419 100%); color: #fff; font-weight: 600; font-size: 13.5px;
+  box-shadow: 0 12px 26px -16px rgba(4, 40, 27, 0.9); }
+.ma-tools .ma-btn.is-go svg { width: 16px; height: 16px; color: #d6f46c; }
+.ma-tools .ma-btn.is-go:hover:not(:disabled) { box-shadow: 0 16px 30px -14px rgba(4, 40, 27, 0.95), 0 0 0 2px #d6f46c; }
+.ma-tools .ma-btn.is-go:disabled { opacity: 0.5; }
+
+/* the page uses the header's width: it scrolls without a bar, and reaches into the canvas' margin so no shadow is cut */
+.mkh-body.is-fixed:has(> .ma.mv) { overflow: visible; }
+.ma.mv { margin: 0 -28px; padding: 14px 28px 48px; scrollbar-width: none; }
+.ma.mv::-webkit-scrollbar { display: none; }
 
 @media (max-width: 1400px) {
   .mv-hero { grid-template-columns: minmax(0, 1fr); }

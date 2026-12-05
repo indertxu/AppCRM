@@ -55,7 +55,7 @@ const I = {
   spark: P(<><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>),
   loop: P(<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />),
   mail: P(<><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" /></>),
-  wrench: P(<path d="M14.5 6.5a4 4 0 0 0 5 5L13 18a2.1 2.1 0 0 1-3-3zM14.5 6.5 17 4l3 3-2.5 2.5" />),
+  wrench: P(<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" />),
   form: P(<><rect x="5" y="3.5" width="14" height="17" rx="2.5" /><path d="M9 8h6M9 12h6M9 16h3" /></>),
   clock: P(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
   people: P(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><path d="M16 4.8a3 3 0 0 1 0 6M18 14.8c1.9.7 3 2.4 3 5.2" /></>),
@@ -125,39 +125,41 @@ function measuredMoves(an: Analysis, ins: Insights | null, series: SeriesLite[],
 }
 
 /* ================================================================== the page */
+/** the last reads, so coming back to Maya shows at once (and refreshes behind) */
+const MEM: { tpls?: BTpl[]; ins?: Insights | null; series?: SeriesLite[]; note?: Note | null; aiOn?: boolean | null; team?: { plans: number; on: number; found: number; imported: number; leads: number } | null } = {};
 export default function MkAgent({ w }: { w: AgentWorld }) {
-  const [tpls, setTpls] = useState<BTpl[]>([]);
-  const [ins, setIns] = useState<Insights | null>(null);
-  const [series, setSeries] = useState<SeriesLite[]>([]);
-  const [note, setNote] = useState<Note | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [aiOn, setAiOn] = useState<boolean | null>(null);
+  const [tpls, setTpls] = useState<BTpl[]>(MEM.tpls ?? []);
+  const [ins, setIns] = useState<Insights | null>(MEM.ins ?? null);
+  const [series, setSeries] = useState<SeriesLite[]>(MEM.series ?? []);
+  const [note, setNote] = useState<Note | null>(MEM.note ?? null);
+  const [loaded, setLoaded] = useState(!!MEM.series);
+  const [aiOn, setAiOn] = useState<boolean | null>(MEM.aiOn ?? null);
   const [busy, setBusy] = useState<"study" | "ask" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [thread, setThread] = useState<Turn[]>([]);
   const [allMoves, setAllMoves] = useState(false);
-  const [team, setTeam] = useState<{ plans: number; on: number; found: number; imported: number; leads: number } | null>(null);
+  const [team, setTeam] = useState<{ plans: number; on: number; found: number; imported: number; leads: number } | null>(MEM.team ?? null);
   const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(DISMISS_KEY) ?? "[]"); } catch { return []; } });
   const hide = (k: string) => { const xs = [...hidden, k]; setHidden(xs); try { localStorage.setItem(DISMISS_KEY, JSON.stringify(xs.slice(-60))); } catch { /* private mode */ } };
 
   useEffect(() => {
     let live = true;
+    // the light reads first — the page shows as soon as they're in
     Promise.all([
       supabase.from("mk_templates").select("id, name, subject, preheader, used_count").order("updated_at", { ascending: false }),
-      supabase.rpc("mk_insights"),
       supabase.from("mk_recurring").select("id, name, status, ai, brief, schedule, next_at, sent_count, form, last_error, list_id").order("created_at", { ascending: false }),
       supabase.from("mk_brain_notes").select("id, version, body, basis, created_at").eq("kind", "agent").order("created_at", { ascending: false }).limit(1),
-      supabase.functions.invoke("ai-gateway", { body: { action: "status" } }),
-    ]).then(([t, r, s, n, st]: any[]) => {
+    ]).then(([t, s, n]: any[]) => {
       if (!live) return;
-      setTpls((t.data ?? []) as BTpl[]);
-      if (!r.error) setIns(r.data as Insights);
-      setSeries(((s.data ?? []) as any[]).filter((x) => x.status !== "ended" && x.status !== "done"));
-      setNote(((n.data ?? []) as any[])[0] ?? null);
-      setAiOn(!!st?.data?.allowance?.allowed && !!st?.data?.has_key);
+      MEM.tpls = (t.data ?? []) as BTpl[]; setTpls(MEM.tpls);
+      MEM.series = ((s.data ?? []) as any[]).filter((x) => x.status !== "ended" && x.status !== "done"); setSeries(MEM.series);
+      const nt: Note | null = ((n.data ?? []) as any[])[0] ?? null; MEM.note = nt; setNote(nt);
       setLoaded(true);
     }, () => live && setLoaded(true));
+    // the slow ones fill in after: the per-contact insights (a few seconds on big accounts) and whether the AI is on
+    Promise.resolve(supabase.rpc("mk_insights")).then((r: any) => { if (live && !r?.error) { MEM.ins = r.data as Insights; setIns(MEM.ins); } }, () => {});
+    Promise.resolve(supabase.functions.invoke("ai-gateway", { body: { action: "status" } })).then((st: any) => { if (live) { MEM.aiOn = !!st?.data?.allowance?.allowed && !!st?.data?.has_key; setAiOn(MEM.aiOn); } }, () => {});
     // what she runs besides the series (SQL 185): her prospecting plans this month, and the form answers of the last 30 days
     const m0 = (() => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); })();
     const cnt = (b: any) => Promise.resolve(b).then((r: any) => r?.count ?? 0, () => 0);
@@ -166,7 +168,7 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
       cnt(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).gte("found_at", m0)),
       cnt(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).gte("imported_at", m0)),
       cnt(supabase.from("mk_form_responses").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString())),
-    ]).then(([plans, found, imported, leads]) => { if (live) setTeam({ plans: plans.length, on: plans.filter((p) => p.status === "active").length, found, imported, leads }); });
+    ]).then(([plans, found, imported, leads]) => { if (live) { MEM.team = { plans: plans.length, on: plans.filter((p) => p.status === "active").length, found, imported, leads }; setTeam(MEM.team); } });
     return () => { live = false; };
   }, []);
 

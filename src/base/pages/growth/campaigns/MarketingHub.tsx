@@ -1375,6 +1375,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   const tracking = useTrackingReady();
   /** the marketing tables themselves (campaigns, lists, posts…) are read: the page shows; the CRM behind it follows */
   const [mkReady, setMkReady] = useState(false);
+  /** campaigns, their numbers and the lists are in: Maya can show (the list members, ~20k rows on big accounts, come after) */
+  const [coreReady, setCoreReady] = useState(false);
   /** customizing the Overview (its cards, where they sit and how big) */
   const [ovEdit, setOvEdit] = useState(false);
   /** customizing the Wallet's board */
@@ -1412,9 +1414,9 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   }, [posts]);
 
   const reloadMk = async () => {
-    const [l, m, c, u, p, a, g] = await Promise.all([
+    const mP = mkAll<any>("marketing_list_members", "list_id, contact_id, company_id");
+    const [l, c, u, p, a, g] = await Promise.all([
       mkAll<MkList>("marketing_lists", "*", (q) => q.order("updated_at", { ascending: false })),
-      mkAll<any>("marketing_list_members", "list_id, contact_id, company_id"),
       mkAll<MkCampaign>("marketing_campaigns", "*", (q) => q.order("created_at", { ascending: false })),
       mkAll<MkUnsub>("marketing_unsubscribes", "*", (q) => q.order("created_at", { ascending: false })),
       mkAll<MkPost>("marketing_posts", "*", (q) => q.order("scheduled_at", { ascending: true, nullsFirst: false })),
@@ -1428,14 +1430,16 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
     setMissing(l.missing || c.missing);
     setHubMissing(p.missing || !g.tracked);
     setLists(l.rows.map((x) => ({ ...x, definition: { ...emptyDef(), ...(x.definition ?? {}) } })));
-    const mm = new Map<string, string[]>();
-    m.rows.forEach((r: any) => { const arr = mm.get(r.list_id) ?? []; arr.push(r.contact_id ?? r.company_id); mm.set(r.list_id, arr); });
-    setMembers(mm);
     setCampaigns(c.rows.map((x) => ({ ...x, stats: x.stats ?? {} })));
     setUnsubs(u.rows);
     setPosts(p.rows.map((x) => ({ ...x, variants: x.variants ?? {}, networks: (x.networks ?? []) as Net[], media: x.media ?? [], results: x.results ?? {} })));
     setAccounts(a.rows);
     setAgg(g);
+    setCoreReady(true);
+    const m = await mP;
+    const mm = new Map<string, string[]>();
+    m.rows.forEach((r: any) => { const arr = mm.get(r.list_id) ?? []; arr.push(r.contact_id ?? r.company_id); mm.set(r.list_id, arr); });
+    setMembers(mm);
     setMkReady(true);
   };
   // the CRM (every contact, company and deal — the heavy part) is read after the marketing data, so the Overview
@@ -1452,7 +1456,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
       marketingTouch(w0).then((touch) => { if (alive.current && touch) setW((cur) => (cur === w0 ? { ...w0, touch } : cur)); });
     }).catch(() => { if (alive.current) setW({ contacts: [], companies: [], contactFields: [], trackings: [], extra: {} as any }); });
   };
-  useEffect(() => { if (tab !== "overview" || camp) startWorld(); }, [tab, camp]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Maya, Find people and Inbound don't need the CRM: they don't pull it in (it still comes a moment later)
+  useEffect(() => { if ((tab !== "overview" && tab !== "agent" && tab !== "prospect" && tab !== "inbound") || camp) startWorld(); }, [tab, camp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     alive.current = true;
     const t = window.setTimeout(startWorld, 2500);
@@ -1630,13 +1635,13 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
             pendingTpl = { id: "", name: f.name, subject: f.settings.title || f.name, preheader: f.settings.intro ?? null, body_html: `<p>Hi {{first_name}},</p><p></p>${emailBlock(f)}<p>Best regards,</p>`, used_count: 0, created_by: null, created_at: "", updated_at: "" };
             ctx.openCampaign("new");
           }} />
+          : tab === "agent" && !cs ? (coreReady ? <MkAgent w={agentWorld()} /> : <MkLoading />)
+          : tab === "prospect" && !cs ? (coreReady ? <MkProspect w={growWorld()} /> : <MkLoading />)
+          : tab === "inbound" && !cs ? (coreReady ? <MkInbound w={growWorld()} /> : <MkLoading />)
           : cs ? <CustomerSuccessPage embed={{ bar, onTemplates: () => { setEmView("templates"); go("email"); } }} />
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
           : tab === "series" ? <MkSeries w={seriesWorld()} />
-          : tab === "agent" ? <MkAgent w={agentWorld()} />
-          : tab === "prospect" ? <MkProspect w={growWorld()} />
-          : tab === "inbound" ? <MkInbound w={growWorld()} />
           : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab key={emView} x={ctx} view={emView} />)
           : tab === "social" ? <SocialTab x={ctx} />
           : tab === "calendar" ? (only && camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <CalendarTab x={ctx} />)
