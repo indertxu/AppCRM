@@ -404,6 +404,7 @@ async function prospectFind(plan: any, key: string, deadline: number, limit: num
   }
   const hasIcp = strs(icp.titles).length || strs(icp.keywords).length || strs(icp.countries).length;
   let looked = 0, fresh = 0, a = 0, b = 0;
+  const size = Math.max(10, Math.min(100, limit));   // a small run asks Lusha for a small page (its prospecting takes 10–100), not 100
   const handle = async (rows: any[]) => {
     if (!rows.length) return;
     const ids = rows.map((r) => String(r.id)).filter(Boolean);
@@ -440,12 +441,12 @@ async function prospectFind(plan: any, key: string, deadline: number, limit: num
   };
   const go = async (filters: any, page: number) => {
     let r: any;
-    try { r = await lusha(key, "/contacts/prospecting", { pagination: { page, size: 100 }, filters, options: { includePartialProfiles: true } }); }
+    try { r = await lusha(key, "/contacts/prospecting", { pagination: { page, size }, filters, options: { includePartialProfiles: true } }); }
     catch (e) {
       // a data-point filter this account can't use: try once without it
       if ((e as any).status === 400 && filters?.contacts?.include?.existingDataPoints) {
         delete filters.contacts.include.existingDataPoints;
-        r = await lusha(key, "/contacts/prospecting", { pagination: { page, size: 100 }, filters, options: { includePartialProfiles: true } });
+        r = await lusha(key, "/contacts/prospecting", { pagination: { page, size }, filters, options: { includePartialProfiles: true } });
       } else throw e;
     }
     const rows: any[] = Array.isArray(r?.results) ? r.results : Array.isArray(r?.data) ? r.data : [];
@@ -458,7 +459,7 @@ async function prospectFind(plan: any, key: string, deadline: number, limit: num
     let page = cursor.page ?? 0;
     while (looked < limit && Date.now() < deadline - 25_000) {
       const n = await go(planFilters(icp, null, point), page);
-      if (n < 100) { page = 0; break; }
+      if (n < size) { page = 0; break; }
       page += 1;
       if (page > 900) { page = 0; break; }
     }
@@ -594,7 +595,7 @@ async function runPlan(plan: any, userId: string | null, deadline: number, revea
   const { data: started } = await admin.from("mk_prospect_runs").insert({ ...run, status: "running" }).select("id").single();
   let err: string | null = null, cursor = plan.cursor ?? {};
   try {
-    cursor = await prospectFind(plan, t.key, deadline, Math.max(25, Math.min(1000, Number(plan.per_run) || 200)), run);
+    cursor = await prospectFind(plan, t.key, deadline, Math.max(1, Math.min(2000, Number(plan.per_run) || 200)), run);   // SQL 186: 1–2,000
     if (reveal && plan.monthly_credits > 0) {
       const { data: spent } = await admin.from("mk_prospects").select("credits").eq("plan_id", plan.id).gte("revealed_at", monthStart()).gt("credits", 0);
       const used = ((spent ?? []) as any[]).reduce((s, x) => s + Number(x.credits || 0), 0);

@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **186** (185 Enterprise = sql/185_mk_prospecting.sql, 184 Enterprise = sql/184_mk_series_forms.sql, 183 Base = src/base/sql/183_base_mk_autopilot.sql, 182 Enterprise = sql/182_mk_recurring.sql, 181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **187** (186 Base = sql/186_base_mk_prospect_per_run.sql, 185 Enterprise = sql/185_mk_prospecting.sql, 184 Enterprise = sql/184_mk_series_forms.sql, 183 Base = src/base/sql/183_base_mk_autopilot.sql, 182 Enterprise = sql/182_mk_recurring.sql, 181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -229,6 +229,12 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-12-06 01:05 · Base · Find people: "Unknown action" explained, people per run 1–2,000 (SQL 186, lusha)
+- files: sql/186_base_mk_prospect_per_run.sql (applied), supabase/functions/lusha/index.ts (prospect_run: per_run clamped 1–2,000; a small run asks Lusha for a page of max(10, per_run) — `size` also ends the paging), src/base/pages/growth/campaigns/agent/MkProspect.tsx (the field types freely, clamps on leaving it and on save; hint "1 – 2,000"), grow.ts (`fn()`: a server answer "Unknown action" becomes "the "lusha" function needs deploying"); i18n en/es (+2).
+- "Unknown action" on "Find people now": the deployed lusha function is v3 (before prospect_run / prospect_reveal / prospect_due). **Deploy: lusha** (and ai-gateway for "Find companies that fit", mk_prospect_web, if not deployed since the Enterprise change). Brazo still has no Lusha connection (connected_accounts provider lusha = 0).
+- **DB**: 186 only widens `mk_prospect_plans_per_run_check` (25–1,000 → 1–2,000). Enterprise: MkProspect there still clamps 25–1,000 — PORT? if wanted.
+- Typecheck: 13 (baseline). Not pushed, not deployed.
 
 ### 2026-12-06 00:40 · Base · Marketing › Maya › Find people: step by step and compact, with Maya's look
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (first-time screen and the plan's layout; data, saving, find / reveal / import logic unchanged; the old `Step` → `Kpi`), MkGrow.css (new `.mg.gp` block at the end; `.mg-tools` as 44px pills — Inbound's bar too); i18n en/es (+46).

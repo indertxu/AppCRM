@@ -161,7 +161,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
     const next = status === "active" ? (x.next_run_at && plan.status === "active" && x.cadence === plan.cadence ? x.next_run_at : new Date(Date.now() + 5 * 60_000).toISOString()) : null;
     const { error } = await supabase.from("mk_prospect_plans").update({
       name: x.name.trim() || "Prospecting", status, icp: x.icp, monthly_credits: Math.max(0, Math.round(x.monthly_credits || 0)), reveal_tiers: x.reveal_tiers.length ? x.reveal_tiers : ["A"],
-      per_run: Math.max(25, Math.min(1000, Math.round(x.per_run || 200))), cadence: x.cadence, list_id: x.list_id, next_run_at: next, updated_at: new Date().toISOString(),
+      per_run: Math.max(1, Math.min(2000, Math.round(x.per_run || 200))), cadence: x.cadence, list_id: x.list_id, next_run_at: next, updated_at: new Date().toISOString(),
     }).eq("id", plan.id);
     if (error) { setErr(error.message); return false; }
     await onChanged();
@@ -337,7 +337,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
         <section className="gp-card" key="spend" style={stag(2)}>
           <div className="gp-spend">
             <div className="gp-tile"><span>Credits a month</span><NumInput type="number" min={0} max={100000} value={d.monthly_credits} onChange={(e) => set({ monthly_credits: Math.max(0, Number(e.target.value) || 0) })} /><em>{d.monthly_credits ? `${fmtN(left)} left this month` : "0 = never spends"}</em></div>
-            <div className="gp-tile"><span>People per run</span><NumInput type="number" min={25} max={1000} value={d.per_run} onChange={(e) => set({ per_run: Math.max(25, Math.min(1000, Number(e.target.value) || 200)) })} /><em>free to look at</em></div>
+            <div className="gp-tile"><span>People per run</span><NumInput type="number" min={1} max={2000} value={d.per_run || ""} onChange={(e) => set({ per_run: Math.max(0, Math.min(2000, Math.round(Number(e.target.value) || 0))) })} onBlur={() => set({ per_run: Math.max(1, Math.min(2000, d.per_run || 200)) })} /><em>1 – 2,000 · free to look at</em></div>
             <div className="gp-tile"><span>Reveal</span><div className="gp-seg">{[["A", "Best"], ["A,B", "+ good"], ["A,B,C", "All"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div><em>1 credit per e-mail</em></div>
             <div className="gp-tile"><span>{`${AGENT.name} looks`}</span><div className="gp-seg">{([["daily", "Daily"], ["weekly", "Weekly"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div><em>{d.status === "active" ? "on" : "once you switch it on"}</em></div>
             <div className="gp-tile is-list"><span>They go into the list</span>

@@ -52,7 +52,12 @@ export const fmtIn = (iso: string | null) => {
 async function fn<T>(name: string, body: object): Promise<T & { error?: string; code?: string }> {
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (!error) return (data ?? {}) as any;
-  try { const b = await (error as any).context?.json?.(); if (b?.error) return { error: String(b.error), code: b.code } as any; } catch { /* not JSON */ }
+  try {
+    const b = await (error as any).context?.json?.();
+    // an older function on the server that doesn't know this action yet
+    if (b?.error && /unknown action/i.test(String(b.error))) return { error: `The server doesn't have this yet — the "${name}" function needs deploying.`, code: "not_deployed" } as any;
+    if (b?.error) return { error: String(b.error), code: b.code } as any;
+  } catch { /* not JSON */ }
   return { error: String((error as any)?.message ?? error) } as any;
 }
 export const prospectRun = (planId: string, findOnly: boolean) => fn<{ run?: Run | null }>("lusha", { action: "prospect_run", planId, findOnly });
