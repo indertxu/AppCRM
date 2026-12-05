@@ -230,6 +230,19 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 00:40 · Base · Marketing › Maya › Find people: step by step and compact, with Maya's look
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (first-time screen and the plan's layout; data, saving, find / reveal / import logic unchanged; the old `Step` → `Kpi`), MkGrow.css (new `.mg.gp` block at the end; `.mg-tools` as 44px pills — Inbound's bar too); i18n en/es (+46).
+- Asked by the user: the Setup / Who to find panels were huge and tall, with a lot of empty space; make it step by step, compact, like Maya's overview.
+  - First time: one green band — title, "Set up who to find", the 4 stages as glass tiles.
+  - A plan: the green band (editable name, status chip, "Find people now · free", 5 glass numbers that count up: seen, A, B, credits / budget with a meter, imported) → 4 step pills (Who to find · Companies · Credits and rhythm · People, done ones ticked) → one card at a time:
+    - Who to find: roles | countries, sizes as pills, sector words | competitors — two columns, "Next: companies".
+    - Companies: "Find companies that fit", add by website, a grid of company tiles (favicon, name, domain; leave out / where found on hover).
+    - Credits and rhythm: 5 tiles in one row (credits a month, people per run, reveal, Maya looks, the list), the month's meter, "Reveal the best now" and "Find people now · free".
+    - People: tier tabs, search, the table, "Start a series for this list", the last runs as chips.
+  - Opens on People when the plan already says who to find, else on Who to find. Two JSX sentences made whole template strings so Spanish translates them ("Maya runs it · Pause", "Let Maya run it").
+- **PORT?** Base's MkProspect / MkGrow.css now differ from Enterprise's.
+- No SQL, no server change. Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-06 00:10 · Base · Marketing › Maya: opens fast, uses the header's width, clear icons, a readable bar
 - files: src/base/pages/growth/campaigns/agent/MkAgent.tsx, MkAgent.css; src/base/pages/growth/campaigns/MarketingHub.tsx.
 - Opens fast:

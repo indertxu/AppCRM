@@ -34,11 +34,13 @@ const I = {
   play: P(<path d="M8 5.5v13l10.5-6.5z" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5h.01" /></>),
   link: P(<><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></>),
   loop: P(<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />),
+  arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />),
   shield: P(<><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-4.5" /></>),
 };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
 const TIER_L = { A: "Best", B: "Good", C: "Others" } as const;
 type Tab = "A" | "B" | "C" | "imported" | "all";
+type Step = "who" | "companies" | "spend" | "people";
 const PAGE = 60;
 
 /* ---------- a box of chips ---------- */
@@ -81,20 +83,18 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
   if (plans == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Find people…</div></div>;
   if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Find people needs <code>sql/185_mk_prospecting.sql</code> in Supabase.</p></div>;
   if (!plan) return (
-    <div className="mkx-page mg">
-      <section className="mg-hero">
-        <div className="mg-hero-x">
-          <span className="mg-eyebrow">{I.search}{AGENT.name} · Find people</span>
-          <h3>New people to write to, every week — spending as few credits as possible</h3>
-          <p>{`Tell ${AGENT.name} who your customers are. She finds companies that fit on the public web, looks for the right people there in Lusha's database `}<b>without spending credits</b>{", scores each one, and reveals e-mails only for the best — within a monthly budget you set. They land in your CRM and in a list, ready for a series."}</p>
-          <button type="button" className="mg-go is-big" onClick={() => void make()}>{I.plus}Set up who to find</button>
+    <div className="mkx-page mg gp">
+      <section className="gp-band is-intro" style={stag(0)}>
+        <i className="gp-glow" aria-hidden="true" />
+        <div className="gp-intro">
+          <span className="gp-eyebrow">{I.search}{`${AGENT.name} · Find people`}</span>
+          <h3>New people to write to, every week</h3>
+          <p>Credits only for the best.</p>
+          <button type="button" className="gp-go is-lime" onClick={() => void make()}><span>Set up who to find</span><i>{I.plus}</i></button>
         </div>
-        <ol className="mg-steps">
-          {[[I.building, "Companies that fit", "From company websites, directories, trade fairs and your competitors' public customer stories"],
-            [I.people, "The right people there", "Roles, seniority, country — from Lusha's preview, free"],
-            [I.shield, "Only the best cost credits", "Scored A / B / C; A first, within your monthly budget"],
-            [I.loop, "Into the CRM and a series", "Imported with their company, added to a list"]].map(([ico, t, d], i) => (
-            <li key={i} style={stag(i)}><i>{ico}</i><span><b>{t}</b><em>{d}</em></span></li>
+        <ol className="gp-how">
+          {([[I.building, "Companies that fit", "web · free"], [I.people, "The right people there", "Lusha preview · free"], [I.shield, "Only the best cost credits", "A / B / C"], [I.loop, "Into the CRM and a series", "a list, ready"]] as const).map(([ico, t, d], k) => (
+            <li key={k} style={stag(k + 1)}><i>{ico}</i><b>{t}</b><em>{d}</em><u>{k + 1}</u></li>
           ))}
         </ol>
       </section>
@@ -119,6 +119,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
   const [used, setUsed] = useState(0);
   const [credits, setCredits] = useState<{ remaining: number } | null | undefined>(undefined);
   const [addDom, setAddDom] = useState("");
+  const [step, setStep] = useState<Step>(() => (plan.icp.titles.length || plan.icp.keywords.length ? "people" : "who"));
   const dirty = JSON.stringify({ ...d, last_run_at: 0, next_run_at: 0, last_error: 0 }) !== JSON.stringify({ ...plan, last_run_at: 0, next_run_at: 0, last_error: 0 });
   const set = (p: Partial<Plan>) => setD((x) => ({ ...x, ...p }));
   const setI = (p: Partial<Icp>) => setD((x) => ({ ...x, icp: { ...x.icp, ...p } }));
@@ -245,38 +246,117 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
       <button type="button" className="mg-btn is-ghost" onClick={onNew} title="Another plan (other customers)">{I.plus}<span>Plan</span></button>
       <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
       <button type="button" className={`mg-btn ${d.status === "active" ? "is-on" : "is-go"}`} onClick={() => void flip()} disabled={!!busy}>
-        {d.status === "active" ? <><i className="mg-pulse" /><span>{AGENT.name} runs it · Pause</span></> : <>{I.play}<span>Let {AGENT.name} run it</span></>}
+        {d.status === "active" ? <><i className="mg-pulse" /><span>{`${AGENT.name} runs it · Pause`}</span></> : <>{I.play}<span>{`Let ${AGENT.name} run it`}</span></>}
       </button>
     </div>
   );
 
+  const STEPS: { k: Step; n: number; label: string; sub: string; done: boolean }[] = [
+    { k: "who", n: 1, label: "Who to find", sub: d.icp.titles.length ? `${d.icp.titles.length} roles · ${d.icp.countries.length} countries` : "roles, countries, size", done: d.icp.titles.length > 0 || d.icp.keywords.length > 0 },
+    { k: "companies", n: 2, label: "Companies", sub: targets.length ? `${fmtN(targets.length)} targets` : "optional", done: targets.length > 0 },
+    { k: "spend", n: 3, label: "Credits and rhythm", sub: d.monthly_credits ? `${fmtN(d.monthly_credits)} a month` : "budget 0 · free", done: true },
+    { k: "people", n: 4, label: "People", sub: counts.all ? `${fmtN(counts.all)} seen` : "not looked yet", done: (counts.all ?? 0) > 0 },
+  ];
+  const at = STEPS.findIndex((x) => x.k === step);
+  const nextBtn = (k: Step, label: string) => <button type="button" className="gp-go" onClick={() => setStep(k)}><span>{label}</span><i>{I.arrow}</i></button>;
+
   return (
-    <div className="mkx-page mg">
+    <div className="mkx-page mg gp">
       {w.bar && createPortal(tools, w.bar)}
       {err && <p className="mg-alert">{I.warn}<span>{err}</span><button type="button" onClick={() => setErr(null)} aria-label="Close">{I.x}</button></p>}
-      {d.last_error && !err && <p className="mg-alert is-soft">{I.warn}<span>Last run: {d.last_error}</span></p>}
+      {d.last_error && !err && <p className="mg-alert is-soft">{I.warn}<span>{`Last run: ${d.last_error}`}</span></p>}
 
-      {/* this month, as a funnel */}
-      <section className="mg-funnel" style={stag(0)}>
-        <div className="mg-fn-h">
-          <input className="mg-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
-          <em>{d.status === "active" ? `${AGENT.name} runs it ${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}{d.last_run_at ? ` · last run ${fmtAgo(d.last_run_at)}` : ""}</em>
-          <span className="mg-grow" />
-          <button type="button" className="mg-btn is-go" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" />Looking…</> : <>{I.search}<span>Find people now · free</span></>}</button>
+      {/* the band: the plan, its numbers, and the one action */}
+      <section className="gp-band" style={stag(0)}>
+        <i className="gp-glow" aria-hidden="true" />
+        <div className="gp-id">
+          <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
+          <span className={`gp-chip ${d.status === "active" ? "is-on" : ""}`}><i />{d.status === "active" ? `${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}</span>
+          <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" /><span>Looking…</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
         </div>
-        <div className="mg-fn">
-          <Step i={0} label="Seen" v={fmtN(counts.all ?? 0)} sub={lastRun ? `${fmtN(lastRun.looked)} last run` : "no run yet"} />
-          <Step i={1} label="Best (A)" v={fmtN(counts.A ?? 0)} sub="to reveal first" lime />
-          <Step i={2} label="Good (B)" v={fmtN(counts.B ?? 0)} sub="next in line" />
-          <Step i={3} label="Credits this month" v={`${fmtN(used)}${d.monthly_credits ? ` / ${fmtN(d.monthly_credits)}` : ""}`} sub={credits === null ? "Lusha not connected" : credits ? `${fmtN(credits.remaining)} left in Lusha` : "—"} meter={d.monthly_credits ? used / d.monthly_credits : 0} />
-          <Step i={4} label="Imported" v={fmtN(counts.imported ?? 0)} sub={`${fmtN(counts.in_crm ?? 0)} were already in the CRM`} />
+        <div className="gp-kpis">
+          <Kpi i={1} label="Seen" v={counts.all ?? 0} sub={lastRun ? `${fmtN(lastRun.looked)} last run` : "no run yet"} />
+          <Kpi i={2} label="Best (A)" v={counts.A ?? 0} sub="to reveal first" lime />
+          <Kpi i={3} label="Good (B)" v={counts.B ?? 0} sub="next in line" />
+          <Kpi i={4} label="Credits this month" v={used} of={d.monthly_credits || undefined} sub={credits === null ? "Lusha not connected" : credits ? `${fmtN(credits.remaining)} left in Lusha` : "—"} />
+          <Kpi i={5} label="Imported" v={counts.imported ?? 0} sub={counts.in_crm ? `${fmtN(counts.in_crm)} were already in the CRM` : "into the CRM"} />
         </div>
       </section>
 
-      <div className="mg-cols">
-        {/* the people */}
-        <section className="mg-card mg-people" style={stag(1)}>
-          <header className="mg-ph">
+      {/* the steps */}
+      <nav className="gp-steps" style={stag(1)} aria-label="Steps">
+        {STEPS.map((x, k) => (
+          <button key={x.k} type="button" className={`${x.k === step ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => setStep(x.k)} aria-current={x.k === step ? "step" : undefined}>
+            <i>{x.done && x.k !== step ? I.check : x.n}</i><span><b>{x.label}</b><em>{x.sub}</em></span>
+            {k < STEPS.length - 1 && <u className={k < at ? "is-done" : ""} />}
+          </button>
+        ))}
+      </nav>
+
+      {step === "who" && (
+        <section className="gp-card" key="who" style={stag(2)}>
+          <div className="gp-grid">
+            <div className="gp-f"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
+            <div className="gp-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
+            <div className="gp-f is-wide"><span>Company size (employees)</span>
+              <div className="gp-pills">{SIZE_KEYS.map((k) => { const on = d.icp.sizes.includes(k); return <button key={k} type="button" aria-pressed={on} className={on ? "is-on" : ""} onClick={() => setI({ sizes: on ? d.icp.sizes.filter((x) => x !== k) : [...d.icp.sizes, k] })}>{on && I.check}{k}</button>; })}</div>
+            </div>
+            <div className="gp-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group, manufacturing" /></div>
+            <div className="gp-f"><span>Competitors <em>for the web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
+          </div>
+          <footer className="gp-foot"><span className="mg-grow" />{nextBtn("companies", "Next: companies")}</footer>
+        </section>
+      )}
+
+      {step === "companies" && (
+        <section className="gp-card" key="companies" style={stag(2)}>
+          <div className="gp-co-top">
+            <button type="button" className="gp-go is-dark" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" ? <><span className="mg-spin is-sm" /><span>{`${AGENT.name} is searching the web…`}</span></> : <><span>Find companies that fit</span><i>{I.globe}</i></>}</button>
+            <div className="gp-add"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
+            <span className="gp-tag" title="Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.">{I.shield}No personal data</span>
+            <span className="mg-grow" />
+            <span className="gp-count"><b>{fmtN(targets.length)}</b> targets · people there come first</span>
+          </div>
+          {accs.length ? (
+            <ul className="gp-accs">
+              {accs.slice(0, 60).map((a, k) => (
+                <li key={a.id} className={a.status === "excluded" ? "is-out" : ""} title={a.why ?? undefined} style={stag(Math.min(k, 16))}>
+                  <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(a.domain ?? "")}&sz=64`} alt="" loading="lazy" />
+                  <span><b>{a.name}</b><em>{[a.domain, a.country].filter(Boolean).join(" · ")}</em></span>
+                  {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="gp-ico" aria-label="Where it was found">{I.link}</a>}
+                  <button type="button" className="gp-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="gp-empty">{I.building}<span>No companies yet — optional: without them Maya searches by roles and countries.</span></p>}
+          <footer className="gp-foot"><button type="button" className="gp-back" onClick={() => setStep("who")}>Back</button><span className="mg-grow" />{nextBtn("spend", "Next: credits")}</footer>
+        </section>
+      )}
+
+      {step === "spend" && (
+        <section className="gp-card" key="spend" style={stag(2)}>
+          <div className="gp-spend">
+            <div className="gp-tile"><span>Credits a month</span><NumInput type="number" min={0} max={100000} value={d.monthly_credits} onChange={(e) => set({ monthly_credits: Math.max(0, Number(e.target.value) || 0) })} /><em>{d.monthly_credits ? `${fmtN(left)} left this month` : "0 = never spends"}</em></div>
+            <div className="gp-tile"><span>People per run</span><NumInput type="number" min={25} max={1000} value={d.per_run} onChange={(e) => set({ per_run: Math.max(25, Math.min(1000, Number(e.target.value) || 200)) })} /><em>free to look at</em></div>
+            <div className="gp-tile"><span>Reveal</span><div className="gp-seg">{[["A", "Best"], ["A,B", "+ good"], ["A,B,C", "All"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div><em>1 credit per e-mail</em></div>
+            <div className="gp-tile"><span>{`${AGENT.name} looks`}</span><div className="gp-seg">{([["daily", "Daily"], ["weekly", "Weekly"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div><em>{d.status === "active" ? "on" : "once you switch it on"}</em></div>
+            <div className="gp-tile is-list"><span>They go into the list</span>
+              <Select value={d.list_id ?? ""} onChange={(v) => set({ list_id: v || null })} options={[{ value: "", label: `A new list “Maya · ${d.name || "Prospects"}”` }, ...listOpts.map((l) => ({ value: l.id, label: l.name, hint: l.member_count != null ? fmtN(l.member_count) : undefined }))]} />
+              <em>ready for a series</em>
+            </div>
+          </div>
+          <div className="gp-meter"><i style={{ width: `${d.monthly_credits ? Math.min(100, (used / d.monthly_credits) * 100) : 0}%` }} /></div>
+          <footer className="gp-foot">
+            <button type="button" className="gp-back" onClick={() => setStep("companies")}>Back</button><span className="mg-grow" />
+            <button type="button" className="gp-go is-line" onClick={() => void revealBest()} disabled={!!busy || !left}><span>{left ? `Reveal the best now · up to ${fmtN(left)}` : "Reveal the best now"}</span><i>{I.mail}</i></button>
+            <button type="button" className="gp-go is-lime" onClick={() => { void find(); setStep("people"); }} disabled={!!busy}><span>Find people now · free</span><i>{I.search}</i></button>
+          </footer>
+        </section>
+      )}
+
+      {step === "people" && (
+        <section className="gp-card gp-people" key="people" style={stag(2)}>
+          <header className="gp-ph">
             <div className="mg-tabs" role="tablist">
               {(["A", "B", "C", "imported", "all"] as Tab[]).map((t) => (
                 <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} onClick={() => setTab(t)}>
@@ -286,10 +366,11 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
               ))}
             </div>
             <label className="mg-find">{I.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, role, company" /></label>
+            {d.list_id && <button type="button" className="gp-go is-line" onClick={() => w.newSeries({ name: `Welcome · ${d.name}`, ai: true, list_id: d.list_id, brief: `A short, useful first e-mail to ${d.icp.titles.slice(0, 3).join(", ") || "new contacts"} at companies like theirs: one concrete idea for their job, no hard selling, ending with a soft question.`, max_per_send: 200, avoid_days: 14, schedule: { kind: "every", n: 1, unit: "week", days: [2], time: "09:30", start: new Date().toISOString().slice(0, 10), end: { kind: "never" } }, form: { on: true, mode: "each", brief: "Whether this topic matters to them now, and if they'd like a short call." } })}><span>Start a series for this list</span><i>{I.loop}</i></button>}
           </header>
           {sel.size > 0 && (
             <div className="mg-selbar">
-              <b>{fmtN(sel.size)} chosen</b>
+              <b>{`${fmtN(sel.size)} chosen`}</b>
               <span className="mg-grow" />
               <button type="button" className="mg-btn is-ghost" onClick={() => void skipSel()} disabled={!!busy}>Skip</button>
               <button type="button" className="mg-btn is-go" onClick={() => void revealSel()} disabled={!!busy}>{busy === "reveal" ? "Revealing…" : <>{I.mail}<span>Reveal & import</span></>}</button>
@@ -301,9 +382,9 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
                 <span><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.filter((r) => r.status === "found" || r.status === "revealed").map((r) => r.id)))} aria-label="Choose all" /></span>
                 <span>Person</span><span>Company</span><span>Score</span><span className="mg-why">Why</span><span className="mg-mail">E-mail</span>
               </div>
-              {rows.map((r, i) => (
-                <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(i, 14))}>
-                  <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
+              {rows.map((r, k) => (
+                <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(k, 14))}>
+                  <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
                   <span className="mg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
                   <span className="mg-co"><b>{r.company_name || r.company_domain || "—"}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span>
                   <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b></span>
@@ -314,93 +395,38 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
               {more && <button type="button" className="mg-more" onClick={() => void loadRows(true)}>Show more</button>}
             </div>
           ) : (
-            <div className="mg-empty">
+            <div className="gp-none">
               <i>{I.people}</i>
-              <b>{counts.all ? "Nobody here" : "No people yet"}</b>
-              <span>{counts.all ? "Try another tab." : `Say who to find on the right, then “Find people now” — ${AGENT.name} looks in Lusha's database without spending credits.`}</span>
+              <span><b>{counts.all ? "Nobody here" : "No people yet"}</b><em>{counts.all ? "Try another tab." : "“Find people now” looks in Lusha's database without spending credits."}</em></span>
+              {!counts.all && <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}><span>Find people now · free</span><i>{I.search}</i></button>}
+            </div>
+          )}
+          {runs.length > 0 && (
+            <div className="gp-runs">
+              <small>{I.loop}Last runs</small>
+              {runs.slice(0, 4).map((r) => (
+                <span key={r.id} className={`is-${r.status}`} title={r.error ?? undefined}><b>{fmtAgo(r.started_at)}</b>{r.status === "running" ? "Running…" : r.error ? "failed" : `${fmtN(r.looked)} seen · ${fmtN(r.fresh)} new · ${fmtN(r.tier_a)} A${r.revealed ? ` · ${fmtN(r.revealed)} revealed` : ""}`}</span>
+              ))}
             </div>
           )}
         </section>
-
-        {/* who, where, how much */}
-        <aside className="mg-side">
-          <section className="mg-card" style={stag(2)}>
-            <header className="mg-ch"><i>{I.people}</i><span><b>Who to find</b><em>Your ideal customer</em></span></header>
-            <div className="mg-f"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
-            <div className="mg-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
-            <div className="mg-f"><span>Company size (employees)</span>
-              <div className="mg-pills">{SIZE_KEYS.map((k) => { const on = d.icp.sizes.includes(k); return <button key={k} type="button" aria-pressed={on} className={on ? "is-on" : ""} onClick={() => setI({ sizes: on ? d.icp.sizes.filter((x) => x !== k) : [...d.icp.sizes, k] })}>{k}</button>; })}</div>
-            </div>
-            <div className="mg-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group, manufacturing" /></div>
-            <div className="mg-f"><span>Competitors <em>for the web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
-          </section>
-
-          <section className="mg-card" style={stag(3)}>
-            <header className="mg-ch"><i>{I.building}</i><span><b>Target companies</b><em>{fmtN(targets.length)} · people there come first</em></span></header>
-            <button type="button" className="mg-btn is-wide" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" ? <><span className="mg-spin is-sm" />{AGENT.name} is searching the web…</> : <>{I.globe}<span>Find companies that fit</span></>}</button>
-            <p className="mg-hint">Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.</p>
-            <div className="mg-add"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" className="mg-ico" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
-            {accs.length > 0 && (
-              <ul className="mg-accs">
-                {accs.slice(0, 40).map((a) => (
-                  <li key={a.id} className={a.status === "excluded" ? "is-out" : ""} title={a.why ?? undefined}>
-                    <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(a.domain ?? "")}&sz=64`} alt="" loading="lazy" />
-                    <span><b>{a.name}</b><em>{[a.domain, a.country, a.source === "web" ? "web" : null].filter(Boolean).join(" · ")}</em></span>
-                    {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="mg-ico" aria-label="Where it was found">{I.link}</a>}
-                    <button type="button" className="mg-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="mg-card" style={stag(4)}>
-            <header className="mg-ch"><i>{I.coin}</i><span><b>Spending</b><em>Only revealing an e-mail costs a credit</em></span></header>
-            <div className="mg-row2">
-              <div className="mg-f"><span>Credits a month</span><NumInput type="number" min={0} max={100000} value={d.monthly_credits} onChange={(e) => set({ monthly_credits: Math.max(0, Number(e.target.value) || 0) })} /></div>
-              <div className="mg-f"><span>People per run</span><NumInput type="number" min={25} max={1000} value={d.per_run} onChange={(e) => set({ per_run: Math.max(25, Math.min(1000, Number(e.target.value) || 200)) })} /></div>
-            </div>
-            <div className="mg-f"><span>Reveal</span>
-              <div className="mg-seg">{[["A", "Best only"], ["A,B", "Best + good"], ["A,B,C", "Everyone"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div>
-            </div>
-            <div className="mg-f"><span>{AGENT.name} looks</span>
-              <div className="mg-seg">{([["daily", "Every day"], ["weekly", "Every week"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div>
-            </div>
-            <div className="mg-f"><span>They go into the list</span>
-              <Select value={d.list_id ?? ""} onChange={(v) => set({ list_id: v || null })} options={[{ value: "", label: `A new list “Maya · ${d.name || "Prospects"}”` }, ...listOpts.map((l) => ({ value: l.id, label: l.name, hint: l.member_count != null ? fmtN(l.member_count) : undefined }))]} />
-            </div>
-            <div className="mg-budget">
-              <i style={{ width: `${d.monthly_credits ? Math.min(100, (used / d.monthly_credits) * 100) : 0}%` }} />
-              <span>{d.monthly_credits ? `${fmtN(left)} credits left this month` : "Budget 0: Maya finds and scores, and never spends — you reveal by hand"}</span>
-            </div>
-            <button type="button" className="mg-btn is-wide" onClick={() => void revealBest()} disabled={!!busy || !left}>{I.mail}<span>Reveal the best now{left ? ` · up to ${fmtN(left)}` : ""}</span></button>
-            {d.list_id && <button type="button" className="mg-link" onClick={() => w.newSeries({ name: `Welcome · ${d.name}`, ai: true, list_id: d.list_id, brief: `A short, useful first e-mail to ${d.icp.titles.slice(0, 3).join(", ") || "new contacts"} at companies like theirs: one concrete idea for their job, no hard selling, ending with a soft question.`, max_per_send: 200, avoid_days: 14, schedule: { kind: "every", n: 1, unit: "week", days: [2], time: "09:30", start: new Date().toISOString().slice(0, 10), end: { kind: "never" } }, form: { on: true, mode: "each", brief: "Whether this topic matters to them now, and if they'd like a short call." } })}>{I.loop}Start a series for this list</button>}
-          </section>
-
-          {runs.length > 0 && (
-            <section className="mg-card" style={stag(5)}>
-              <header className="mg-ch"><i>{I.loop}</i><span><b>Runs</b><em>The last {runs.length}</em></span></header>
-              <ul className="mg-runs">
-                {runs.map((r) => (
-                  <li key={r.id} className={`is-${r.status}`}>
-                    <b>{fmtAgo(r.started_at)}</b>
-                    <em>{r.status === "running" ? "Running…" : r.error ? r.error : `${fmtN(r.looked)} seen · ${fmtN(r.fresh)} new · ${fmtN(r.tier_a)} A${r.revealed ? ` · ${fmtN(r.revealed)} revealed · ${fmtN(r.imported)} imported` : ""}`}</em>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </aside>
-      </div>
+      )}
     </div>
   );
 }
 
-function Step({ i, label, v, sub, lime, meter }: { i: number; label: string; v: string; sub: string; lime?: boolean; meter?: number }) {
+/** a number on the band: counts up, with an optional "of" and a thin meter */
+function Kpi({ i, label, v, of, sub, lime }: { i: number; label: string; v: number; of?: number; sub: string; lime?: boolean }) {
+  const [x, setX] = useState(0);
+  useEffect(() => {
+    let raf = 0; const t0 = performance.now();
+    const go = (t: number) => { const k = Math.min(1, (t - t0) / 800); setX(v * (1 - Math.pow(1 - k, 3))); if (k < 1) raf = requestAnimationFrame(go); };
+    raf = requestAnimationFrame(go); return () => cancelAnimationFrame(raf);
+  }, [v]);
   return (
-    <div className={`mg-step ${lime ? "is-lime" : ""}`} style={stag(i)}>
-      <span>{label}</span><b>{v}</b><em>{sub}</em>
-      {meter != null && meter > 0 && <i className="mg-meter"><u style={{ width: `${Math.min(100, meter * 100)}%` }} /></i>}
+    <div className={`gp-kpi ${lime ? "is-lime" : ""}`} style={stag(i)}>
+      <span>{label}</span><b>{fmtN(x)}{of ? <small>{` / ${fmtN(of)}`}</small> : null}</b><em>{sub}</em>
+      {of ? <i className="gp-kpi-m"><u style={{ width: `${Math.min(100, (v / of) * 100)}%` }} /></i> : null}
     </div>
   );
 }
