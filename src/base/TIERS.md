@@ -230,6 +230,15 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-05 22:50 · Base · Marketing › the whole Maya from Enterprise: Find people, Inbound leads, Maya's rows landing (HANDOFF done)
+- Answers §8 "Enterprise → Base (2026-12-05): take the whole Maya into Base" — DONE.
+- files: src/base/pages/growth/campaigns/agent/{MkAgent.tsx, MkAgent.css} (replaced by Enterprise's working copy of 2026-12-05 20:40 — rows layout; Base's v3 look is gone), new {MkProspect.tsx, MkInbound.tsx, grow.ts, MkGrow.css}; brainEngine.ts and series/* unchanged (already identical to Enterprise's); MarketingHub.tsx; i18n en/es (+204).
+- Imports per the handoff (`components/api/*`, `src/base/framework/*`, `../../../contacts/contactProfile`). Each copied file has a "BASE: a copy of Enterprise's …" line under its header.
+- MarketingHub: `MhTab` += "prospect" | "inbound" (both under the Maya section), drop-down Maya · Find people · Inbound leads · Automatic series, `growWorld()`, both tabs in the `.mkh-tools is-on` list.
+- Two small text changes so Spanish translates whole sentences (PORT→ENT, worth copying back): MkProspect's intro paragraph is one template literal + <b> + one string; MkAgent's study line uses `Study v${…} · ${date}` and `` ` · ${n} new since` ``.
+- Brazo (076c824d…) at port time: 5,300 contacts · 230 campaigns · 49,221 sends · 1,437 replies · 224 lists · 0 series · 0 form answers. Hub totals come from `mk_send_agg`, Maya's from `mk_insights` (server-side), so volume is fine.
+- No SQL (185 is live), no server change. Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-05 12:10 · Enterprise · DB: 185_mk_prospecting · Maya › Find people + Inbound leads
 - files: NEW sql/185_mk_prospecting.sql (applied, except the last block "mk_inbound" — see deploy); NEW src/components/pages/contacts/agent/{grow.ts, MkProspect.tsx, MkInbound.tsx, MkGrow.css}; pages/contacts/ContactExport.tsx (Maya's drop-down: Maya · Find people · Inbound leads · Automatic series; growWorld); supabase/functions/lusha/index.ts (prospect_run, prospect_reveal, prospect_due; the cron branch reads the body once); supabase/functions/ai-gateway/index.ts (mk_prospect_web)
 - Find people (Maya finds new people to write to, spending as few Lusha credits as possible):

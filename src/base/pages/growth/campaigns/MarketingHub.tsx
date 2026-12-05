@@ -55,6 +55,9 @@ import { usePageAccess } from "../../../framework/pageAccess";
 import "./GrowthCs.css";
 import MkSeries, { seedSeries, type SeriesWorld } from "./series/MkSeries";
 import MkAgent, { AGENT, type AgentWorld } from "./agent/MkAgent";
+import MkProspect from "./agent/MkProspect";
+import MkInbound from "./agent/MkInbound";
+import type { GrowWorld } from "./agent/grow";
 
 type RowMode = "contact" | "company" | "deal";
 interface XRow { ctx: Ctx; key: string }
@@ -1266,10 +1269,10 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 }
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
-type MhTab = "agent" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
+type MhTab = "agent" | "prospect" | "inbound" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
 type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing";
-const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", overview: "overview", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", overview: "overview", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
 /** What the AI of an automatic series knows of the CRM: the company, the exact values of the fields it can pick an
  *  audience on (as Base's brainEngine catalogOf), the lists, templates and senders. Saved on the series (mk_recurring.context). */
 function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList[], senders: string[]) {
@@ -1533,6 +1536,12 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
     newSeries: (seed) => { seedSeries(seed); setSeriesTick((n) => n + 1); setTab("series"); },
     go: (k) => { if (k === "campaigns" || k === "templates") { setEmView(k); go("email"); } else go(k); },
   });
+  /** what Maya's Find people / Inbound leads pages get from here */
+  const growWorld = (): GrowWorld => ({
+    bar, toast: setToast, lists, me, reload: () => void reloadMk(),
+    newSeries: (seed) => { seedSeries(seed); setSeriesTick((n) => n + 1); setTab("series"); },
+    go: (k) => go(k),
+  });
   const top = TOP_OF[tab];
   /** a section's tab: back to the page last used in it */
   const goTop = (t: MhTop) => {
@@ -1550,6 +1559,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
       { k: "workflows", ico: MhIco.flow, label: "Workflows", hint: "Steps that start by themselves after an e-mail, a post or a form", count: flowsOn || undefined, on: tab === "workflows", pick: () => go("workflows") },
     ] : top === "agent" ? [
       { k: "agent", ico: <i className="mkh-agent-ico">{AGENT.initial}</i>, label: AGENT.name, hint: "Your marketing team: what works, what to do next — ask her anything", on: tab === "agent", pick: () => go("agent") },
+      { k: "prospect", ico: MkIco.people, label: "Find people", hint: "New people to write to: companies that fit, the right roles there, credits only for the best", on: tab === "prospect", pick: () => go("prospect") },
+      { k: "inbound", ico: MhIco.form, label: "Inbound leads", hint: "Everyone who answers a form: routed, welcomed, scored — and where they come from", on: tab === "inbound", pick: () => go("inbound") },
       { k: "series", ico: MhIco.spark, label: "Automatic series", hint: "Campaigns that send themselves every week, month or on your dates — with a form if you like", on: tab === "series", pick: () => go("series") },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
@@ -1582,7 +1593,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
             {MhIco.heart}<span className="mkx-lbl">Customer success</span>
           </button>
         )}
-        <div className={`mkh-tools ${cs || (tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" ? "is-on" : ""}`} ref={setBar} />
+        <div className={`mkh-tools ${cs || (tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" ? "is-on" : ""}`} ref={setBar} />
         {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
         {(() => {
@@ -1624,6 +1635,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
           : tab === "series" ? <MkSeries w={seriesWorld()} />
           : tab === "agent" ? <MkAgent w={agentWorld()} />
+          : tab === "prospect" ? <MkProspect w={growWorld()} />
+          : tab === "inbound" ? <MkInbound w={growWorld()} />
           : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab key={emView} x={ctx} view={emView} />)
           : tab === "social" ? <SocialTab x={ctx} />
           : tab === "calendar" ? (only && camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <CalendarTab x={ctx} />)
