@@ -230,6 +230,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 01:55 · Base · Find people › People: the list gets the screen, filter by any column, no stale Lusha alert
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx, MkGrow.css; i18n en/es (+6).
+- On the People step the step pills hide (the band gets "Change who to find"), the band is slimmer, and the page stops scrolling: the list card takes the rest of the height and scrolls inside, with a sticky header row; 150 rows at a time, more as you scroll ("Show more · N left").
+- Every column header is the app's `ColumnHead` (sort + filter, like Contacts / Companies / Campaigns): Person (name, role, seniority) · Company (company, country, sector) · Score (score, tier) · Why (reasons) · E-mail (state, found date). `applyView` from CompaniesPage (as MarketingHub). "N people" and "Clear filters · N" beside the search.
+- To filter client-side the plan's people are read in full (pages of 1,000, up to 50,000), not 60 at a time; tabs and search are client-side too.
+- The "Last run: Lusha isn't connected" alert: the plan's last_error / last_run_at / next_run_at now follow the server after each run (onChanged after find / reveal), the alert hides when Lusha answers as connected, and it can be closed.
+- **PORT?** Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-06 01:30 · Base · Settings › Integrations: Lusha (one API key for the whole company), as Enterprise has it
 - files: src/base/pages/settings/Integrations.tsx (Lusha in Available / Connected, `LushaPanel` — key form, credits, check now, use another key, disconnect, "where to find the key" guide; `Logo` takes an image like Enterprise's), IntegrationsModern.css (Enterprise's `.ig-lu*` / `.ig-logo.is-img` block), src/base/api/connectedAccounts.ts (Provider / Service += "lusha", providerReady("lusha") = true, `addAccount` refuses lusha — it's an API key); i18n en/es (+35).
 - Uses the shared `src/components/api/lusha.ts` and the edge function "lusha" (connect / disconnect / status, SQL 170) — nothing new on the server. Enterprise's AutoSync button is left out (Base has no LushaAutoSync).

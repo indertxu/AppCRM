@@ -17,6 +17,8 @@ import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
 import { NumInput } from "../../../../framework/NumInput";
 import { countryList } from "../../../contacts/contactProfile";
+import { ColumnHead } from "../../../../framework/ColumnHead";
+import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
 import { blankIcp, fmtAgo, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run } from "./grow";
 import "./MkGrow.css";
@@ -41,7 +43,7 @@ const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
 const TIER_L = { A: "Best", B: "Good", C: "Others" } as const;
 type Tab = "A" | "B" | "C" | "imported" | "all";
 type Step = "who" | "companies" | "spend" | "people";
-const PAGE = 60;
+const SHOW = 150;
 
 /* ---------- a box of chips ---------- */
 function Chips({ values, onChange, placeholder, ideas }: { values: string[]; onChange: (v: string[]) => void; placeholder: string; ideas?: string[] }) {
@@ -110,8 +112,10 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
   const [err, setErr] = useState<string | null>(null);
   const [accs, setAccs] = useState<Account[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
-  const [rows, setRows] = useState<Prospect[]>([]);
-  const [more, setMore] = useState(false);
+  /** every person of the plan (paged in from the server); tabs, search and the column headers filter them here */
+  const [all, setAll] = useState<Prospect[] | null>(null);
+  const [fv, setFv] = useState<FView>(() => emptyView([]));
+  const [lim, setLim] = useState(SHOW);
   const [tab, setTab] = useState<Tab>("A");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -139,20 +143,22 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
     ]);
     setCounts({ A, B, C, imported: imp, all, in_crm: inCrm });
   };
-  const loadRows = async (append = false) => {
-    let b: any = supabase.from("mk_prospects").select("*").eq("plan_id", plan.id);
-    if (tab === "imported") b = b.eq("status", "imported");
-    else if (tab !== "all") b = b.eq("tier", tab).in("status", ["found", "revealed"]);
-    const nq = q.trim();
-    if (nq) b = b.or(["first_name", "last_name", "title", "company_name", "company_domain"].map((c) => `${c}.ilike.%${nq.replace(/[%,()]/g, " ")}%`).join(","));
-    const from = append ? rows.length : 0;
-    const { data } = await b.order(tab === "imported" ? "imported_at" : "score", { ascending: false }).order("found_at", { ascending: false }).range(from, from + PAGE - 1);
-    const xs = (data ?? []) as Prospect[];
-    setRows((cur) => (append ? [...cur, ...xs] : xs)); setMore(xs.length === PAGE);
-    if (!append) setSel(new Set());
+  const loadRows = async () => {
+    const got: Prospect[] = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data, error } = await supabase.from("mk_prospects").select("*").eq("plan_id", plan.id).order("score", { ascending: false }).order("found_at", { ascending: false }).range(from, from + 999);
+      if (error) break;
+      const xs = (data ?? []) as Prospect[];
+      got.push(...xs);
+      if (xs.length < 1000) break;
+    }
+    setAll(got); setSel(new Set());
   };
   useEffect(() => { void loadSide(); void lushaCredits().then((r) => setCredits(r.connected === false ? null : r.credits ?? null)); }, [plan.id]);
-  useEffect(() => { const t = setTimeout(() => void loadRows(), q ? 250 : 0); return () => clearTimeout(t); }, [plan.id, tab, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadRows(); }, [plan.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the plan's run fields (last run, next run, last error) follow the server; what's being edited stays
+  useEffect(() => { setD((x) => ({ ...x, last_error: plan.last_error, last_run_at: plan.last_run_at, next_run_at: plan.next_run_at, status: x.status === plan.status ? x.status : x.status })); }, [plan.last_error, plan.last_run_at, plan.next_run_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setLim(SHOW); }, [tab, q, fv]);
 
   const save = async (extra?: Partial<Plan>): Promise<boolean> => {
     setErr(null);
@@ -182,7 +188,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
     if (r.error) { setErr(r.error); return; }
     const run = r.run;
     w.toast(run ? `Looked at ${fmtN(run.looked)} people · ${fmtN(run.fresh)} new · ${fmtN(run.tier_a)} best · no credits used` : "Done");
-    await loadSide(); await loadRows(); setTab("A");
+    await Promise.all([loadSide(), loadRows(), onChanged()]); setTab("A"); setStep("people");
   };
   const revealBest = async () => {
     const left = Math.max(0, d.monthly_credits - used);
@@ -194,10 +200,10 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
     setBusy(null);
     if (r.error) { setErr(r.error); return; }
     w.toast(`Revealed ${fmtN(r.run?.revealed ?? 0)} · imported ${fmtN(r.run?.imported ?? 0)} into the CRM`);
-    await loadSide(); await loadRows(); w.reload();
+    await Promise.all([loadSide(), loadRows(), onChanged()]); w.reload();
   };
   const revealSel = async () => {
-    const ids = [...sel]; const n = rows.filter((x) => sel.has(x.id) && x.status === "found").length;
+    const ids = [...sel]; const n = (all ?? []).filter((x) => sel.has(x.id) && x.status === "found").length;
     if (!ids.length) return;
     if (n && !window.confirm(`Reveal and import ${fmtN(ids.length)} people? Revealing ${fmtN(n)} e-mail${n === 1 ? "" : "s"} uses about ${fmtN(n)} Lusha credit${n === 1 ? "" : "s"}.`)) return;
     setBusy("reveal"); setErr(null);
@@ -238,7 +244,30 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
   const lastRun = runs[0];
   const countryNames = useMemo(() => countryList().map((c) => c.en), []);
   const listOpts = w.lists.filter((l) => l.kind === "static" && l.entity === "contacts");
+  /* the list: tab → search → the column headers' filters and sort */
+  const mailOf = (r: Prospect) => (r.status === "imported" ? "Imported" : r.email ? "Revealed" : r.status === "no_data" ? "No e-mail" : r.status === "in_crm" ? "Already in the CRM" : r.has_email ? (r.email_verified ? "Verified · hidden" : "Available · hidden") : "None");
+  const uq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b)).map((v) => ({ value: v, label: v }));
+  const base = all ?? [];
+  const PF: Record<string, FField<Prospect>> = useMemo(() => ({
+    name: { key: "name", label: "Name", group: "", type: "text", get: (r) => [r.first_name, r.last_name].filter(Boolean).join(" "), sort: (r) => `${r.first_name ?? ""} ${r.last_name ?? ""}`.toLowerCase() },
+    title: { key: "title", label: "Role", group: "", type: "text", get: (r) => r.title ?? "" },
+    seniority: { key: "seniority", label: "Seniority", group: "", type: "select", get: (r) => r.seniority ?? null, options: () => uq(base.map((r) => r.seniority)) },
+    company: { key: "company", label: "Company", group: "", type: "text", get: (r) => `${r.company_name ?? ""} ${r.company_domain ?? ""}`.trim(), sort: (r) => (r.company_name || r.company_domain || "").toLowerCase() },
+    country: { key: "country", label: "Country", group: "", type: "select", get: (r) => r.country ?? null, options: () => uq(base.map((r) => r.country)) },
+    industry: { key: "industry", label: "Sector", group: "", type: "select", get: (r) => r.company_industry ?? null, options: () => uq(base.map((r) => r.company_industry)) },
+    score: { key: "score", label: "Score", group: "", type: "number", get: (r) => r.score },
+    tier: { key: "tier", label: "Tier", group: "", type: "select", get: (r) => r.tier, options: () => [{ value: "A", label: "A" }, { value: "B", label: "B" }, { value: "C", label: "C" }] },
+    reasons: { key: "reasons", label: "Why", group: "", type: "multi", get: (r) => r.reasons ?? [], options: () => uq(base.flatMap((r) => r.reasons ?? [])) },
+    email: { key: "email", label: "E-mail", group: "", type: "select", get: mailOf, options: () => uq(base.map(mailOf)) },
+    found: { key: "found", label: "Found", group: "", type: "date", get: (r) => r.found_at ?? null },
+  }), [all]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inTab = (r: Prospect, t: Tab) => (t === "all" ? true : t === "imported" ? r.status === "imported" : r.tier === t && (r.status === "found" || r.status === "revealed"));
+  const tabN = (t: Tab) => base.filter((r) => inTab(r, t)).length;
+  const nq = q.trim().toLowerCase();
+  const shownAll = applyView(base.filter((r) => inTab(r, tab) && (!nq || [r.first_name, r.last_name, r.title, r.company_name, r.company_domain].some((v) => (v ?? "").toLowerCase().includes(nq)))), Object.values(PF), fv);
+  const rows = shownAll.slice(0, lim);
   const allSel = rows.length > 0 && rows.every((r) => sel.has(r.id));
+  const head = (label: string, keys: string[], cls = "") => <span className={cls}><ColumnHead label={label} view={fv} onView={setFv} rows={base} fields={keys.map((k) => PF[k])} /></span>;
 
   const tools = (
     <div className="em-tools mg-tools">
@@ -261,10 +290,10 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
   const nextBtn = (k: Step, label: string) => <button type="button" className="gp-go" onClick={() => setStep(k)}><span>{label}</span><i>{I.arrow}</i></button>;
 
   return (
-    <div className="mkx-page mg gp">
+    <div className={`mkx-page mg gp ${step === "people" ? "is-list" : ""}`}>
       {w.bar && createPortal(tools, w.bar)}
       {err && <p className="mg-alert">{I.warn}<span>{err}</span><button type="button" onClick={() => setErr(null)} aria-label="Close">{I.x}</button></p>}
-      {d.last_error && !err && <p className="mg-alert is-soft">{I.warn}<span>{`Last run: ${d.last_error}`}</span></p>}
+      {d.last_error && !err && !(credits && /lusha isn.t connected/i.test(d.last_error)) && <p className="mg-alert is-soft">{I.warn}<span>{`Last run: ${d.last_error}`}</span><button type="button" onClick={() => set({ last_error: null })} aria-label="Close">{I.x}</button></p>}
 
       {/* the band: the plan, its numbers, and the one action */}
       <section className="gp-band" style={stag(0)}>
@@ -272,6 +301,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
         <div className="gp-id">
           <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
           <span className={`gp-chip ${d.status === "active" ? "is-on" : ""}`}><i />{d.status === "active" ? `${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}</span>
+          {step === "people" && <button type="button" className="gp-edit" onClick={() => setStep("who")}>{I.search}<span>Change who to find</span></button>}
           <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" /><span>Looking…</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
         </div>
         <div className="gp-kpis">
@@ -284,14 +314,14 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
       </section>
 
       {/* the steps */}
-      <nav className="gp-steps" style={stag(1)} aria-label="Steps">
+      {step !== "people" && <nav className="gp-steps" style={stag(1)} aria-label="Steps">
         {STEPS.map((x, k) => (
           <button key={x.k} type="button" className={`${x.k === step ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => setStep(x.k)} aria-current={x.k === step ? "step" : undefined}>
             <i>{x.done && x.k !== step ? I.check : x.n}</i><span><b>{x.label}</b><em>{x.sub}</em></span>
             {k < STEPS.length - 1 && <u className={k < at ? "is-done" : ""} />}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {step === "who" && (
         <section className="gp-card" key="who" style={stag(2)}>
@@ -361,11 +391,13 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
               {(["A", "B", "C", "imported", "all"] as Tab[]).map((t) => (
                 <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} onClick={() => setTab(t)}>
                   {t === "A" || t === "B" || t === "C" ? <><i className={`mg-tier is-${t}`}>{t}</i>{TIER_L[t]}</> : t === "imported" ? "Imported" : "All"}
-                  <em>{fmtN(counts[t] ?? 0)}</em>
+                  <em>{fmtN(all ? tabN(t) : counts[t] ?? 0)}</em>
                 </button>
               ))}
             </div>
             <label className="mg-find">{I.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, role, company" /></label>
+            <span className="gp-n">{`${fmtN(shownAll.length)} people`}</span>
+            {fv.conds.length > 0 && <button type="button" className="gp-clear" onClick={() => setFv(emptyView([]))}>{I.x}<span>{`Clear filters · ${fv.conds.length}`}</span></button>}
             {d.list_id && <button type="button" className="gp-go is-line" onClick={() => w.newSeries({ name: `Welcome · ${d.name}`, ai: true, list_id: d.list_id, brief: `A short, useful first e-mail to ${d.icp.titles.slice(0, 3).join(", ") || "new contacts"} at companies like theirs: one concrete idea for their job, no hard selling, ending with a soft question.`, max_per_send: 200, avoid_days: 14, schedule: { kind: "every", n: 1, unit: "week", days: [2], time: "09:30", start: new Date().toISOString().slice(0, 10), end: { kind: "never" } }, form: { on: true, mode: "each", brief: "Whether this topic matters to them now, and if they'd like a short call." } })}><span>Start a series for this list</span><i>{I.loop}</i></button>}
           </header>
           {sel.size > 0 && (
@@ -377,10 +409,10 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
             </div>
           )}
           {rows.length ? (
-            <div className="mg-table" role="table">
+            <div className="mg-table gp-scroll" role="table" onScroll={(e) => { const el = e.currentTarget; if (el.scrollTop + el.clientHeight > el.scrollHeight - 300 && lim < shownAll.length) setLim((n) => n + SHOW); }}>
               <div className="mg-tr is-head" role="row">
                 <span><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.filter((r) => r.status === "found" || r.status === "revealed").map((r) => r.id)))} aria-label="Choose all" /></span>
-                <span>Person</span><span>Company</span><span>Score</span><span className="mg-why">Why</span><span className="mg-mail">E-mail</span>
+                {head("Person", ["name", "title", "seniority"])}{head("Company", ["company", "country", "industry"])}{head("Score", ["score", "tier"])}{head("Why", ["reasons"], "mg-why")}{head("E-mail", ["email", "found"], "mg-mail")}
               </div>
               {rows.map((r, k) => (
                 <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(k, 14))}>
@@ -392,7 +424,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
                   <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
                 </div>
               ))}
-              {more && <button type="button" className="mg-more" onClick={() => void loadRows(true)}>Show more</button>}
+              {lim < shownAll.length && <button type="button" className="mg-more" onClick={() => setLim((n) => n + SHOW)}>{`Show more · ${fmtN(shownAll.length - lim)} left`}</button>}
             </div>
           ) : (
             <div className="gp-none">

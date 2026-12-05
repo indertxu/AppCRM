@@ -447,3 +447,29 @@
   .gp-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .gp *, .gp [style*="--i"] { animation: none !important; transition: none !important; } }
+
+/* Find people › People: the list takes the rest of the screen and scrolls inside; the steps hide; the band is slimmer */
+.mg.gp.is-list { overflow: hidden; padding-bottom: 18px; }
+.mg.gp.is-list > .gp-people { flex: 1 1 auto; min-height: 0; }
+.gp.is-list .gp-band { padding: 16px 20px; gap: 16px; }
+.gp.is-list .gp-id { gap: 8px; }
+.gp.is-list .gp-name { height: 34px; font-size: 21px; }
+.gp.is-list .gp-kpi { padding: 12px 14px; }
+.gp.is-list .gp-kpi > b { font-size: clamp(22px, 1.9vw, 28px); }
+.gp.is-list .gp-kpi > em { display: none; }
+.gp-edit { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.85); font: 600 12.5px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.2s; }
+.gp-edit:hover { background: rgba(255, 255, 255, 0.16); }
+.gp-edit svg { width: 13px; height: 13px; color: var(--g-lm); }
+.gp-people { gap: 12px; padding-bottom: 14px; }
+.gp-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0 -10px; padding: 0 10px; scrollbar-width: thin; scrollbar-color: rgba(10, 111, 77, 0.25) transparent; }
+.gp-scroll .mg-tr.is-head { position: sticky; top: 0; z-index: 3; background: #fff; box-shadow: 0 1px 0 var(--g-ln); }
+.gp-scroll .mg-tr.is-head .ch-btn, .gp-scroll .mg-tr.is-head button { font: inherit; }
+.gp-n { font-size: 12.5px; font-weight: 600; color: var(--g-mute); white-space: nowrap; }
+.gp-clear { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: #f4fbd7; color: #3f5c08; font: 600 12.5px "Inter", system-ui, sans-serif; cursor: pointer; box-shadow: inset 0 0 0 1px #d4ea8a; }
+.gp-clear svg { width: 12px; height: 12px; }
+.gp-people .gp-runs { flex: none; }
+.gp.is-list .gp-band { grid-template-columns: minmax(470px, 1fr) minmax(0, 1.9fr); }
+.gp.is-list .gp-id { flex-direction: row; flex-wrap: wrap; align-items: center; align-content: center; }
+.gp.is-list .gp-name { flex: 1 1 160px; width: auto; min-width: 0; }
+.gp.is-list .gp-id .gp-go { margin-top: 0; }
+@media (max-width: 1300px) { .gp.is-list .gp-band { grid-template-columns: minmax(0, 1fr); } }
