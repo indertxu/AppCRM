@@ -226,6 +226,17 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-05 06:10 · Base · Marketing › Maya: cleaner page (Base differs from Enterprise from here)
+- files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (the page's layout, MoveCard; Kpi removed), MkAgent.css (new `.mz-*` block at the end; old `.ma-*` rules kept for the shared pieces); i18n en/es (+47).
+- Four numbered blocks, one header style (number tile, title, sub-line, hairline), cards in a row share their height:
+  - hero: Maya (avatar, name, greeting, her headline) + 3 fact pills (e-mails / series on · next / form answers) + study status; "Ask Maya" box on the right (2-line input, send, 3 suggestions). The 5 KPI tiles are gone (Overview has the rates). Answers show in their own card under it.
+  - 1 What I'd do next: 3 move cards per row (kind, Maya's idea / From your numbers, impact as "High impact / Medium impact / Quick win", title, 3-line why, evidence, series tags, button at the bottom); "See all N" shows the rest.
+  - 2 What I've learned: what's working | what's not as clean lists (dot, title, detail, evidence on the right), watch notes, "Since my last study" chips (Confirmed / New / Revised / Dropped).
+  - 3 Your numbers: best moment heat map | who answers | winners and flops (equal height).
+  - 4 What I'm running: one row per series (next, e-mails, open, answers).
+- Measured moves and every label now translate whole (no more half-English "Win back the people who never abiertos", "What I'm en curso").
+- **Enterprise**: same page could take this layout — copy MkAgent.tsx's return block + MoveCard and the `.mz-*` CSS (PORT?).
+
 ### 2026-12-05 05:40 · Base · Marketing: Clickwise removed — Maya + Automatic series, as Enterprise has them
 - files: NEW src/base/pages/growth/campaigns/agent/{MkAgent.tsx, MkAgent.css, brainEngine.ts} and series/{MkSeries.tsx, MkSeries.css, series.ts} — copies of Enterprise's src/components/pages/contacts/agent + series (as on 2026-12-05 ~05:30, uncommitted there), only the import paths changed (Base's framework Select / DatePicker / NumInput); MarketingHub.tsx; i18n en/es (+160: Maya and the series in Spanish, shared with Enterprise); DELETED src/base/pages/growth/campaigns/brain/ (Clickstein.tsx/.css, SeriesParts.tsx, brainEngine.ts, series.ts).
 - MarketingHub.tsx wired like ContactExport.tsx: first tab "Maya" (MhTab agent / series, MhTop agent; drop-down Maya · Automatic series), `seriesContext()`, `seriesWorld()` (lead = null: Base has no header lead slot, the back button stays in the page), `agentWorld()`, `seriesTick`, HubCtx.newSeries, Actions "New automatic series", New menu "Automatic series"; E-mail drop-down no longer has Clickwise (EmView back to campaigns | templates). Runner already skips `server_send`.
