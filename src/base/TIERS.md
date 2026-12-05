@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 02:20 · Base · Find people: an overview of all searches, equal raised number tiles, shadows not cut
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`Overview` — all the plans; `tilt()`; PlanView gets a back button, the bar's plan picker goes), MkGrow.css; i18n en/es (+13).
+- Find people now opens on **Your searches**: the green band with the totals of every search (seen, A, B, credits this month, imported) and a card per search — name, state (every day / week / paused / not on), roles and countries, Seen · Best · Good · Imported, the month's credits, last run — plus a "New search" card. A card opens the search; its band has ← back to all searches. "Plan" is called "search" in the UI.
+- The band's number tiles are one height and raised (gradient, top light, inner shade, drop shadow), lean towards the pointer with a light that follows it; the lime one has the same edges as the rest. White cards and search cards lean and light up too.
+- Shadows: the band's shadow is shorter (it darkened the list), the list mode keeps 40px under the list for its shadow and 20px between band and list.
+- **PORT?** Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-06 01:55 · Base · Find people › People: the list gets the screen, filter by any column, no stale Lusha alert
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx, MkGrow.css; i18n en/es (+6).
 - On the People step the step pills hide (the band gets "Change who to find"), the band is slimmer, and the page stops scrolling: the list card takes the rest of the height and scrolls inside, with a sticky header row; 150 rows at a time, more as you scroll ("Show more · N left").

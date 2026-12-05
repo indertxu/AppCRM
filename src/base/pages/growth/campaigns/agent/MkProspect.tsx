@@ -11,7 +11,7 @@
        chosen by hand; revealed people are imported into the CRM and the plan's list, ready for a series.
    The server side is the lusha function (prospect_run / prospect_reveal / prospect_due) and ai-gateway mk_prospect_web.
    ===================================================================== */
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -36,7 +36,7 @@ const I = {
   play: P(<path d="M8 5.5v13l10.5-6.5z" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5h.01" /></>),
   link: P(<><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></>),
   loop: P(<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />),
-  arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />),
+  arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), back: P(<path d="M19 12H5M11 6l-6 6 6 6" />), up: P(<path d="M7 17 17 7M9 7h8v8" />),
   shield: P(<><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-4.5" /></>),
 };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
@@ -73,7 +73,7 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
     const { data, error } = await supabase.from("mk_prospect_plans").select("*").order("created_at");
     if (error) { setMissing(true); setPlans([]); return; }
     const xs = ((data ?? []) as any[]).map((p) => ({ ...p, icp: icpOf(p.icp) })) as Plan[];
-    setPlans(xs); setPid((cur) => (cur && xs.some((p) => p.id === cur) ? cur : xs[0]?.id ?? null));
+    setPlans(xs); setPid((cur) => (cur && xs.some((p) => p.id === cur) ? cur : null));
   };
   useEffect(() => { void load(); }, []);
   const make = async () => {
@@ -84,6 +84,7 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
   const plan = plans?.find((p) => p.id === pid) ?? null;
   if (plans == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Find people…</div></div>;
   if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Find people needs <code>sql/185_mk_prospecting.sql</code> in Supabase.</p></div>;
+  if (!plan && plans.length) return <Overview w={w} plans={plans} onOpen={setPid} onNew={() => void make()} />;
   if (!plan) return (
     <div className="mkx-page mg gp">
       <section className="gp-band is-intro" style={stag(0)}>
@@ -102,11 +103,99 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
       </section>
     </div>
   );
-  return <PlanView key={plan.id} w={w} plan={plan} plans={plans} onPick={setPid} onNew={() => void make()} onChanged={load} />;
+  return <PlanView key={plan.id} w={w} plan={plan} plans={plans} onPick={setPid} onNew={() => void make()} onChanged={load} onBack={() => { setPid(null); void load(); }} />;
+}
+
+/** the card under the pointer leans towards it a little, and a soft light follows (CSS reads --rx --ry --mx --my) */
+function tilt(e: RMouseEvent<HTMLDivElement>) {
+  const el = (e.target as HTMLElement).closest<HTMLElement>(".gp-card, .gp-kpi, .gp-plan");
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  const k = el.classList.contains("gp-card") ? 1.2 : el.classList.contains("gp-plan") ? 4 : 6;
+  el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`); el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+  el.style.setProperty("--rx", `${((0.5 - y) * k).toFixed(2)}deg`); el.style.setProperty("--ry", `${((x - 0.5) * k).toFixed(2)}deg`);
+}
+
+/* ================================================================== all the searches */
+type PlanNums = { all: number; A: number; B: number; imported: number; used: number; last: Run | null };
+function Overview({ w, plans, onOpen, onNew }: { w: GrowWorld; plans: Plan[]; onOpen: (id: string) => void; onNew: () => void }) {
+  const [nums, setNums] = useState<Record<string, PlanNums>>({});
+  useEffect(() => {
+    let live = true;
+    const c = async (id: string, f: (b: any) => any) => { const { count } = await f(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).eq("plan_id", id)); return count ?? 0; };
+    void Promise.all(plans.map(async (p) => {
+      const [all, A, B, imported, spent, runs] = await Promise.all([
+        c(p.id, (b) => b), c(p.id, (b) => b.eq("tier", "A").in("status", ["found", "revealed"])), c(p.id, (b) => b.eq("tier", "B").in("status", ["found", "revealed"])), c(p.id, (b) => b.eq("status", "imported")),
+        supabase.from("mk_prospects").select("credits").eq("plan_id", p.id).gte("revealed_at", monthStartIso()).gt("credits", 0).limit(10000),
+        supabase.from("mk_prospect_runs").select("*").eq("plan_id", p.id).order("started_at", { ascending: false }).limit(1),
+      ]);
+      return [p.id, { all, A, B, imported, used: (((spent as any).data ?? []) as any[]).reduce((s, x) => s + Number(x.credits || 0), 0), last: (((runs as any).data ?? []) as Run[])[0] ?? null }] as const;
+    })).then((xs) => { if (live) setNums(Object.fromEntries(xs)); });
+    return () => { live = false; };
+  }, [plans]);
+  const tot = Object.values(nums).reduce((t, n) => ({ all: t.all + n.all, A: t.A + n.A, B: t.B + n.B, imported: t.imported + n.imported, used: t.used + n.used }), { all: 0, A: 0, B: 0, imported: 0, used: 0 });
+  const on = plans.filter((p) => p.status === "active").length;
+  const tools = <div className="em-tools mg-tools"><button type="button" className="mg-btn is-go" onClick={onNew}>{I.plus}<span>New search</span></button></div>;
+  return (
+    <div className="mkx-page mg gp" onMouseMove={tilt}>
+      {w.bar && createPortal(tools, w.bar)}
+      <section className="gp-band is-ov" style={stag(0)}>
+        <i className="gp-glow" aria-hidden="true" />
+        <div className="gp-id">
+          <span className="gp-eyebrow">{I.search}{`${AGENT.name} · Find people`}</span>
+          <h3 className="gp-ov-t">Your searches</h3>
+          <span className="gp-chip is-on"><i />{`${plans.length} searches · ${on} on`}</span>
+        </div>
+        <div className="gp-kpis">
+          <Kpi i={1} label="Seen" v={tot.all} sub="all searches" />
+          <Kpi i={2} label="Best (A)" v={tot.A} sub="to reveal first" lime />
+          <Kpi i={3} label="Good (B)" v={tot.B} sub="next in line" />
+          <Kpi i={4} label="Credits this month" v={tot.used} sub="revealed e-mails" />
+          <Kpi i={5} label="Imported" v={tot.imported} sub="into the CRM" />
+        </div>
+      </section>
+      <div className="gp-plans">
+        {plans.map((p, k) => {
+          const n = nums[p.id];
+          const state = p.status === "active" ? `${p.cadence === "daily" ? "every day" : p.cadence === "weekly" ? "every week" : "when you ask"}` : p.status === "paused" ? "Paused" : "Not on yet";
+          return (
+            <button key={p.id} type="button" className={`gp-plan is-${p.status}`} style={stag(k + 1)} onClick={() => onOpen(p.id)}>
+              <header>
+                <i className="gp-plan-ico">{I.people}</i>
+                <span><b>{p.name}</b><em>{n?.last ? `Last run ${fmtAgo(n.last.started_at)}` : "Not run yet"}</em></span>
+                <span className="gp-state"><i />{state}</span>
+              </header>
+              <div className="gp-plan-tags">
+                {p.icp.titles.slice(0, 3).map((t) => <span key={t}>{t}</span>)}
+                {p.icp.titles.length > 3 && <span className="is-more">{`+${p.icp.titles.length - 3}`}</span>}
+                {p.icp.countries.slice(0, 2).map((t) => <span key={t} className="is-geo">{I.globe}{t}</span>)}
+                {!p.icp.titles.length && !p.icp.countries.length && <span className="is-more">Say who to find</span>}
+              </div>
+              <div className="gp-plan-n">
+                <span><b>{n ? fmtN(n.all) : "—"}</b><em>Seen</em></span>
+                <span className="is-lime"><b>{n ? fmtN(n.A) : "—"}</b><em>Best</em></span>
+                <span><b>{n ? fmtN(n.B) : "—"}</b><em>Good</em></span>
+                <span><b>{n ? fmtN(n.imported) : "—"}</b><em>Imported</em></span>
+              </div>
+              <footer>
+                {p.monthly_credits ? <span className="gp-plan-m"><i style={{ width: `${Math.min(100, ((n?.used ?? 0) / p.monthly_credits) * 100)}%` }} /></span> : null}
+                <em>{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)} credits this month` : "Budget 0 · never spends"}</em>
+                <s>{I.up}</s>
+              </footer>
+            </button>
+          );
+        })}
+        <button type="button" className="gp-plan is-new" style={stag(plans.length + 1)} onClick={onNew}>
+          <i>{I.plus}</i><b>New search</b><em>Other customers, other countries</em>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /* ================================================================== one plan */
-function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; plan: Plan; plans: Plan[]; onPick: (id: string) => void; onNew: () => void; onChanged: () => Promise<void> }) {
+function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: Plan; plans: Plan[]; onPick: (id: string) => void; onNew: () => void; onChanged: () => Promise<void>; onBack: () => void }) {
   const [d, setD] = useState<Plan>(plan);
   const [busy, setBusy] = useState<null | "save" | "find" | "reveal" | "web" | "on">(null);
   const [err, setErr] = useState<string | null>(null);
@@ -271,8 +360,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
 
   const tools = (
     <div className="em-tools mg-tools">
-      {plans.length > 1 && <span className="mg-pick"><Select size="sm" value={plan.id} onChange={(v) => v && onPick(v)} options={plans.map((p) => ({ value: p.id, label: p.name }))} /></span>}
-      <button type="button" className="mg-btn is-ghost" onClick={onNew} title="Another plan (other customers)">{I.plus}<span>Plan</span></button>
+      <button type="button" className="mg-btn is-ghost" onClick={onNew} title="Another search (other customers)">{I.plus}<span>New search</span></button>
       <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
       <button type="button" className={`mg-btn ${d.status === "active" ? "is-on" : "is-go"}`} onClick={() => void flip()} disabled={!!busy}>
         {d.status === "active" ? <><i className="mg-pulse" /><span>{`${AGENT.name} runs it · Pause`}</span></> : <>{I.play}<span>{`Let ${AGENT.name} run it`}</span></>}
@@ -290,7 +378,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
   const nextBtn = (k: Step, label: string) => <button type="button" className="gp-go" onClick={() => setStep(k)}><span>{label}</span><i>{I.arrow}</i></button>;
 
   return (
-    <div className={`mkx-page mg gp ${step === "people" ? "is-list" : ""}`}>
+    <div className={`mkx-page mg gp ${step === "people" ? "is-list" : ""}`} onMouseMove={tilt}>
       {w.bar && createPortal(tools, w.bar)}
       {err && <p className="mg-alert">{I.warn}<span>{err}</span><button type="button" onClick={() => setErr(null)} aria-label="Close">{I.x}</button></p>}
       {d.last_error && !err && !(credits && /lusha isn.t connected/i.test(d.last_error)) && <p className="mg-alert is-soft">{I.warn}<span>{`Last run: ${d.last_error}`}</span><button type="button" onClick={() => set({ last_error: null })} aria-label="Close">{I.x}</button></p>}
@@ -299,6 +387,7 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
       <section className="gp-band" style={stag(0)}>
         <i className="gp-glow" aria-hidden="true" />
         <div className="gp-id">
+          <button type="button" className="gp-back-b" onClick={onBack} aria-label="All searches" title="All searches">{I.back}</button>
           <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
           <span className={`gp-chip ${d.status === "active" ? "is-on" : ""}`}><i />{d.status === "active" ? `${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}</span>
           {step === "people" && <button type="button" className="gp-edit" onClick={() => setStep("who")}>{I.search}<span>Change who to find</span></button>}
