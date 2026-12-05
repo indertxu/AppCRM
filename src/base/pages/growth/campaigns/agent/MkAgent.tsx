@@ -12,7 +12,7 @@
      · you can ASK her anything (mk_agent "ask").
    The name lives in AGENT below — change it there.
    ===================================================================== */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import { analyze, historyForAi, flopScore, pct, pp, DOW, DOW_LONG, BANDS, type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type Insights } from "./brainEngine";
@@ -280,10 +280,10 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
   const top = moves[0], rest = moves.slice(1, allMoves ? 6 : 3);
 
   return (
-    <div className="mkx-page ma mv">
+    <div className="mkx-page ma mv" onMouseMove={tilt}>
       {w.bar && createPortal(tools, w.bar)}
 
-      {/* ── 1 · the black band: Maya and your four numbers ── */}
+      {/* ── 1 · the green band: Maya and your four numbers ── */}
       <section className="mv-hero" style={stag(0)}>
         <i className="mv-glow" aria-hidden="true" /><i className="mv-glow is-2" aria-hidden="true" />
         <div className="mv-me">
@@ -405,6 +405,16 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
 }
 
 /* ---------- pieces ---------- */
+/** the card under the pointer leans towards it a little, and a soft light follows (CSS reads --rx --ry --mx --my) */
+function tilt(e: RMouseEvent<HTMLDivElement>) {
+  const el = (e.target as HTMLElement).closest<HTMLElement>(".mv-card, .mv-tile, .mv-lime");
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  const k = el.classList.contains("mv-card") ? 1.6 : 5;
+  el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`); el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+  el.style.setProperty("--rx", `${((0.5 - y) * k).toFixed(2)}deg`); el.style.setProperty("--ry", `${((x - 0.5) * k).toFixed(2)}deg`);
+}
 /** a number that counts up when it appears */
 function Count({ v, fmt = (x: number) => fmtN(x) }: { v: number; fmt?: (x: number) => string }) {
   const [x, setX] = useState(0);

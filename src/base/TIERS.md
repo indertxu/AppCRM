@@ -230,6 +230,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-05 23:45 · Base · Marketing › Maya v5: the app's dark green instead of black, shadows that aren't cut, more relief and 3D
+- files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (`tilt()` on the page: the card under the pointer leans a little and a soft light follows it), MkAgent.css (the `.mv` block recoloured and deepened). No i18n change.
+- Asked by the user: black drifted from the app's look — use our dark green; shadows were cut straight; more relief, motion and 3D.
+  - Black → the Marketing header's greens: the band is the header's gradient (#0e4a36 → #06211a) with an emerald and a lime glow; dark chips, buttons, icons, the series row, the best-moment tile and the winner badges use a dark-green gradient (#136045 → #072519); the chart line is forest (#0a6f4d); role bars go dark green → emerald; text and greys are the app's green-greys.
+  - Shadows: the page keeps 14–18px of room inside its scroll area, so no card's shadow is clipped any more; every shadow is green-tinted and layered (a 1px ring, a near one, a far one).
+  - Relief and motion: cards enter with a small 3D tilt-in, lean towards the pointer (perspective rotateX/Y) and lift on hover with a mint light following the cursor; glass tiles tilt more; the rows (what I do, learned) are raised with an inner highlight.
+- No SQL, no server change. Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-05 23:20 · Base · Marketing › Maya v4: modern and clean — black band with glass tiles, real chart, lime accents, motion
 - files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (the page's layout and pieces: Tile, Count, Bars, Ring, Chart, Learned, Camp, Heat, Who; the data, the study, ask and moves logic unchanged), MkAgent.css (Enterprise's per-card rules replaced by one `.mv` block; the shared `.ma-*` base, avatar, thread and `.mkh-agent-ico` kept); i18n en/es (+13).
 - Asked by the user (too much text, not visual, no motion, not using the width), after lumin / glass-card references:
