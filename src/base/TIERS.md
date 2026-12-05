@@ -230,6 +230,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 01:30 · Base · Settings › Integrations: Lusha (one API key for the whole company), as Enterprise has it
+- files: src/base/pages/settings/Integrations.tsx (Lusha in Available / Connected, `LushaPanel` — key form, credits, check now, use another key, disconnect, "where to find the key" guide; `Logo` takes an image like Enterprise's), IntegrationsModern.css (Enterprise's `.ig-lu*` / `.ig-logo.is-img` block), src/base/api/connectedAccounts.ts (Provider / Service += "lusha", providerReady("lusha") = true, `addAccount` refuses lusha — it's an API key); i18n en/es (+35).
+- Uses the shared `src/components/api/lusha.ts` and the edge function "lusha" (connect / disconnect / status, SQL 170) — nothing new on the server. Enterprise's AutoSync button is left out (Base has no LushaAutoSync).
+- Needed by Maya › Find people (Brazo had no Lusha connection). Typecheck: 13 (baseline). Not pushed.
+
 ### 2026-12-06 01:05 · Base · Find people: "Unknown action" explained, people per run 1–2,000 (SQL 186, lusha)
 - files: sql/186_base_mk_prospect_per_run.sql (applied), supabase/functions/lusha/index.ts (prospect_run: per_run clamped 1–2,000; a small run asks Lusha for a page of max(10, per_run) — `size` also ends the paging), src/base/pages/growth/campaigns/agent/MkProspect.tsx (the field types freely, clamps on leaving it and on save; hint "1 – 2,000"), grow.ts (`fn()`: a server answer "Unknown action" becomes "the "lusha" function needs deploying"); i18n en/es (+2).
 - "Unknown action" on "Find people now": the deployed lusha function is v3 (before prospect_run / prospect_reveal / prospect_due). **Deploy: lusha** (and ai-gateway for "Find companies that fit", mk_prospect_web, if not deployed since the Enterprise change). Brazo still has no Lusha connection (connected_accounts provider lusha = 0).

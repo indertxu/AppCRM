@@ -98,3 +98,23 @@
 
 /* the "connected" toast */
 .ig-toast { border-radius: 999px !important; }
+
+/* BASE 2026-12-05 · as Enterprise's IntegrationsModern.css: */
+/* Lusha: one key for the company, its credits */
+.ig-lu { display: flex; flex-direction: column; gap: 12px; }
+.ig-lu-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ig-lu-h .ig-dot { position: static; }
+.ig-lu-h b { font-size: 14px; font-weight: 700; }
+.ig-lu-h small { font-size: 12px; color: #7c8883; }
+.ig-lu-cred { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 14px; padding: 14px 16px; border-radius: 18px; background: #f4f1fe; }
+.ig-lu-cred > span { display: flex; align-items: baseline; gap: 6px; grid-row: span 2; }
+.ig-lu-cred > span b { font: 700 26px/1 "Space Grotesk", "Inter", sans-serif; letter-spacing: -0.03em; color: #3b1aa8; }
+.ig-lu-cred > span small { font-size: 12px; font-weight: 600; color: #5b4a94; }
+.ig-lu-cred > i { display: block; height: 6px; border-radius: 99px; background: rgba(91, 43, 224, 0.14); overflow: hidden; }
+.ig-lu-cred > i em { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6c3cf0, #4b1fd1); }
+.ig-lu-cred > small { font-size: 11.5px; color: #6f6497; }
+.ig-lu-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.ig-mini.is-danger { background: #fde9e4 !important; color: #b2361f !important; }
+/* an app whose logo is its own image (Lusha): on white */
+.ig-logo.is-img { background: #fff !important; box-shadow: inset 0 0 0 1px #eceeed; }
+.ig-logo.is-img img { object-fit: contain; display: block; }
