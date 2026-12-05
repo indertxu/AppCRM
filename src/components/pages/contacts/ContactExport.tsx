@@ -43,6 +43,11 @@ import { loadPrefs, savePref } from "../companies/companiesApi";
 import { KpiStrip, type FigDef } from "../sales/sales/DealKpis";
 import FormsTab from "./forms/MarketingForms";
 import MkWorkflows, { askNewWorkflow, type WfWorld } from "./workflows/MkWorkflows";
+import MkSeries, { seedSeries, type SeriesWorld } from "./series/MkSeries";
+import MkAgent, { AGENT, type AgentWorld } from "./agent/MkAgent";
+import MkProspect from "./agent/MkProspect";
+import MkInbound from "./agent/MkInbound";
+import type { GrowWorld } from "./agent/grow";
 import LushaProspect from "../companies/LushaProspect";
 import { LushaMark } from "../companies/LushaEnrich";
 import { ColumnHead } from "../../framework/ColumnHead";
@@ -616,6 +621,8 @@ interface MkCampaign {
   sender_account?: string | null;
   /** the saved template it was started from, and its name then (168_mk_campaign_template_close.sql) */
   template_id?: string | null; template_name?: string | null;
+  /** an automatic series' send (SQL 182/183): the series, sent by the server (no tab sends it), and its form (184) */
+  recurring_id?: string | null; server_send?: boolean; form_id?: string | null;
   /** closed by hand: off the active lists, nothing more sent or tracked (SQL 168) */
   closed_at?: string | null;
   /** archived: off the campaigns list, its numbers kept; Campaigns › Archived restores it (SQL 172) */
@@ -1282,11 +1289,26 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 }
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
-type MhTab = "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows";
+type MhTab = "agent" | "prospect" | "inbound" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
-type MhTop = "overview" | "email" | "social" | "ads" | "landing";
-const TOP_OF: Record<MhTab, MhTop> = { overview: "overview", email: "email", audiences: "email", workflows: "email", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
-const TOP_FIRST: Record<MhTop, MhTab> = { overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
+type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing";
+const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", overview: "overview", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+/** What the AI of an automatic series knows of the CRM: the company, the exact values of the fields it can pick an
+ *  audience on (as Base's brainEngine catalogOf), the lists, templates and senders. Saved on the series (mk_recurring.context). */
+function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList[], senders: string[]) {
+  const top = (xs: unknown[], n: number) => { const m = new Map<string, number>(); xs.forEach((v) => { const t = String(v ?? "").trim(); if (t) m.set(t, (m.get(t) ?? 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k); };
+  const ct = (w?.contacts ?? []) as any[], co = (w?.companies ?? []) as any[];
+  return {
+    company: me.company || null,
+    catalog: {
+      position: top(ct.map((c) => c.position), 60), country: top(ct.map((c) => c.country), 30), city: top(ct.map((c) => c.city), 40), language: top(ct.map((c) => c.language), 12),
+      sector: top(co.map((c) => c.sector), 40), relationship: top(co.flatMap((c) => (Array.isArray(c.relationship) ? c.relationship : [c.relationship])), 20), source: top(co.map((c) => c.source), 20),
+    },
+    lists: lists.slice(0, 80).map((l) => ({ id: l.id, name: l.name, kind: l.kind, entity: l.entity, size: l.member_count ?? null })),
+    senders,
+  };
+}
+const TOP_FIRST: Record<MhTop, MhTab> = { agent: "agent", overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
 type EmView = "campaigns" | "templates";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
@@ -1370,6 +1392,8 @@ export function MarketingPage() {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   /** the very left of the header (before "Marketing"): a builder's back button goes there */
   const [lead, setLead] = useState<HTMLElement | null>(null);
+  /** bumped by "New automatic series": the series page opens a new one */
+  const [seriesTick, setSeriesTick] = useState(0);
   const [colsTick, setColsTick] = useState(0);
   /** bumped to open a tab afresh (a new list / workflow from the Actions menu while already on it) */
   const [bodyKey, setBodyKey] = useState(0);
@@ -1503,6 +1527,7 @@ export function MarketingPage() {
     w: w!, eng: eng!, lists, members, optOut, campaigns, unsubs, posts, accounts, agg, me, missing, hubMissing, tracking, runner, forms, bar, colsTick,
     conn, outlookMail, connect: () => navigate("/settings", { state: { settingsView: "integrations" } }),
     reload: reloadMk, openCampaign: (id, brief) => { setTab("email"); setCamp({ id, brief }); }, openPost: (p) => setPost(p), newPostAt,
+    newSeries: () => { setSeriesTick((n) => n + 1); setTab("series"); },
     openAi: (brief) => setDialog({ k: "ai", brief }), openImport: () => setDialog({ k: "import" }), publish: (p) => setDialog({ k: "publish", p }), go, toast: setToast,
   };
   const wfWorld: WfWorld = {
@@ -1511,6 +1536,28 @@ export function MarketingPage() {
     onTemplates: () => { setEmView("templates"); go("email"); },
     onConnect: ctx.connect,
   };
+  /** what the automatic series page gets from here */
+  const seriesWorld = (): SeriesWorld => {
+    return {
+      lists, campaigns, agg: agg.by, forms, accounts: conn.mail, outlookMail, bar, lead, toast: setToast, reload: reloadMk, startTick: seriesTick,
+      openCampaign: (id) => ctx.openCampaign(id),
+      context: () => seriesContext(me, w, lists, [...(outlookMail ? [outlookMail] : []), ...conn.mail.map((a) => a.email)]),
+    };
+  };
+  /** what Maya (the marketing agent) gets from here */
+  const agentWorld = (): AgentWorld => ({
+    campaigns, agg: agg.by, lists, forms, me, bar, toast: setToast,
+    context: () => seriesContext(me, w, lists, [...(outlookMail ? [outlookMail] : []), ...conn.mail.map((a) => a.email)]),
+    openCampaign: (id, brief) => ctx.openCampaign(id, brief),
+    newSeries: (seed) => { seedSeries(seed); setSeriesTick((n) => n + 1); setTab("series"); },
+    go: (k) => { if (k === "campaigns" || k === "templates") { setEmView(k); go("email"); } else go(k); },
+  });
+  /** what Maya's Find people / Inbound leads pages get from here */
+  const growWorld = (): GrowWorld => ({
+    bar, toast: setToast, lists, me, reload: () => void reloadMk(),
+    newSeries: (seed) => { seedSeries(seed); setSeriesTick((n) => n + 1); setTab("series"); },
+    go: (k) => go(k),
+  });
   const top = TOP_OF[tab];
   /** a section's tab: back to the page last used in it */
   const goTop = (t: MhTop) => {
@@ -1526,6 +1573,11 @@ export function MarketingPage() {
       { k: "templates", ico: MhIco.tpl, label: "Templates", hint: "Saved e-mails to start campaigns and workflows from", on: tab === "email" && emView === "templates", pick: () => { setEmView("templates"); go("email"); } },
       { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
       { k: "workflows", ico: MhIco.flow, label: "Workflows", hint: "Steps that start by themselves after an e-mail, a post or a form", count: flowsOn || undefined, on: tab === "workflows", pick: () => go("workflows") },
+    ] : top === "agent" ? [
+      { k: "agent", ico: <i className="mkh-agent-ico">{AGENT.initial}</i>, label: AGENT.name, hint: "Your marketing team: what works, what to do next — ask her anything", on: tab === "agent", pick: () => go("agent") },
+      { k: "prospect", ico: MkIco.people, label: "Find people", hint: "New people to write to: companies that fit, the right roles there, credits only for the best", on: tab === "prospect", pick: () => go("prospect") },
+      { k: "inbound", ico: MhIco.form, label: "Inbound leads", hint: "Everyone who answers a form: routed, welcomed, scored — and where they come from", on: tab === "inbound", pick: () => go("inbound") },
+      { k: "series", ico: MhIco.spark, label: "Automatic series", hint: "Campaigns that send themselves every week, month or on your dates — with a form if you like", on: tab === "series", pick: () => go("series") },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
       { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
@@ -1544,14 +1596,15 @@ export function MarketingPage() {
         </div>
         <MkTabs value={top} onChange={goTop}
           options={[
+            { value: "agent", ico: <i className="mkh-agent-ico">{AGENT.initial}</i>, label: AGENT.name },
             { value: "overview", ico: MhIco.grid, label: "Overview" },
             { value: "email", ico: MkIco.mail, label: "E-mail" },
             { value: "social", ico: MhIco.social, label: "Social" },
             { value: "ads", ico: ADS_ICO, label: "Ads" },
             { value: "landing", ico: MhIco.web, label: "Landing" },
           ]} />
-        {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "social" ? "Social" : "Landing"} />}
-        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" ? "is-on" : ""}`} ref={setBar} />
+        {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "agent" ? AGENT.name : top === "social" ? "Social" : "Landing"} />}
+        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" ? "is-on" : ""}`} ref={setBar} />
         {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
         {(() => {
@@ -1562,6 +1615,7 @@ export function MarketingPage() {
             { key: "mk-list", group: "Marketing", icon: MkIco.list, label: "New list", hint: "Who you reach, by any field", tone: "amber", shortcut: "L", disabled: missing, onSelect: () => { audNew = true; setBodyKey((k) => k + 1); go("audiences"); } },
             { key: "mk-lusha", group: "Marketing", icon: <LushaMark className="am-lusha" />, label: "Import from Lusha", hint: "Find new people or companies and add them to a list", tone: "slate", shortcut: "U", onSelect: () => setLushaOpen(true) },
             { key: "mk-flow", group: "Marketing", icon: MhIco.flow, label: "New workflow", hint: "Steps that start by themselves", tone: "violet", shortcut: "W", onSelect: () => { askNewWorkflow(); setBodyKey((k) => k + 1); go("workflows"); } },
+            { key: "mk-series", group: "Marketing", icon: MhIco.spark, label: "New automatic series", hint: "A campaign that sends itself on a schedule", tone: "green", shortcut: "A", disabled: missing, onSelect: () => { setSeriesTick((n) => n + 1); go("series"); } },
           ];
           const page: ActionItem[] = tab === "overview" && mkReady ? [{
             key: "customize", group: "Overview", icon: MhIco.sliders, label: ovEdit ? "Stop customizing" : "Customize the overview", hint: "Choose its cards, move them and resize them", tone: "slate", shortcut: "C", onSelect: () => setOvEdit((v) => !v),
@@ -1589,6 +1643,10 @@ export function MarketingPage() {
           }} />
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
+          : tab === "series" ? <MkSeries w={seriesWorld()} />
+          : tab === "agent" ? <MkAgent w={agentWorld()} />
+          : tab === "prospect" ? <MkProspect w={growWorld()} />
+          : tab === "inbound" ? <MkInbound w={growWorld()} />
           : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab key={emView} x={ctx} view={emView} />)
           : tab === "social" ? <SocialTab x={ctx} />
           : tab === "calendar" ? <CalendarTab x={ctx} />
@@ -1620,6 +1678,8 @@ interface HubCtx {
   connect: () => void;
   reload: () => Promise<void>; openCampaign: (id: string | "new", brief?: string) => void; openPost: (p: MkPost) => void; newPostAt: (d?: string) => void;
   openAi: (brief?: string) => void; openImport: () => void; publish: (p: MkPost) => void; go: (t: MhTab) => void; toast: (s: string) => void;
+  /** a new automatic series (the New menu) */
+  newSeries: () => void;
 }
 
 const MhIco = {
@@ -4671,6 +4731,7 @@ function MkNewMenu({ x, at }: { x: HubCtx; at?: string }) {
     [<i className="mkn-ico is-post">{MhIco.social}</i>, "Social post", "Choose the networks: Instagram, X, Facebook…", () => x.openPost({ ...blankPost(when), networks: [] })],
     [<i className="mkn-ico is-li"><NetBadge n="linkedin" size="sm" /></i>, "LinkedIn post", x.conn.linkedin[0] ? "Goes out by itself on LinkedIn" : "Only on LinkedIn", () => x.openPost({ ...blankPost(when), networks: ["linkedin"] })],
     [<i className="mkn-ico is-mail">{MkIco.mail}</i>, "E-mail campaign", "Write it, pick a list, track who opens", () => x.openCampaign("new")],
+    [<i className="mkn-ico is-mail">{MhIco.spark}</i>, "Automatic series", "Sends itself every week, month or on your dates — the AI writes it, with a form if you like", () => x.newSeries()],
   ];
   return (
     <div className="mkn" ref={ref}>
@@ -5747,13 +5808,14 @@ function useCampaignRunner({ campaigns, eng, w, lists, members, optOut, me, onCh
     busy.current = true;
     try {
       // a scheduled campaign whose time has come starts now (needs the recipients, so only once the data is loaded)
-      const due = cs.find((c) => c.status === "scheduled" && c.scheduled_at && new Date(c.scheduled_at).getTime() <= Date.now());
+      // (an automatic series' campaigns are sent by the server — never by a tab)
+      const due = cs.find((c) => c.status === "scheduled" && !c.server_send && c.scheduled_at && new Date(c.scheduled_at).getTime() <= Date.now());
       if (due) {
         const recs = recipientsFor(due);
         if (recs) { await queueCampaign(due, recs); await live.current.onChange(); }
         return;
       }
-      const c = cs.find((x) => x.status === "sending");
+      const c = cs.find((x) => x.status === "sending" && !x.server_send);
       if (!c) { setRunning(null); setBanner(null); return; }
       setRunning(c.id);
       // the day's allowance of the mailbox (Exchange: 10,000 recipients a day) — keep a margin

@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **182** (181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **186** (185 Enterprise = sql/185_mk_prospecting.sql, 184 Enterprise = sql/184_mk_series_forms.sql, 183 Base = src/base/sql/183_base_mk_autopilot.sql, 182 Enterprise = sql/182_mk_recurring.sql, 181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -210,6 +210,10 @@ Next free number: **182** (181 Enterprise = sql/181_lusha_autosync.sql, 180 Base
 | 177 | sql/177_mk_form_assets.sql | Enterprise | storage bucket `form-assets` (public pictures of Marketing forms: background, header, footer, logo; <tenant>/<form>/<file>) — claimed 2026-12-02 |
 | 178 | sql/178_mk_form_folders.sql | Enterprise | `mk_forms.folder` (text, null = no folder): Marketing › Forms groups forms in folders — claimed 2026-12-02 |
 | 181 | sql/181_lusha_autosync.sql | Enterprise | Lusha AutoSync: `lusha_sync_rules`, `lusha_sync_runs`, `lusha_sync_changes`, `lusha_contact_checks`, `lusha_sync_candidates()`, hourly `lusha_sync_due()` (pg_cron → edge function lusha) — claimed 2026-12-03 |
+| 182 | sql/182_mk_recurring.sql | Enterprise | Recurring campaigns: `mk_recurring` (schedule, list, e-mails in order, sender), `marketing_campaigns.recurring_id` + `server_send`, `mk_recurring_people()`, pg_cron every 5 min → marketing-hub `rec_due` — claimed 2026-12-03 |
+| 185 | sql/185_mk_prospecting.sql | Enterprise | Maya › Prospecting: `mk_prospect_plans` (who to find, monthly Lusha credit budget, cadence, list), `mk_prospect_accounts` (target companies found on the web / added), `mk_prospects` (people found, score, tier A/B/C, revealed, imported), `mk_prospect_runs`, pg_cron hourly → lusha `prospect_due` — claimed 2026-12-05 |
+| 184 | sql/184_mk_series_forms.sql | Enterprise | Automatic series with a form: `mk_recurring.form` (on, mode each/one, form_id, brief, list_id, origin), `marketing_campaigns.form_id`, mk_recurring status also `ended` (183 sets it; 182's check refused it) — claimed 2026-12-04 |
+| 183 | src/base/sql/183_base_mk_autopilot.sql | Base | Clickwise automatic series: mk_recurring.ai/brief/learn/lang/avoid_days/max_per_send/context, `ai_allowance_for`, `mk_server_recipients`, `mk_series_reach`, `mk_recurring_due` also wakes ai-gateway `rec_prepare` — claimed 2026-12-03 |
 
 ## 8. Requests between the chats
 Write requests here; the other chat answers in the log and ticks them.
@@ -225,6 +229,19 @@ Write requests here; the other chat answers in the log and ticks them.
 
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
+
+### 2026-12-05 12:10 · Enterprise · DB: 185_mk_prospecting · Maya › Find people + Inbound leads
+- files: NEW sql/185_mk_prospecting.sql (applied, except the last block "mk_inbound" — see deploy); NEW src/components/pages/contacts/agent/{grow.ts, MkProspect.tsx, MkInbound.tsx, MkGrow.css}; pages/contacts/ContactExport.tsx (Maya's drop-down: Maya · Find people · Inbound leads · Automatic series; growWorld); supabase/functions/lusha/index.ts (prospect_run, prospect_reveal, prospect_due; the cron branch reads the body once); supabase/functions/ai-gateway/index.ts (mk_prospect_web)
+- Find people (Maya finds new people to write to, spending as few Lusha credits as possible):
+  - a plan = who to find (roles, countries, company sizes, sector words, competitors), monthly credit budget, which tiers to reveal (A / A+B / all), people per run, cadence (daily / weekly / when I ask), the list they go into ("Maya · <plan>", made the first time);
+  - target companies: "Find companies that fit" (ai-gateway mk_prospect_web: web search for COMPANIES only — websites, directories, trade fairs, competitors' public customer stories; each website opened to check it exists; needs the company's AI on) or added by website;
+  - people: Lusha's prospecting PREVIEW (no credits) — first at the target companies, then by the plan's filters (only people with a work e-mail when Lusha allows the filter); each scored 0–100 → A ≥ 70 / B ≥ 50 / C (role, seniority, work e-mail, verified, country, target company, sector); kept once per tenant (mk_prospects);
+  - reveal (credits): the best tiers first within the month's budget (counted as 1 credit per e-mail revealed), automatically on the plan's cadence when it's on, or "Reveal the best now", or chosen rows → imported: contact + company (made if missing, source "Maya · Prospecting") + company_contacts + the plan's list; people already in the CRM (by e-mail / LinkedIn) are linked, not doubled; an import batch "Maya · <plan>".
+  - No personal data is scraped from social networks (the user asked for LinkedIn / Instagram followers scraping; declined for GDPR/ToS — companies from the web + people from Lusha instead).
+- Inbound leads (Maya handles everyone who answers a form): last-30-day numbers (answers, new people, hot A, good B, best source); "Every answer joins one list" (mk_inbound + trigger on mk_form_responses → "Maya · Inbound leads", whatever list the form fills; past 90 days added when switched on); "New leads get a welcome series" (opens a pre-filled AI series on that list); "The best leads are flagged" (same idea of score from role / work e-mail / country → "Maya · Hot leads"); series with / without a form; where leads come from (utm_source); newest leads; what to fix or add (first form, forms with no answers, series without a form, a form on the website, a lead magnet).
+- DB 185: mk_prospect_plans, mk_prospect_accounts, mk_prospects, mk_prospect_runs (RLS per company), mk_prospect_due() + pg_cron 'marketing-prospecting' (hourly :17 → lusha prospect_due); mk_inbound + mk_inbound_route() trigger.
+- tags: DB / PORT? (Base could show the same two pages; the server side is shared)
+- deploy: written to the Mac · **run the last block of sql/185 (mk_inbound) — not applied yet** · user deploys lusha + ai-gateway · user to commit
 
 ### 2026-12-05 08:30 · Base · Marketing › Maya v3: calm design — white cards, one brand green, a real trend chart
 - files: src/base/pages/growth/campaigns/agent/MkAgent.tsx (top, ask and next-outreach markup; new `Trend` SVG chart; weeks carry their date), MkAgent.css (the v1 and v2 `.mz-*` blocks replaced by one v3 block; the `.ma-*` base rules above it untouched); i18n en/es (+2).
@@ -262,6 +279,43 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Server side shared and unchanged here: ai-gateway `mk_agent` (Enterprise, uncommitted) + `rec_prepare`, marketing-hub `rec_due`, SQL 179/180/182–184. Old Base series rows (made with Clickwise) show in the new series page (same mk_recurring rows).
 - **Enterprise**: when you change agent/ or series/, tell Base (or copy to src/base/pages/growth/campaigns/agent|series with the import paths as they are there) — they're meant to stay the same.
 - deploy: user deploys ai-gateway (mk_agent) + marketing-hub, pushes.
+
+### 2026-12-05 06:20 · Enterprise · Marketing: Automatic series moved from E-mail to Maya
+- files: src/components/pages/contacts/ContactExport.tsx
+- The E-mail drop-down no longer lists "Automatic series". The series page now sits in Maya's section: Maya's drop-down = Maya · Automatic series. "New automatic series" (New menu) and Maya's moves still open it.
+- deploy: written to the Mac · user to commit
+
+### 2026-12-05 05:40 · Enterprise · Marketing › Maya — the marketing team as one person (Clickwise's brain + the automatic series)
+- files: NEW src/components/pages/contacts/agent/{MkAgent.tsx, MkAgent.css, brainEngine.ts}; pages/contacts/ContactExport.tsx (first tab "Maya", agentWorld); series/MkSeries.tsx (`seedSeries()`: a new series can open pre-filled); supabase/functions/ai-gateway/index.ts (action `mk_agent`)
+- Maya (name in `AGENT`, MkAgent.tsx) is the first tab of Marketing. She:
+  - measures everything (no tokens) with a copy of Base's brainEngine.ts (Clickwise): rates, best moment (day × time heat map), who answers by role, drivers, winners and flops, plus the series she runs and their form answers;
+  - studies it with the AI — ai-gateway `mk_agent` "study" (Clickwise's measured summary + series + forms + CRM catalogue + lists) → headline, wins, flops, watch, moves; she remembers: each study is a row in mk_brain_notes kind "agent" (SQL 180) and the next one updates it with only the campaigns since (changes: confirmed / new / revised / dropped);
+  - proposes MOVES: an automatic series (schedule from the best moment, audience, max per send, rest days, a form in every e-mail when answers help) → "Set it up" opens the series editor pre-filled, the person checks it and switches it on; a one-off campaign → the composer with her brief; a fix → the page to go to. Measured moves always (no series yet, bouncing list, never-openers, repliers, wearing-out template, series without a form, a habit that costs opens); her AI moves on top. "Not now" hides one (per browser).
+  - answers questions ("Ask Maya", `mk_agent` "ask", replies in the person's language, may add up to 3 moves).
+- ai-gateway `mk_agent` (feature "marketing_agent") goes through ai_allowance like every ai-gateway feature: **the Konsolidator company has AI off** (ai_tenant_settings) → Maya works on measured numbers only, and AI series can't prepare their e-mails, until a superadmin switches it on.
+- No SQL (uses 179 mk_insights, 180 mk_brain_notes, 182–184 series).
+- tags: PORT? (Clickwise could use mk_agent's moves → series in Base too) · IDEA→ENT n/a
+- deploy: written to the Mac · user deploys ai-gateway · user to commit
+
+### 2026-12-04 11:50 · Enterprise · Automatic series: new design (list cards, ideas, step-by-step editor with a live e-mail)
+- files: src/components/pages/contacts/series/MkSeries.tsx, MkSeries.css
+- List: a summary line (series, on now, sends made, next send) and one card per series — what writes it, who gets it, the form, the next 4 sends as calendar tiles, sends / e-mails / opened / answers, pause-resume.
+- Empty page: a hero plus three ideas to start from (monthly tip; news every two weeks + a poll form; quarterly "how are we doing?" with a 0–10 form) that open the editor pre-filled.
+- Editor: three columns — the steps on the left (each with a one-line summary, a check when done, what is still missing), one step at a time in the middle (Next / Back), and "What people get" on the right: a live e-mail (sender, subject, the brief, the form block in its colour with one-click answers, or "Add a form") plus the next sends as tiles. "When" shows two months with the send days marked. Below 1200px the steps go on one row above.
+- No data or server change.
+- tags: PORT? (Clickwise's series set-up could take the same look)
+- deploy: written to the Mac; user to commit
+
+### 2026-12-04 10:30 · Enterprise · DB: 184_mk_series_forms · Marketing › E-mail › Automatic series + a form in every e-mail
+- files: NEW sql/184_mk_series_forms.sql (applied); NEW src/components/pages/contacts/series/{series.ts, MkSeries.tsx, MkSeries.css}; pages/contacts/ContactExport.tsx; supabase/functions/ai-gateway/index.ts; supabase/functions/marketing-hub/index.ts
+- Enterprise now has Base's automatic series (183) as its own page: Marketing › E-mail › "Automatic series" (also in the New menus). The AI writes each send (brief, language, learns from past sends) or my own e-mails go in order; audience = a fresh one each time or always one list; avoid people mailed in N days; max per send; every N days / weeks on weekdays / months, or chosen dates; ends never / after N / on a date. series.ts is a port of Base's brain/series.ts (+ madridToday, fmtSend, scheduleText).
+- NEW: "A form in every e-mail". mode "each": before each send ai-gateway `rec_prepare` asks the AI for a new form for that e-mail (≤8 questions, e-mail always mapped to the contact), publishes it (mk_forms live, folder "Series · <name>") and puts a block in the e-mail (title, one-click answers for the first choice/rating question, button). mode "one": always the same form (made live if it wasn't). The link is `<origin>/f/<token>?e={{email}}&utm_source=email&utm_campaign=<campaign>` so each answer lands on the contact and says which send it came from; `marketing_campaigns.form_id` ties the campaign to its form. Plain series (my e-mails) get the same block in marketing-hub `rec_due`: `{{form}}` in the e-mail, else before the footer.
+- DB 184: `mk_recurring.form` jsonb {on, mode each|one, form_id, brief, list_id, accent, origin}; `marketing_campaigns.form_id`; mk_recurring status check also takes 'ended' (183's functions set it; 182's check refused it).
+- ai-gateway `rec_prepare`: an AI series with `list_id` set now sends to that fixed list (no new list each time). If making the form fails, the e-mail goes without it and the reason is in last_error.
+- ContactExport's campaign runner skips `server_send` campaigns (Base's §9 request, done).
+- **Base (PORT?)**: the form option lives in `mk_recurring.form`; the server side is shared, so Clickwise only needs the toggle (see MkSeries.tsx section 4) to use it.
+- tags: DB / PORT?
+- deploy: written to the Mac; SQL applied; user deploys ai-gateway + marketing-hub, then commits
 
 ### 2026-12-03 18:00 · Base · DB: 183_base_mk_autopilot · Clickwise › automatic series (a new campaign by itself, sent by the server)
 - files: NEW src/base/sql/183_base_mk_autopilot.sql (applied); NEW src/base/pages/growth/campaigns/brain/series.ts (schedule maths), NEW brain/SeriesParts.tsx (set-up card, activate, list of series); brain/Clickstein.tsx + .css; MarketingHub.tsx (runner skips `server_send` campaigns); supabase/functions/ai-gateway/index.ts (`rec_prepare`, mk_brain make "series"); supabase/functions/marketing-hub/index.ts (`rec_due`); i18n en/es (+69)

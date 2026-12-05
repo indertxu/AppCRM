@@ -1,0 +1,81 @@
+/* =====================================================================
+   ENTERPRISE · Maya › Find people + Inbound leads — shared pieces (2026-12-05, SQL 185).
+   The prospecting plan (who to find), the calls to the lusha / ai-gateway functions, and the quality score
+   used for people who come in through forms (the same idea as the server's score for Lusha people).
+   ===================================================================== */
+import { supabase } from "../../../api/supabase";
+import type { SeriesRow } from "../series/MkSeries";
+
+export interface Icp { titles: string[]; countries: string[]; sizes: string[]; keywords: string[]; competitors: string[]; notes: string }
+export interface Plan {
+  id: string; name: string; status: "draft" | "active" | "paused"; icp: Icp; monthly_credits: number; reveal_tiers: string[]; per_run: number;
+  cadence: "manual" | "daily" | "weekly"; list_id: string | null; next_run_at: string | null; last_run_at: string | null; last_error: string | null; created_at: string;
+}
+export interface Account { id: string; plan_id: string; name: string; domain: string | null; country: string | null; city: string | null; sector: string | null; size: string | null; why: string | null; source: "web" | "manual" | "lusha"; source_url: string | null; fit: number | null; verified: boolean; status: "target" | "excluded"; created_at: string }
+export interface Prospect {
+  id: string; plan_id: string | null; source_id: string; first_name: string | null; last_name: string | null; title: string | null; seniority: string | null;
+  country: string | null; city: string | null; linkedin: string | null; company_name: string | null; company_domain: string | null; company_industry: string | null;
+  has_email: boolean; email_verified: boolean; has_phone: boolean; score: number; tier: "A" | "B" | "C"; reasons: string[];
+  status: "found" | "revealed" | "imported" | "skipped" | "no_data" | "in_crm"; email: string | null; contact_id: string | null; credits: number; found_at: string; revealed_at: string | null; imported_at: string | null;
+}
+export interface Run { id: string; plan_id: string; started_at: string; finished_at: string | null; status: "running" | "done" | "failed"; looked: number; fresh: number; tier_a: number; tier_b: number; revealed: number; imported: number; credits: number; error: string | null }
+
+/** what the pages get from Marketing */
+export interface GrowWorld {
+  bar: HTMLElement | null;
+  toast: (s: string) => void;
+  lists: { id: string; name: string; kind: string; entity: string; member_count?: number | null }[];
+  me: { id: string | null; email: string; company: string };
+  reload: () => void;
+  newSeries: (seed: Partial<SeriesRow>) => void;
+  go: (k: "forms" | "website" | "series" | "audiences" | "agent" | "prospect" | "inbound") => void;
+}
+
+export const SIZE_KEYS = ["1–10", "11–50", "51–200", "201–500", "501–1k", "1k–5k", "5k+"];
+export const ROLE_IDEAS = ["CFO", "Chief Financial Officer", "Finance Director", "Director Financiero", "Director Financeiro", "Controller", "Head of Finance", "CEO", "Founder", "Managing Director", "Director General"];
+export const blankIcp = (): Icp => ({ titles: ["CFO", "Chief Financial Officer", "Finance Director", "Director Financiero", "Controller"], countries: ["Spain", "Portugal"], sizes: ["51–200", "201–500", "501–1k", "1k–5k"], keywords: [], competitors: [], notes: "" });
+export const icpOf = (x: any): Icp => ({ ...blankIcp(), titles: [], countries: [], sizes: [], ...(x ?? {}) });
+export const fmtN = (n: number) => Math.round(n || 0).toLocaleString("en-GB");
+export const fmtAgo = (iso: string | null) => {
+  if (!iso) return "—";
+  const m = (Date.now() - Date.parse(iso)) / 60000;
+  return m < 2 ? "just now" : m < 60 ? `${Math.round(m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 2880 ? "yesterday" : new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+};
+
+export const fmtIn = (iso: string | null) => {
+  if (!iso) return "—";
+  const m = (Date.parse(iso) - Date.now()) / 60000;
+  return m <= 5 ? "in a few minutes" : m < 60 ? `in ${Math.round(m)} min` : m < 1440 ? `in ${Math.round(m / 60)} h` : m < 2880 ? "tomorrow" : `on ${new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`;
+};
+
+async function fn<T>(name: string, body: object): Promise<T & { error?: string; code?: string }> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (!error) return (data ?? {}) as any;
+  try { const b = await (error as any).context?.json?.(); if (b?.error) return { error: String(b.error), code: b.code } as any; } catch { /* not JSON */ }
+  return { error: String((error as any)?.message ?? error) } as any;
+}
+export const prospectRun = (planId: string, findOnly: boolean) => fn<{ run?: Run | null }>("lusha", { action: "prospect_run", planId, findOnly });
+export const prospectReveal = (planId: string, ids: string[]) => fn<{ revealed?: number; imported?: number; credits?: number }>("lusha", { action: "prospect_reveal", planId, ids });
+export const prospectWeb = (icp: Icp, exclude: string[], company: string) =>
+  fn<{ accounts?: Omit<Account, "id" | "plan_id" | "source" | "status" | "created_at">[]; web?: boolean; searches?: number }>("ai-gateway", { action: "mk_prospect_web", icp, exclude, company, want: 20 });
+export const lushaCredits = () => fn<{ connected?: boolean; credits?: { total: number; used: number; remaining: number } | null }>("lusha", { action: "status", credits: true });
+export const monthStartIso = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
+
+/* ---------- the quality of someone who came in by a form (no Lusha signals: role, e-mail, country) ---------- */
+const norm = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const SENIOR = /\b(chief|cfo|ceo|coo|cto|cmo|founder|owner|president|partner|managing director|director|head of|vp|vice[- ]president|general manager|gerente|socio|fundador|consejero|presidente|administrador)\b/i;
+export const FREE_MAIL = /@(gmail|googlemail|hotmail|outlook|live|yahoo|icloud|me|msn|aol|proton(mail)?|gmx|telefonica|movistar)\./i;
+export function leadScore(c: { position?: string | null; email?: string | null; country?: string | null }, icp: Icp, countryName: (code: string) => string) {
+  let s = 0; const why: string[] = [];
+  const t = String(c.position ?? ""), tl = norm(t);
+  const titles = (icp.titles ?? []).map(norm).filter(Boolean);
+  if (tl && titles.some((x) => tl.includes(x) || x.split(" ").every((w) => w.length < 3 || tl.includes(w)))) { s += 45; why.push(`Role: ${t}`); }
+  else if (SENIOR.test(t)) { s += 25; why.push("Senior role"); }
+  else if (t) s += 6;
+  const em = String(c.email ?? "");
+  if (em && !FREE_MAIL.test(em)) { s += 20; why.push("Work e-mail"); } else if (em) { s += 4; why.push("Personal e-mail"); }
+  const cn = c.country ? (/^[A-Z]{2}$/.test(c.country) ? countryName(c.country) : c.country) : "";
+  if (cn && (icp.countries ?? []).map(norm).includes(norm(cn))) { s += 12; why.push(cn); }
+  s = Math.min(100, s);
+  return { score: s, tier: (s >= 60 ? "A" : s >= 35 ? "B" : "C") as "A" | "B" | "C", why };
+}

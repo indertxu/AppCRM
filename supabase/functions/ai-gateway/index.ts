@@ -17,6 +17,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
    POST { action: "rec_prepare" } + header x-cs-cron (pg_cron, SQL 183)  → writes the next send of every AI series due within 3 h
    POST { action: "mk_brain", mode: "explain" | "plan", data, brief?, make?, use_history?, lang }
                                              → explain: { headline, wins[], flops[], next[], watch[] } · plan: { plan }   Marketing › E-mail › Clickstein
+   POST { action: "mk_agent", mode: "study" | "ask", data, question?, lang }
+                                             → study: { headline, wins[], flops[], watch[], changes[], moves[] } · ask: { answer, moves[] }   ENTERPRISE Marketing › Maya
    More actions (the features) are added here, each with its own prompt built on the server.
 
    Secrets: ANTHROPIC_API_KEY (required), AI_MODEL (optional, else ai_platform.default_model).
@@ -712,6 +714,210 @@ async function mkBrain(b: any, meter: Spend[]) {
 }
 
 /* ---------------------------------------------------------------------
+   Feature: marketing_agent — ENTERPRISE · Marketing › Maya (2026-12-05).
+   Maya is the marketing team as one person: she studies what the e-mail marketing did (the same measured summary
+   Clickwise reads, plus the automatic series, the forms and the CRM's catalogue), keeps her study up to date
+   (mk_brain_notes kind "agent": each study starts from the last one) and proposes MOVES the app turns into
+   automatic series (182–184: they write and send themselves, with a form if useful), one-off campaigns or fixes.
+   POST { action: "mk_agent", mode: "study" | "ask", lang, data, question? }
+     study → { headline, wins[], flops[], watch[], changes[], moves[] } · ask → { answer, moves[] }
+   --------------------------------------------------------------------- */
+const MK_AGENT_BRIEF = `You are Maya, the head of marketing of the company that uses Next (a CRM, billing and marketing app for B2B companies, mostly in Spain and Portugal). You replace a whole marketing department: you study what their e-mail marketing has done, decide what to do next, and the app turns your proposals into AUTOMATIC SERIES (campaigns that write and send themselves on a schedule — the AI writes each e-mail and picks or reuses its audience — optionally with a form in every e-mail that is published and linked by itself), one-off CAMPAIGNS or FIXES. You speak in the first person, warm, direct and brief, like a senior marketer reporting to the CEO. You only work on numbers the app has measured; never invent a figure, never name a person. Always answer with exactly one call to the tool you are given.
+
+HOW TO READ THE NUMBERS
+- Rates are per delivered e-mail (sent minus bounced): open, click, reply, unsubscribe; bounce is per sent.
+- "drivers" compare campaigns with a feature against those without it (lift in percentage points; n = campaigns, people = e-mails). Small n is a hint, not proof — say so.
+- "index" is a campaign's engagement against the company's average (100 = average; open + 3×click + 6×reply).
+- Follow-ups are expected to open less: judge them by replies. Client e-mails open far more than prospecting: never compare them as the same audience.
+- Learn from PATTERNS (what several campaigns, templates, audiences share), never from one example.
+- data.series = the automatic series already set up (don't propose one that exists — improve it with a "fix" whose go is "series"); data.forms = forms and their answers; data.catalog = the exact CRM values audiences can use; data.lists = existing lists.
+
+STUDY (tool "study")
+- If "previous" is in the data you are UPDATING your own earlier study (see "since" for what is new): keep what still holds, revise what the new numbers contradict, drop what no longer holds, add what is new; list those moves in "changes". Without "previous", it is your first study: no changes.
+- headline: one sentence, first person, the single most useful thing you see (e.g. "Your Tuesday-morning e-mails to finance directors work — I'd make them a series").
+- wins / flops: 3–5 each, each with a concrete cause and its evidence (figures from the data).
+- watch: up to 3 risks (deliverability, unsubscribes, fatigue, data quality).
+- moves: 3–5 proposals, most valuable first. Prefer an automatic series for anything that should keep happening (nurturing, tips, news, re-engagement, client check-ins, events); a campaign for a one-off push; a fix for hygiene (bouncing lists, unsubscribes, wearing-out templates, sender problems).
+
+ASK (tool "reply")
+- Answer the person's question as Maya, from the data: 2–6 short sentences (or a few short lines starting with "• "). If it leads to action, add up to 3 moves.
+
+EVERY MOVE
+- kind series | campaign | fix; title (imperative, ≤ 60 characters); why (1–2 sentences); evidence (the figures behind it); impact high | medium | low.
+- series: brief = what every e-mail is about, 1–3 sentences (the AI writer reads it before each send); lang = the audience's language (es for Spain, pt for Portugal, en otherwise); unit day | week | month, every (1–12), days (weeks: 1 = Mon … 7 = Sun), time HH:MM Madrid taken from the best send times; max_per_send; avoid_days (days people rest between e-mails, usually 14–45); list_id only when one existing list is clearly the audience, else none (the AI picks a new audience each time); form: true when answers would qualify or teach something (interest, needs, NPS), with form_brief = what it asks.
+- campaign: brief for the composer (goal, audience, angle, call to action).
+- fix: go = audiences | templates | workflows | forms | series.
+Write in the language asked for; the series brief may be in that language too.`;
+const MK_MOVE = {
+  type: "object",
+  properties: {
+    kind: { type: "string", enum: ["series", "campaign", "fix"] }, title: { type: "string" }, why: { type: "string" }, evidence: { type: "string" },
+    impact: { type: "string", enum: ["high", "medium", "low"] }, brief: { type: "string" },
+    series: { type: "object", properties: {
+      name: { type: "string" }, lang: { type: "string", enum: ["es", "en", "pt", "fr", "it", "de"] }, unit: { type: "string", enum: ["day", "week", "month"] },
+      every: { type: "number" }, days: { type: "array", items: { type: "number" } }, time: { type: "string" }, max_per_send: { type: "number" }, avoid_days: { type: "number" },
+      list_id: { type: "string" }, form: { type: "boolean" }, form_brief: { type: "string" } } },
+    go: { type: "string", enum: ["audiences", "templates", "workflows", "forms", "series"] },
+  },
+  required: ["kind", "title", "why"],
+};
+const MK_AGENT_STUDY = {
+  name: "study",
+  description: "Maya's study of the marketing and what she would do next.",
+  input_schema: {
+    type: "object",
+    properties: {
+      headline: { type: "string" },
+      wins: MK_INSIGHT_TOOL.input_schema.properties.wins, flops: MK_INSIGHT_TOOL.input_schema.properties.flops,
+      watch: MK_INSIGHT_TOOL.input_schema.properties.watch, changes: MK_INSIGHT_TOOL.input_schema.properties.changes,
+      moves: { type: "array", items: MK_MOVE, maxItems: 5 },
+    },
+    required: ["headline", "wins", "flops", "moves"],
+  },
+};
+const MK_AGENT_REPLY = {
+  name: "reply",
+  description: "Maya's answer to the person's question.",
+  input_schema: { type: "object", properties: { answer: { type: "string" }, moves: { type: "array", items: MK_MOVE, maxItems: 3 } }, required: ["answer"] },
+};
+const mkMove = (m: any) => {
+  const kind = ["series", "campaign", "fix"].includes(String(m?.kind)) ? String(m.kind) : "campaign";
+  const s = m?.series ?? {};
+  const days = (Array.isArray(s.days) ? s.days : []).map(Number).filter((d: number) => d >= 1 && d <= 7).slice(0, 7);
+  return {
+    kind, title: rs(m?.title, 90), why: rs(m?.why, 360), evidence: rs(m?.evidence, 300), impact: ["high", "medium", "low"].includes(String(m?.impact)) ? String(m.impact) : "medium",
+    brief: String(m?.brief ?? "").trim().slice(0, 1000),
+    series: kind === "series" ? {
+      name: rs(s.name || m?.title, 80), lang: ["es", "en", "pt", "fr", "it", "de"].includes(String(s.lang)) ? String(s.lang) : "es",
+      unit: ["day", "week", "month"].includes(String(s.unit)) ? String(s.unit) : "week", every: mkNum(s.every, 1, 12) ?? 1, days,
+      time: /^\d{1,2}:\d{2}$/.test(String(s.time ?? "")) ? String(s.time).padStart(5, "0") : "09:30",
+      max_per_send: mkNum(s.max_per_send, 10, 5000) ?? 300, avoid_days: mkNum(s.avoid_days, 0, 365) ?? 30,
+      list_id: /^[0-9a-f-]{36}$/i.test(String(s.list_id ?? "")) ? String(s.list_id) : null, form: !!s.form, form_brief: rs(s.form_brief, 400),
+    } : null,
+    go: kind === "fix" && ["audiences", "templates", "workflows", "forms", "series"].includes(String(m?.go)) ? String(m.go) : kind === "fix" ? "audiences" : null,
+  };
+};
+async function mkAgent(b: any, meter: Spend[]) {
+  const lang = b?.lang === "auto" ? "the same language as the person's question" : ({ es: "Spanish", pt: "Portuguese", de: "German", nl: "Dutch", fr: "French", it: "Italian" } as Record<string, string>)[String(b?.lang)] ?? "English";
+  const data = JSON.stringify(b?.data ?? {});
+  if (data.length > 110000) throw new Error("Too much history to send at once.");
+  const ask = b?.mode === "ask";
+  const tool = ask ? MK_AGENT_REPLY : MK_AGENT_STUDY;
+  const what = ask ? `The person asks you: ${rs(b?.question, 1500)}`
+    : b?.data?.previous ? `Update your previous study with what is new (see "previous" and "since"): return the full current study, the changes and your moves.` : `Study this marketing for the first time and propose your moves.`;
+  const req = {
+    model: MK_MODEL, max_tokens: ask ? 1600 : 3000,
+    system: [{ type: "text", text: MK_AGENT_BRIEF, cache_control: { type: "ephemeral" } }],
+    tools: [tool], tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: tool.name } : { type: "auto" },
+    messages: [{ role: "user", content: `Reply in ${lang}. Today is ${new Date().toISOString().slice(0, 10)}.\nData: ${data}\n\n${what}\n\nAnswer with exactly one call to the "${tool.name}" tool.` }] as any[],
+  };
+  let out = await claude(meter, req);
+  const toolOf = (o: any) => (o?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === tool.name)?.input;
+  if (!toolOf(out)) out = await claude(meter, { ...req, messages: [...req.messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Now answer with exactly one call to the "${tool.name}" tool.` }] });
+  const u = toolOf(out);
+  if (!u) throw new Error("Maya didn't answer — try again.");
+  const moves = (Array.isArray(u.moves) ? u.moves : []).slice(0, ask ? 3 : 5).map(mkMove).filter((m: any) => m.title);
+  if (ask) return { answer: String(u.answer ?? "").trim().slice(0, 2400), moves, model: out?.model ?? MK_MODEL };
+  const item = (x: any) => ({ title: rs(x?.title, 140), detail: rs(x?.detail, 420), evidence: rs(x?.evidence, 260) });
+  return {
+    headline: rs(u.headline, 260),
+    wins: (Array.isArray(u.wins) ? u.wins : []).slice(0, 5).map(item).filter((x: any) => x.title),
+    flops: (Array.isArray(u.flops) ? u.flops : []).slice(0, 5).map(item).filter((x: any) => x.title),
+    watch: (Array.isArray(u.watch) ? u.watch : []).slice(0, 3).map((x: unknown) => rs(x, 240)).filter(Boolean),
+    changes: (Array.isArray(u.changes) ? u.changes : []).slice(0, 8).map((x: any) => ({ kind: ["confirmed", "new", "revised", "dropped"].includes(String(x?.kind)) ? String(x.kind) : "new", text: rs(x?.text, 260) })).filter((x: any) => x.text),
+    moves, model: out?.model ?? MK_MODEL,
+  };
+}
+
+/* ---------------------------------------------------------------------
+   Feature: marketing_prospect_web — ENTERPRISE · Maya › Prospecting (2026-12-05, SQL 185).
+   Finds target COMPANIES (never people) on the public web for a prospecting plan: company websites, business
+   directories, association member lists, trade-fair exhibitor lists, press, and the public customer stories /
+   case studies of the competitors the plan names. Each company's website is then opened to check it exists.
+   POST { action: "mk_prospect_web", icp: { titles, countries, sizes, keywords, competitors, notes }, exclude: [domains], want? }
+     → { accounts: [{ name, domain, country, city, sector, size, why, source_url, fit, verified }], searches }
+   --------------------------------------------------------------------- */
+const MK_PROSPECT_BRIEF = `You are the research assistant of Maya, the head of marketing of a B2B company. You find target COMPANIES that match an ideal-customer profile, using the web search tool. Rules:
+- Companies only. Never collect, list or guess any person's name, e-mail, phone or social profile.
+- Use public business sources: company websites, business directories, sector associations' member lists, trade-fair exhibitor lists, rankings, press releases, and the public customer stories / case studies / testimonials pages of the competitors named in the profile (their customers are often good targets).
+- Only return a company if you saw its own website domain in the results; give that domain (e.g. "acme.es", no www, no path).
+- Skip the competitors themselves, the domains in "exclude", and big consumer brands unless the profile asks for them.
+- For each: name, domain, country (ISO-2), city if known, sector, size hint (employees) if known, why it fits (one sentence with the fact behind it), the URL where you found it, and fit 0–100.
+- Search in the languages of the target countries (e.g. Spanish for ES, Portuguese for PT).
+Finish with exactly one call to the "accounts" tool.`;
+const MK_ACCOUNTS_TOOL = {
+  name: "accounts",
+  description: "The target companies found.",
+  input_schema: {
+    type: "object",
+    properties: {
+      accounts: {
+        type: "array", maxItems: 40,
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" }, domain: { type: "string" }, country: { type: "string" }, city: { type: "string" }, sector: { type: "string" },
+            size: { type: "string" }, why: { type: "string" }, source_url: { type: "string" }, fit: { type: "number" },
+          },
+          required: ["name", "domain", "why"],
+        },
+      },
+    },
+    required: ["accounts"],
+  },
+};
+const webDomain = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:@\s]/)[0];
+async function siteAlive(domain: string): Promise<boolean> {
+  for (const url of [`https://${domain}`, `https://www.${domain}`]) {
+    try {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(url, { method: "GET", redirect: "follow", signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; NextCRM-check/1.0)" } });
+      clearTimeout(tm); try { await r.body?.cancel(); } catch { /* fine */ }
+      if (r.status < 500) return true;
+    } catch { /* next */ }
+  }
+  return false;
+}
+async function mkProspectWeb(b: any, meter: Spend[]) {
+  const icp = b?.icp ?? {};
+  const list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => rs(x, 120)).filter(Boolean).slice(0, n);
+  const exclude = (Array.isArray(b?.exclude) ? b.exclude : []).map(webDomain).filter(Boolean).slice(0, 400);
+  const want = mkNum(b?.want, 5, 40) ?? 20;
+  const profile = {
+    roles_we_sell_to: list(icp.titles, 12), countries: list(icp.countries, 10), company_sizes: list(icp.sizes, 7), sector_words: list(icp.keywords, 15),
+    competitors: list(icp.competitors, 10), notes: rs(icp.notes, 600), company: rs(b?.company, 120),
+  };
+  const msg = `Ideal-customer profile: ${JSON.stringify(profile)}\nExclude these domains (already known): ${JSON.stringify(exclude.slice(0, 250))}\nFind about ${want} companies. Today is ${new Date().toISOString().slice(0, 10)}.`;
+  const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 8, ...(profile.countries.length === 1 && /^[A-Z]{2}$/i.test(profile.countries[0]) ? { user_location: { type: "approximate", country: profile.countries[0].toUpperCase() } } : {}) }, MK_ACCOUNTS_TOOL];
+  let messages: any[] = [{ role: "user", content: msg }];
+  let web = true, out: any = null, searches = 0;
+  const ask = (ts: any[]) => claude(meter, { model: MK_MODEL, max_tokens: 6000, system: [{ type: "text", text: MK_PROSPECT_BRIEF }], tools: ts, messages });
+  try { out = await ask(tools); }
+  catch (e) {
+    if (!/web.?search|server tool|not enabled|tool type/i.test(String((e as Error).message))) throw e;
+    web = false; out = await ask([MK_ACCOUNTS_TOOL]);   // web search switched off for this API key: from the AI's own knowledge, checked below
+  }
+  for (let i = 0; i < 4; i++) {
+    searches += Number(out?.usage?.server_tool_use?.web_search_requests ?? 0);
+    const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "accounts");
+    if (hit) { out = hit.input; break; }
+    messages = [...messages, { role: "assistant", content: out?.content ?? [] }];
+    if (out?.stop_reason !== "pause_turn") messages.push({ role: "user", content: `Now give the companies with exactly one call to the "accounts" tool.` });
+    out = await ask(web ? tools : [MK_ACCOUNTS_TOOL]);
+    if (i === 3) out = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "accounts")?.input ?? null;
+  }
+  const raw = Array.isArray(out?.accounts) ? out.accounts : [];
+  const seen = new Set(exclude);
+  const rows = raw.map((a: any) => ({
+    name: rs(a?.name, 160), domain: webDomain(a?.domain), country: /^[a-z]{2}$/i.test(String(a?.country ?? "")) ? String(a.country).toUpperCase() : rs(a?.country, 40) || null,
+    city: rs(a?.city, 80) || null, sector: rs(a?.sector, 120) || null, size: rs(a?.size, 60) || null, why: rs(a?.why, 400), source_url: /^https?:\/\//.test(String(a?.source_url ?? "")) ? String(a.source_url).slice(0, 500) : null,
+    fit: mkNum(a?.fit, 0, 100) ?? null,
+  })).filter((a: any) => a.name && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(a.domain) && !seen.has(a.domain) && (seen.add(a.domain), true));
+  const alive = await Promise.all(rows.map((a: any) => siteAlive(a.domain)));
+  return { accounts: rows.map((a: any, i: number) => ({ ...a, verified: alive[i] })).filter((a: any) => a.verified || web), web, searches };
+}
+
+/* ---------------------------------------------------------------------
    Feature: marketing_autopilot — Marketing › E-mail › Clickwise › automatic series (SQL 183, BASE).
    rec_prepare (pg_cron 'marketing-recurring' → mk_recurring_due, header x-cs-cron): for each AI series that goes
    out within 3 hours and has no campaign for that date yet, Clickwise writes ONE new campaign (mk_brain plan, make
@@ -726,11 +932,11 @@ const recEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
 const REC_GREET: Record<string, string> = { es: "Hola {{first_name}},", en: "Hi {{first_name}},", pt: "Olá {{first_name}},", it: "Ciao {{first_name}},", de: "Hallo {{first_name}},", fr: "Bonjour {{first_name}}," };
 const REC_BYE: Record<string, string> = { es: "Un saludo,", en: "Best,", pt: "Cumprimentos,", it: "Un saluto,", de: "Viele Grüße,", fr: "Bien à vous," };
 /** the app's brain/brainEngine.ts tplHtml — keep them equal */
-function recTplHtml(t: any, company = ""): string {
+function recTplHtml(t: any, company = "", formHtml = ""): string {
   const ps = (t.paragraphs ?? []).map((p: string) => recEsc(p).replace(/\n/g, "<br>"));
   const greet = REC_GREET[t.lang] ?? REC_GREET.en, bye = REC_BYE[t.lang] ?? REC_BYE.en;
   const startsWithGreeting = /^(hola|hi|hello|olá|ciao|hallo|bonjour)\b/i.test((t.paragraphs ?? [])[0] ?? "");
-  if (t.plain) return `${startsWithGreeting ? "" : `<p>${greet}</p>`}${ps.map((p: string) => `<p>${p}</p>`).join("")}<p>${bye}</p>`;
+  if (t.plain) return `${startsWithGreeting ? "" : `<p>${greet}</p>`}${ps.map((p: string) => `<p>${p}</p>`).join("")}${formHtml}<p>${bye}</p>`;
   const p = (x: string, mb = 14) => `<p style="margin:0 0 ${mb}px;font-size:15px;line-height:1.6">${x}</p>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6f4;padding:24px 0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border-radius:14px;font-family:Arial,Helvetica,sans-serif;color:#1b1f1b">`
     + (company ? `<tr><td style="padding:22px 32px;border-bottom:1px solid #e6ece8"><b style="font-size:18px;color:#0f3d2e">${recEsc(company)}</b></td></tr>` : "")
@@ -739,7 +945,123 @@ function recTplHtml(t: any, company = ""): string {
     + (t.heading ? `<h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:#0f3d2e">${recEsc(t.heading)}</h1>` : "")
     + (startsWithGreeting ? "" : p(greet)) + ps.map((x: string) => p(x)).join("")
     + (t.cta_label ? `<p style="margin:8px 0 26px"><a href="${recEsc(t.cta_url || "#")}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px;padding:13px 24px;border-radius:10px">${recEsc(t.cta_label)}</a></p>` : "")
-    + p(bye, 8) + `</td></tr></table></td></tr></table>`;
+    + formHtml + p(bye, 8) + `</td></tr></table></td></tr></table>`;
+}
+
+/* ---------------------------------------------------------------------
+   ENTERPRISE 2026-12-04 · a form in every send of a series (SQL 184, mk_recurring.form):
+     { on, mode: "each" | "one", form_id?, brief?, list_id?, accent?, origin }
+   "each": the AI writes a new form for the e-mail it just wrote and publishes it; "one": the same form every time.
+   The e-mail gets the form's block (title, its first quick question as one-click answers, a button); the links
+   carry the person's e-mail (?e=, so the answer lands on the contact) and the campaign (utm_campaign).
+   The app's forms/formsKit.tsx emailBlock draws the same block — keep them alike. Base can switch it on too
+   (it's only a field on the series).
+   --------------------------------------------------------------------- */
+const REC_FORM_TYPES = ["short_text", "long_text", "email", "phone", "number", "url", "date", "single", "multi", "dropdown", "yes_no", "country", "rating", "nps", "scale", "consent"];
+const REC_FORM_MAPS = ["contact.first_name", "contact.last_name", "contact.email", "contact.phone", "contact.landline", "contact.position", "contact.city", "contact.country", "contact.language", "contact.linkedin", "contact.notes", "contact.opt_in", "company.name", "company.website", "company.sector", "company.city", "company.country"];
+const REC_FORM_TOOL = {
+  name: "form",
+  description: "A short web form that goes with the e-mail, ready to publish.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "The form's title, short and inviting." },
+      intro: { type: "string", description: "One sentence under the title: what it is for, how long it takes." },
+      button: { type: "string", description: "The send button, 1-3 words." },
+      thanks: { type: "string", description: "The thank-you message, one or two sentences." },
+      fields: { type: "array", maxItems: 8, items: { type: "object", properties: {
+        type: { type: "string", enum: REC_FORM_TYPES }, label: { type: "string" }, help: { type: "string" }, placeholder: { type: "string" },
+        required: { type: "boolean" }, options: { type: "array", items: { type: "string" } }, map: { type: "string", enum: REC_FORM_MAPS },
+        half: { type: "boolean" }, max: { type: "number" }, minLabel: { type: "string" }, maxLabel: { type: "string" },
+      }, required: ["type", "label"] } },
+    },
+    required: ["title", "fields"],
+  },
+};
+const recFid = () => Math.random().toString(36).slice(2, 9);
+/** the AI's questions as the app's form fields (forms/FormStudio.tsx cleanAiFields — keep them alike) */
+function recFormFields(raw: any[]): any[] {
+  const used = new Set<string>(); const out: any[] = [];
+  (Array.isArray(raw) ? raw : []).slice(0, 10).forEach((r) => {
+    const type = String(r?.type ?? "");
+    if (!REC_FORM_TYPES.includes(type)) return;
+    const f: any = { id: recFid(), type, label: String(r.label ?? "").slice(0, 300), required: !!r.required };
+    if (r.help) f.help = String(r.help).slice(0, 300);
+    if (r.placeholder) f.placeholder = String(r.placeholder).slice(0, 120);
+    if (["single", "multi", "dropdown"].includes(type)) { f.options = (Array.isArray(r.options) ? r.options : []).map((o: any) => String(o).slice(0, 120)).filter(Boolean).slice(0, 12); if (!f.options.length) f.options = ["Sí", "No"]; }
+    const map = typeof r.map === "string" && REC_FORM_MAPS.includes(r.map) && (!used.has(r.map) || r.map === "contact.opt_in") ? r.map : null;
+    f.map = map; if (map) used.add(map);
+    if (r.half && ["short_text", "email", "phone", "number", "url", "date", "country", "dropdown"].includes(type)) f.half = true;
+    if (type === "scale") f.max = [5, 7, 10].includes(Number(r.max)) ? Number(r.max) : 5;
+    if ((type === "scale" || type === "nps") && r.minLabel) f.minLabel = String(r.minLabel).slice(0, 40);
+    if ((type === "scale" || type === "nps") && r.maxLabel) f.maxLabel = String(r.maxLabel).slice(0, 40);
+    out.push(f);
+  });
+  // how the answer finds the contact: always an e-mail question
+  if (!out.some((f) => f.map === "contact.email")) {
+    const e = out.find((f) => f.type === "email");
+    if (e) { e.map = "contact.email"; e.required = true; } else out.push({ id: recFid(), type: "email", label: "E-mail", required: true, map: "contact.email", half: false });
+  }
+  return out;
+}
+/** The form block in the e-mail (forms/formsKit.tsx emailBlock, without the coloured edge). */
+function recFormBlock(form: any, origin: string, campaignName: string): string {
+  const st = form.settings ?? {};
+  const accent = /^#[0-9a-f]{6}$/i.test(String(st.accent ?? "")) ? st.accent : "#0f8a5f";
+  const base = `${origin.replace(/\/+$/, "")}/f/${form.token}?e={{email}}&utm_source=email&utm_campaign=${encodeURIComponent(campaignName)}`;
+  const q = (form.fields ?? []).find((f: any) => ["single", "yes_no", "rating", "nps", "scale"].includes(f.type));
+  let quick = "";
+  if (q) {
+    const yes = form.lang === "en" ? ["Yes", "No"] : ["Sí", "No"];
+    const vals: string[] = q.type === "single" ? (q.options ?? []).slice(0, 6) : q.type === "yes_no" ? yes : q.type === "rating" ? ["1", "2", "3", "4", "5"]
+      : q.type === "nps" ? Array.from({ length: 11 }, (_, i) => String(i)) : Array.from({ length: Math.min(10, Math.max(3, q.max || 5)) }, (_, i) => String(i + 1));
+    const small = vals.length > 6;
+    const cells = vals.map((v) => `<td style="padding:3px"><a href="${recEsc(`${base}&q=${q.id}&a=${encodeURIComponent(v)}`)}" style="display:block;min-width:${small ? 28 : 64}px;padding:${small ? "8px 6px" : "10px 14px"};border:1px solid #d6dfda;border-radius:8px;background:#ffffff;color:#14211b;font-size:${small ? 13 : 14}px;font-weight:600;text-align:center;text-decoration:none">${recEsc(q.type === "rating" ? "★".repeat(Number(v)) : v)}</a></td>`).join("");
+    quick = `<p style="margin:14px 0 6px;font-size:14px;font-weight:600;color:#14211b">${recEsc(q.label)}</p><table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate"><tr>${cells}</tr></table>`;
+  }
+  const btn = q ? (form.lang === "en" ? "Answer the rest" : "Responder el resto") : st.button || (form.lang === "en" ? "Fill in the form" : "Rellenar el formulario");
+  return `<div data-mkform="${recEsc(form.token)}" style="margin:18px 0 22px;padding:18px 20px;border:1px solid #dfe7e2;border-radius:12px;background:#f6f9f7">`
+    + `<p style="margin:0 0 4px;font-size:16px;font-weight:700;color:#14211b">${recEsc(st.title || form.name)}</p>`
+    + (st.intro ? `<p style="margin:0;font-size:13.5px;color:#4b5b54">${recEsc(st.intro)}</p>` : "")
+    + quick
+    + `<p style="margin:16px 0 0"><a href="${recEsc(base)}" style="display:inline-block;padding:11px 20px;border-radius:8px;background:${accent};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none">${recEsc(btn)} →</a></p>`
+    + `</div>`;
+}
+/** The form for this send: a new one written by the AI for this e-mail ("each"), or the series' own form ("one"). Published. */
+async function recFormFor(admin: any, s: any, t: any, day: string, meter: Spend[]): Promise<any | null> {
+  const f = (s.form ?? {}) as any;
+  if (!f.on) return null;
+  if (f.mode === "one") {
+    if (!f.form_id) throw new Error("the series' form isn't chosen");
+    const { data: one } = await admin.from("mk_forms").select("id, name, token, status, fields, settings").eq("id", f.form_id).eq("tenant_id", s.tenant_id).maybeSingle();
+    if (!one) throw new Error("the series' form was deleted");
+    if ((one as any).status !== "live") await admin.from("mk_forms").update({ status: "live", updated_at: new Date().toISOString() }).eq("id", (one as any).id);
+    return { ...(one as any), lang: s.lang };
+  }
+  const lang = ({ es: "Spanish (Spain)", en: "English", pt: "Portuguese", fr: "French", it: "Italian", de: "German" } as Record<string, string>)[String(s.lang)] ?? "Spanish (Spain)";
+  const content = `Write a short web form that goes inside this marketing e-mail and continues it (the reader clicks from the e-mail to answer).
+Language of every text: ${lang}.
+The e-mail: subject "${rs(t.subject, 150)}"; heading "${rs(t.heading, 140)}"; text: ${rs((t.paragraphs ?? []).join(" / "), 1500)}${t.cta_label ? `; call to action "${rs(t.cta_label, 40)}"` : ""}.
+What the form is for (from the marketer): ${rs(f.brief, 1200) || "the natural next step for this e-mail: let the reader ask for it or tell us what they need"}.
+Rules: 3-6 questions, quick to answer; make the FIRST question a one-click choice (single with 2-5 options, yes_no, rating or nps) — it shows inside the e-mail as buttons; always ask the e-mail (type email, map contact.email, required); map name / company / job title / phone / country to their destinations when you ask them; add a consent question mapped to contact.opt_in only if it asks permission for marketing; no invented facts, prices or dates.
+Answer with exactly one call to the "form" tool.`;
+  const req: any = { model: MK_MODEL, max_tokens: 1800, tools: [REC_FORM_TOOL], tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: "form" } : { type: "auto" }, messages: [{ role: "user", content }] };
+  let out = await claude(meter, req);
+  const toolOf = (o: any) => (o?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "form")?.input;
+  if (!toolOf(out)) out = await claude(meter, { ...req, messages: [...req.messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Now answer with exactly one call to the "form" tool.` }] });
+  const u = toolOf(out);
+  if (!u) throw new Error("the AI gave no form");
+  const fields = recFormFields(u.fields);
+  const settings: any = {
+    title: rs(u.title, 200) || rs(t.heading, 200) || s.name, intro: rs(u.intro, 600), button: rs(u.button, 40) || (s.lang === "en" ? "Send" : "Enviar"), thanks: rs(u.thanks, 600),
+    accent: /^#[0-9a-f]{6}$/i.test(String(f.accent ?? "")) ? f.accent : "#0f8a5f", card: "card", font: "modern", bg: "soft",
+    ...(f.list_id ? { list_id: f.list_id } : {}), mode: "fill", create: true,
+  };
+  const { data: row, error } = await admin.from("mk_forms").insert({
+    tenant_id: s.tenant_id, created_by: s.created_by, name: `${s.name} · ${day}`.slice(0, 120), status: "live", fields, settings, folder: `Series · ${s.name}`.slice(0, 80),
+  }).select("id, name, token, status, fields, settings").single();
+  if (error) throw error;
+  return { ...(row as any), lang: s.lang };
 }
 const REC_FIELD: Record<string, string> = { position: "contact:position", country: "contact:country", city: "contact:city", language: "contact:language", sector: "company:sector", relationship: "company:relationship", source: "company:source" };
 const recRid = () => Math.random().toString(36).slice(2, 9);
@@ -818,22 +1140,29 @@ async function recPrepareOne(admin: any, s: any, meter: Spend[]) {
   if (!plan.template || !plan.audience) throw new Error("Clickwise gave no e-mail or audience for this send.");
   const t = plan.template, a = plan.audience, c = plan.campaign ?? ({} as any);
   const day = recDay(at);
-  const html = recTplHtml(t, String(ctx.company ?? ""));
+  // ENTERPRISE 2026-12-04: a form written for this e-mail (or the series' own form), published, its block in the e-mail
+  let form: any = null, formErr: string | null = null;
+  try { form = await recFormFor(admin, s, t, day, meter); } catch (e) { formErr = `The form couldn't be made: ${String((e as Error)?.message ?? e).slice(0, 200)} — the e-mail goes without it.`; }
+  const origin = String((s.form ?? {}).origin ?? "").trim() || "https://nextcrm.atebiz.com";
+  const html = recTplHtml(t, String(ctx.company ?? ""), form ? recFormBlock(form, origin, `${s.name} · ${day}`) : "");
   const { data: tp, error: te } = await admin.from("mk_templates").insert({ tenant_id: s.tenant_id, created_by: s.created_by, name: `${s.name} · ${day}`, subject: t.subject || c.subject, preheader: t.preheader || null, body_html: html }).select("id, name").single();
   if (te) throw te;
-  const { data: li, error: le } = await admin.from("marketing_lists").insert({ tenant_id: s.tenant_id, created_by: s.created_by, name: `${a.name || s.name} · ${day}`, description: (a.description || `Clickwise · ${s.name}`).slice(0, 240), entity: a.entity, kind: "dynamic", definition: recDefOf(a), folder: "Clickwise" }).select("id").single();
+  // ENTERPRISE 2026-12-04: a series with its own list (mk_recurring.list_id) always goes to it; otherwise a new audience each time
+  const fixedList = s.list_id ? (await admin.from("marketing_lists").select("id").eq("id", s.list_id).eq("tenant_id", s.tenant_id).maybeSingle()).data as any : null;
+  const { data: li, error: le } = fixedList ? { data: fixedList, error: null }
+    : await admin.from("marketing_lists").insert({ tenant_id: s.tenant_id, created_by: s.created_by, name: `${a.name || s.name} · ${day}`, description: (a.description || `Clickwise · ${s.name}`).slice(0, 240), entity: a.entity, kind: "dynamic", definition: recDefOf(a), folder: "Clickwise" }).select("id").single();
   if (le) throw le;
   const { data: reach } = await admin.rpc("mk_recurring_people", { p_tenant: s.tenant_id, p_list: li.id });
-  await admin.from("marketing_lists").update({ member_count: Array.isArray(reach) ? reach.length : 0 }).eq("id", li.id);
+  if (!fixedList) await admin.from("marketing_lists").update({ member_count: Array.isArray(reach) ? reach.length : 0 }).eq("id", li.id);
   const { data: cp, error: ce } = await admin.from("marketing_campaigns").insert({
     tenant_id: s.tenant_id, created_by: s.created_by, status: "scheduled", scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
     name: `${s.name} · ${day}`, list_id: li.id, subject: c.subject || t.subject, preheader: c.preheader || t.preheader || null, body_html: html,
     template_id: tp.id, template_name: tp.name, sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to,
     track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false, tags: ["clickwise", "auto"],
-    ai_brief: `${s.brief}\n\n${plan.summary}`.slice(0, 2000),
+    ai_brief: `${s.brief}\n\n${plan.summary}`.slice(0, 2000), ...(form ? { form_id: form.id } : {}),
   }).select("id").single();
   if (ce) throw ce;
-  await admin.from("mk_recurring").update({ last_error: Array.isArray(reach) && !reach.length ? "Clickwise prepared the next send, but its audience is empty today." : null, updated_at: new Date().toISOString() }).eq("id", s.id);
+  await admin.from("mk_recurring").update({ last_error: Array.isArray(reach) && !reach.length ? "Clickwise prepared the next send, but its audience is empty today." : formErr, updated_at: new Date().toISOString() }).eq("id", s.id);
   return { series: s.id, campaign: cp.id, people: Array.isArray(reach) ? reach.length : 0 };
 }
 
@@ -939,6 +1268,14 @@ Deno.serve(async (req) => {
     if (action === "mk_brain") {
       feature = "marketing_brain";
       return json(await mkBrain(b, meter));
+    }
+    if (action === "mk_prospect_web") {
+      feature = "marketing_prospect_web";
+      return json(await mkProspectWeb(b, meter));
+    }
+    if (action === "mk_agent") {
+      feature = "marketing_agent";
+      return json(await mkAgent(b, meter));
     }
     if (action === "blueprint_improve") {
       feature = "invoice_blueprint";

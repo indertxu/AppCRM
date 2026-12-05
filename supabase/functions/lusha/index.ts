@@ -25,6 +25,10 @@
 //   sync_run    { ruleId }          runs a workflow now: checks its contacts against Lusha, keeps what changed to review
 //   sync_apply  { ids, dismiss? }   writes the chosen changes to the contacts (or dismisses them)
 //   cron        (x-cs-cron header, lusha_sync_due() hourly) every company's workflows whose time has come
+//   (2026-12-05, Maya › Prospecting — SQL 185)
+//   prospect_run     { planId, findOnly? }   look for new people (preview, free), score them; reveal the best within the plan's monthly credits; import
+//   prospect_reveal  { ids, planId? }        reveal + import the chosen people now (credits)
+//   prospect_due     (x-cs-cron, mk_prospect_due() hourly) the plans that are on and due
 // =====================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -309,15 +313,331 @@ async function applyChanges(tenant: string, ids: string[], userId: string): Prom
   return { applied };
 }
 
+/* ====================== Maya › Prospecting (SQL 185) ======================
+   A plan says who to find (roles, countries, company sizes, sector words, target companies). Each run:
+     1. looks through Lusha's prospecting search — a PREVIEW, no credits: names, titles, company, whether a work
+        e-mail exists — first at the plan's target companies, then for the plan's roles / countries / sizes / words;
+     2. keeps each new person once (mk_prospects), with a quality score and tier (A / B / C);
+     3. reveals e-mails (the only step that costs credits) for the best tiers first, within the plan's monthly budget;
+     4. imports them into the CRM (contacts + their companies + the plan's list, made if missing).
+   Nothing is scraped from social networks: the people come from Lusha. */
+const VERIFIED_RE = /verif|valid|deliverable|^a\+?$|high|confirmed/i;
+const SENIOR_RE = /\b(chief|cfo|ceo|coo|cto|cmo|founder|co-?founder|owner|president|partner|managing director|director|head of|vp|vice[- ]president|general manager|gerente|director[a]? general|socio|fundador[a]?|consejero|presidente|administrador)\b/i;
+const FIN_RE = /\b(financ|cfo|controller|controll|accounting|contab|tesorer|treasur|fiscal|tax|audit|consolidat)/i;
+const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
+const SIZE_SET: Record<string, { min: number; max: number }> = {
+  "1–10": { min: 1, max: 10 }, "11–50": { min: 11, max: 50 }, "51–200": { min: 51, max: 200 }, "201–500": { min: 201, max: 500 },
+  "501–1k": { min: 501, max: 1000 }, "1k–5k": { min: 1001, max: 5000 }, "5k+": { min: 5001, max: 10000000 },
+};
+const strs = (v: unknown, n = 40) => (Array.isArray(v) ? v : []).map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, n);
+
+/** Lusha's filters for a plan (target companies' domains, or the plan's roles / countries / sizes / words). */
+function planFilters(icp: any, domains: string[] | null, emailPoint: string | null) {
+  const ct: Record<string, unknown> = {}, co: Record<string, unknown> = {};
+  const titles = strs(icp.titles, 30);
+  if (titles.length) ct.jobTitles = titles;
+  const countries = strs(icp.countries, 20);
+  if (countries.length) ct.locations = countries.map((c) => ({ country: c }));
+  if (emailPoint) ct.existingDataPoints = [emailPoint];
+  if (domains?.length) co.domains = domains;
+  else {
+    const sizes = strs(icp.sizes, 7).map((k) => SIZE_SET[k]).filter(Boolean);
+    if (sizes.length) co.sizes = sizes;
+    const kw = strs(icp.keywords, 15);
+    if (kw.length) co.keywords = kw;
+  }
+  return { contacts: { include: ct }, ...(Object.keys(co).length ? { companies: { include: co } } : {}) };
+}
+
+/** How good a lead this is for the plan: 0–100, the tier and why. */
+function scorePerson(p: any, icp: any, targets: Set<string>) {
+  let s = 0; const why: string[] = [];
+  const title = String(p.jobTitle ?? ""), tl = norm(title);
+  const titles = strs(icp.titles, 30).map(norm).filter(Boolean);
+  const exact = titles.find((t) => tl.includes(t) || t.split(" ").every((w) => w.length < 3 || tl.includes(w)));
+  if (exact) { s += 40; why.push(`Role: ${title}`); }
+  else if (SENIOR_RE.test(title)) { s += 22; why.push("Senior role"); }
+  const sen = norm(p.seniority);
+  if (/c.?level|founder|owner|partner|president/.test(sen)) { s += 14; why.push("C-level"); }
+  else if (/vp|vice|director|head/.test(sen)) { s += 9; why.push("Director"); }
+  else if (/manager/.test(sen)) s += 4;
+  if (FIN_RE.test(`${title} ${(p.departments ?? []).join(" ")}`) && titles.some((t) => FIN_RE.test(t))) { s += 5; why.push("Finance"); }
+  const em = Array.isArray(p.canReveal) ? p.canReveal.find((c: any) => c?.field === "emails") : null;
+  const hasEmail = (p.has ?? []).some((h: string) => /mail/i.test(h)) || !!em;
+  const verified = hasEmail && VERIFIED_RE.test(String(em?.availability ?? ""));
+  if (hasEmail) { s += 14; why.push("Work e-mail"); }
+  if (verified) { s += 8; why.push("Verified"); }
+  const hasPhone = (p.has ?? []).some((h: string) => /phone/i.test(h));
+  if (hasPhone) s += 2;
+  const countries = strs(icp.countries, 20).map(norm);
+  if (countries.length && (countries.includes(norm(p.country)) || countries.includes(norm(p.countryIso2)))) { s += 8; why.push(p.country ?? p.countryIso2); }
+  const dom = String(p.company?.domain ?? "").toLowerCase().replace(/^www\./, "");
+  if (dom && targets.has(dom)) { s += 12; why.push("Target company"); }
+  const kw = strs(icp.keywords, 15).map(norm).filter(Boolean);
+  if (kw.length && kw.some((k) => norm(p.company?.industry).includes(k))) { s += 5; why.push("Sector"); }
+  s = Math.max(0, Math.min(100, s));
+  return { score: s, tier: s >= 70 ? "A" : s >= 50 ? "B" : "C", reasons: why.slice(0, 6), hasEmail, verified, hasPhone };
+}
+
+async function emailPointOf(key: string): Promise<string> {
+  try {
+    const r = await lusha(key, "/contacts/prospecting/filters/existingDataPoints");
+    const raw: any[] = Array.isArray(r) ? r : Array.isArray(r?.values) ? r.values : Array.isArray(r?.data) ? r.data : [];
+    const hit = raw.find((x) => /work.?e?mail|^e?mail/i.test(`${x?.id ?? ""} ${x?.name ?? x?.value ?? ""}`));
+    return String(hit?.id ?? hit?.value ?? "work_email");
+  } catch { return "work_email"; }
+}
+
+/** Looks at up to `limit` people (preview, no credits) and keeps the new ones. */
+async function prospectFind(plan: any, key: string, deadline: number, limit: number, run: any) {
+  const icp = plan.icp ?? {};
+  const cursor = { ...(plan.cursor ?? {}) } as Record<string, number>;
+  const { data: accs } = await admin.from("mk_prospect_accounts").select("domain").eq("plan_id", plan.id).eq("status", "target").not("domain", "is", null).order("created_at").limit(600);
+  const domains = ((accs ?? []) as any[]).map((a) => String(a.domain).toLowerCase().replace(/^www\./, "")).filter(Boolean);
+  const targets = new Set(domains);
+  const point = await emailPointOf(key);
+  const searches: { filters: any; kind: "acc" | "icp" }[] = [];
+  if (domains.length) {
+    const at = (cursor.acc ?? 0) % domains.length;
+    searches.push({ filters: planFilters(icp, domains.slice(at, at + 40), point), kind: "acc" });
+    cursor.acc = at + 40 >= domains.length ? 0 : at + 40;
+  }
+  const hasIcp = strs(icp.titles).length || strs(icp.keywords).length || strs(icp.countries).length;
+  let looked = 0, fresh = 0, a = 0, b = 0;
+  const handle = async (rows: any[]) => {
+    if (!rows.length) return;
+    const ids = rows.map((r) => String(r.id)).filter(Boolean);
+    const { data: had } = await admin.from("mk_prospects").select("source_id").eq("tenant_id", plan.tenant_id).eq("source", "lusha").in("source_id", ids);
+    const seen = new Set(((had ?? []) as any[]).map((x) => x.source_id));
+    const lis = rows.map((r) => liKey(r.socialLinks?.linkedin)).filter(Boolean);
+    const inCrm = new Set<string>();
+    for (let i = 0; i < lis.length; i += 50) {
+      const part = lis.slice(i, i + 50).map((h) => h.split("/").filter(Boolean).pop() ?? "").filter((h) => /^[\w\-.%]+$/.test(h));
+      if (!part.length) continue;
+      const { data } = await admin.from("contacts").select("linkedin").eq("tenant_id", plan.tenant_id).or(part.map((h) => `linkedin.ilike.%${h}%`).join(","));
+      ((data ?? []) as any[]).forEach((c) => inCrm.add(liKey(c.linkedin)));
+    }
+    const out: any[] = [];
+    for (const r of rows) {
+      const p = peekContact(r); if (!p || !p.id || seen.has(p.id)) continue;
+      const sc = scorePerson({ ...p, canReveal: r.canReveal ?? p.canReveal }, icp, targets);
+      const li = liKey(p.linkedin);
+      out.push({
+        tenant_id: plan.tenant_id, plan_id: plan.id, source: "lusha", source_id: p.id,
+        first_name: p.firstName, last_name: p.lastName, title: p.jobTitle, seniority: p.seniority, departments: p.departments ?? [],
+        country: p.countryIso2 ? String(p.countryIso2).toUpperCase() : p.country, city: p.city, linkedin: li ? liUrl(li) : null,
+        company_name: p.company?.name ?? null, company_domain: p.company?.domain ? String(p.company.domain).toLowerCase().replace(/^www\./, "") : null, company_industry: p.company?.industry ?? null,
+        has_email: sc.hasEmail, email_verified: sc.verified, has_phone: sc.hasPhone, score: sc.score, tier: sc.tier, reasons: sc.reasons,
+        status: li && inCrm.has(li) ? "in_crm" : "found",
+      });
+      if (sc.tier === "A") a++; else if (sc.tier === "B") b++;
+    }
+    if (out.length) {
+      const { error } = await admin.from("mk_prospects").upsert(out, { onConflict: "tenant_id,source,source_id", ignoreDuplicates: true });
+      if (error) throw new Error(error.message);
+      fresh += out.length;
+    }
+  };
+  const go = async (filters: any, page: number) => {
+    let r: any;
+    try { r = await lusha(key, "/contacts/prospecting", { pagination: { page, size: 100 }, filters, options: { includePartialProfiles: true } }); }
+    catch (e) {
+      // a data-point filter this account can't use: try once without it
+      if ((e as any).status === 400 && filters?.contacts?.include?.existingDataPoints) {
+        delete filters.contacts.include.existingDataPoints;
+        r = await lusha(key, "/contacts/prospecting", { pagination: { page, size: 100 }, filters, options: { includePartialProfiles: true } });
+      } else throw e;
+    }
+    const rows: any[] = Array.isArray(r?.results) ? r.results : Array.isArray(r?.data) ? r.data : [];
+    looked += rows.length;
+    await handle(rows);
+    return rows.length;
+  };
+  for (const s of searches) { if (Date.now() > deadline - 25_000) break; await go(s.filters, 0); }
+  if (hasIcp) {
+    let page = cursor.page ?? 0;
+    while (looked < limit && Date.now() < deadline - 25_000) {
+      const n = await go(planFilters(icp, null, point), page);
+      if (n < 100) { page = 0; break; }
+      page += 1;
+      if (page > 900) { page = 0; break; }
+    }
+    cursor.page = page;
+  }
+  run.looked += looked; run.fresh += fresh; run.tier_a += a; run.tier_b += b;
+  return cursor;
+}
+
+/** Reveals the e-mails of the chosen prospects (credits) and returns how many came back with one. */
+async function prospectReveal(tenant: string, key: string, rows: any[], run: any, deadline: number) {
+  let got = 0;
+  for (let i = 0; i < rows.length && Date.now() < deadline - 15_000; i += 100) {
+    const part = rows.slice(i, i + 100);
+    let r = await lusha(key, "/contacts/enrich", { ids: part.map((x) => x.source_id), reveal: ["emails"] });
+    let res: any[] = Array.isArray(r?.results) ? r.results : [];
+    for (let k = 0; k < 6 && r?.job?.id; k++) {
+      await new Promise((ok) => setTimeout(ok, Math.min(5, Math.max(1, Number(r.job.retryAfter) || 2)) * 1000));
+      const j = await lusha(key, `/contacts/jobs/${encodeURIComponent(r.job.id)}`);
+      const more: any[] = Array.isArray(j?.results) ? j.results : Array.isArray(j?.contacts) ? j.contacts : [];
+      if (more.length) { const by = new Map(res.map((x) => [String(x.id), x])); more.forEach((m) => by.set(String(m.id), { ...(by.get(String(m.id)) ?? {}), ...m })); res = [...by.values()]; }
+      if (j?.status !== "processing") break;
+      r = j;
+    }
+    const by = new Map(res.map((x) => [String(x?.id ?? ""), x]));
+    const now = new Date().toISOString();
+    for (const p of part) {
+      const c = contactOut(by.get(String(p.source_id)));
+      const email = (c?.emails ?? []).slice().sort((a: any, b: any) => (a.type === "work" ? -1 : 0) - (b.type === "work" ? -1 : 0))[0]?.email?.toLowerCase() ?? null;
+      const patch: Record<string, unknown> = email
+        ? { status: "revealed", email, revealed_at: now, credits: 1, first_name: c?.firstName ?? p.first_name, last_name: c?.lastName ?? p.last_name, title: c?.jobTitle ?? p.title, linkedin: c?.linkedin ? liUrl(c.linkedin) : p.linkedin, city: c?.city ?? p.city, country: c?.countryIso2 ? String(c.countryIso2).toUpperCase() : p.country }
+        : { status: "no_data", revealed_at: now };
+      await admin.from("mk_prospects").update(patch).eq("id", p.id).eq("tenant_id", tenant);
+      if (email) { got++; Object.assign(p, patch); }
+    }
+  }
+  run.revealed += got; run.credits += got;
+  return got;
+}
+
+/** The plan's list (a fixed list of contacts, made the first time). */
+async function prospectList(plan: any): Promise<string | null> {
+  if (plan.list_id) return plan.list_id;
+  const { data, error } = await admin.from("marketing_lists").insert({
+    tenant_id: plan.tenant_id, name: `Maya · ${plan.name || "Prospects"}`, description: "People Maya found and imported (Prospecting)", entity: "contacts", kind: "static",
+    definition: { groups: [{ id: "g1", match: "all", conds: [] }], groupsMatch: "any", dealScope: "direct", who: "all" }, member_count: 0, folder: "Maya", created_by: plan.created_by,
+  }).select("id").single();
+  if (error || !data) return null;
+  await admin.from("mk_prospect_plans").update({ list_id: (data as any).id }).eq("id", plan.id);
+  plan.list_id = (data as any).id;
+  return plan.list_id;
+}
+
+/** Revealed prospects → contacts (+ companies, + the plan's list). People already in the CRM are linked, not doubled. */
+async function prospectImport(plan: any, rows: any[], run: any) {
+  const tenant = plan.tenant_id;
+  const todo = rows.filter((r) => r.email && r.status === "revealed");
+  if (!todo.length) return 0;
+  const ex = new Map<string, string>();
+  for (let i = 0; i < todo.length; i += 200) {
+    const { data } = await admin.from("contacts").select("id, email").eq("tenant_id", tenant).in("email", todo.slice(i, i + 200).map((r) => r.email));
+    ((data ?? []) as any[]).forEach((c) => ex.set(String(c.email).toLowerCase(), c.id));
+  }
+  // companies: by website domain, else by name; made when missing
+  const coId = new Map<string, string>();
+  const doms = [...new Set(todo.map((r) => r.company_domain).filter(Boolean))] as string[];
+  for (let i = 0; i < doms.length; i += 40) {
+    const part = doms.slice(i, i + 40);
+    const { data } = await admin.from("companies").select("id, website").eq("tenant_id", tenant).or(part.map((d) => `website.ilike.%${d}%`).join(","));
+    ((data ?? []) as any[]).forEach((c) => { const d = String(c.website ?? "").toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:]/)[0]; if (d) coId.set(`d:${d}`, c.id); });
+  }
+  const names = [...new Set(todo.filter((r) => !r.company_domain && r.company_name).map((r) => r.company_name))] as string[];
+  if (names.length) {
+    const { data } = await admin.from("companies").select("id, name").eq("tenant_id", tenant).in("name", names.slice(0, 300));
+    ((data ?? []) as any[]).forEach((c) => coId.set(`n:${coKey(c.name)}`, c.id));
+  }
+  const newCos = new Map<string, any>();
+  for (const r of todo) {
+    const k = r.company_domain ? `d:${r.company_domain}` : r.company_name ? `n:${coKey(r.company_name)}` : "";
+    if (!k || coId.has(k) || newCos.has(k)) continue;
+    newCos.set(k, { tenant_id: tenant, name: r.company_name || r.company_domain, website: r.company_domain, country: /^[A-Z]{2}$/.test(String(r.country ?? "")) ? r.country : null, source: "Maya · Prospecting", created_by: plan.created_by });
+  }
+  const coKeys = [...newCos.keys()];
+  for (let i = 0; i < coKeys.length; i += 200) {
+    const part = coKeys.slice(i, i + 200);
+    const { data } = await admin.from("companies").insert(part.map((k) => newCos.get(k))).select("id");
+    ((data ?? []) as any[]).forEach((c, j) => coId.set(part[j], c.id));
+  }
+  const { data: batch } = await admin.from("import_batches").insert({ tenant_id: tenant, entity: "contact", file_name: `Maya · ${plan.name || "Prospecting"}`, created_by: plan.created_by, rows_created: 0, rows_updated: 0 }).select("id").single();
+  const fresh = todo.filter((r) => !ex.has(r.email));
+  let made = 0;
+  for (let i = 0; i < fresh.length; i += 200) {
+    const part = fresh.slice(i, i + 200);
+    const { data, error } = await admin.from("contacts").insert(part.map((r) => ({
+      tenant_id: tenant, first_name: r.first_name || "—", last_name: r.last_name || null, position: r.title, email: r.email, linkedin: r.linkedin,
+      city: r.city, country: /^[A-Z]{2}$/.test(String(r.country ?? "")) ? r.country : null, import_batch_id: (batch as any)?.id ?? null, imported_by: plan.created_by, imported_at: new Date().toISOString(),
+    }))).select("id");
+    if (error) throw new Error(error.message);
+    const ids = ((data ?? []) as any[]).map((c) => c.id);
+    ids.forEach((id, j) => ex.set(part[j].email, id));
+    const links = ids.map((id, j) => { const r = part[j]; const cid = (r.company_domain && coId.get(`d:${r.company_domain}`)) || (r.company_name && coId.get(`n:${coKey(r.company_name)}`)) || null; return cid ? { tenant_id: tenant, contact_id: id, company_id: cid } : null; }).filter(Boolean);
+    if (links.length) await admin.from("company_contacts").insert(links);
+    made += ids.length;
+  }
+  if ((batch as any)?.id) await admin.from("import_batches").update({ rows_created: made }).eq("id", (batch as any).id);
+  const now = new Date().toISOString();
+  for (const r of todo) {
+    const cid = ex.get(r.email);
+    await admin.from("mk_prospects").update({ status: "imported", contact_id: cid ?? null, imported_at: now }).eq("id", r.id).eq("tenant_id", tenant);
+  }
+  const listId = await prospectList(plan);
+  if (listId) {
+    const ids = [...new Set(todo.map((r) => ex.get(r.email)).filter(Boolean))] as string[];
+    const { data: cur } = await admin.from("marketing_list_members").select("contact_id").eq("list_id", listId);
+    const have = new Set(((cur ?? []) as any[]).map((m) => m.contact_id));
+    const add = ids.filter((id) => !have.has(id));
+    for (let i = 0; i < add.length; i += 500) await admin.from("marketing_list_members").insert(add.slice(i, i + 500).map((id) => ({ tenant_id: tenant, list_id: listId, contact_id: id })));
+    await admin.from("marketing_lists").update({ member_count: have.size + add.length, updated_at: now }).eq("id", listId);
+  }
+  run.imported += todo.length;
+  return made;
+}
+
+/** One run of a plan: find (free) → reveal the best within the month's budget → import. `reveal` = also spend credits. */
+async function runPlan(plan: any, userId: string | null, deadline: number, reveal = true): Promise<{ run?: any; error?: string }> {
+  const t = await tenantKey(plan.tenant_id);
+  const run: any = { tenant_id: plan.tenant_id, plan_id: plan.id, by_user: userId, looked: 0, fresh: 0, tier_a: 0, tier_b: 0, revealed: 0, imported: 0, credits: 0 };
+  const next = plan.cadence === "daily" ? new Date(Date.now() + DAY).toISOString() : plan.cadence === "weekly" ? new Date(Date.now() + 7 * DAY).toISOString() : null;
+  if (!t) {
+    await admin.from("mk_prospect_plans").update({ last_error: "Lusha isn't connected — Settings › Integrations › Lusha.", next_run_at: next, last_run_at: new Date().toISOString() }).eq("id", plan.id);
+    return { error: "Lusha isn't connected — Settings › Integrations › Lusha." };
+  }
+  const { data: started } = await admin.from("mk_prospect_runs").insert({ ...run, status: "running" }).select("id").single();
+  let err: string | null = null, cursor = plan.cursor ?? {};
+  try {
+    cursor = await prospectFind(plan, t.key, deadline, Math.max(25, Math.min(1000, Number(plan.per_run) || 200)), run);
+    if (reveal && plan.monthly_credits > 0) {
+      const { data: spent } = await admin.from("mk_prospects").select("credits").eq("plan_id", plan.id).gte("revealed_at", monthStart()).gt("credits", 0);
+      const used = ((spent ?? []) as any[]).reduce((s, x) => s + Number(x.credits || 0), 0);
+      const left = Math.max(0, plan.monthly_credits - used);
+      if (left > 0) {
+        const tiers = (Array.isArray(plan.reveal_tiers) && plan.reveal_tiers.length ? plan.reveal_tiers : ["A"]).filter((x: string) => ["A", "B", "C"].includes(x));
+        const { data: best } = await admin.from("mk_prospects").select("*").eq("plan_id", plan.id).eq("status", "found").eq("has_email", true).in("tier", tiers)
+          .order("score", { ascending: false }).order("found_at", { ascending: false }).limit(Math.min(left, 500));
+        const rows = (best ?? []) as any[];
+        if (rows.length) { await prospectReveal(plan.tenant_id, t.key, rows, run, deadline); await prospectImport(plan, rows, run); }
+      }
+    }
+  } catch (e) {
+    err = String((e as Error).message ?? e);
+    if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id);
+  }
+  await admin.from("mk_prospect_runs").update({ ...run, status: err ? "failed" : "done", error: err, finished_at: new Date().toISOString() }).eq("id", (started as any)?.id);
+  await admin.from("mk_prospect_plans").update({ cursor, last_run_at: new Date().toISOString(), next_run_at: plan.status === "active" ? next : plan.next_run_at, last_error: err, updated_at: new Date().toISOString() }).eq("id", plan.id);
+  return { run: { ...run, id: (started as any)?.id, status: err ? "failed" : "done", error: err }, error: err ?? undefined };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
     // hourly (lusha_sync_due): every company's AutoSync workflows whose time has come
+    const raw = await req.json().catch(() => ({}));
     const cronKey = req.headers.get("x-cs-cron");
     if (cronKey) {
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!k || (k as any).key !== cronKey) return json({ error: "Forbidden" }, 403);
       const deadline = Date.now() + 120_000;
+      // hourly (mk_prospect_due, SQL 185): Maya's prospecting plans whose time has come
+      if (raw?.action === "prospect_due") {
+        const { data: due } = await admin.from("mk_prospect_plans").select("*").eq("status", "active").neq("cadence", "manual").lte("next_run_at", new Date().toISOString()).order("next_run_at").limit(5);
+        let n = 0;
+        for (const pl of (due ?? []) as any[]) {
+          if (Date.now() > deadline - 40_000) break;
+          const share = Math.min(deadline, Date.now() + Math.max(40_000, (deadline - Date.now()) / Math.max(1, ((due ?? []) as any[]).length - n)));
+          try { await runPlan(pl, null, share); } catch { /* written on the plan */ }
+          n++;
+        }
+        return json({ ok: true, plans: n });
+      }
       const { data: due } = await admin.from("lusha_sync_rules").select("*").eq("active", true).neq("cadence", "manual").lte("next_run_at", new Date().toISOString()).order("next_run_at").limit(20);
       const runs: any[] = [];
       for (const r of (due ?? []) as any[]) {
@@ -328,7 +648,7 @@ Deno.serve(async (req) => {
     }
     const me = await caller(req);
     if (!me) return json({ error: "Not authenticated" }, 401);
-    const { action, ...p } = await req.json();
+    const { action, ...p } = raw ?? {};
 
     if (action === "status") {
       const t = await tenantKey(me.tenant);
@@ -412,6 +732,37 @@ Deno.serve(async (req) => {
         const status = (e as any).status;
         if (status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id);
         return json({ error: String((e as Error).message ?? e) }, 400);
+      }
+    }
+
+    // Maya › Prospecting: run a plan now (find + score; reveal within its budget unless find_only), or reveal + import chosen people
+    if (action === "prospect_run") {
+      const { data: plan } = await admin.from("mk_prospect_plans").select("*").eq("id", String(p.planId ?? "")).eq("tenant_id", me.tenant).maybeSingle();
+      if (!plan) return json({ error: "That plan isn't there any more." }, 404);
+      const r = await runPlan(plan, me.id, Date.now() + 110_000, !p.findOnly);
+      return json({ run: r.run ?? null, error: r.error ?? null });
+    }
+    if (action === "prospect_reveal") {
+      const t = await tenantKey(me.tenant);
+      if (!t) return json({ error: "Lusha isn't connected — Settings › Integrations › Lusha.", notConnected: true }, 400);
+      const ids = (Array.isArray(p.ids) ? p.ids : []).map((x: unknown) => String(x)).filter(Boolean).slice(0, 300);
+      if (!ids.length) return json({ error: "Nothing chosen" }, 400);
+      const { data: rows } = await admin.from("mk_prospects").select("*").eq("tenant_id", me.tenant).in("id", ids).in("status", ["found", "revealed"]);
+      const list = (rows ?? []) as any[];
+      if (!list.length) return json({ error: "They were already revealed or imported." }, 400);
+      const planId = String(p.planId ?? list[0].plan_id ?? "");
+      const { data: plan } = await admin.from("mk_prospect_plans").select("*").eq("id", planId).eq("tenant_id", me.tenant).maybeSingle();
+      if (!plan) return json({ error: "That plan isn't there any more." }, 404);
+      const run: any = { tenant_id: me.tenant, plan_id: plan.id, by_user: me.id, looked: 0, fresh: 0, tier_a: 0, tier_b: 0, revealed: 0, imported: 0, credits: 0 };
+      try {
+        const deadline = Date.now() + 110_000;
+        const toReveal = list.filter((x) => x.status === "found");
+        if (toReveal.length) await prospectReveal(me.tenant, t.key, toReveal, run, deadline);
+        await prospectImport(plan, list, run);
+        await admin.from("mk_prospect_runs").insert({ ...run, status: "done", finished_at: new Date().toISOString() });
+        return json({ revealed: run.revealed, imported: run.imported, credits: run.credits });
+      } catch (e) {
+        return json({ error: String((e as Error).message ?? e), revealed: run.revealed, imported: run.imported }, 400);
       }
     }
 

@@ -1,0 +1,405 @@
+/* =====================================================================
+   ENTERPRISE · Maya › Find people (2026-12-05, SQL 185).
+   Maya finds people to write to, spending as few Lusha credits as possible:
+     · Who to find — roles, countries, company sizes, sector words, competitors (the plan's ideal customer);
+     · Target companies — found on the public web by the AI (companies only: websites, directories, trade fairs,
+       competitors' public customer stories) or added by hand;
+     · People — Lusha's prospecting PREVIEW (free): at the target companies, then by roles / countries / sizes / words;
+       each scored 0–100 → A / B / C (role, seniority, work e-mail available and verified, country, target company);
+     · Reveal (credits) — the best tiers first, within the plan's monthly budget, on its own every day / week, or
+       chosen by hand; revealed people are imported into the CRM and the plan's list, ready for a series.
+   The server side is the lusha function (prospect_run / prospect_reveal / prospect_due) and ai-gateway mk_prospect_web.
+   ===================================================================== */
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { supabase } from "../../../api/supabase";
+import Select from "../../../framework/Select";
+import { NumInput } from "../../../framework/NumInput";
+import { countryList } from "../contactProfile";
+import { AGENT } from "./MkAgent";
+import { blankIcp, fmtAgo, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run } from "./grow";
+import "./MkGrow.css";
+
+const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const I = {
+  search: P(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>),
+  people: P(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><path d="M16 4.8a3 3 0 0 1 0 6M18 14.8c1.9.7 3 2.4 3 5.2" /></>),
+  building: P(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3" /></>),
+  globe: P(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></>),
+  coin: P(<><ellipse cx="12" cy="7" rx="7" ry="3" /><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5" /></>),
+  mail: P(<><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" /></>),
+  check: P(<path d="M5 12.5l4.5 4.5L19 7.5" />), x: P(<path d="M18 6 6 18M6 6l12 12" />), plus: P(<path d="M12 5v14M5 12h14" />),
+  spark: P(<><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" /></>),
+  play: P(<path d="M8 5.5v13l10.5-6.5z" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5h.01" /></>),
+  link: P(<><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></>),
+  loop: P(<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />),
+  shield: P(<><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-4.5" /></>),
+};
+const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
+const TIER_L = { A: "Best", B: "Good", C: "Others" } as const;
+type Tab = "A" | "B" | "C" | "imported" | "all";
+const PAGE = 60;
+
+/* ---------- a box of chips ---------- */
+function Chips({ values, onChange, placeholder, ideas }: { values: string[]; onChange: (v: string[]) => void; placeholder: string; ideas?: string[] }) {
+  const [q, setQ] = useState("");
+  const [focus, setFocus] = useState(false);
+  const add = (v: string) => { const x = v.trim(); if (x && !values.some((y) => y.toLowerCase() === x.toLowerCase())) onChange([...values, x]); setQ(""); };
+  const sug = (ideas ?? []).filter((x) => !values.some((y) => y.toLowerCase() === x.toLowerCase()) && (!q || x.toLowerCase().includes(q.toLowerCase()))).slice(0, 6);
+  return (
+    <div className="mg-chips">
+      <div className="mg-chips-in">
+        {values.map((v) => <span key={v}>{v}<button type="button" onClick={() => onChange(values.filter((x) => x !== v))} aria-label={`Remove ${v}`}>{I.x}</button></span>)}
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={values.length ? "" : placeholder}
+          onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && q.trim()) { e.preventDefault(); add(q); } if (e.key === "Backspace" && !q && values.length) onChange(values.slice(0, -1)); }}
+          onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); if (q.trim()) add(q); }} />
+      </div>
+      {focus && sug.length > 0 && <div className="mg-sug">{sug.map((x) => <button key={x} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => add(x)}>{I.plus}{x}</button>)}</div>}
+    </div>
+  );
+}
+
+/* ================================================================== the page */
+export default function MkProspect({ w }: { w: GrowWorld }) {
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [pid, setPid] = useState<string | null>(null);
+  const load = async () => {
+    const { data, error } = await supabase.from("mk_prospect_plans").select("*").order("created_at");
+    if (error) { setMissing(true); setPlans([]); return; }
+    const xs = ((data ?? []) as any[]).map((p) => ({ ...p, icp: icpOf(p.icp) })) as Plan[];
+    setPlans(xs); setPid((cur) => (cur && xs.some((p) => p.id === cur) ? cur : xs[0]?.id ?? null));
+  };
+  useEffect(() => { void load(); }, []);
+  const make = async () => {
+    const { data, error } = await supabase.from("mk_prospect_plans").insert({ name: "New customers", icp: blankIcp(), cadence: "weekly", monthly_credits: 0, reveal_tiers: ["A"], per_run: 200 }).select("*").single();
+    if (error) { w.toast(error.message); return; }
+    await load(); setPid((data as any).id);
+  };
+  const plan = plans?.find((p) => p.id === pid) ?? null;
+  if (plans == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Find people…</div></div>;
+  if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Find people needs <code>sql/185_mk_prospecting.sql</code> in Supabase.</p></div>;
+  if (!plan) return (
+    <div className="mkx-page mg">
+      <section className="mg-hero">
+        <div className="mg-hero-x">
+          <span className="mg-eyebrow">{I.search}{AGENT.name} · Find people</span>
+          <h3>New people to write to, every week — spending as few credits as possible</h3>
+          <p>Tell {AGENT.name} who your customers are. She finds companies that fit on the public web, looks for the right people there in Lusha's database <b>without spending credits</b>, scores each one, and reveals e-mails only for the best — within a monthly budget you set. They land in your CRM and in a list, ready for a series.</p>
+          <button type="button" className="mg-go is-big" onClick={() => void make()}>{I.plus}Set up who to find</button>
+        </div>
+        <ol className="mg-steps">
+          {[[I.building, "Companies that fit", "From company websites, directories, trade fairs and your competitors' public customer stories"],
+            [I.people, "The right people there", "Roles, seniority, country — from Lusha's preview, free"],
+            [I.shield, "Only the best cost credits", "Scored A / B / C; A first, within your monthly budget"],
+            [I.loop, "Into the CRM and a series", "Imported with their company, added to a list"]].map(([ico, t, d], i) => (
+            <li key={i} style={stag(i)}><i>{ico}</i><span><b>{t}</b><em>{d}</em></span></li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+  return <PlanView key={plan.id} w={w} plan={plan} plans={plans} onPick={setPid} onNew={() => void make()} onChanged={load} />;
+}
+
+/* ================================================================== one plan */
+function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; plan: Plan; plans: Plan[]; onPick: (id: string) => void; onNew: () => void; onChanged: () => Promise<void> }) {
+  const [d, setD] = useState<Plan>(plan);
+  const [busy, setBusy] = useState<null | "save" | "find" | "reveal" | "web" | "on">(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [accs, setAccs] = useState<Account[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [rows, setRows] = useState<Prospect[]>([]);
+  const [more, setMore] = useState(false);
+  const [tab, setTab] = useState<Tab>("A");
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [used, setUsed] = useState(0);
+  const [credits, setCredits] = useState<{ remaining: number } | null | undefined>(undefined);
+  const [addDom, setAddDom] = useState("");
+  const dirty = JSON.stringify({ ...d, last_run_at: 0, next_run_at: 0, last_error: 0 }) !== JSON.stringify({ ...plan, last_run_at: 0, next_run_at: 0, last_error: 0 });
+  const set = (p: Partial<Plan>) => setD((x) => ({ ...x, ...p }));
+  const setI = (p: Partial<Icp>) => setD((x) => ({ ...x, icp: { ...x.icp, ...p } }));
+
+  const loadSide = async () => {
+    const [a, r, sp] = await Promise.all([
+      supabase.from("mk_prospect_accounts").select("*").eq("plan_id", plan.id).order("created_at", { ascending: false }).limit(500),
+      supabase.from("mk_prospect_runs").select("*").eq("plan_id", plan.id).order("started_at", { ascending: false }).limit(6),
+      supabase.from("mk_prospects").select("credits").eq("plan_id", plan.id).gte("revealed_at", monthStartIso()).gt("credits", 0).limit(10000),
+    ]);
+    setAccs((a.data ?? []) as Account[]); setRuns((r.data ?? []) as Run[]);
+    setUsed(((sp.data ?? []) as any[]).reduce((s, x) => s + Number(x.credits || 0), 0));
+    const c = async (f: (b: any) => any) => { const { count } = await f(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).eq("plan_id", plan.id)); return count ?? 0; };
+    const [A, B, C, imp, all, inCrm] = await Promise.all([
+      c((b) => b.eq("tier", "A").in("status", ["found", "revealed"])), c((b) => b.eq("tier", "B").in("status", ["found", "revealed"])), c((b) => b.eq("tier", "C").in("status", ["found", "revealed"])),
+      c((b) => b.eq("status", "imported")), c((b) => b), c((b) => b.eq("status", "in_crm")),
+    ]);
+    setCounts({ A, B, C, imported: imp, all, in_crm: inCrm });
+  };
+  const loadRows = async (append = false) => {
+    let b: any = supabase.from("mk_prospects").select("*").eq("plan_id", plan.id);
+    if (tab === "imported") b = b.eq("status", "imported");
+    else if (tab !== "all") b = b.eq("tier", tab).in("status", ["found", "revealed"]);
+    const nq = q.trim();
+    if (nq) b = b.or(["first_name", "last_name", "title", "company_name", "company_domain"].map((c) => `${c}.ilike.%${nq.replace(/[%,()]/g, " ")}%`).join(","));
+    const from = append ? rows.length : 0;
+    const { data } = await b.order(tab === "imported" ? "imported_at" : "score", { ascending: false }).order("found_at", { ascending: false }).range(from, from + PAGE - 1);
+    const xs = (data ?? []) as Prospect[];
+    setRows((cur) => (append ? [...cur, ...xs] : xs)); setMore(xs.length === PAGE);
+    if (!append) setSel(new Set());
+  };
+  useEffect(() => { void loadSide(); void lushaCredits().then((r) => setCredits(r.connected === false ? null : r.credits ?? null)); }, [plan.id]);
+  useEffect(() => { const t = setTimeout(() => void loadRows(), q ? 250 : 0); return () => clearTimeout(t); }, [plan.id, tab, q]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async (extra?: Partial<Plan>): Promise<boolean> => {
+    setErr(null);
+    const x = { ...d, ...(extra ?? {}) };
+    const status = x.status;
+    const next = status === "active" ? (x.next_run_at && plan.status === "active" && x.cadence === plan.cadence ? x.next_run_at : new Date(Date.now() + 5 * 60_000).toISOString()) : null;
+    const { error } = await supabase.from("mk_prospect_plans").update({
+      name: x.name.trim() || "Prospecting", status, icp: x.icp, monthly_credits: Math.max(0, Math.round(x.monthly_credits || 0)), reveal_tiers: x.reveal_tiers.length ? x.reveal_tiers : ["A"],
+      per_run: Math.max(25, Math.min(1000, Math.round(x.per_run || 200))), cadence: x.cadence, list_id: x.list_id, next_run_at: next, updated_at: new Date().toISOString(),
+    }).eq("id", plan.id);
+    if (error) { setErr(error.message); return false; }
+    await onChanged();
+    return true;
+  };
+  const doSave = async () => { setBusy("save"); const ok = await save(); setBusy(null); if (ok) w.toast("Saved"); };
+  const flip = async () => {
+    const on = d.status !== "active";
+    if (on && !d.icp.titles.length && !d.icp.keywords.length && !accs.length) { setErr("Say who to find first — roles, sector words or target companies."); return; }
+    setBusy("on"); const ok = await save({ status: on ? "active" : "paused" }); setBusy(null);
+    if (ok) w.toast(on ? `On — ${AGENT.name} looks ${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.monthly_credits ? `, up to ${fmtN(d.monthly_credits)} credits a month` : ", without spending credits"}` : "Paused");
+  };
+  const find = async () => {
+    if (dirty && !(await save())) return;
+    setBusy("find"); setErr(null);
+    const r = await prospectRun(plan.id, true);
+    setBusy(null);
+    if (r.error) { setErr(r.error); return; }
+    const run = r.run;
+    w.toast(run ? `Looked at ${fmtN(run.looked)} people · ${fmtN(run.fresh)} new · ${fmtN(run.tier_a)} best · no credits used` : "Done");
+    await loadSide(); await loadRows(); setTab("A");
+  };
+  const revealBest = async () => {
+    const left = Math.max(0, d.monthly_credits - used);
+    if (!left) { setErr(d.monthly_credits ? "This month's credit budget is used up." : "Set a monthly credit budget first (Spending)."); return; }
+    if (!window.confirm(`Reveal the e-mails of the best people now, using up to ${fmtN(left)} Lusha credits (this month's budget left)?`)) return;
+    if (dirty && !(await save())) return;
+    setBusy("reveal"); setErr(null);
+    const r = await prospectRun(plan.id, false);
+    setBusy(null);
+    if (r.error) { setErr(r.error); return; }
+    w.toast(`Revealed ${fmtN(r.run?.revealed ?? 0)} · imported ${fmtN(r.run?.imported ?? 0)} into the CRM`);
+    await loadSide(); await loadRows(); w.reload();
+  };
+  const revealSel = async () => {
+    const ids = [...sel]; const n = rows.filter((x) => sel.has(x.id) && x.status === "found").length;
+    if (!ids.length) return;
+    if (n && !window.confirm(`Reveal and import ${fmtN(ids.length)} people? Revealing ${fmtN(n)} e-mail${n === 1 ? "" : "s"} uses about ${fmtN(n)} Lusha credit${n === 1 ? "" : "s"}.`)) return;
+    setBusy("reveal"); setErr(null);
+    const r = await prospectReveal(plan.id, ids);
+    setBusy(null);
+    if (r.error) { setErr(r.error); return; }
+    w.toast(`Revealed ${fmtN(r.revealed ?? 0)} · imported ${fmtN(r.imported ?? 0)}`);
+    await loadSide(); await loadRows(); w.reload();
+  };
+  const skipSel = async () => {
+    const ids = [...sel]; if (!ids.length) return;
+    await supabase.from("mk_prospects").update({ status: "skipped" }).in("id", ids);
+    await loadSide(); await loadRows();
+  };
+  const webFind = async () => {
+    if (dirty && !(await save())) return;
+    setBusy("web"); setErr(null);
+    const r = await prospectWeb(d.icp, accs.map((a) => a.domain ?? "").filter(Boolean), w.me.company);
+    if (r.error) { setBusy(null); setErr(r.code === "ai_off" ? "The AI is switched off for your company — a platform administrator switches it on in Superadmin › AI. You can still add companies by hand." : r.error); return; }
+    const have = new Set(accs.map((a) => (a.domain ?? "").toLowerCase()));
+    const add = (r.accounts ?? []).filter((a) => a.domain && !have.has(a.domain.toLowerCase())).map((a) => ({ ...a, plan_id: plan.id, source: "web", status: "target" }));
+    if (add.length) { const { error } = await supabase.from("mk_prospect_accounts").insert(add); if (error) setErr(error.message); }
+    setBusy(null);
+    w.toast(add.length ? `${AGENT.name} found ${add.length} compan${add.length === 1 ? "y" : "ies"} that fit${r.web === false ? " (from her own knowledge — web search is off for this AI key)" : ""}` : "Nothing new this time — try other sector words or competitors");
+    await loadSide();
+  };
+  const addAccount = async () => {
+    const dom = addDom.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#\s]/)[0];
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dom)) { setErr("Type the company's website, e.g. acme.es"); return; }
+    const { error } = await supabase.from("mk_prospect_accounts").insert({ plan_id: plan.id, name: dom.split(".")[0].replace(/^\w/, (c) => c.toUpperCase()), domain: dom, source: "manual", status: "target", verified: true });
+    if (error) { setErr(/duplicate|unique/i.test(error.message) ? "That company is already a target." : error.message); return; }
+    setAddDom(""); await loadSide();
+  };
+  const dropAccount = async (a: Account) => { await supabase.from("mk_prospect_accounts").update({ status: a.status === "target" ? "excluded" : "target" }).eq("id", a.id); await loadSide(); };
+
+  const left = Math.max(0, d.monthly_credits - used);
+  const targets = accs.filter((a) => a.status === "target");
+  const lastRun = runs[0];
+  const countryNames = useMemo(() => countryList().map((c) => c.en), []);
+  const listOpts = w.lists.filter((l) => l.kind === "static" && l.entity === "contacts");
+  const allSel = rows.length > 0 && rows.every((r) => sel.has(r.id));
+
+  const tools = (
+    <div className="em-tools mg-tools">
+      {plans.length > 1 && <span className="mg-pick"><Select size="sm" value={plan.id} onChange={(v) => v && onPick(v)} options={plans.map((p) => ({ value: p.id, label: p.name }))} /></span>}
+      <button type="button" className="mg-btn is-ghost" onClick={onNew} title="Another plan (other customers)">{I.plus}<span>Plan</span></button>
+      <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+      <button type="button" className={`mg-btn ${d.status === "active" ? "is-on" : "is-go"}`} onClick={() => void flip()} disabled={!!busy}>
+        {d.status === "active" ? <><i className="mg-pulse" /><span>{AGENT.name} runs it · Pause</span></> : <>{I.play}<span>Let {AGENT.name} run it</span></>}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="mkx-page mg">
+      {w.bar && createPortal(tools, w.bar)}
+      {err && <p className="mg-alert">{I.warn}<span>{err}</span><button type="button" onClick={() => setErr(null)} aria-label="Close">{I.x}</button></p>}
+      {d.last_error && !err && <p className="mg-alert is-soft">{I.warn}<span>Last run: {d.last_error}</span></p>}
+
+      {/* this month, as a funnel */}
+      <section className="mg-funnel" style={stag(0)}>
+        <div className="mg-fn-h">
+          <input className="mg-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
+          <em>{d.status === "active" ? `${AGENT.name} runs it ${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}{d.last_run_at ? ` · last run ${fmtAgo(d.last_run_at)}` : ""}</em>
+          <span className="mg-grow" />
+          <button type="button" className="mg-btn is-go" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" />Looking…</> : <>{I.search}<span>Find people now · free</span></>}</button>
+        </div>
+        <div className="mg-fn">
+          <Step i={0} label="Seen" v={fmtN(counts.all ?? 0)} sub={lastRun ? `${fmtN(lastRun.looked)} last run` : "no run yet"} />
+          <Step i={1} label="Best (A)" v={fmtN(counts.A ?? 0)} sub="to reveal first" lime />
+          <Step i={2} label="Good (B)" v={fmtN(counts.B ?? 0)} sub="next in line" />
+          <Step i={3} label="Credits this month" v={`${fmtN(used)}${d.monthly_credits ? ` / ${fmtN(d.monthly_credits)}` : ""}`} sub={credits === null ? "Lusha not connected" : credits ? `${fmtN(credits.remaining)} left in Lusha` : "—"} meter={d.monthly_credits ? used / d.monthly_credits : 0} />
+          <Step i={4} label="Imported" v={fmtN(counts.imported ?? 0)} sub={`${fmtN(counts.in_crm ?? 0)} were already in the CRM`} />
+        </div>
+      </section>
+
+      <div className="mg-cols">
+        {/* the people */}
+        <section className="mg-card mg-people" style={stag(1)}>
+          <header className="mg-ph">
+            <div className="mg-tabs" role="tablist">
+              {(["A", "B", "C", "imported", "all"] as Tab[]).map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} onClick={() => setTab(t)}>
+                  {t === "A" || t === "B" || t === "C" ? <><i className={`mg-tier is-${t}`}>{t}</i>{TIER_L[t]}</> : t === "imported" ? "Imported" : "All"}
+                  <em>{fmtN(counts[t] ?? 0)}</em>
+                </button>
+              ))}
+            </div>
+            <label className="mg-find">{I.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, role, company" /></label>
+          </header>
+          {sel.size > 0 && (
+            <div className="mg-selbar">
+              <b>{fmtN(sel.size)} chosen</b>
+              <span className="mg-grow" />
+              <button type="button" className="mg-btn is-ghost" onClick={() => void skipSel()} disabled={!!busy}>Skip</button>
+              <button type="button" className="mg-btn is-go" onClick={() => void revealSel()} disabled={!!busy}>{busy === "reveal" ? "Revealing…" : <>{I.mail}<span>Reveal & import</span></>}</button>
+            </div>
+          )}
+          {rows.length ? (
+            <div className="mg-table" role="table">
+              <div className="mg-tr is-head" role="row">
+                <span><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.filter((r) => r.status === "found" || r.status === "revealed").map((r) => r.id)))} aria-label="Choose all" /></span>
+                <span>Person</span><span>Company</span><span>Score</span><span className="mg-why">Why</span><span className="mg-mail">E-mail</span>
+              </div>
+              {rows.map((r, i) => (
+                <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(i, 14))}>
+                  <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
+                  <span className="mg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
+                  <span className="mg-co"><b>{r.company_name || r.company_domain || "—"}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span>
+                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b></span>
+                  <span className="mg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
+                  <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
+                </div>
+              ))}
+              {more && <button type="button" className="mg-more" onClick={() => void loadRows(true)}>Show more</button>}
+            </div>
+          ) : (
+            <div className="mg-empty">
+              <i>{I.people}</i>
+              <b>{counts.all ? "Nobody here" : "No people yet"}</b>
+              <span>{counts.all ? "Try another tab." : `Say who to find on the right, then “Find people now” — ${AGENT.name} looks in Lusha's database without spending credits.`}</span>
+            </div>
+          )}
+        </section>
+
+        {/* who, where, how much */}
+        <aside className="mg-side">
+          <section className="mg-card" style={stag(2)}>
+            <header className="mg-ch"><i>{I.people}</i><span><b>Who to find</b><em>Your ideal customer</em></span></header>
+            <div className="mg-f"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
+            <div className="mg-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
+            <div className="mg-f"><span>Company size (employees)</span>
+              <div className="mg-pills">{SIZE_KEYS.map((k) => { const on = d.icp.sizes.includes(k); return <button key={k} type="button" aria-pressed={on} className={on ? "is-on" : ""} onClick={() => setI({ sizes: on ? d.icp.sizes.filter((x) => x !== k) : [...d.icp.sizes, k] })}>{k}</button>; })}</div>
+            </div>
+            <div className="mg-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group, manufacturing" /></div>
+            <div className="mg-f"><span>Competitors <em>for the web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
+          </section>
+
+          <section className="mg-card" style={stag(3)}>
+            <header className="mg-ch"><i>{I.building}</i><span><b>Target companies</b><em>{fmtN(targets.length)} · people there come first</em></span></header>
+            <button type="button" className="mg-btn is-wide" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" ? <><span className="mg-spin is-sm" />{AGENT.name} is searching the web…</> : <>{I.globe}<span>Find companies that fit</span></>}</button>
+            <p className="mg-hint">Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.</p>
+            <div className="mg-add"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" className="mg-ico" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
+            {accs.length > 0 && (
+              <ul className="mg-accs">
+                {accs.slice(0, 40).map((a) => (
+                  <li key={a.id} className={a.status === "excluded" ? "is-out" : ""} title={a.why ?? undefined}>
+                    <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(a.domain ?? "")}&sz=64`} alt="" loading="lazy" />
+                    <span><b>{a.name}</b><em>{[a.domain, a.country, a.source === "web" ? "web" : null].filter(Boolean).join(" · ")}</em></span>
+                    {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="mg-ico" aria-label="Where it was found">{I.link}</a>}
+                    <button type="button" className="mg-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="mg-card" style={stag(4)}>
+            <header className="mg-ch"><i>{I.coin}</i><span><b>Spending</b><em>Only revealing an e-mail costs a credit</em></span></header>
+            <div className="mg-row2">
+              <div className="mg-f"><span>Credits a month</span><NumInput type="number" min={0} max={100000} value={d.monthly_credits} onChange={(e) => set({ monthly_credits: Math.max(0, Number(e.target.value) || 0) })} /></div>
+              <div className="mg-f"><span>People per run</span><NumInput type="number" min={25} max={1000} value={d.per_run} onChange={(e) => set({ per_run: Math.max(25, Math.min(1000, Number(e.target.value) || 200)) })} /></div>
+            </div>
+            <div className="mg-f"><span>Reveal</span>
+              <div className="mg-seg">{[["A", "Best only"], ["A,B", "Best + good"], ["A,B,C", "Everyone"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div>
+            </div>
+            <div className="mg-f"><span>{AGENT.name} looks</span>
+              <div className="mg-seg">{([["daily", "Every day"], ["weekly", "Every week"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div>
+            </div>
+            <div className="mg-f"><span>They go into the list</span>
+              <Select value={d.list_id ?? ""} onChange={(v) => set({ list_id: v || null })} options={[{ value: "", label: `A new list “Maya · ${d.name || "Prospects"}”` }, ...listOpts.map((l) => ({ value: l.id, label: l.name, hint: l.member_count != null ? fmtN(l.member_count) : undefined }))]} />
+            </div>
+            <div className="mg-budget">
+              <i style={{ width: `${d.monthly_credits ? Math.min(100, (used / d.monthly_credits) * 100) : 0}%` }} />
+              <span>{d.monthly_credits ? `${fmtN(left)} credits left this month` : "Budget 0: Maya finds and scores, and never spends — you reveal by hand"}</span>
+            </div>
+            <button type="button" className="mg-btn is-wide" onClick={() => void revealBest()} disabled={!!busy || !left}>{I.mail}<span>Reveal the best now{left ? ` · up to ${fmtN(left)}` : ""}</span></button>
+            {d.list_id && <button type="button" className="mg-link" onClick={() => w.newSeries({ name: `Welcome · ${d.name}`, ai: true, list_id: d.list_id, brief: `A short, useful first e-mail to ${d.icp.titles.slice(0, 3).join(", ") || "new contacts"} at companies like theirs: one concrete idea for their job, no hard selling, ending with a soft question.`, max_per_send: 200, avoid_days: 14, schedule: { kind: "every", n: 1, unit: "week", days: [2], time: "09:30", start: new Date().toISOString().slice(0, 10), end: { kind: "never" } }, form: { on: true, mode: "each", brief: "Whether this topic matters to them now, and if they'd like a short call." } })}>{I.loop}Start a series for this list</button>}
+          </section>
+
+          {runs.length > 0 && (
+            <section className="mg-card" style={stag(5)}>
+              <header className="mg-ch"><i>{I.loop}</i><span><b>Runs</b><em>The last {runs.length}</em></span></header>
+              <ul className="mg-runs">
+                {runs.map((r) => (
+                  <li key={r.id} className={`is-${r.status}`}>
+                    <b>{fmtAgo(r.started_at)}</b>
+                    <em>{r.status === "running" ? "Running…" : r.error ? r.error : `${fmtN(r.looked)} seen · ${fmtN(r.fresh)} new · ${fmtN(r.tier_a)} A${r.revealed ? ` · ${fmtN(r.revealed)} revealed · ${fmtN(r.imported)} imported` : ""}`}</em>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Step({ i, label, v, sub, lime, meter }: { i: number; label: string; v: string; sub: string; lime?: boolean; meter?: number }) {
+  return (
+    <div className={`mg-step ${lime ? "is-lime" : ""}`} style={stag(i)}>
+      <span>{label}</span><b>{v}</b><em>{sub}</em>
+      {meter != null && meter > 0 && <i className="mg-meter"><u style={{ width: `${Math.min(100, meter * 100)}%` }} /></i>}
+    </div>
+  );
+}

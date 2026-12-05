@@ -1096,6 +1096,41 @@ async function recAdvance(series: any, fromMs: number, campaignId: string | null
   }).eq("id", series.id);
 }
 
+/* ENTERPRISE 2026-12-04 · a series' own form in each e-mail (SQL 184, mk_recurring.form mode "one"; the AI-written
+   form of each send is made by ai-gateway rec_prepare). The same block as ai-gateway's recFormBlock — keep them alike. */
+const recFEsc = (x: string) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** The form block in the e-mail (forms/formsKit.tsx emailBlock, without the coloured edge). */
+function recFormBlock(form: any, origin: string, campaignName: string): string {
+  const st = form.settings ?? {};
+  const accent = /^#[0-9a-f]{6}$/i.test(String(st.accent ?? "")) ? st.accent : "#0f8a5f";
+  const base = `${origin.replace(/\/+$/, "")}/f/${form.token}?e={{email}}&utm_source=email&utm_campaign=${encodeURIComponent(campaignName)}`;
+  const q = (form.fields ?? []).find((f: any) => ["single", "yes_no", "rating", "nps", "scale"].includes(f.type));
+  let quick = "";
+  if (q) {
+    const yes = form.lang === "en" ? ["Yes", "No"] : ["Sí", "No"];
+    const vals: string[] = q.type === "single" ? (q.options ?? []).slice(0, 6) : q.type === "yes_no" ? yes : q.type === "rating" ? ["1", "2", "3", "4", "5"]
+      : q.type === "nps" ? Array.from({ length: 11 }, (_, i) => String(i)) : Array.from({ length: Math.min(10, Math.max(3, q.max || 5)) }, (_, i) => String(i + 1));
+    const small = vals.length > 6;
+    const cells = vals.map((v) => `<td style="padding:3px"><a href="${recFEsc(`${base}&q=${q.id}&a=${encodeURIComponent(v)}`)}" style="display:block;min-width:${small ? 28 : 64}px;padding:${small ? "8px 6px" : "10px 14px"};border:1px solid #d6dfda;border-radius:8px;background:#ffffff;color:#14211b;font-size:${small ? 13 : 14}px;font-weight:600;text-align:center;text-decoration:none">${recFEsc(q.type === "rating" ? "★".repeat(Number(v)) : v)}</a></td>`).join("");
+    quick = `<p style="margin:14px 0 6px;font-size:14px;font-weight:600;color:#14211b">${recFEsc(q.label)}</p><table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate"><tr>${cells}</tr></table>`;
+  }
+  const btn = q ? (form.lang === "en" ? "Answer the rest" : "Responder el resto") : st.button || (form.lang === "en" ? "Fill in the form" : "Rellenar el formulario");
+  return `<div data-mkform="${recFEsc(form.token)}" style="margin:18px 0 22px;padding:18px 20px;border:1px solid #dfe7e2;border-radius:12px;background:#f6f9f7">`
+    + `<p style="margin:0 0 4px;font-size:16px;font-weight:700;color:#14211b">${recFEsc(st.title || form.name)}</p>`
+    + (st.intro ? `<p style="margin:0;font-size:13.5px;color:#4b5b54">${recFEsc(st.intro)}</p>` : "")
+    + quick
+    + `<p style="margin:16px 0 0"><a href="${recFEsc(base)}" style="display:inline-block;padding:11px 20px;border-radius:8px;background:${accent};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none">${recFEsc(btn)} →</a></p>`
+    + `</div>`;
+}
+/** the block goes where the e-mail says {{form}}, else just before the footer (<!--mk-footer-->), else at the end */
+function recPutForm(body: string, block: string): string {
+  if (body.includes("{{form}}")) return body.replace("{{form}}", block);
+  const i = body.indexOf("<!--mk-footer-->");
+  if (i >= 0) return body.slice(0, i) + block + body.slice(i);
+  const j = body.search(/<\/body>/i);
+  return j >= 0 ? body.slice(0, j) + block + body.slice(j) : body + block;
+}
+
 /** 0 · plain series: a campaign from the next e-mail of the list it keeps */
 async function recPlainDue(stats: any) {
   const { data: due } = await admin.from("mk_recurring").select("*").eq("status", "active").eq("ai", false).lte("next_at", new Date().toISOString()).limit(20);
@@ -1114,11 +1149,22 @@ async function recPlainDue(stats: any) {
       const { data: t } = await admin.from("mk_templates").select("name, subject, preheader, body_html").eq("id", m.template_id).maybeSingle();
       if (t) { subject = subject || (t as any).subject; pre = pre ?? (t as any).preheader; body = body || (t as any).body_html; tplName = (t as any).name; }
     }
+    // the series' form in the e-mail (ENTERPRISE, SQL 184)
+    let formId: string | null = null;
+    const fc = (s.form ?? {}) as any;
+    if (fc.on && fc.form_id) {
+      const { data: fm } = await admin.from("mk_forms").select("id, name, token, status, fields, settings").eq("id", fc.form_id).eq("tenant_id", s.tenant_id).maybeSingle();
+      if (fm) {
+        if ((fm as any).status !== "live") await admin.from("mk_forms").update({ status: "live", updated_at: new Date().toISOString() }).eq("id", (fm as any).id);
+        body = recPutForm(body, recFormBlock({ ...(fm as any), lang: s.lang }, String(fc.origin ?? "").trim() || "https://nextcrm.atebiz.com", `${s.name} · ${recFmt(Date.parse(s.next_at))}`));
+        formId = (fm as any).id;
+      } else await admin.from("mk_recurring").update({ last_error: "The series' form was deleted — the e-mail goes without it." }).eq("id", s.id);
+    } else body = body.replace("{{form}}", "");
     const { data: c, error } = await admin.from("marketing_campaigns").insert({
       tenant_id: s.tenant_id, created_by: s.created_by, status: "scheduled", scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
       name: `${s.name} · ${recFmt(Date.parse(s.next_at))}`, list_id: s.list_id, subject, preheader: pre, body_html: body,
       template_id: m.template_id ?? null, template_name: tplName, sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to,
-      track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false, tags: ["recurring"],
+      track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false, tags: ["recurring"], ...(formId ? { form_id: formId } : {}),
     }).select("id").single();
     if (error) { await admin.from("mk_recurring").update({ last_error: error.message }).eq("id", s.id); continue; }
     stats.created++;
