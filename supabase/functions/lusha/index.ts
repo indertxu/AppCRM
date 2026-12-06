@@ -908,6 +908,35 @@ async function prospectCompanies(plan: any, srcs: Set<string>, hunterKey: string
 }
 
 /** One run of a plan: find (free) → reveal the best within the month's budget → import. `reveal` = also spend credits. */
+/** Maya on the web, for a scheduled search (no one signed in): the AI gateway's server job, the company's AI allowance applies */
+async function webCompanies(plan: any, ms: number): Promise<string | null> {
+  try {
+    const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+    if (!(k as any)?.key) return null;
+    const [{ data: have }, { data: tn }] = await Promise.all([
+      admin.from("mk_prospect_accounts").select("domain").eq("plan_id", plan.id).not("domain", "is", null).limit(400),
+      admin.from("tenants").select("name").eq("id", plan.tenant_id).maybeSingle(),
+    ]);
+    const exclude = ((have ?? []) as any[]).map((a) => String(a.domain).toLowerCase());
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), ms);
+    const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ai-gateway`, {
+      method: "POST", signal: ac.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${svc}`, apikey: svc, "x-cs-cron": (k as any).key },
+      body: JSON.stringify({ action: "prospect_web", tenant: plan.tenant_id, user: plan.created_by, icp: plan.icp ?? {}, exclude, company: (tn as any)?.name ?? "", want: 20 }),
+    }).finally(() => clearTimeout(tm));
+    const b = await r.json().catch(() => ({}));
+    if (b?.error) return /unknown job/i.test(String(b.error)) ? "Maya on the web: the ai-gateway function needs deploying." : `Maya on the web: ${b.error}`;
+    const seen = new Set(exclude);
+    const add = ((b?.accounts ?? []) as any[]).filter((a) => a?.domain && !seen.has(String(a.domain).toLowerCase()) && (seen.add(String(a.domain).toLowerCase()), true))
+      .map((a) => ({ tenant_id: plan.tenant_id, plan_id: plan.id, name: a.name, domain: a.domain, country: a.country ?? null, city: a.city ?? null, sector: a.sector ?? null, size: a.size ?? null, why: a.why ?? null, source_url: a.source_url ?? null, fit: a.fit ?? null, verified: !!a.verified, source: "web", status: "target" }));
+    if (add.length) { const { error } = await admin.from("mk_prospect_accounts").insert(add); if (error) return `Maya on the web: ${error.message}`; }
+    return null;
+  } catch (e) {
+    return (e as Error)?.name === "AbortError" ? null : `Maya on the web: ${String((e as Error)?.message ?? e)}`; // out of time: next search tries again
+  }
+}
+
 async function runPlan(plan: any, userId: string | null, deadline: number, reveal = true): Promise<{ run?: any; error?: string }> {
   // where this search looks (SQL 187): people from Lusha / Apollo / Hunter, companies from Wikidata / GLEIF / Hunter (and the web, from the app)
   const srcs = sourcesOf(plan);
@@ -929,11 +958,17 @@ async function runPlan(plan: any, userId: string | null, deadline: number, revea
   const notes: string[] = [];
   const per = Math.max(1, Math.min(2000, Number(plan.per_run) || 200));   // SQL 186: 1–2,000
   try {
-    // companies first (free sources), while the search has few targets
+    // companies that fit first (SQL 188 "find_companies", on by default): the free sources every search (up to 600 targets),
+    // and Maya on the web for scheduled searches (a search started in the app does the web part itself, just before)
+    const findCo = plan.find_companies !== false;
     const { count: nTargets } = await admin.from("mk_prospect_accounts").select("id", { count: "exact", head: true }).eq("plan_id", plan.id).eq("status", "target");
-    if ((nTargets ?? 0) < 30 && (srcs.has("wikidata") || srcs.has("gleif") || (srcs.has("hunter") && hu))) {
+    if (findCo && (nTargets ?? 0) < 600 && (srcs.has("wikidata") || srcs.has("gleif") || (srcs.has("hunter") && hu))) {
       const c = await prospectCompanies(plan, srcs, hu?.key ?? null, deadline);
       notes.push(...c.errors);
+    }
+    if (findCo && !userId && srcs.has("web") && plan.created_by && (nTargets ?? 0) < 600 && deadline - Date.now() > 95_000) {
+      const e = await webCompanies(plan, Math.min(75_000, deadline - Date.now() - 35_000));
+      if (e) notes.push(e);
     }
     const { data: accs } = await admin.from("mk_prospect_accounts").select("domain").eq("plan_id", plan.id).eq("status", "target").not("domain", "is", null).order("created_at").limit(600);
     const targets = new Set(((accs ?? []) as any[]).map((a) => String(a.domain).toLowerCase().replace(/^www\./, "")).filter(Boolean));

@@ -104,7 +104,7 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
   };
   useEffect(() => { void load(); }, []);
   const make = async () => {
-    const { data, error } = await supabase.from("mk_prospect_plans").insert({ name: "New customers", icp: blankIcp(), cadence: "weekly", monthly_credits: 0, reveal_tiers: ["A"], per_run: 200, sources: ["lusha", "web"] }).select("*").single();
+    const { data, error } = await supabase.from("mk_prospect_plans").insert({ name: "New customers", icp: blankIcp(), cadence: "weekly", monthly_credits: 0, reveal_tiers: ["A"], per_run: 200, sources: ["lusha", "web"], find_companies: true }).select("*").single();
     if (error) { w.toast(error.message); return; }
     await load(); setPid((data as any).id);
   };
@@ -290,7 +290,7 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
 /* ================================================================== one plan */
 function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: Plan; plans: Plan[]; onPick: (id: string) => void; onNew: () => void; onChanged: () => Promise<void>; onBack: () => void }) {
   const [d, setD] = useState<Plan>(plan);
-  const [busy, setBusy] = useState<null | "save" | "find" | "reveal" | "web" | "on">(null);
+  const [busy, setBusy] = useState<null | "save" | "find" | "reveal" | "web" | "on" | "auto">(null);
   const [err, setErr] = useState<string | null>(null);
   const [accs, setAccs] = useState<Account[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -307,7 +307,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const [addDom, setAddDom] = useState("");
   const [conn, setConn] = useState<Partial<SrcState> | null>(null);
   useEffect(() => { void srcStatus().then((r) => setConn(r.error ? null : r)); }, []);
-  const [step, setStep] = useState<Step>(() => (plan.icp.titles.length || plan.icp.keywords.length ? "people" : "who"));
+  const [step, setStep] = useState<Step>(() => (plan.last_run_at ? "people" : "who"));
   const dirty = JSON.stringify({ ...d, last_run_at: 0, next_run_at: 0, last_error: 0 }) !== JSON.stringify({ ...plan, last_run_at: 0, next_run_at: 0, last_error: 0 });
   const set = (p: Partial<Plan>) => setD((x) => ({ ...x, ...p }));
   const setI = (p: Partial<Icp>) => setD((x) => ({ ...x, icp: { ...x.icp, ...p } }));
@@ -350,7 +350,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     const status = x.status;
     const next = status === "active" ? (x.next_run_at && plan.status === "active" && x.cadence === plan.cadence ? x.next_run_at : new Date(Date.now() + 5 * 60_000).toISOString()) : null;
     const { error } = await supabase.from("mk_prospect_plans").update({
-      name: x.name.trim() || "Prospecting", status, icp: x.icp, sources: srcsOf(x), monthly_credits: Math.max(0, Math.round(x.monthly_credits || 0)), reveal_tiers: x.reveal_tiers.length ? x.reveal_tiers : ["A"],
+      name: x.name.trim() || "Prospecting", status, icp: x.icp, sources: srcsOf(x), find_companies: x.find_companies !== false, monthly_credits: Math.max(0, Math.round(x.monthly_credits || 0)), reveal_tiers: x.reveal_tiers.length ? x.reveal_tiers : ["A"],
       per_run: Math.max(1, Math.min(2000, Math.round(x.per_run || 200))), cadence: x.cadence, list_id: x.list_id, next_run_at: next, updated_at: new Date().toISOString(),
     }).eq("id", plan.id);
     if (error) { setErr(error.message); return false; }
@@ -382,7 +382,10 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   };
   const find = async () => {
     if (dirty && !(await save())) return;
-    setBusy("find"); setErr(null);
+    setErr(null);
+    // one go: companies that fit first (Maya on the web from here; Wikidata, GLEIF, Hunter inside the search), then their people
+    if (d.find_companies !== false && srcsOf(d).includes("web")) { setBusy("auto"); await webFind(true); }
+    setBusy("find");
     const r = await prospectRun(plan.id, true);
     setBusy(null);
     if (r.error) { setErr(r.error); return; }
@@ -418,13 +421,13 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     await supabase.from("mk_prospects").update({ status: "skipped" }).in("id", ids);
     await loadSide(); await loadRows();
   };
-  const webFind = async () => {
-    if (dirty && !(await save())) return;
-    const ss = srcsOf(d);
+  const webFind = async (auto = false) => {
+    if (!auto && dirty && !(await save())) return;
+    const ss = auto ? ["web"] : srcsOf(d);
     const others = ss.some((x) => x === "wikidata" || x === "gleif" || x === "hunter");
     if (!ss.includes("web") && !others) { setErr("Pick a company source in Who to find (Maya on the web, Wikidata, GLEIF or Hunter)."); return; }
-    setBusy("web"); setErr(null);
-    const oP = others ? prospectCompanies(plan.id) : Promise.resolve(null);
+    if (!auto) { setBusy("web"); setErr(null); }
+    const oP = others && !auto ? prospectCompanies(plan.id) : Promise.resolve(null);
     if (!ss.includes("web")) {
       const o = await oP; setBusy(null);
       if (o?.error) { setErr(o.error); return; }
@@ -436,10 +439,12 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     const [r, o] = await Promise.all([prospectWeb(d.icp, accs.map((a) => a.domain ?? "").filter(Boolean), w.me.company), oP]);
     if (o?.errors?.length) setErr(o.errors.join(" · "));
     if (o?.added) w.toast(`${fmtN(o.added)} companies added from ${Object.entries(o.by ?? {}).filter(([, n]) => n > 0).map(([k]) => SRC_BY[k]?.name ?? k).join(", ")}`);
+    if (r.error && auto) { await loadSide(); return; } // the people search goes on anyway
     if (r.error) { setBusy(null); await loadSide(); setErr(r.code === "ai_off" ? "The AI is switched off for your company — a platform administrator switches it on in Superadmin › AI. You can still add companies by hand." : r.error); return; }
     const have = new Set(accs.map((a) => (a.domain ?? "").toLowerCase()));
     const add = (r.accounts ?? []).filter((a) => a.domain && !have.has(a.domain.toLowerCase())).map((a) => ({ ...a, plan_id: plan.id, source: "web", status: "target" }));
-    if (add.length) { const { error } = await supabase.from("mk_prospect_accounts").insert(add); if (error) setErr(error.message); }
+    if (add.length) { const { error } = await supabase.from("mk_prospect_accounts").insert(add); if (error && !auto) setErr(error.message); }
+    if (auto) { if (add.length) w.toast(`${AGENT.name} found ${add.length} compan${add.length === 1 ? "y" : "ies"} that fit — now their people`); await loadSide(); return; }
     setBusy(null);
     w.toast(add.length ? `${AGENT.name} found ${add.length} compan${add.length === 1 ? "y" : "ies"} that fit${r.web === false ? " (from her own knowledge — web search is off for this AI key)" : ""}` : "Nothing new this time — try other sector words or competitors");
     await loadSide();
@@ -496,7 +501,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
 
   const STEPS: { k: Step; n: number; label: string; sub: string; done: boolean }[] = [
     { k: "who", n: 1, label: "Who to find", sub: d.icp.titles.length ? `${d.icp.titles.length} roles · ${d.icp.countries.length} countries · ${srcsOf(d).length} sources` : "roles, countries, size, sources", done: d.icp.titles.length > 0 || d.icp.keywords.length > 0 },
-    { k: "companies", n: 2, label: "Companies", sub: targets.length ? `${fmtN(targets.length)} targets` : "optional", done: targets.length > 0 },
+    { k: "companies", n: 2, label: "Companies", sub: d.find_companies !== false ? (targets.length ? `Automatic · ${fmtN(targets.length)} targets` : "Automatic") : targets.length ? `${fmtN(targets.length)} targets` : "optional", done: targets.length > 0 || d.find_companies !== false },
     { k: "spend", n: 3, label: "Credits and rhythm", sub: d.monthly_credits ? `${fmtN(d.monthly_credits)} a month` : "budget 0 · free", done: true },
     { k: "people", n: 4, label: "People", sub: counts.all ? `${fmtN(counts.all)} seen` : "not looked yet", done: (counts.all ?? 0) > 0 },
   ];
@@ -523,7 +528,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
             {lastRun && <span title={lastRun.error ?? undefined}>{lastRun.status === "running" ? "Running…" : lastRun.error ? `Last search ${fmtAgo(lastRun.started_at)} · failed` : `Last search ${fmtAgo(lastRun.started_at)} · ${fmtN(lastRun.looked)} seen · ${fmtN(lastRun.tier_a)} A`}</span>}
           </p>
           <div className="gp-id-act">
-            <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" /><span>Looking…</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
+            <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "auto" ? <><span className="mg-spin is-sm" /><span>Finding companies…</span></> : busy === "find" ? <><span className="mg-spin is-sm" /><span>{d.find_companies !== false ? "Companies, then people…" : "Looking…"}</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
             {step === "people" && <button type="button" className="gp-go is-glass" onClick={() => setStep("who")}><span>Change who to find</span><i>{I.people}</i></button>}
           </div>
         </div>
@@ -590,8 +595,14 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
 
       {step === "companies" && (
         <section className="gp-card" key="companies" style={stag(2)}>
+          <button type="button" className={`gp-auto ${d.find_companies !== false ? "is-on" : ""}`} role="switch" aria-checked={d.find_companies !== false} onClick={() => set({ find_companies: d.find_companies === false })}>
+            <i className="gp-auto-ico">{I.building}</i>
+            <span><b>Find companies that fit first</b><em>{d.find_companies !== false ? `Every search, ${AGENT.name} first adds companies that fit, then looks for their people — in one go, nothing to wait for.` : `Off — ${AGENT.name} only looks for people by roles, countries and size, and at the companies below.`}</em></span>
+            {d.find_companies !== false && <span className="gp-plan-src">{srcsOf(d).filter((k) => SRC_BY[k]?.kind === "companies" || k === "hunter").map((k) => <SrcLogo key={k} k={k} size="sm" />)}</span>}
+            <i className="gp-sw" aria-hidden="true"><u /></i>
+          </button>
           <div className="gp-co-top">
-            <button type="button" className="gp-go is-dark" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" ? <><span className="mg-spin is-sm" /><span>{`${AGENT.name} is searching the web…`}</span></> : <><span>Find companies that fit</span><i>{I.globe}</i></>}</button>
+            <button type="button" className="gp-go is-dark" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" || busy === "auto" ? <><span className="mg-spin is-sm" /><span>{`${AGENT.name} is searching the web…`}</span></> : <><span>Find companies that fit</span><i>{I.globe}</i></>}</button>
             <div className="gp-add"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
             <span className="gp-tag" title="Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.">{I.shield}No personal data</span>
             <span className="mg-grow" />
@@ -609,7 +620,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                 </li>
               ))}
             </ul>
-          ) : <p className="gp-empty">{I.building}<span>No companies yet — optional: without them Maya searches by roles and countries.</span></p>}
+          ) : <p className="gp-empty">{I.building}<span>{d.find_companies !== false ? "No companies yet — Maya adds them on the first search. You can also look now or add one by its website." : "No companies yet — optional: without them Maya searches by roles and countries."}</span></p>}
           <footer className="gp-foot"><button type="button" className="gp-back" onClick={() => setStep("who")}>Back</button><span className="mg-grow" />{nextBtn("spend", "Next: credits")}</footer>
         </section>
       )}

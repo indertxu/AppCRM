@@ -655,3 +655,18 @@
 .gp-ovl-new svg { width: 16px; height: 16px; }
 .gp-ovl-new:hover { background: var(--g-soft); }
 @media (max-width: 1300px) { .gp-ovl-h > :nth-child(3), .gp-ovl-r > :nth-child(3), .gp-ovl-h > :nth-child(10), .gp-ovl-r > :nth-child(10) { display: none; } .gp-ovl-h, .gp-ovl-r { grid-template-columns: minmax(180px, 1.6fr) 130px 110px repeat(4, 70px) 110px 96px; } }
+
+/* ---- step 2: "find companies that fit first" (SQL 188) ---- */
+.gp-auto { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 16px; padding: 14px 16px; border: 0; border-radius: 20px; text-align: left; font-family: inherit; color: var(--g-ink); cursor: pointer;
+  background: linear-gradient(180deg, #f6faf8, #eef5f1); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.07); transition: background 0.25s, box-shadow 0.25s; }
+.gp-auto.is-on { background: linear-gradient(120deg, #f4ffd0 0%, #ecfbe9 60%, #f6faf8 100%); box-shadow: inset 0 0 0 1.5px rgba(18, 163, 116, 0.45), 0 14px 24px -18px rgba(7, 37, 25, 0.45); }
+.gp-auto-ico { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: #fff; color: #0a6f4d; box-shadow: inset 0 0 0 1px var(--g-ln); }
+.gp-auto.is-on .gp-auto-ico { background: var(--g-dk); color: var(--g-lm); box-shadow: 0 8px 14px -8px rgba(4, 32, 22, 0.7); }
+.gp-auto-ico svg { width: 18px; height: 18px; }
+.gp-auto > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gp-auto b { font-size: 14.5px; font-weight: 600; }
+.gp-auto em { font-style: normal; font-size: 12.5px; color: var(--g-ink2); }
+.gp-sw { position: relative; width: 46px; height: 26px; flex: none; border-radius: 999px; background: #cfdad4; box-shadow: inset 0 1px 2px rgba(7, 37, 25, 0.18); transition: background 0.25s; }
+.gp-sw u { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(7, 37, 25, 0.3); transition: transform 0.3s var(--g-ease); }
+.gp-auto.is-on .gp-sw { background: #12a374; }
+.gp-auto.is-on .gp-sw u { transform: translateX(20px); }

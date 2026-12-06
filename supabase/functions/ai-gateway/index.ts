@@ -1218,6 +1218,19 @@ Deno.serve(async (req) => {
       const { data: k } = await svc.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!(k as any)?.key || cron !== (k as any).key) return json({ error: "Not allowed" }, 401);
       if (b0?.action === "rec_prepare") { if (!KEY) return json({ error: "no_key" }, 501); return json(await recPrepare()); }
+      // a scheduled Find people search (edge function "lusha", SQL 188): Maya finds companies that fit on the web, for that company
+      if (b0?.action === "prospect_web") {
+        if (!KEY) return json({ error: "The AI isn't set up on the platform yet." });
+        const tenant = String(b0.tenant ?? ""), user = String(b0.user ?? "");
+        if (!tenant || !user) return json({ error: "Missing company" }, 400);
+        const { data: allow } = await svc.rpc("ai_allowance_for", { p_tenant: tenant });
+        if (!(allow as any)?.allowed) return json({ error: (allow as any)?.reason === "limit" ? "this month's AI allowance is used up." : "the AI is switched off for your company.", code: "ai_off" });
+        const m: Spend[] = [];
+        try { return json(await mkProspectWeb(b0, m)); }
+        finally {
+          if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_prospect_web", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
+        }
+      }
       return json({ error: "Unknown job." }, 400);
     }
     asUser = createClient(URL, ANON, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });

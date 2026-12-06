@@ -13,6 +13,8 @@ export interface Plan {
   cadence: "manual" | "daily" | "weekly"; list_id: string | null; next_run_at: string | null; last_run_at: string | null; last_error: string | null; created_at: string;
   /** where the search looks (SQL 187): lusha · apollo · hunter (people) · web · wikidata · gleif (companies) */
   sources: string[];
+  /** SQL 188: before each search Maya adds companies that fit (web + the picked company sources), then looks for their people */
+  find_companies?: boolean;
 }
 export interface Account { id: string; plan_id: string; name: string; domain: string | null; country: string | null; city: string | null; sector: string | null; size: string | null; why: string | null; source: "web" | "manual" | "lusha" | "apollo" | "hunter" | "gleif" | "wikidata"; source_url: string | null; fit: number | null; verified: boolean; status: "target" | "excluded"; created_at: string }
 export interface Prospect {
