@@ -633,9 +633,6 @@
 .gp-ovl-r { position: relative; min-height: 82px; border-radius: 20px; background: #fff; cursor: pointer; overflow: hidden;
   box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.07), 0 2px 4px rgba(7, 37, 25, 0.04), 0 12px 24px -16px rgba(7, 37, 25, 0.28);
   transition: transform 0.3s var(--g-ease), box-shadow 0.3s var(--g-ease); }
-.gp-ovl-r::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: #c9d4ce; }
-.gp-ovl-r.is-active::before { background: linear-gradient(180deg, #2fd39a, #12a374); }
-.gp-ovl-r.is-paused::before { background: #e9972f; }
 .gp-ovl-r:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.12), 0 4px 8px rgba(7, 37, 25, 0.05), 0 20px 32px -18px rgba(7, 37, 25, 0.38); }
 .gp-ovl-r > span { min-width: 0; }
 .gp-ovl-name { display: flex; align-items: center; gap: 14px; }

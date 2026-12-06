@@ -230,6 +230,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 22:15 · Base · Find people › all searches, list view: no coloured edge on the rows
+- files: src/base/pages/growth/campaigns/agent/MkGrow.css (`.gp-ovl-r::before` gone).
+- The user didn't want the thin strip on the left of each row; the state pill already says it. **PORT?** Not pushed.
+
 ### 2026-12-06 22:10 · Base · Find people › all searches, list view: each search is its own raised row
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (Overview list), MkGrow.css; i18n en/es.
 - The list rows were loose text on one white card, hard to tell apart. Now the list is a soft green tray and every search is a white raised row (hover lifts it) with a coloured edge for its state (green on, orange paused, grey not on). The name carries "who to find" under it; seen / best / good / imported are four small tiles like the cards (best in lime); credits and last search have a small line under them (this month / never spends · N looked at). Header: Name · State · Sources · People found · Credits · Last search. Under 1,400 px sources and last search hide.
