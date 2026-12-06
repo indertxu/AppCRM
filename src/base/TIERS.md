@@ -230,6 +230,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 23:15 · Base · SQL 189 applied in Supabase (company_about)
+- **DB**: `company_about` created with RLS on and its 3 policies (read: the company + superadmin; insert/update: the boss). Settings › Your account › About your company now saves. The two earlier entries that say "NOT applied" are superseded by this one.
+
 ### 2026-12-06 23:05 · Base · Settings › Your account: shorter and with depth — cards lean towards the pointer, 3D icons, password folds open
 - files: src/base/pages/settings/AccountSettings.tsx (`lean()` on the page, one "security" card), AccountSettings.css (the modern block rewritten); i18n en/es.
 - Vertically about 30% shorter: tighter paddings and gaps, 40 px fields, a 76 px photo; Password and Sign out are one card — the password fields fold open with "Change" (Cancel / Update password), sign out is a row under it; About your company: website on top then two by two (what you do · who you sell to / mission · goal), its Save button in the card header; empty states slimmer.
