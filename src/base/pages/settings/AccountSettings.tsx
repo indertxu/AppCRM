@@ -69,7 +69,7 @@ const PLAN: Record<string, string> = { base: "Base", enterprise: "Enterprise" };
 
 /** cards and tiles lean towards the pointer, and a light follows it (as Maya's Find people) */
 function lean(e: { target: EventTarget; clientX: number; clientY: number }) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>(".ya-card, .ya-plan-figs > div, .ya-ico");
+  const el = (e.target as HTMLElement).closest<HTMLElement>(".ya-plan-figs > div, .ya-ico, .ya-card");
   if (!el) return;
   const r = el.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;

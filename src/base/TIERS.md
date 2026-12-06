@@ -230,6 +230,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 23:50 · Base · Settings › Your account: nothing moves when you click into a field
+- files: src/base/pages/settings/AccountSettings.css (end of file), AccountSettings.tsx (`lean` order).
+- Cards leaned towards the pointer and snapped straight on focus (and a field tile rose 1 px), so the page jumped on every click. Cards now stay still — only their shadow and light change on hover; the band's tiles and the icons still lean. **PORT?** Not pushed.
+
 ### 2026-12-06 23:40 · Base · Settings › Your account: two columns that scroll on their own, About as tiles that grow, billing in one line when empty
 - files: src/base/pages/settings/AccountSettings.tsx (`GrowArea`, `is-split`, `ya-bill`), AccountSettings.css; i18n en/es.
 - The boss's page is split: you on the left, the company on the right; the page is one screen high and each column scrolls on its own; no scroll bars anywhere on the page (scrolling still works). Under 1,150 px it's one column and the page scrolls as before.

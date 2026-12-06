@@ -474,3 +474,10 @@
   .st.ya.is-split { height: auto; min-height: 100vh; overflow: visible; padding-bottom: 32px; }
   .st.ya.is-split > .ya-grid > .ya-col { overflow: visible; margin: 0; padding: 0; }
 }
+
+/* 2026-12-06 · nothing moves when you click into a field: cards stay still (only their shadow and light change);
+   only the band's tiles and the icons lean */
+.ya-card, .ya-card:hover, .ya-card:focus-within { transform: none; will-change: auto; }
+.ya-card { transition: box-shadow 0.3s ease; }
+.ya-af, .ya-af:focus-within { transform: none; }
+.ya-af { transition: background 0.2s, box-shadow 0.2s; }
