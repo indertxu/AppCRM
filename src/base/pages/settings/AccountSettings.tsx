@@ -239,11 +239,13 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
 /** About your company, in your own words (SQL 189 company_about): the website, what you do, your mission, your goal and
  *  who you sell to. Everyone in the company reads it — Maya uses it to fill in fields; the boss writes it. */
 type AboutRow = { website: string; about: string; mission: string; goal: string; customers: string };
+type AboutKey = Exclude<keyof AboutRow, "website">;
 const ABOUT0: AboutRow = { website: "", about: "", mission: "", goal: "", customers: "" };
 /** a text box that grows with what's written (no handle to drag) */
 function GrowArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => { const el = ref.current; if (!el) return; el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; }, [props.value]);
+  useEffect(() => { const el = ref.current; if (el && props.autoFocus) { const n = el.value.length; el.setSelectionRange(n, n); } }, [props.autoFocus]);
   return <textarea ref={ref} rows={1} {...props} />;
 }
 const ABOUT_F: { k: Exclude<keyof AboutRow, "website">; label: string; hint: string; rows: number; icon: keyof typeof I }[] = [
@@ -258,6 +260,8 @@ function About({ tenantId }: { tenantId: string }) {
   const [state, setState] = useState<"idle" | "busy" | "ok" | "err">("idle");
   const [msg, setMsg] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
+  /** one field open at a time; the others fold to a two-line preview */
+  const [open, setOpen] = useState<AboutKey | null>(null);
   useEffect(() => {
     let off = false;
     void supabase.from("company_about").select("website, about, mission, goal, customers").eq("tenant_id", tenantId).maybeSingle().then(({ data, error }) => {
@@ -265,6 +269,7 @@ function About({ tenantId }: { tenantId: string }) {
       if (error && /company_about|does not exist|schema cache/i.test(error.message)) { setMissing(true); setRow(ABOUT0); return; }
       const r = { ...ABOUT0, ...Object.fromEntries(Object.entries((data as Record<string, string | null>) ?? {}).map(([k, v]) => [k, v ?? ""])) } as AboutRow;
       setRow(r); setF(r);
+      setOpen((o) => o ?? ABOUT_F.find((x) => !r[x.k].trim())?.k ?? null);
     });
     return () => { off = true; };
   }, [tenantId]);
@@ -298,12 +303,19 @@ function About({ tenantId }: { tenantId: string }) {
               {f.website.trim() && <a href={/^https?:\/\//i.test(f.website.trim()) ? f.website.trim() : `https://${f.website.trim()}`} target="_blank" rel="noreferrer" aria-label="Open the website">{I.ext}</a>}
             </span>
           </label>
-          {ABOUT_F.map((x) => (
-            <label key={x.k} className={`ya-af ${f[x.k].trim() ? "is-done" : ""}`}>
-              <span className="ya-af-h"><i>{I[x.icon]}</i>{x.label}{f[x.k].trim() && <u>{I.check}</u>}</span>
-              <GrowArea value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} />
-            </label>
-          ))}
+          {ABOUT_F.map((x) => {
+            const on = open === x.k, txt = f[x.k].trim();
+            return (
+              <div key={x.k} className={`ya-af is-fold ${txt ? "is-done" : ""} ${on ? "is-open" : ""}`}>
+                <button type="button" className="ya-af-h" onClick={() => setOpen(on ? null : x.k)} aria-expanded={on}>
+                  <i>{I[x.icon]}</i>{x.label}{txt && <u>{I.check}</u>}<s className="ya-af-chev">{I.chev}</s>
+                </button>
+                {on
+                  ? <GrowArea autoFocus value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} aria-label={x.label} />
+                  : <p className={`ya-af-prev ${txt ? "" : "is-empty"}`} onClick={() => setOpen(x.k)}>{txt || x.hint}</p>}
+              </div>
+            );
+          })}
         </div>
       )}
       {state === "err" && msg && <p className="ya-err is-block">{msg}</p>}

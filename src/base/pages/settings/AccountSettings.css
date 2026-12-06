@@ -481,3 +481,21 @@
 .ya-card { transition: box-shadow 0.3s ease; }
 .ya-af, .ya-af:focus-within { transform: none; }
 .ya-af { transition: background 0.2s, box-shadow 0.2s; }
+
+/* 2026-12-06 · About: one field per row, full width; one open at a time, the others fold to two lines.
+   And cards never shrink inside a scrolling column (they were cut at the bottom). */
+.ya-col > * { flex-shrink: 0; }
+.ya-about-f { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ya-af.is-fold { padding: 0; gap: 0; cursor: default; }
+.ya-af.is-fold .ya-af-h { width: 100%; height: 46px; padding: 0 14px; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 650; color: #3d5c4f; cursor: pointer; text-align: left; }
+.ya-af.is-fold .ya-af-h > u { margin-left: 6px; }
+.ya-af-chev { display: grid; place-items: center; margin-left: auto; width: 26px; height: 26px; border-radius: 50%; color: #62786e; text-decoration: none; transition: transform 0.3s var(--ease), background 0.2s; }
+.ya-af-chev svg { width: 14px; height: 14px; }
+.ya-af.is-fold .ya-af-h:hover .ya-af-chev { background: #fff; }
+.ya-af.is-open .ya-af-chev { transform: rotate(90deg); color: #0a6f4d; }
+.ya-af-prev { margin: -4px 16px 12px 46px; padding: 0; font-size: 13px; line-height: 1.5; color: #3d5c4f; cursor: pointer;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ya-af-prev.is-empty { color: #a3b1aa; }
+.ya-af.is-fold textarea { padding: 0 16px 14px 46px; min-height: 64px; font-size: 14px; line-height: 1.6; }
+.ya-af.is-open { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.1), 0 14px 24px -16px rgba(7, 37, 25, 0.4); }
+.ya-af.is-open .ya-af-h > i { color: #d8f34e; background: var(--pine); }

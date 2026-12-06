@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 00:05 · Base · Settings › Your account › About your company: one field per row, one open at a time; cards no longer cut
+- files: src/base/pages/settings/AccountSettings.tsx (About: `open`, fold), AccountSettings.css (end of file).
+- The four fields are full width, one under the other. One is open at a time (the first empty one on arrival); the others fold to their title and a two-line preview; a click opens one (cursor at the end) and folds the rest; a chevron shows which.
+- Bug: in the split page the cards shrank to fit the column's height (overflow hidden + flex) and were cut at the bottom; `.ya-col > * { flex-shrink: 0 }`.
+- Data: Brazo's About was filled in from konsolidator.com/es (what you do, who you sell to, mission, goal, website) at the user's request.
+- **PORT?** Not pushed.
+
 ### 2026-12-06 23:50 · Base · Settings › Your account: nothing moves when you click into a field
 - files: src/base/pages/settings/AccountSettings.css (end of file), AccountSettings.tsx (`lean` order).
 - Cards leaned towards the pointer and snapped straight on focus (and a field tile rose 1 px), so the page jumped on every click. Cards now stay still — only their shadow and light change on hover; the band's tiles and the icons still lean. **PORT?** Not pushed.
