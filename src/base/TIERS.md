@@ -230,6 +230,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 10:10 · Base · Find people and Integrations: the sources' own icons (Apollo, Hunter, Lusha, Wikidata, GLEIF)
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`SrcLogo`, `SRC_SITE`), MkGrow.css (`.gp-src-logo.has-img`), src/base/pages/settings/Integrations.tsx (Apollo/Hunter `logo.img`).
+- Apollo and Hunter showed coloured letters; now, like Lusha's, each source shows its site's own icon (Google favicons, DuckDuckGo as second try) on a white tile, in Integrations, the "Where Maya looks" tiles, company tiles, people rows and the search cards. The letters stay as fallback if the icon doesn't load. "Maya on the web" keeps its W.
+- **PORT?** No new typecheck errors. Not pushed.
+
 ### 2026-12-06 03:10 · Base · Find people: more data sources (Apollo, Hunter, Wikidata, GLEIF) and a multi-select of where Maya looks
 - files: sql/187_base_mk_prospect_sources.sql (**DB**, applied in Supabase), supabase/functions/lusha/index.ts (shared function), src/base/pages/growth/campaigns/agent/MkProspect.tsx, grow.ts, MkGrow.css, src/base/pages/settings/Integrations.tsx, src/base/api/connectedAccounts.ts; i18n en/es (+38 s, +10 p).
 - SQL 187 (additive): `mk_prospect_plans.sources text[] default '{lusha,web}'`; `connected_accounts` provider check + `apollo`, `hunter`; `mk_prospect_accounts.source` check + `apollo`, `hunter`, `gleif`, `wikidata`.

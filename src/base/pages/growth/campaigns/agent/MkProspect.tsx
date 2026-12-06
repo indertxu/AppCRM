@@ -49,6 +49,19 @@ const SOURCES: { k: string; name: string; kind: "people" | "companies"; what: st
   { k: "wikidata", name: "Wikidata", kind: "companies", what: "Companies with website, sector and size", cost: "Free · public data", tag: "Wd" },
   { k: "gleif", name: "GLEIF register", kind: "companies", what: "Official register of companies (LEI)", cost: "Free · public data", tag: "G" },
 ];
+/** a source's own icon (its site's favicon, as Lusha's in Integrations); its letters if the icon doesn't load */
+const SRC_SITE: Record<string, string> = { lusha: "lusha.com", apollo: "apollo.io", hunter: "hunter.io", wikidata: "wikidata.org", gleif: "gleif.org" };
+function SrcLogo({ k, size = "" }: { k: string; size?: "" | "sm" | "xs" }) {
+  const [bad, setBad] = useState(0);
+  const d = SRC_SITE[k];
+  const imgs = d ? [`https://www.google.com/s2/favicons?domain=${d}&sz=128`, `https://icons.duckduckgo.com/ip3/${d}.ico`] : [];
+  const x = SRC_BY[k];
+  return (
+    <i className={`gp-src-logo ${size ? `is-${size}` : ""} is-${k} ${bad < imgs.length ? "has-img" : ""}`} title={x?.name}>
+      {bad < imgs.length ? <img src={imgs[bad]} alt="" loading="lazy" onError={() => setBad((n) => n + 1)} /> : x?.tag}
+    </i>
+  );
+}
 const SRC_BY = Object.fromEntries(SOURCES.map((x) => [x.k, x]));
 const srcsOf = (p: Plan) => (Array.isArray(p.sources) && p.sources.length ? p.sources : ["lusha", "web"]);
 const TIER_L = { A: "Best", B: "Good", C: "Others" } as const;
@@ -190,7 +203,7 @@ function Overview({ w, plans, onOpen, onNew }: { w: GrowWorld; plans: Plan[]; on
                 <span><b>{n ? fmtN(n.imported) : "—"}</b><em>Imported</em></span>
               </div>
               <footer>
-                <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <i key={k} className={`gp-src-logo is-sm is-${k}`} title={SRC_BY[k].name}>{SRC_BY[k].tag}</i>)}</span>
+                <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <SrcLogo key={k} k={k} size="sm" />)}</span>
                 {p.monthly_credits ? <span className="gp-plan-m"><i style={{ width: `${Math.min(100, ((n?.used ?? 0) / p.monthly_credits) * 100)}%` }} /></span> : null}
                 <em>{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)} credits this month` : "Budget 0 · never spends"}</em>
                 <s>{I.up}</s>
@@ -464,7 +477,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                     return (
                       <button key={x.k} type="button" className={`gp-src-t ${on ? "is-on" : ""} ${x.key && conn && !ok ? "is-off" : ""}`} aria-pressed={on}
                         onClick={() => set({ sources: on ? srcsOf(d).filter((y) => y !== x.k) : [...srcsOf(d), x.k] })}>
-                        <i className={`gp-src-logo is-${x.k}`}>{x.tag}</i>
+                        <SrcLogo k={x.k} />
                         <span><b>{x.name}</b><em>{x.what}</em><small>{x.cost}</small></span>
                         <u className={`gp-src-st ${ok ? "is-ok" : ""}`}>{state}</u>
                         <s className="gp-src-ck">{on ? I.check : I.plus}</s>
@@ -506,7 +519,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                 <li key={a.id} className={a.status === "excluded" ? "is-out" : ""} title={a.why ?? undefined} style={stag(Math.min(k, 16))}>
                   <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(a.domain ?? "")}&sz=64`} alt="" loading="lazy" />
                   <span><b>{a.name}</b><em>{[a.domain, a.country].filter(Boolean).join(" · ")}</em></span>
-                  {SRC_BY[a.source] && <i className={`gp-src-logo is-sm is-${a.source}`} title={SRC_BY[a.source].name}>{SRC_BY[a.source].tag}</i>}
+                  {SRC_BY[a.source] && <SrcLogo k={a.source} size="sm" />}
                   {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="gp-ico" aria-label="Where it was found">{I.link}</a>}
                   <button type="button" className="gp-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
                 </li>
@@ -573,7 +586,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                   <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
                   <span className="mg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
                   <span className="mg-co"><b>{r.company_name || r.company_domain || "—"}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span>
-                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b>{SRC_BY[(r as any).source] && <i className={`gp-src-logo is-xs is-${(r as any).source}`} title={SRC_BY[(r as any).source].name}>{SRC_BY[(r as any).source].tag}</i>}</span>
+                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b>{SRC_BY[(r as any).source] && <SrcLogo k={(r as any).source} size="xs" />}</span>
                   <span className="mg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
                   <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
                 </div>
