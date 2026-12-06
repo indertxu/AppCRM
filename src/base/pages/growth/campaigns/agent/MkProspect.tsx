@@ -11,7 +11,7 @@
        chosen by hand; revealed people are imported into the CRM and the plan's list, ready for a series.
    The server side is the lusha function (prospect_run / prospect_reveal / prospect_due) and ai-gateway mk_prospect_web.
    ===================================================================== */
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -25,6 +25,9 @@ import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
+  trash: P(<><path d="M4 7h16M9 7V4.8h6V7M6.5 7l1 13h9l1-13" /><path d="M10 11v5.5M14 11v5.5" /></>),
+  grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>),
+  rows: P(<><path d="M4 6h16M4 12h16M4 18h16" /></>),
   search: P(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>),
   people: P(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><path d="M16 4.8a3 3 0 0 1 0 6M18 14.8c1.9.7 3 2.4 3 5.2" /></>),
   building: P(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3" /></>),
@@ -108,7 +111,14 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
   const plan = plans?.find((p) => p.id === pid) ?? null;
   if (plans == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Find people…</div></div>;
   if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Find people needs <code>sql/185_mk_prospecting.sql</code> in Supabase.</p></div>;
-  if (!plan && plans.length) return <Overview w={w} plans={plans} onOpen={setPid} onNew={() => void make()} />;
+  /** a search goes; its companies and runs go with it, the people it found stay (so nobody is paid for twice) */
+  const drop = async (id: string) => {
+    const { error } = await supabase.from("mk_prospect_plans").delete().eq("id", id);
+    if (error) { w.toast(error.message); return; }
+    w.toast("Search deleted — the people it found stay, so they're never paid for twice");
+    await load();
+  };
+  if (!plan && plans.length) return <Overview w={w} plans={plans} onOpen={setPid} onNew={() => void make()} onDelete={drop} />;
   if (!plan) return (
     <div className="mkx-page mg gp">
       <section className="gp-band is-intro" style={stag(0)}>
@@ -143,8 +153,27 @@ function tilt(e: RMouseEvent<HTMLDivElement>) {
 
 /* ================================================================== all the searches */
 type PlanNums = { all: number; A: number; B: number; imported: number; used: number; last: Run | null };
-function Overview({ w, plans, onOpen, onNew }: { w: GrowWorld; plans: Plan[]; onOpen: (id: string) => void; onNew: () => void }) {
+const OV_KEY = "next.base.prospect.overview";
+function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: Plan[]; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => Promise<void> }) {
   const [nums, setNums] = useState<Record<string, PlanNums>>({});
+  /** cards or a list — remembered in this browser */
+  const [mode, setMode] = useState<"cards" | "list">(() => { try { return localStorage.getItem(OV_KEY) === "list" ? "list" : "cards"; } catch { return "cards"; } });
+  const pick = (m: "cards" | "list") => { setMode(m); try { localStorage.setItem(OV_KEY, m); } catch { /* no storage */ } };
+  /** delete asks once more: the first press arms it for a few seconds */
+  const [arm, setArm] = useState<string | null>(null);
+  const [gone, setGone] = useState<string | null>(null);
+  const del = async (e: { stopPropagation: () => void }, id: string) => {
+    e.stopPropagation();
+    if (arm !== id) { setArm(id); window.setTimeout(() => setArm((x) => (x === id ? null : x)), 3500); return; }
+    setGone(id); await onDelete(id); setGone(null); setArm(null);
+  };
+  const open = (id: string) => (e: { key?: string; preventDefault?: () => void }) => { if (!e.key || e.key === "Enter" || e.key === " ") { e.preventDefault?.(); onOpen(id); } };
+  const delBtn = (p: Plan) => (
+    <button type="button" className={`gp-del ${arm === p.id ? "is-armed" : ""}`} onClick={(e) => void del(e, p.id)} disabled={gone === p.id} title="Delete this search" aria-label="Delete this search">
+      {gone === p.id ? <span className="mg-spin is-sm" /> : I.trash}{arm === p.id && <span>Delete?</span>}
+    </button>
+  );
+  const stateOf = (p: Plan) => (p.status === "active" ? `${p.cadence === "daily" ? "every day" : p.cadence === "weekly" ? "every week" : "when you ask"}` : p.status === "paused" ? "Paused" : "Not on yet");
   useEffect(() => {
     let live = true;
     const c = async (id: string, f: (b: any) => any) => { const { count } = await f(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).eq("plan_id", id)); return count ?? 0; };
@@ -160,7 +189,15 @@ function Overview({ w, plans, onOpen, onNew }: { w: GrowWorld; plans: Plan[]; on
   }, [plans]);
   const tot = Object.values(nums).reduce((t, n) => ({ all: t.all + n.all, A: t.A + n.A, B: t.B + n.B, imported: t.imported + n.imported, used: t.used + n.used }), { all: 0, A: 0, B: 0, imported: 0, used: 0 });
   const on = plans.filter((p) => p.status === "active").length;
-  const tools = <div className="em-tools mg-tools"><button type="button" className="mg-btn is-go" onClick={onNew}>{I.plus}<span>New search</span></button></div>;
+  const tools = (
+    <div className="em-tools mg-tools">
+      <span className="gp-view" role="group" aria-label="Show as">
+        <button type="button" className={mode === "cards" ? "is-on" : ""} onClick={() => pick("cards")} title="Cards" aria-label="Cards">{I.grid}</button>
+        <button type="button" className={mode === "list" ? "is-on" : ""} onClick={() => pick("list")} title="List" aria-label="List">{I.rows}</button>
+      </span>
+      <button type="button" className="mg-btn is-go" onClick={onNew}>{I.plus}<span>New search</span></button>
+    </div>
+  );
   return (
     <div className="mkx-page mg gp" onMouseMove={tilt}>
       {w.bar && createPortal(tools, w.bar)}
@@ -179,12 +216,41 @@ function Overview({ w, plans, onOpen, onNew }: { w: GrowWorld; plans: Plan[]; on
           <Kpi i={5} label="Imported" v={tot.imported} sub="into the CRM" />
         </div>
       </section>
+      {mode === "list" ? (
+        <section className="gp-card gp-ovl" style={stag(1)}>
+          <div className="gp-ovl-h">
+            <span>Name</span><span>State</span><span>Who to find</span><span>Sources</span>
+            <span className="is-n">Seen</span><span className="is-n">Best</span><span className="is-n">Good</span><span className="is-n">Imported</span>
+            <span>Credits</span><span>Last search</span><span />
+          </div>
+          {plans.map((p) => {
+            const n = nums[p.id];
+            const who = [...p.icp.titles.slice(0, 2), ...p.icp.countries.slice(0, 1)].join(" · ") + (p.icp.titles.length > 2 ? ` +${p.icp.titles.length - 2}` : "");
+            return (
+              <div key={p.id} role="button" tabIndex={0} className={`gp-ovl-r is-${p.status}`} onClick={open(p.id)} onKeyDown={open(p.id)}>
+                <span className="gp-ovl-name"><i className="gp-plan-ico">{I.people}</i><b>{p.name}</b></span>
+                <span><span className="gp-state"><i />{stateOf(p)}</span></span>
+                <span className="gp-ovl-who">{who || "Say who to find"}</span>
+                <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <SrcLogo key={k} k={k} size="xs" />)}</span>
+                <span className="is-n">{n ? fmtN(n.all) : "—"}</span>
+                <span className="is-n is-a">{n ? fmtN(n.A) : "—"}</span>
+                <span className="is-n">{n ? fmtN(n.B) : "—"}</span>
+                <span className="is-n">{n ? fmtN(n.imported) : "—"}</span>
+                <span className="gp-ovl-m">{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)}` : "Never spends"}</span>
+                <span className="gp-ovl-m">{n?.last ? fmtAgo(n.last.started_at) : "Not run yet"}</span>
+                <span className="gp-ovl-act">{delBtn(p)}<s>{I.up}</s></span>
+              </div>
+            );
+          })}
+          <button type="button" className="gp-ovl-new" onClick={onNew}>{I.plus}<span>New search</span></button>
+        </section>
+      ) : (
       <div className="gp-plans">
         {plans.map((p, k) => {
           const n = nums[p.id];
-          const state = p.status === "active" ? `${p.cadence === "daily" ? "every day" : p.cadence === "weekly" ? "every week" : "when you ask"}` : p.status === "paused" ? "Paused" : "Not on yet";
+          const state = stateOf(p);
           return (
-            <button key={p.id} type="button" className={`gp-plan is-${p.status}`} style={stag(k + 1)} onClick={() => onOpen(p.id)}>
+            <div key={p.id} role="button" tabIndex={0} className={`gp-plan is-${p.status}`} style={stag(k + 1)} onClick={open(p.id)} onKeyDown={open(p.id)}>
               <header>
                 <i className="gp-plan-ico">{I.people}</i>
                 <span><b>{p.name}</b><em>{n?.last ? `Last run ${fmtAgo(n.last.started_at)}` : "Not run yet"}</em></span>
@@ -206,15 +272,17 @@ function Overview({ w, plans, onOpen, onNew }: { w: GrowWorld; plans: Plan[]; on
                 <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <SrcLogo key={k} k={k} size="sm" />)}</span>
                 {p.monthly_credits ? <span className="gp-plan-m"><i style={{ width: `${Math.min(100, ((n?.used ?? 0) / p.monthly_credits) * 100)}%` }} /></span> : null}
                 <em>{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)} credits this month` : "Budget 0 · never spends"}</em>
+                {delBtn(p)}
                 <s>{I.up}</s>
               </footer>
-            </button>
+            </div>
           );
         })}
         <button type="button" className="gp-plan is-new" style={stag(plans.length + 1)} onClick={onNew}>
           <i>{I.plus}</i><b>New search</b><em>Other customers, other countries</em>
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -288,6 +356,22 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     if (error) { setErr(error.message); return false; }
     await onChanged();
     return true;
+  };
+  /** the name saves itself when you leave the field (or press Enter); empty goes back to the old one */
+  const esc = useRef(false);
+  const saveName = async () => {
+    if (esc.current) { esc.current = false; return; }
+    const nm = d.name.trim();
+    if (!nm) { set({ name: plan.name }); return; }
+    if (nm === plan.name) { if (nm !== d.name) set({ name: nm }); return; }
+    const { error } = await supabase.from("mk_prospect_plans").update({ name: nm, updated_at: new Date().toISOString() }).eq("id", plan.id);
+    if (error) { setErr(error.message); return; }
+    set({ name: nm }); await onChanged(); w.toast("Renamed");
+  };
+  /** back to all searches keeps what was changed here */
+  const goBack = async () => {
+    if (dirty && !(await save())) return;
+    onBack();
   };
   const doSave = async () => { setBusy("save"); const ok = await save(); setBusy(null); if (ok) w.toast("Saved"); };
   const flip = async () => {
@@ -430,8 +514,8 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
         <i className="gp-glow" aria-hidden="true" />
         <div className="gp-id is-plan">
           <div className="gp-id-top">
-            <button type="button" className="gp-back-b" onClick={onBack} aria-label="All searches" title="All searches">{I.back}</button>
-            <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Search name" />
+            <button type="button" className="gp-back-b" onClick={() => void goBack()} aria-label="All searches" title="All searches">{I.back}</button>
+            <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} onBlur={() => void saveName()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { esc.current = true; set({ name: plan.name }); (e.target as HTMLInputElement).blur(); } }} maxLength={80} aria-label="Search name" />
           </div>
           <p className={`gp-meta ${d.status === "active" ? "is-on" : ""}`}>
             <i />

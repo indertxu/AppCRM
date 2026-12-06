@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 10:30 · Base · Find people: renaming a search saves, delete a search from the overview, cards or list
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx, MkGrow.css; i18n en/es (+5).
+- The name field only changed local state (saved with "Save"), so a new name was lost on going back. Now it saves itself on leaving the field or Enter (Esc undoes, empty goes back to the old name), and ← back saves anything still pending.
+- Overview: every search has a delete button (shown on hover, always on touch) that asks once more ("Delete?" for a few seconds). Deleting removes the search, its target companies and runs (FK cascade); the people it found stay (mk_prospects.plan_id → null) so nobody is paid for twice.
+- Overview has a Cards / List switch in the bar (remembered in the browser). The list: name, state, who to find, sources, seen, best, good, imported, credits, last search, delete, open. Cards are now div role=button (a button can't hold the delete button).
+- **PORT?** No new typecheck errors. Not pushed.
+
 ### 2026-12-06 10:10 · Base · Find people and Integrations: the sources' own icons (Apollo, Hunter, Lusha, Wikidata, GLEIF)
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`SrcLogo`, `SRC_SITE`), MkGrow.css (`.gp-src-logo.has-img`), src/base/pages/settings/Integrations.tsx (Apollo/Hunter `logo.img`).
 - Apollo and Hunter showed coloured letters; now, like Lusha's, each source shows its site's own icon (Google favicons, DuckDuckGo as second try) on a white tile, in Integrations, the "Where Maya looks" tiles, company tiles, people rows and the search cards. The letters stay as fallback if the icon doesn't load. "Maya on the web" keeps its W.
