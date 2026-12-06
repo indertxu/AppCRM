@@ -276,102 +276,146 @@
 @keyframes ya-spin { to { transform: rotate(360deg); } }
 
 /* =====================================================================
-   2026-12-06 · the modern look (as Maya): soft green canvas, raised white cards, one icon colour
-   (pine + lime), a pine band for the company with glass tiles, the AI ring inside the band.
+   2026-12-06 · the modern look (as Maya): soft green canvas, compact raised cards that lean towards the pointer
+   with a light that follows it, 3D icons (pine + lime), a deep pine band with glass tiles and the AI ring.
    ===================================================================== */
-.st.ya { --g-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.06), 0 2px 4px rgba(7, 37, 25, 0.04), 0 14px 28px -14px rgba(7, 37, 25, 0.16), 0 30px 50px -30px rgba(7, 37, 25, 0.24);
-  --pine: linear-gradient(145deg, #136045 0%, #0b3a2b 55%, #072519 100%);
-  background: radial-gradient(900px 420px at 88% -8%, rgba(214, 245, 107, 0.22), transparent 70%), radial-gradient(700px 380px at -5% 30%, rgba(18, 163, 116, 0.08), transparent 70%), linear-gradient(180deg, #eef3f0, #f3f5f4); padding: 22px 32px 48px; }
-.ya-head { margin-bottom: 22px; }
-.ya-head h1 { font-size: 32px; letter-spacing: -0.04em; }
-.ya-back { width: 46px; height: 46px; box-shadow: var(--g-sh); }
-.ya-grid, .ya-col { gap: 20px; }
-.ya-grid.is-two { grid-template-columns: minmax(360px, 1fr) minmax(0, 1.4fr); }
+.st.ya {
+  --g-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.07), 0 2px 4px rgba(7, 37, 25, 0.05), 0 16px 30px -14px rgba(7, 37, 25, 0.2), 0 34px 56px -30px rgba(7, 37, 25, 0.3);
+  --g-sh-up: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.1), 0 4px 8px rgba(7, 37, 25, 0.06), 0 24px 40px -16px rgba(7, 37, 25, 0.28), 0 46px 70px -34px rgba(7, 37, 25, 0.4);
+  --pine: linear-gradient(145deg, #167152 0%, #0b3a2b 55%, #072519 100%);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  background: radial-gradient(900px 420px at 88% -8%, rgba(214, 245, 107, 0.24), transparent 70%), radial-gradient(700px 380px at -5% 40%, rgba(18, 163, 116, 0.1), transparent 70%), linear-gradient(180deg, #edf2ef, #f3f5f4);
+  padding: 18px 28px 32px;
+}
+.ya-head { margin-bottom: 16px; }
+.ya-head h1 { font-size: 30px; letter-spacing: -0.04em; }
+.ya-back { width: 44px; height: 44px; box-shadow: var(--g-sh); }
+.ya-grid, .ya-col { gap: 16px; }
+.ya-grid.is-two { grid-template-columns: minmax(360px, 0.95fr) minmax(0, 1.45fr); }
 
-/* cards: raised, no coloured blobs */
-.ya-card { padding: 24px; border-radius: 28px; box-shadow: var(--g-sh); transition: box-shadow 0.3s, transform 0.3s; }
+/* cards: raised, compact; they lean a little towards the pointer and a soft light follows it */
+.ya-card { padding: 18px 20px; border-radius: 26px; box-shadow: var(--g-sh); transform-style: preserve-3d; will-change: transform;
+  transition: transform 0.5s var(--ease), box-shadow 0.4s var(--ease); }
 .ya-card::before { display: none; }
-.ya-card-h { margin-bottom: 18px; }
-.ya-card-h b { font-size: 17px; }
-.ya-ico, .ya-ico.is-pine { width: 46px; height: 46px; border-radius: 15px; color: #d8f34e; background: var(--pine); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 18px -10px rgba(4, 32, 22, 0.75); }
-.ya-out .ya-ico { color: #fff; background: linear-gradient(145deg, #f0686c, #c8353a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 10px 18px -10px rgba(200, 53, 58, 0.7); }
+.ya-card::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.4s;
+  background: radial-gradient(480px circle at var(--mx, 50%) var(--my, 0%), rgba(214, 245, 107, 0.22), transparent 45%); }
+.ya-card:hover { transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px); box-shadow: var(--g-sh-up); }
+.ya-card:hover::after { opacity: 1; }
+.ya-card:focus-within { transform: none; }
+.ya-card-h { margin-bottom: 14px; gap: 12px; }
+.ya-card-h b { font-size: 16px; }
+.ya-card-h small { font-size: 12px; }
 
-/* you: a soft lime light behind the photo */
-.ya-me { background: radial-gradient(420px 200px at 0% 0%, rgba(214, 245, 107, 0.35), transparent 70%), #fff; }
-.ya-me .ya-me-top { margin-bottom: 22px; }
-.ya-me .ya-me-top > .ya-av { width: 84px; height: 84px; box-shadow: 0 0 0 4px #fff, 0 0 0 7px #d6f56b, 0 18px 30px -14px rgba(10, 111, 77, 0.7); }
-.ya-me-txt b { font-size: 22px; letter-spacing: -0.03em; }
+/* 3D icons: pine block with a lime glyph, top light, an inner shade and a drop shadow; they tilt on their own */
+.ya-ico, .ya-ico.is-pine { width: 42px; height: 42px; border-radius: 14px; color: #d8f34e; background: var(--pine);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -8px 14px -8px rgba(0, 0, 0, 0.55), 0 2px 3px rgba(4, 32, 22, 0.25), 0 12px 18px -10px rgba(4, 32, 22, 0.7);
+  transition: transform 0.4s var(--ease); }
+.ya-ico svg { width: 19px; height: 19px; filter: drop-shadow(0 2px 4px rgba(216, 243, 78, 0.35)); }
+.ya-ico:hover { transform: perspective(300px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(6px); }
+.ya-ico.is-red { color: #fff; background: linear-gradient(145deg, #ff8a8d, #e5484d 55%, #b3262b); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -8px 14px -8px rgba(90, 0, 0, 0.45), 0 12px 18px -10px rgba(200, 53, 58, 0.7); }
+.ya-ico.is-red svg { filter: none; }
 
-/* fields: white, a thin line, a green focus */
-.ya-fields { gap: 14px; }
-.ya-fields label > span, .ya-about-f label > span { font-size: 12px; font-weight: 650; color: #3d5c4f; padding-left: 2px; }
-.ya-fields input, .ya-about-f textarea, .ya-about-in { border-radius: 16px; background: #f7faf8; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.1), inset 0 1px 2px rgba(7, 37, 25, 0.04); }
-.ya-fields input { height: 46px; }
+/* you */
+.ya-me { background: radial-gradient(420px 200px at 0% 0%, rgba(214, 245, 107, 0.38), transparent 70%), #fff; }
+.ya-me .ya-me-top { margin-bottom: 16px; }
+.ya-me .ya-me-top > .ya-av { width: 76px; height: 76px; box-shadow: 0 0 0 4px #fff, 0 0 0 7px #d6f56b, 0 8px 14px -6px rgba(10, 111, 77, 0.45), 0 22px 34px -16px rgba(10, 111, 77, 0.7); transition: transform 0.4s var(--ease), box-shadow 0.3s; }
+.ya-me .ya-me-top > .ya-av:hover { transform: translateY(-2px) scale(1.03); }
+.ya-me-txt b { font-size: 21px; letter-spacing: -0.03em; }
+.ya-photo-acts { margin-top: 8px; }
+
+/* fields: compact, white, a thin line, a green focus */
+.ya-fields { gap: 10px 12px; }
+.ya-fields label { gap: 4px; }
+.ya-fields label > span, .ya-about-f label > span { font-size: 11.5px; font-weight: 650; color: #3d5c4f; padding-left: 2px; }
+.ya-fields input, .ya-about-f textarea, .ya-about-in { border-radius: 14px; background: #f6f9f7; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.1), inset 0 2px 3px rgba(7, 37, 25, 0.04); }
+.ya-fields input { height: 40px; padding: 0 14px; font-size: 13.5px; }
 .ya-fields input:hover:not(:disabled), .ya-about-f textarea:hover:not(:disabled) { background: #fff; }
 .ya-fields input:focus, .ya-about-f textarea:focus, .ya-about-in:focus-within { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
 .ya-fields input:disabled { background: transparent; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); }
+.ya-fields em { font-size: 11px; }
+.ya-actions { margin-top: 12px; }
 
-/* buttons */
-.ya-btn { height: 44px; padding: 0 22px; font-weight: 650; }
-.ya-btn, .ya-btn:hover:not(:disabled) { background: var(--pine); color: #fff; }
-.ya-btn:hover:not(:disabled) { box-shadow: 0 12px 20px -12px rgba(4, 32, 22, 0.8); }
-.ya-btn.is-go { background: linear-gradient(150deg, #efffa6 0%, #d8f34e 70%); color: #1c2400; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 10px 20px -12px rgba(110, 140, 0, 0.8); }
+/* buttons: raised pills that press down */
+.ya-btn { height: 40px; padding: 0 18px; font-size: 13px; font-weight: 650; transition: transform 0.2s var(--ease), box-shadow 0.2s, background 0.2s; }
+.ya-btn, .ya-btn:hover:not(:disabled) { background: var(--pine); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 16px -10px rgba(4, 32, 22, 0.8); }
+.ya-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.ya-btn:active:not(:disabled) { transform: translateY(1px); }
+.ya-btn.is-go { background: linear-gradient(150deg, #efffa6 0%, #d8f34e 70%); color: #1c2400; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -3px 0 rgba(120, 150, 0, 0.18), 0 10px 18px -10px rgba(110, 140, 0, 0.85); }
 .ya-btn.is-go:hover:not(:disabled) { background: linear-gradient(150deg, #f4ffbd 0%, #cdeb3b 70%); }
-.ya-btn.is-go:disabled, .ya-btn:disabled { background: #eef2f0; color: #9fb0a7; box-shadow: none; opacity: 1; }
-.ya-btn.is-ghost, .ya-btn.is-sm { background: #fff; color: #0b241a; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14); }
-.ya-btn.is-ghost:hover:not(:disabled), .ya-btn.is-sm:hover:not(:disabled) { background: #f4fadf; box-shadow: inset 0 0 0 1px #c9e46a; }
+.ya-btn.is-go:disabled, .ya-btn:disabled { background: #eef2f0; color: #9fb0a7; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.06); opacity: 1; transform: none; }
+.ya-btn.is-ghost, .ya-btn.is-sm { background: #fff; color: #0b241a; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14), 0 2px 4px rgba(7, 37, 25, 0.05); }
+.ya-btn.is-ghost:hover:not(:disabled), .ya-btn.is-sm:hover:not(:disabled) { background: #f4fadf; box-shadow: inset 0 0 0 1px #c9e46a, 0 8px 14px -10px rgba(110, 140, 0, 0.6); }
+.ya-btn.is-sm, .ya-btn.is-sm2 { height: 34px; padding: 0 14px; font-size: 12.5px; }
 .ya-btn.is-danger { background: #fff; color: #c8353a; box-shadow: inset 0 0 0 1px rgba(200, 53, 58, 0.25); }
-.ya-btn.is-danger:hover:not(:disabled) { background: #c8353a; color: #fff; box-shadow: 0 12px 20px -12px rgba(200, 53, 58, 0.8); }
+.ya-btn.is-danger:hover:not(:disabled) { background: #c8353a; color: #fff; box-shadow: 0 10px 18px -10px rgba(200, 53, 58, 0.8); }
 
-/* sign out: a slim row */
-.ya-card.ya-out { padding: 16px 18px 16px 16px; }
-.ya-out b { font-size: 15px; }
+/* security: password (folds open) and sign out, in one card */
+.ya-sec { display: flex; flex-direction: column; }
+.ya-sec-row { display: flex; align-items: center; gap: 12px; }
+.ya-sec-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ya-sec-row b { font-size: 15px; font-weight: 700; }
+.ya-sec-row small { font-size: 12px; color: var(--muted); }
+.ya-sec-row.is-out { margin-top: 14px; padding-top: 14px; border-top: 1px dashed rgba(10, 111, 77, 0.14); }
+.ya-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.45s var(--ease); }
+.ya-fold > div { overflow: hidden; }
+.ya-fold.is-open { grid-template-rows: 1fr; }
+.ya-fold.is-open > div { padding-top: 14px; }
+.ya-pw { padding: 2px; }
 
-/* the company band (pine, as Maya's): glass tiles, the AI ring among them */
-.ya-plan { padding: 24px; background: radial-gradient(600px 260px at 100% 0%, rgba(214, 245, 107, 0.2), transparent 65%), radial-gradient(500px 240px at 0% 110%, rgba(18, 163, 116, 0.35), transparent 70%), var(--pine);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 44px -22px rgba(4, 32, 22, 0.7); }
-.ya-plan .ya-ico.is-pine { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
-.ya-plan-top b { font-size: 26px; }
-.ya-plan-tag { background: linear-gradient(150deg, #efffa6 0%, #d8f34e 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6); }
-.ya-plan-figs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
-.ya-plan-figs > div { padding: 14px 16px; border-radius: 20px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 22px -14px rgba(0, 0, 0, 0.55); }
-.ya-plan-figs b { font-size: 24px; }
-.ya-bar { height: 7px; }
+/* the company band: deep pine, glass tiles that lean, the AI ring among them */
+.ya-plan { padding: 20px; background: radial-gradient(600px 260px at 100% 0%, rgba(214, 245, 107, 0.22), transparent 65%), radial-gradient(500px 240px at 0% 110%, rgba(18, 163, 116, 0.4), transparent 70%), var(--pine);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -30px 50px -40px rgba(0, 0, 0, 0.6), 0 4px 10px rgba(4, 32, 22, 0.2), 0 30px 50px -24px rgba(4, 32, 22, 0.75); }
+.ya-plan::after { background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(214, 245, 107, 0.16), transparent 45%); z-index: 0; }
+.ya-plan:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -30px 50px -40px rgba(0, 0, 0, 0.6), 0 6px 14px rgba(4, 32, 22, 0.22), 0 40px 64px -26px rgba(4, 32, 22, 0.8); }
+.ya-plan > * { position: relative; z-index: 1; }
+.ya-plan .ya-ico.is-pine { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.ya-plan-top b { font-size: 24px; }
+.ya-plan-tag { background: linear-gradient(150deg, #efffa6 0%, #d8f34e 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 16px -8px rgba(216, 243, 78, 0.6); }
+.ya-plan-figs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+.ya-plan-figs > div { position: relative; padding: 12px 14px; border-radius: 18px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 -12px 20px -16px rgba(0, 0, 0, 0.5), 0 14px 24px -14px rgba(0, 0, 0, 0.6);
+  transition: transform 0.45s var(--ease), box-shadow 0.35s; }
+.ya-plan-figs > div:hover { transform: perspective(700px) translateY(-3px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 0 0 1px rgba(216, 243, 78, 0.18), inset 0 -12px 20px -16px rgba(0, 0, 0, 0.5), 0 24px 34px -16px rgba(0, 0, 0, 0.75); }
+.ya-plan-figs b { font-size: 22px; }
+.ya-bar { height: 6px; }
 .ya-bar i { background: linear-gradient(90deg, #d8f34e, #efffa6); box-shadow: 0 0 12px rgba(216, 243, 78, 0.6); }
-/* AI this month: ring + what's left, in a lime-lit glass tile */
-.ya-plan-figs > .ya-ai-fig { flex-direction: row; align-items: center; gap: 12px; background: linear-gradient(160deg, rgba(216, 243, 78, 0.2), rgba(255, 255, 255, 0.05)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(216, 243, 78, 0.22), 0 12px 22px -14px rgba(0, 0, 0, 0.55); }
+/* AI this month */
+.ya-plan-figs > .ya-ai-fig { display: flex; flex-direction: row; align-items: center; gap: 10px; background: linear-gradient(160deg, rgba(216, 243, 78, 0.22), rgba(255, 255, 255, 0.05)); }
 .ya-ai-fig.is-wait { opacity: 0.6; }
-.ya-ai-ring { position: relative; display: grid; place-items: center; width: 60px; height: 60px; flex: none; }
-.ya-ai-ring svg { position: absolute; inset: 0; width: 60px; height: 60px; transform: rotate(-90deg); }
+.ya-ai-ring { position: relative; display: grid; place-items: center; width: 54px; height: 54px; flex: none; }
+.ya-ai-ring svg { position: absolute; inset: 0; width: 54px; height: 54px; transform: rotate(-90deg); }
 .ya-ai-bg { fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 7; }
-.ya-ai-fg { fill: none; stroke: #d8f34e; stroke-width: 7; stroke-linecap: round; filter: drop-shadow(0 0 5px rgba(216, 243, 78, 0.55)); transition: stroke-dashoffset 1s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.3s; }
+.ya-ai-fg { fill: none; stroke: #d8f34e; stroke-width: 7; stroke-linecap: round; filter: drop-shadow(0 0 5px rgba(216, 243, 78, 0.6)); animation: ya-ring 1.2s var(--ease) both; transition: stroke-dashoffset 1s var(--ease), stroke 0.3s; }
+@keyframes ya-ring { from { stroke-dashoffset: 151; } }
 .ya-ai-fig.is-mid .ya-ai-fg { stroke: #f5b544; filter: drop-shadow(0 0 5px rgba(245, 181, 68, 0.55)); }
 .ya-ai-fig.is-low .ya-ai-fg { stroke: #ff6b6f; filter: drop-shadow(0 0 5px rgba(255, 107, 111, 0.55)); }
 .ya-ai-ring > i { position: relative; display: grid; place-items: center; color: #d8f34e; }
-.ya-ai-ring > i svg { position: static; width: 18px; height: 18px; transform: none; }
-.ya-ai-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ya-ai-txt small { font-size: 11.5px; color: rgba(214, 240, 226, 0.7); }
-.ya-ai-txt em { font: 700 24px "Space Grotesk", sans-serif; font-style: normal; letter-spacing: -0.03em; color: #fff; white-space: nowrap; line-height: 1.1; }
-.ya-ai-txt em.is-word { font-size: 18px; }
+.ya-ai-ring > i svg { position: static; width: 16px; height: 16px; transform: none; }
+.ya-ai-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ya-ai-txt small { font-size: 11.5px; color: rgba(214, 240, 226, 0.7); white-space: nowrap; }
+.ya-ai-txt em { font: 700 22px "Space Grotesk", sans-serif; font-style: normal; letter-spacing: -0.03em; color: #fff; white-space: nowrap; line-height: 1.1; }
+.ya-ai-txt em.is-word { font-size: 17px; }
 .ya-ai-txt .ya-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1500px) { .ya-plan-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ya-plan-figs > .ya-ai-fig { grid-column: span 2; } }
 @media (max-width: 900px) { .ya-plan-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* about your company (SQL 189) */
-.ya-about-n { flex: none; height: 28px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 999px; background: #f4fadf; box-shadow: inset 0 0 0 1px #dcef9a; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ya-about-f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.ya-about-f label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ya-about-f label.is-wide, .ya-about-f .ya-about-web { grid-column: 1 / -1; }
-.ya-about-f textarea { width: 100%; min-height: 64px; padding: 12px 16px; border: 0; resize: vertical; color: #0b241a; font: 500 14px/1.5 "Inter", sans-serif; outline: none; transition: background 0.2s, box-shadow 0.2s; }
+/* about your company (SQL 189): website on top, then two by two */
+.ya-about .ya-card-h .ya-btn { margin-left: 4px; }
+.ya-about-n { flex: none; height: 26px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 999px; background: #f4fadf; box-shadow: inset 0 0 0 1px #dcef9a; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ya-about-f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.ya-about-f label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ya-about-f .ya-about-web { grid-column: 1 / -1; }
+.ya-about-f textarea { width: 100%; min-height: 58px; padding: 10px 14px; border: 0; resize: vertical; color: #0b241a; font: 500 13.5px/1.45 "Inter", sans-serif; outline: none; transition: background 0.2s, box-shadow 0.2s; }
 .ya-about-f textarea::placeholder, .ya-about-in input::placeholder { color: #a3b1aa; }
-.ya-about-in { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; color: #0a6f4d; transition: background 0.2s, box-shadow 0.2s; }
-.ya-about-in > svg { width: 17px; height: 17px; flex: none; }
-.ya-about-in input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: #0b241a; font: 500 14px "Inter", sans-serif; outline: none; }
-.ya-about-in a { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: #fff; color: #0a6f4d; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14); }
+.ya-about-in { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 14px; color: #0a6f4d; transition: background 0.2s, box-shadow 0.2s; }
+.ya-about-in > svg { width: 16px; height: 16px; flex: none; }
+.ya-about-in input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: #0b241a; font: 500 13.5px "Inter", sans-serif; outline: none; }
+.ya-about-in a { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: #fff; color: #0a6f4d; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14), 0 2px 4px rgba(7, 37, 25, 0.06); }
 .ya-about-in a:hover { background: #f4fadf; }
-.ya-about-in a svg { width: 14px; height: 14px; }
+.ya-about-in a svg { width: 13px; height: 13px; }
+@media (max-width: 760px) { .ya-about-f { grid-template-columns: minmax(0, 1fr); } }
 
-/* empty states and lists */
-.ya-empty { padding: 18px; border-radius: 20px; background: repeating-linear-gradient(135deg, #f7faf8 0 10px, #f3f7f5 10px 20px); box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); text-align: center; color: #62786e; }
-.ya-ent, .ya-inv { border-radius: 20px; }
+/* empty states and lists: compact */
+.ya-empty { padding: 12px 16px; border-radius: 16px; background: repeating-linear-gradient(135deg, #f7faf8 0 10px, #f2f6f4 10px 20px); box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); text-align: center; font-size: 12.5px; color: #62786e; }
+.ya-ent { border-radius: 18px; }
+@media (prefers-reduced-motion: reduce) { .ya-card, .ya-card:hover, .ya-plan-figs > div:hover, .ya-ico:hover { transform: none; } .ya-ai-fg { animation: none; } }

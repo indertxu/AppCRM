@@ -63,6 +63,17 @@ const initials = (a: string, b: string, email: string) => ((a?.[0] ?? "") + (b?.
 const STATUS: Record<Invoice["status"], string> = { paid: "Paid", pending: "Pending", overdue: "Overdue", void: "Void", refunded: "Refunded" };
 const PLAN: Record<string, string> = { base: "Base", enterprise: "Enterprise" };
 
+/** cards and tiles lean towards the pointer, and a light follows it (as Maya's Find people) */
+function lean(e: { target: EventTarget; clientX: number; clientY: number }) {
+  const el = (e.target as HTMLElement).closest<HTMLElement>(".ya-card, .ya-plan-figs > div, .ya-ico");
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  const k = el.classList.contains("ya-card") ? (el.classList.contains("ya-plan") ? 2.4 : 1.4) : 8;
+  el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`); el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+  el.style.setProperty("--rx", `${((0.5 - y) * k).toFixed(2)}deg`); el.style.setProperty("--ry", `${((x - 0.5) * k).toFixed(2)}deg`);
+}
+
 /** BASE: `part` splits the page — "you" (your details, password, session) lives under Settings › Just you;
  *  "company" (plan, who Next bills, billing history) under Settings › Your company › Plan & billing. */
 export default function AccountSettings({ onBack, part = "you" }: { onBack: () => void; part?: "you" | "company" }) {
@@ -71,6 +82,7 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
   const [saveState, setSaveState] = useState<"idle" | "busy" | "ok" | "err">("idle");
   const [pw, setPw] = useState(""); const [pw2, setPw2] = useState("");
   const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pwOpen, setPwOpen] = useState(false);
   /* your photo: shown instead of your initials everywhere (SQL 158) — as Enterprise, plus Gmail */
   useAvatars();
   const photoIn = useRef<HTMLInputElement>(null);
@@ -114,7 +126,7 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
     if (pw !== pw2) { setPwMsg({ ok: false, text: "The two passwords don't match." }); return; }
     const { error } = await supabase.auth.updateUser({ password: pw });
     if (error) { setPwMsg({ ok: false, text: error.message }); return; }
-    setPw(""); setPw2(""); setPwMsg({ ok: true, text: "Password updated." });
+    setPw(""); setPw2(""); setPwMsg({ ok: true, text: "Password updated." }); window.setTimeout(() => { setPwOpen(false); setPwMsg(null); }, 1800);
   };
 
   // the company part (plan, billing entities, invoices) is the owner's: role boss
@@ -122,7 +134,7 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
   const name = me ? [me.first_name, me.last_name].filter(Boolean).join(" ") || me.email || "" : "";
 
   return (
-    <div className="st ya">
+    <div className="st ya" onMouseMove={lean}>
       <header className="ya-head">
         <button type="button" className="ya-back" onClick={onBack} aria-label="Back to Settings">{I.back}</button>
         {part === "company"
@@ -186,22 +198,28 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
             </div>
           </section>
 
-          <section className="ya-card" style={{ ["--a" as string]: "#6366f1" }}>
-            <div className="ya-card-h"><span className="ya-ico">{I.lock}</span><div><b>Password</b><small>{PASSWORD_HINT}</small></div></div>
-            <div className="ya-fields">
-              <label><span>New password</span><input type="password" value={pw} onChange={(e) => { setPw(e.target.value); setPwMsg(null); }} autoComplete="new-password" /></label>
-              <label><span>Repeat it</span><input type="password" value={pw2} onChange={(e) => { setPw2(e.target.value); setPwMsg(null); }} autoComplete="new-password" /></label>
+          <section className="ya-card ya-sec">
+            <div className="ya-sec-row">
+              <span className="ya-ico">{I.lock}</span>
+              <div><b>Password</b><small>{pwOpen ? PASSWORD_HINT : "Change it whenever you like — you stay signed in."}</small></div>
+              {!pwOpen && <button type="button" className="ya-btn is-ghost" onClick={() => setPwOpen(true)}>Change</button>}
             </div>
-            <div className="ya-actions">
-              {pwMsg && <span className={pwMsg.ok ? "ya-ok" : "ya-err"}>{pwMsg.text}</span>}
-              <button type="button" className="ya-btn" disabled={!pw || !pw2} onClick={() => void changePw()}>Update password</button>
+            <div className={`ya-fold ${pwOpen ? "is-open" : ""}`}><div>
+              <div className="ya-fields ya-pw">
+                <label><span>New password</span><input type="password" value={pw} onChange={(e) => { setPw(e.target.value); setPwMsg(null); }} autoComplete="new-password" tabIndex={pwOpen ? 0 : -1} /></label>
+                <label><span>Repeat it</span><input type="password" value={pw2} onChange={(e) => { setPw2(e.target.value); setPwMsg(null); }} autoComplete="new-password" tabIndex={pwOpen ? 0 : -1} /></label>
+              </div>
+              <div className="ya-actions">
+                {pwMsg && <span className={pwMsg.ok ? "ya-ok" : "ya-err"}>{pwMsg.text}</span>}
+                <button type="button" className="ya-btn is-ghost" onClick={() => { setPwOpen(false); setPw(""); setPw2(""); setPwMsg(null); }} tabIndex={pwOpen ? 0 : -1}>Cancel</button>
+                <button type="button" className="ya-btn is-go" disabled={!pw || !pw2} onClick={() => void changePw()} tabIndex={pwOpen ? 0 : -1}>Update password</button>
+              </div>
+            </div></div>
+            <div className="ya-sec-row is-out">
+              <span className="ya-ico is-red">{I.out}</span>
+              <div><b>Sign out</b><small>Only on this device — other tabs and devices stay signed in.</small></div>
+              <button type="button" className="ya-btn is-danger" onClick={async () => { await supabase.auth.signOut({ scope: "local" }).catch(() => {}); window.location.assign("/login"); }}>Sign out</button>
             </div>
-          </section>
-
-          <section className="ya-card ya-out" style={{ ["--a" as string]: "#e5484d" }}>
-            <span className="ya-ico">{I.out}</span>
-            <div><b>Sign out</b><small>Close your session on this device. Other tabs and devices stay signed in.</small></div>
-            <button type="button" className="ya-btn is-danger" onClick={async () => { await supabase.auth.signOut({ scope: "local" }).catch(() => {}); window.location.assign("/login"); }}>Sign out</button>
           </section>
         </div>
 
@@ -219,10 +237,10 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
 type AboutRow = { website: string; about: string; mission: string; goal: string; customers: string };
 const ABOUT0: AboutRow = { website: "", about: "", mission: "", goal: "", customers: "" };
 const ABOUT_F: { k: Exclude<keyof AboutRow, "website">; label: string; hint: string; rows: number }[] = [
-  { k: "about", label: "What you do", hint: "e.g. We help mid-sized companies close their books and report every month, with our own software and a team of accountants.", rows: 3 },
+  { k: "about", label: "What you do", hint: "e.g. We help mid-sized companies close their books and report every month, with our own software and a team of accountants.", rows: 2 },
+  { k: "customers", label: "Who you sell to", hint: "Sectors, size, roles, countries — e.g. CFOs of groups with 50–500 people in Spain.", rows: 2 },
   { k: "mission", label: "Your mission", hint: "Why you exist — in a sentence or two.", rows: 2 },
   { k: "goal", label: "Your goal", hint: "Where you want to be, e.g. 200 customers in Spain and Portugal by 2028.", rows: 2 },
-  { k: "customers", label: "Who you sell to", hint: "Sectors, size, roles, countries — e.g. CFOs of groups with 50–500 people in Spain.", rows: 2 },
 ];
 function About({ tenantId }: { tenantId: string }) {
   const [row, setRow] = useState<AboutRow | null>(null);
@@ -257,6 +275,7 @@ function About({ tenantId }: { tenantId: string }) {
         <span className="ya-ico is-pine">{I.spark}</span>
         <div><b>About your company</b><small>In your own words. Maya reads it to fill in searches, e-mails and forms for you.</small></div>
         <span className="ya-about-n" title="Filled in">{`${filled} / 5`}</span>
+        <button type="button" className="ya-btn is-go is-sm2" disabled={!dirty || state === "busy" || missing} onClick={() => void save()}>{state === "busy" ? "Saving…" : state === "ok" ? "Saved" : "Save"}</button>
       </div>
       {missing && <p className="ya-note">This box isn't switched on yet: run <code>sql/189_base_company_about.sql</code> in Supabase.</p>}
       {!row ? <div className="ya-skel"><i /><i /></div> : (
@@ -267,18 +286,14 @@ function About({ tenantId }: { tenantId: string }) {
               {f.website.trim() && <a href={/^https?:\/\//i.test(f.website.trim()) ? f.website.trim() : `https://${f.website.trim()}`} target="_blank" rel="noreferrer" aria-label="Open the website">{I.ext}</a>}</span>
           </label>
           {ABOUT_F.map((x) => (
-            <label key={x.k} className={x.k === "about" || x.k === "customers" ? "is-wide" : ""}>
+            <label key={x.k}>
               <span>{x.label}</span>
               <textarea rows={x.rows} value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} />
             </label>
           ))}
         </div>
       )}
-      <div className="ya-actions">
-        {state === "ok" && <span className="ya-ok">Saved — Maya will use it</span>}
-        {state === "err" && msg && <span className="ya-err">{msg}</span>}
-        <button type="button" className="ya-btn is-go" disabled={!dirty || state === "busy" || missing} onClick={() => void save()}>{state === "busy" ? "Saving…" : "Save"}</button>
-      </div>
+      {state === "err" && msg && <p className="ya-err is-block">{msg}</p>}
     </section>
   );
 }

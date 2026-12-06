@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 23:05 · Base · Settings › Your account: shorter and with depth — cards lean towards the pointer, 3D icons, password folds open
+- files: src/base/pages/settings/AccountSettings.tsx (`lean()` on the page, one "security" card), AccountSettings.css (the modern block rewritten); i18n en/es.
+- Vertically about 30% shorter: tighter paddings and gaps, 40 px fields, a 76 px photo; Password and Sign out are one card — the password fields fold open with "Change" (Cancel / Update password), sign out is a row under it; About your company: website on top then two by two (what you do · who you sell to / mission · goal), its Save button in the card header; empty states slimmer.
+- Depth: cards and the band's tiles lean a little towards the pointer with a lime light that follows it (as Maya's Find people), icons are 3D pine blocks (top light, inner shade, drop shadow) that tilt on their own, buttons are raised and press down, the AI ring draws itself in; reduced motion switches the movement off.
+- SQL 189 still NOT applied: the Supabase tool's confirmation timed out again.
+- **PORT?** Not pushed.
+
 ### 2026-12-06 22:45 · Base · Settings › Your account: the modern look, the AI ring inside the company band, "About your company" (SQL 189)
 - files: sql/189_base_company_about.sql (**DB**, NOT applied yet — the Supabase tool's confirmation timed out), src/base/pages/settings/AccountSettings.tsx, AccountSettings.css; i18n en/es.
 - Look (as Maya): soft green canvas with a lime light, raised white 28 px cards with the shared layered shadow, no coloured blobs, every card icon pine with a lime glyph (sign out stays red), white inputs with a thin green line and a green focus, lime primary buttons, white outlined secondary ones, empty states striped. The profile card has a lime light behind an 84 px photo.
