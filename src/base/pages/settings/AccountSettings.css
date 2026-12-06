@@ -249,19 +249,46 @@
 .ya-photo:hover:not(:disabled) .ya-photo-cam, .ya-photo.is-over .ya-photo-cam, .ya-photo.is-busy .ya-photo-cam { opacity: 1; }
 .ya-photo.is-busy .ya-photo-cam svg { animation: ya-pulse 0.9s ease-in-out infinite alternate; }
 @keyframes ya-pulse { to { opacity: 0.35; } }
-.ya-photo-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.ya-photo-acts button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: #f3f4f3; color: #111815; font: 600 12px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.15s; }
-.ya-photo-acts button:hover:not(:disabled) { background: #e7eae8; }
-.ya-photo-acts button:disabled { opacity: 0.6; cursor: default; }
-.ya-photo-acts button.is-del { background: none; color: #b0302a; }
+/* your photo: one tidy row — change it, or take it from Gmail / Outlook / LinkedIn, or remove it */
+.ya-me-top { align-items: center; gap: 18px; }
+.ya-me-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ya-me-name b { min-width: 0; }
+.ya-me-name .ya-chip { height: 24px; padding: 0 10px; font-size: 11.5px; }
+.ya-photo-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ya-photo-acts button { flex: none; white-space: nowrap; border: 0; font: 600 12.5px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.15s, box-shadow 0.15s, transform 0.15s; }
+.ya-photo-acts button:disabled { opacity: 0.55; cursor: default; }
+.ya-photo-acts button.is-up { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 12px; border-radius: 999px; color: #fff;
+  background: linear-gradient(145deg, #136045 0%, #0b3a2b 55%, #072519 100%); box-shadow: 0 8px 16px -10px rgba(4, 32, 22, 0.75); }
+.ya-photo-acts button.is-up:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 20px -10px rgba(4, 32, 22, 0.8); }
+.ya-photo-acts button.is-up svg { width: 15px; height: 15px; }
+.ya-photo-acts button.is-up svg { color: #d8f34e; }
+.ya-me .ya-me-top > .ya-av { width: 72px; height: 72px; font-size: 24px; }
+.ya-photo-from { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px 0 12px; border-radius: 999px; background: #f3f6f4; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); }
+.ya-me-txt .ya-photo-from small { margin-right: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ya-photo-from button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(16, 24, 20, 0.08), 0 2px 4px rgba(16, 24, 20, 0.06); }
+.ya-photo-from button svg { width: 14px; height: 14px; }
+.ya-photo-from button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(16, 24, 20, 0.12), 0 6px 10px -4px rgba(16, 24, 20, 0.25); }
+.ya-photo-from button.is-ol { color: #0f6cbd; }
+.ya-photo-from button.is-li { color: #0a66c2; }
+.ya-photo-acts button.is-del { height: 34px; padding: 0 10px; border-radius: 999px; background: none; color: #b0302a; }
 .ya-photo-acts button.is-del:hover { background: #fdecea; }
-.ya-photo-err { font-size: 12px; font-style: normal; color: #b0302a; }
-.ya-photo-acts button.is-li, .ya-photo-acts button.is-ol, .ya-photo-acts button.is-gm { display: inline-flex; align-items: center; gap: 6px; }
-.ya-photo-acts button.is-li { background: #0a66c2; color: #fff; }
-.ya-photo-acts button.is-li:hover:not(:disabled) { background: #004182; }
-.ya-photo-acts button.is-ol { background: #0f6cbd; color: #fff; }
-.ya-photo-acts button.is-ol:hover:not(:disabled) { background: #0c4f8c; }
-.ya-photo-acts button.is-gm { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #dadce0; }
-.ya-photo-acts button.is-gm:hover:not(:disabled) { background: #f6f8fa; }
-.ya-photo-acts button svg { width: 13px; height: 13px; }
-.ya-photo-acts button { white-space: nowrap; flex: none; }
+.ya-spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(216, 243, 78, 0.35); border-top-color: #d8f34e; animation: ya-spin 0.8s linear infinite; }
+@keyframes ya-spin { to { transform: rotate(360deg); } }
+
+/* the company's AI this month (the boss), in the header: a ring of what's left of the limit set in Superadmin */
+.ya-ai { margin-left: auto; display: flex; align-items: center; gap: 14px; padding: 10px 20px 10px 10px; border-radius: 24px; background: #fff;
+  box-shadow: 0 1px 2px rgba(11, 36, 26, 0.05), 0 14px 28px -18px rgba(11, 36, 26, 0.3); animation: ya-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.ya-ai.is-wait { opacity: 0.6; }
+.ya-ai-ring { position: relative; display: grid; place-items: center; width: 64px; height: 64px; flex: none; }
+.ya-ai-ring svg { position: absolute; inset: 0; width: 64px; height: 64px; transform: rotate(-90deg); }
+.ya-ai-bg { fill: none; stroke: #edf1ef; stroke-width: 7; }
+.ya-ai-fg { fill: none; stroke: #12a374; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.9s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.3s; }
+.ya-ai.is-mid .ya-ai-fg { stroke: #e9a92f; }
+.ya-ai.is-low .ya-ai-fg { stroke: #e5484d; }
+.ya-ai-ring b { position: relative; font: 700 14px "Space Grotesk", "Inter", sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ya-ai-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ya-ai-txt b { font-size: 14px; font-weight: 700; }
+.ya-ai-txt em { font-style: normal; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
+.ya-ai-txt small { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.ya-ai.is-off .ya-ai-txt em { color: var(--muted); }
+@media (max-width: 760px) { .ya-head { flex-wrap: wrap; } .ya-ai { margin-left: 0; } }

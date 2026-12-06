@@ -125,7 +125,8 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
         <button type="button" className="ya-back" onClick={onBack} aria-label="Back to Settings">{I.back}</button>
         {part === "company"
           ? <div><h1>Plan &amp; billing</h1><p>Your plan, who Next bills and what it has billed you</p></div>
-          : <div><h1>Your account</h1><p>Your details, your password and your session</p></div>}
+          : <div><h1>Your account</h1><p>{isManager ? "You, and the company you manage" : "Your details, your password and your session"}</p></div>}
+        {isManager && <AiRing />}
       </header>
 
       {part === "company" ? (
@@ -134,7 +135,7 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
         </div>
       ) : (
 
-      <div className="ya-grid">
+      <div className={`ya-grid ${isManager && me?.tenant_id ? "is-two" : ""}`}>
         {/* ---------------- you ---------------- */}
         <div className="ya-col">
           <section className="ya-card ya-me" style={{ ["--a" as string]: "#12b57f" }}>
@@ -149,27 +150,26 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
               </button>
               <input ref={photoIn} type="file" accept="image/*" hidden onChange={(e) => { putPhoto(e.target.files?.[0]); e.target.value = ""; }} />
               <div className="ya-me-txt">
-                <b>{name || "…"}</b>
+                <span className="ya-me-name"><b>{name || "…"}</b>{me && <span className="ya-chip">{levelName(me.security_level ?? me.role ?? "") || "—"}</span>}</span>
                 <small>{me?.email}</small>
                 <span className="ya-photo-acts">
-                  <button type="button" onClick={() => photoIn.current?.click()} disabled={!me || photoBusy}>{photoBusy ? "Saving…" : hasPhoto ? "Change photo" : "Add a photo"}</button>
-                  <button type="button" className="is-gm" onClick={() => me && void photoDo(() => googleAvatar(me.id))} disabled={!me || photoBusy} title="Takes the photo of the Gmail / Google account you connected">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.06-1.36-.18-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.24c1.9-1.75 2.96-4.33 2.96-7.3z" /><path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.63-2.43l-3.24-2.5c-.9.6-2.04.96-3.4.96-2.6 0-4.8-1.76-5.6-4.12H3.07v2.6A10 10 0 0 0 12 22z" /><path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.07a10 10 0 0 0 0 9z" /><path fill="#EA4335" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.5L6.4 10.1C7.2 7.74 9.4 5.98 12 5.98z" /></svg>
-                    Use my Gmail photo
-                  </button>
-                  <button type="button" className="is-ol" onClick={() => me && void photoDo(() => outlookAvatar(me.id))} disabled={!me || photoBusy} title="Takes the photo of the Outlook / Microsoft 365 account you connected">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 5.5h7.2c.44 0 .8.36.8.8v11.4c0 .44-.36.8-.8.8H13v-2.2h6V10.2l-3 2.1-3-2.1V8.3l3 2.1 3-2.1V7.5h-6zM2.5 4.6 12 3v18l-9.5-1.6zM7.2 8.3c-1.9 0-3.1 1.6-3.1 3.7s1.2 3.7 3.1 3.7 3.1-1.6 3.1-3.7-1.2-3.7-3.1-3.7zm0 1.6c.9 0 1.4.9 1.4 2.1s-.5 2.1-1.4 2.1-1.4-.9-1.4-2.1.5-2.1 1.4-2.1z" /></svg>
-                    Use my Outlook photo
-                  </button>
-                  <button type="button" className="is-li" onClick={() => me && void photoDo(() => linkedInAvatar(me.id))} disabled={!me || photoBusy} title="Signs in with LinkedIn (the first time) and takes your LinkedIn photo">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1V21h-4v-5c0-1.2-.02-2.73-1.66-2.73-1.67 0-1.92 1.3-1.92 2.64V21h-4z" /></svg>
-                    Use my LinkedIn photo
-                  </button>
+                  <button type="button" className="is-up" onClick={() => photoIn.current?.click()} disabled={!me || photoBusy}>{photoBusy ? <span className="ya-spin" /> : I.camera}{photoBusy ? "Saving…" : hasPhoto ? "Change photo" : "Add a photo"}</button>
+                  <span className="ya-photo-from">
+                    <small>or use</small>
+                    <button type="button" className="is-gm" onClick={() => me && void photoDo(() => googleAvatar(me.id))} disabled={!me || photoBusy} title="Use my Gmail photo (the Google account you connected)" aria-label="Use my Gmail photo">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.06-1.36-.18-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.24c1.9-1.75 2.96-4.33 2.96-7.3z" /><path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.63-2.43l-3.24-2.5c-.9.6-2.04.96-3.4.96-2.6 0-4.8-1.76-5.6-4.12H3.07v2.6A10 10 0 0 0 12 22z" /><path fill="#FBBC05" d="M6.4 13.9a6 6 0 0 1 0-3.8V7.5H3.07a10 10 0 0 0 0 9z" /><path fill="#EA4335" d="M12 5.98c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.5L6.4 10.1C7.2 7.74 9.4 5.98 12 5.98z" /></svg>
+                    </button>
+                    <button type="button" className="is-ol" onClick={() => me && void photoDo(() => outlookAvatar(me.id))} disabled={!me || photoBusy} title="Use my Outlook photo (the Microsoft 365 account you connected)" aria-label="Use my Outlook photo">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 5.5h7.2c.44 0 .8.36.8.8v11.4c0 .44-.36.8-.8.8H13v-2.2h6V10.2l-3 2.1-3-2.1V8.3l3 2.1 3-2.1V7.5h-6zM2.5 4.6 12 3v18l-9.5-1.6zM7.2 8.3c-1.9 0-3.1 1.6-3.1 3.7s1.2 3.7 3.1 3.7 3.1-1.6 3.1-3.7-1.2-3.7-3.1-3.7zm0 1.6c.9 0 1.4.9 1.4 2.1s-.5 2.1-1.4 2.1-1.4-.9-1.4-2.1.5-2.1 1.4-2.1z" /></svg>
+                    </button>
+                    <button type="button" className="is-li" onClick={() => me && void photoDo(() => linkedInAvatar(me.id))} disabled={!me || photoBusy} title="Use my LinkedIn photo (signs in with LinkedIn the first time)" aria-label="Use my LinkedIn photo">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9.75h4V21H3zM9.5 9.75h3.8v1.6h.06c.53-1 1.83-2.05 3.77-2.05 4.03 0 4.77 2.65 4.77 6.1V21h-4v-5c0-1.2-.02-2.73-1.66-2.73-1.67 0-1.92 1.3-1.92 2.64V21h-4z" /></svg>
+                    </button>
+                  </span>
                   {hasPhoto && !photoBusy && <button type="button" className="is-del" onClick={() => me && void photoDo(() => removeMyAvatar(me.id))}>Remove</button>}
                 </span>
                 {photoErr && <em className="ya-photo-err">{photoErr}</em>}
               </div>
-              {me && <span className="ya-chip">{levelName(me.security_level ?? me.role ?? "") || "—"}</span>}
             </div>
             <div className="ya-fields">
               <label><span>First name</span><input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} autoComplete="given-name" /></label>
@@ -204,6 +204,8 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
           </section>
         </div>
 
+        {/* ---------------- your company (the boss): as Enterprise, on the right ---------------- */}
+        {isManager && me?.tenant_id && <Company tenantId={me.tenant_id} />}
       </div>
       )}
     </div>
@@ -211,6 +213,42 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
 }
 
 /* ===================================================================== */
+/** The company's AI this month (the boss): how much of the limit set in Superadmin is used, as a ring — no money shown */
+type Allow = { allowed: boolean; reason: string | null; limit_eur?: number; used_eur?: number };
+function AiRing() {
+  const [a, setA] = useState<Allow | null>(null);
+  useEffect(() => {
+    let off = false;
+    void supabase.rpc("ai_allowance").then(({ data }) => { if (!off) setA((data as Allow) ?? { allowed: false, reason: "off" }); });
+    return () => { off = true; };
+  }, []);
+  const lim = Number(a?.limit_eur ?? 0), used = Number(a?.used_eur ?? 0);
+  const pct = lim > 0 ? Math.min(100, Math.max(0, (used / lim) * 100)) : a?.reason === "limit" ? 100 : 0;
+  const left = Math.max(0, 100 - pct);
+  const off = !!a && a.reason === "off";
+  const tone = off ? "is-off" : left <= 10 ? "is-low" : left <= 30 ? "is-mid" : "";
+  const R = 26, C = 2 * Math.PI * R;
+  const reset = (() => { const d = new Date(); let loc = "en-GB"; try { if (localStorage.getItem("next.lang") === "es") loc = "es-ES"; } catch { /* no storage */ }
+    return new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString(loc, { day: "numeric", month: "short" }); })();
+  const pctTxt = (n: number) => (n > 0 && n < 1 ? "<1" : String(Math.round(n)));
+  return (
+    <div className={`ya-ai ${tone} ${a ? "" : "is-wait"}`} title={off ? "AI is switched off for your company — a platform administrator switches it on in Superadmin › AI." : undefined}>
+      <span className="ya-ai-ring" aria-hidden="true">
+        <svg viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r={R} className="ya-ai-bg" />
+          <circle cx="32" cy="32" r={R} className="ya-ai-fg" strokeDasharray={C} strokeDashoffset={C * (1 - (off ? 0 : left) / 100)} />
+        </svg>
+        <b>{a ? (off ? "—" : `${pctTxt(left)}%`) : ""}</b>
+      </span>
+      <span className="ya-ai-txt">
+        <b>AI this month</b>
+        <em>{!a ? "…" : off ? "Switched off for your company" : left <= 0 ? "Limit reached — back on the 1st" : `${pctTxt(pct)}% used · ${pctTxt(left)}% left`}</em>
+        <small>{off ? "Ask Next to switch it on" : `Starts again on ${reset}`}</small>
+      </span>
+    </div>
+  );
+}
+
 function Company({ tenantId }: { tenantId: string }) {
   const [tenant, setTenant] = useState<{ name: string; plan: string | null; max_users: number | null } | null>(null);
   const [activeUsers, setActiveUsers] = useState<number | null>(null);

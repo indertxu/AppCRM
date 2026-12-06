@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 22:30 · Base · Settings › Your account: a tidy photo row, the boss sees the company on the right (as Enterprise) and an AI ring
+- files: src/base/pages/settings/AccountSettings.tsx, AccountSettings.css; i18n en/es.
+- The photo buttons wrapped over two lines in four styles (Change photo, Use my Gmail photo, Use my Outlook photo, Use my LinkedIn photo, Remove). Now one row: a dark "Change photo" pill (camera), an "or use" group with three round brand buttons (Google, Outlook, LinkedIn — the full text in their tooltip) and Remove. The level chip (Boss) sits next to the name instead of floating on the right; the photo is 72 px.
+- Part "you" with role boss: two columns like Enterprise — you on the left, `Company` (plan, who Next bills, billing history) on the right; subtitle "You, and the company you manage". Settings › Your company › Plan & billing stays as it was.
+- Boss only, in the header on the right: **AI this month** — a ring of what's left of the monthly AI limit set in Superadmin (`ai_allowance()`, SQL 169), as % only, never money: "38% used · 62% left", "Starts again on 1 Jan"; amber under 30% left, red under 10%; "Switched off for your company" when AI is off.
+- **PORT?** (Enterprise has the old photo buttons, no Gmail, no AI ring.) Not pushed.
+
 ### 2026-12-06 22:15 · Base · Find people › all searches, list view: no coloured edge on the rows
 - files: src/base/pages/growth/campaigns/agent/MkGrow.css (`.gp-ovl-r::before` gone).
 - The user didn't want the thin strip on the left of each row; the state pill already says it. **PORT?** Not pushed.
