@@ -17,8 +17,8 @@
    ===================================================================== */
 import { supabase } from "../../components/api/supabase";
 
-export type Provider = "google" | "microsoft" | "meta" | "linkedin" | "mailrelay" | "lusha";
-export type Service = "mail" | "calendar" | "facebook" | "instagram" | "ads" | "linkedin" | "linkedin_pages" | "mailrelay" | "whatsapp" | "gads" | "analytics" | "lusha";
+export type Provider = "google" | "microsoft" | "meta" | "linkedin" | "mailrelay" | "lusha" | "apollo" | "hunter";
+export type Service = "mail" | "calendar" | "facebook" | "instagram" | "ads" | "linkedin" | "linkedin_pages" | "mailrelay" | "whatsapp" | "gads" | "analytics" | "lusha" | "apollo" | "hunter";
 export interface ConnectedAccount {
   id: string; provider: Provider; email: string; display_name: string | null;
   services: Service[]; status: "active" | "error"; last_error: string | null; connected_at: string; updated_at?: string;
@@ -39,7 +39,7 @@ const STATE_PREFIX = "acc.";
 const CHANNEL = "next-connected-accounts";
 const RETURN_KEY = "acc_oauth_return";
 
-const SCOPES: Record<Exclude<Provider, "mailrelay" | "lusha">, Partial<Record<Service, string>>> = {
+const SCOPES: Record<Exclude<Provider, "mailrelay" | "lusha" | "apollo" | "hunter">, Partial<Record<Service, string>>> = {
   google: {
     mail: "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send",
     calendar: "https://www.googleapis.com/auth/calendar.events",
@@ -61,14 +61,14 @@ const SCOPES: Record<Exclude<Provider, "mailrelay" | "lusha">, Partial<Record<Se
     linkedin_pages: "rw_organization_admin r_organization_social w_organization_social",
   },
 };
-const BASE_SCOPES: Record<Exclude<Provider, "mailrelay" | "lusha">, string> = { google: "openid email profile", microsoft: "offline_access User.Read", meta: "public_profile email", linkedin: "openid profile email" };
-const AUTH_URL: Record<Exclude<Provider, "mailrelay" | "lusha">, string> = {
+const BASE_SCOPES: Record<Exclude<Provider, "mailrelay" | "lusha" | "apollo" | "hunter">, string> = { google: "openid email profile", microsoft: "offline_access User.Read", meta: "public_profile email", linkedin: "openid profile email" };
+const AUTH_URL: Record<Exclude<Provider, "mailrelay" | "lusha" | "apollo" | "hunter">, string> = {
   google: "https://accounts.google.com/o/oauth2/v2/auth",
   microsoft: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
   meta: "https://www.facebook.com/v26.0/dialog/oauth",
   linkedin: "https://www.linkedin.com/oauth/v2/authorization",
 };
-export const providerReady = (p: Provider) => (p === "mailrelay" || p === "lusha" ? true : p === "google" ? !!GOOGLE_CLIENT_ID : p === "meta" ? !!META_APP_ID : p === "linkedin" ? !!LINKEDIN_CLIENT_ID : !!MS_CLIENT_ID);
+export const providerReady = (p: Provider) => (p === "mailrelay" || p === "lusha" || p === "apollo" || p === "hunter" ? true : p === "google" ? !!GOOGLE_CLIENT_ID : p === "meta" ? !!META_APP_ID : p === "linkedin" ? !!LINKEDIN_CLIENT_ID : !!MS_CLIENT_ID);
 
 /* ---------- PKCE ---------- */
 const b64url = (bytes: Uint8Array) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -152,7 +152,7 @@ export async function removeAccount(id: string): Promise<string | null> {
  */
 export async function addAccount(provider: Provider, services: Service[], opts: { loginHint?: string } = {}): Promise<{ account?: ConnectedAccount; assets?: { pages?: number; instagram?: number; ad_accounts?: number; error?: string } | null; error?: string }> {
   if (provider === "mailrelay") return { error: "Mailrelay connects with an API key." };
-  if (provider === "lusha") return { error: "Lusha connects with an API key." };
+  if (provider === "lusha" || provider === "apollo" || provider === "hunter") return { error: "This app connects with an API key." };
   if (!providerReady(provider)) return { error: `${provider === "google" ? "Google" : provider === "meta" ? "Meta" : provider === "linkedin" ? "LinkedIn" : "Microsoft"} sign-in isn't set up for this app yet.` };
   const verifier = rnd(48);
   const state = `${STATE_PREFIX}${provider}.${rnd(12)}`;

@@ -29,6 +29,11 @@
 //   prospect_run     { planId, findOnly? }   look for new people (preview, free), score them; reveal the best within the plan's monthly credits; import
 //   prospect_reveal  { ids, planId? }        reveal + import the chosen people now (credits)
 //   prospect_due     (x-cs-cron, mk_prospect_due() hourly) the plans that are on and due
+//   (2026-12-06, Base — SQL 187: more sources — Apollo, Hunter, Wikidata, GLEIF; see "More sources" below)
+//   src_status       { credits? }                 { lusha, apollo: { connected, credits? }, hunter: { connected, credits? } }
+//   src_connect      { provider, apiKey }         checks and stores an Apollo / Hunter key (one per company)
+//   src_disconnect   { provider }
+//   prospect_companies { planId, want? }          companies from Wikidata / GLEIF / Hunter Discover into the search's targets
 // =====================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -583,38 +588,391 @@ async function prospectImport(plan: any, rows: any[], run: any) {
   return made;
 }
 
+/* =====================================================================
+   (2026-12-06, Base — SQL 187) More sources for Maya › Find people. A plan's `sources` says where it looks:
+     people:    lusha (above) · apollo (People API Search: free to look; /people/bulk_match reveals, Apollo credits)
+                · hunter (Domain Search at the target companies: people come with their e-mail, 1 Hunter credit per company)
+     companies: web (ai-gateway mk_prospect_web, from the app) · wikidata (SPARQL, free) · gleif (the LEI register, free)
+                · hunter (Discover, free)
+   Apollo and Hunter: one API key per company, like Lusha (connected_accounts provider 'apollo' / 'hunter', the key in
+   connected_account_tokens), checked and stored here (src_status / src_connect / src_disconnect), never sent back.
+   ===================================================================== */
+type SrcProv = "apollo" | "hunter";
+const SRC_NAME: Record<SrcProv, string> = { apollo: "Apollo", hunter: "Hunter" };
+const PEOPLE_SRC = ["lusha", "apollo", "hunter"];
+const sourcesOf = (plan: any): Set<string> => new Set((Array.isArray(plan?.sources) && plan.sources.length ? plan.sources : ["lusha", "web"]).map((x: unknown) => String(x)));
+
+async function srcKey(tenant: string, prov: SrcProv): Promise<{ id: string; key: string } | null> {
+  const { data: accs } = await admin.from("connected_accounts").select("id").eq("tenant_id", tenant).eq("provider", prov).order("updated_at", { ascending: false }).limit(1);
+  const acc = (accs ?? [])[0] as any;
+  if (!acc) return null;
+  const { data: t } = await admin.from("connected_account_tokens").select("access_token").eq("account_id", acc.id).maybeSingle();
+  const key = (t as any)?.access_token;
+  return key ? { id: acc.id, key } : null;
+}
+
+async function apollo(key: string, path: string, body?: unknown): Promise<any> {
+  const res = await fetch(`https://api.apollo.io/api/v1${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Api-Key": key, "Content-Type": "application/json", Accept: "application/json", "Cache-Control": "no-cache" },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30_000),
+  });
+  const text = await res.text();
+  let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* not json */ }
+  if (!res.ok) {
+    const why = res.status === 401 ? "Apollo didn't accept the API key."
+      : res.status === 403 ? "This Apollo plan or key can't use that part of the API (People Search needs an API key with access to it)."
+      : res.status === 422 ? `Apollo: ${data?.error ?? "not enough credits or a wrong filter"}`
+      : res.status === 429 ? "Apollo's rate limit was reached — try again in a minute."
+      : (data?.error ? `Apollo: ${data.error}` : `Apollo answered ${res.status}.`);
+    const e = new Error(why) as Error & { status?: number }; e.status = res.status; throw e;
+  }
+  return data;
+}
+async function hunter(key: string, path: string, params: Record<string, string> = {}, body?: unknown): Promise<any> {
+  const q = new URLSearchParams({ ...params, api_key: key });
+  const res = await fetch(`https://api.hunter.io/v2${path}?${q}`, {
+    method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30_000),
+  });
+  const text = await res.text();
+  let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* not json */ }
+  if (!res.ok) {
+    const det = data?.errors?.[0]?.details ?? data?.errors?.[0]?.id ?? null;
+    const why = res.status === 401 ? "Hunter didn't accept the API key."
+      : res.status === 429 ? "Hunter's limit was reached (requests or monthly credits)."
+      : res.status === 403 ? `Hunter refused it${det ? `: ${det}` : ""} (plan limit?).`
+      : det ? `Hunter: ${det}` : `Hunter answered ${res.status}.`;
+    const e = new Error(why) as Error & { status?: number }; e.status = res.status; throw e;
+  }
+  return data;
+}
+/** Is the key good? (and the credits, when the source says) */
+async function srcCheck(prov: SrcProv, key: string): Promise<{ credits?: { total: number; used: number; remaining: number } | null; error?: string }> {
+  try {
+    if (prov === "apollo") {
+      const r = await apollo(key, "/auth/health");
+      if (r && r.is_logged_in === false) return { error: "Apollo didn't accept the API key." };
+      return { credits: null };
+    }
+    const r = await hunter(key, "/account");
+    const s = r?.data?.requests?.credits ?? r?.data?.requests?.searches ?? null;
+    return { credits: s ? { total: Number(s.available ?? 0), used: Number(s.used ?? 0), remaining: Math.max(0, Number(s.available ?? 0) - Number(s.used ?? 0)) } : null };
+  } catch (e) { return { error: String((e as Error).message ?? e) }; }
+}
+
+/** country names (the plan's, in English) ⇄ ISO-2 */
+const ISO2 = (() => {
+  const m = new Map<string, string>();
+  try {
+    const dn = new Intl.DisplayNames(["en"], { type: "region" });
+    for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+      const cc = String.fromCharCode(a, b);
+      const n = dn.of(cc);
+      if (n && n !== cc) m.set(norm(n), cc);
+    }
+  } catch { /* no Intl regions */ }
+  m.set("uk", "GB"); m.set("united kingdom", "GB"); m.set("usa", "US"); m.set("united states", "US");
+  return m;
+})();
+const isoOf = (c: unknown) => { const s = String(c ?? "").trim(); return /^[A-Za-z]{2}$/.test(s) ? s.toUpperCase() : ISO2.get(norm(s)) ?? null; };
+
+/** Normalised people from any source → mk_prospects (scored, the new ones only, never a person twice). */
+type PersonIn = {
+  source: "apollo" | "hunter"; source_id: string; first_name: string | null; last_name: string | null; title: string | null; seniority: string | null; departments: string[];
+  country: string | null; city: string | null; linkedin: string | null; company_name: string | null; company_domain: string | null; company_industry: string | null;
+  has_email: boolean; email_verified: boolean; has_phone: boolean; email?: string | null; credits?: number;
+};
+async function storePeople(plan: any, xs: PersonIn[], targets: Set<string>, run: any): Promise<any[]> {
+  if (!xs.length) return [];
+  const icp = plan.icp ?? {};
+  // already seen from the same source
+  const { data: had } = await admin.from("mk_prospects").select("source, source_id").eq("tenant_id", plan.tenant_id).in("source", [...new Set(xs.map((x) => x.source))]).in("source_id", xs.map((x) => x.source_id));
+  const seen = new Set(((had ?? []) as any[]).map((r) => `${r.source}:${r.source_id}`));
+  // the same person from another source: same LinkedIn, or the same name at the same company
+  const doms = [...new Set(xs.map((x) => x.company_domain).filter(Boolean))] as string[];
+  const same = new Set<string>();
+  for (let i = 0; i < doms.length; i += 100) {
+    const { data } = await admin.from("mk_prospects").select("first_name, last_name, company_domain, linkedin").eq("tenant_id", plan.tenant_id).in("company_domain", doms.slice(i, i + 100));
+    ((data ?? []) as any[]).forEach((r) => { same.add(`n:${norm(`${r.first_name ?? ""} ${r.last_name ?? ""}`)}@${r.company_domain}`); if (r.linkedin) same.add(`l:${liKey(r.linkedin)}`); });
+  }
+  // already in the CRM: by e-mail (Hunter gives it) or LinkedIn
+  const emails = xs.map((x) => (x.email ?? "").toLowerCase()).filter(Boolean);
+  const inCrm = new Set<string>();
+  for (let i = 0; i < emails.length; i += 200) {
+    const { data } = await admin.from("contacts").select("email").eq("tenant_id", plan.tenant_id).in("email", emails.slice(i, i + 200));
+    ((data ?? []) as any[]).forEach((c) => inCrm.add(String(c.email).toLowerCase()));
+  }
+  const out: any[] = [];
+  for (const x of xs) {
+    if (!x.source_id || seen.has(`${x.source}:${x.source_id}`)) continue;
+    const nk = `n:${norm(`${x.first_name ?? ""} ${x.last_name ?? ""}`)}@${x.company_domain}`;
+    if ((x.company_domain && same.has(nk)) || (x.linkedin && same.has(`l:${liKey(x.linkedin)}`))) continue;
+    same.add(nk); if (x.linkedin) same.add(`l:${liKey(x.linkedin)}`);
+    const sc = scorePerson({
+      jobTitle: x.title, seniority: x.seniority, departments: x.departments, country: x.country, countryIso2: isoOf(x.country),
+      has: [x.has_email ? "emails" : "", x.has_phone ? "phones" : ""].filter(Boolean),
+      canReveal: x.has_email ? [{ field: "emails", availability: x.email_verified ? "verified" : "" }] : null,
+      company: { domain: x.company_domain, industry: x.company_industry },
+    }, icp, targets);
+    const email = (x.email ?? "").toLowerCase() || null;
+    out.push({
+      tenant_id: plan.tenant_id, plan_id: plan.id, source: x.source, source_id: x.source_id,
+      first_name: x.first_name, last_name: x.last_name, title: x.title, seniority: x.seniority, departments: x.departments ?? [],
+      country: isoOf(x.country) ?? x.country, city: x.city, linkedin: x.linkedin ? liUrl(x.linkedin) : null,
+      company_name: x.company_name, company_domain: x.company_domain, company_industry: x.company_industry,
+      has_email: sc.hasEmail || !!email, email_verified: sc.verified || x.email_verified, has_phone: sc.hasPhone, score: sc.score, tier: sc.tier, reasons: sc.reasons,
+      status: email && inCrm.has(email) ? "in_crm" : email ? "revealed" : "found", email, credits: x.credits ?? 0, ...(email ? { revealed_at: new Date().toISOString() } : {}),
+    });
+    if (sc.tier === "A") run.tier_a++; else if (sc.tier === "B") run.tier_b++;
+  }
+  if (out.length) {
+    const { data, error } = await admin.from("mk_prospects").upsert(out, { onConflict: "tenant_id,source,source_id", ignoreDuplicates: true }).select("*");
+    if (error) throw new Error(error.message);
+    run.fresh += out.length;
+    return (data ?? []) as any[];
+  }
+  return [];
+}
+
+/** Apollo's people search (free to look): first at the target companies, then by roles / countries / sizes / words. */
+async function apolloFind(plan: any, key: string, deadline: number, limit: number, run: any, targets: Set<string>, cursor: Record<string, number>) {
+  const icp = plan.icp ?? {};
+  const base: any = { per_page: Math.max(10, Math.min(100, limit)) };
+  const titles = strs(icp.titles, 30); if (titles.length) base.person_titles = titles;
+  const countries = strs(icp.countries, 20); if (countries.length) base.person_locations = countries;
+  const sizes = strs(icp.sizes, 7).map((k) => SIZE_SET[k]).filter(Boolean).map((s) => `${s.min},${Math.min(s.max, 1000000)}`);
+  if (sizes.length) base.organization_num_employees_ranges = sizes;
+  const kw = strs(icp.keywords, 15); if (kw.length) base.q_organization_keyword_tags = kw;
+  const map = (p: any): PersonIn => {
+    const o = p.organization ?? {};
+    const dom = domainOf(o.primary_domain ?? o.website_url ?? p.organization_domain ?? null) ?? null;
+    return {
+      source: "apollo", source_id: String(p.id ?? ""), first_name: p.first_name ?? null, last_name: p.last_name ?? p.last_name_obfuscated ?? null,
+      title: p.title ?? p.headline ?? null, seniority: p.seniority ?? null, departments: Array.isArray(p.departments) ? p.departments : [],
+      country: p.country ?? null, city: p.city ?? null, linkedin: p.linkedin_url ?? null,
+      company_name: o.name ?? p.organization_name ?? null, company_domain: dom, company_industry: o.industry ?? null,
+      has_email: p.has_email === true || !!p.email_status || !!p.email, email_verified: /verified/i.test(String(p.email_status ?? "")), has_phone: !!p.has_direct_phone && p.has_direct_phone !== "No",
+    };
+  };
+  const ask = async (body: any) => {
+    const r = await apollo(key, "/mixed_people/api_search", body);
+    const ps: any[] = Array.isArray(r?.people) ? r.people : Array.isArray(r?.contacts) ? r.contacts : [];
+    run.looked += ps.length;
+    await storePeople(plan, ps.map(map), targets, run);
+    return ps.length;
+  };
+  const doms = [...targets];
+  if (doms.length && Date.now() < deadline - 25_000) {
+    const at = (cursor.apollo_acc ?? 0) % doms.length;
+    await ask({ ...base, q_organization_domains_list: doms.slice(at, at + 40), page: 1 });
+    cursor.apollo_acc = at + 40 >= doms.length ? 0 : at + 40;
+  }
+  if (titles.length || kw.length || countries.length) {
+    let page = cursor.apollo ?? 1, got = 0;
+    while (got < limit && Date.now() < deadline - 25_000) {
+      const n = await ask({ ...base, page });
+      got += n;
+      if (n < base.per_page) { page = 1; break; }
+      page += 1; if (page > 500) { page = 1; break; }
+    }
+    cursor.apollo = page;
+  }
+}
+/** Apollo reveal: the work e-mails of the chosen people (Apollo credits). */
+async function apolloReveal(tenant: string, key: string, rows: any[], run: any, deadline: number) {
+  let got = 0;
+  for (let i = 0; i < rows.length && Date.now() < deadline - 15_000; i += 10) {
+    const part = rows.slice(i, i + 10);
+    const r = await apollo(key, "/people/bulk_match", { details: part.map((x) => ({ id: x.source_id })), reveal_personal_emails: false });
+    const ms: any[] = Array.isArray(r?.matches) ? r.matches : [];
+    const by = new Map(ms.filter(Boolean).map((m) => [String(m.id ?? ""), m]));
+    const now = new Date().toISOString();
+    for (const p of part) {
+      const m = by.get(String(p.source_id));
+      const email = m?.email && !/email_not_unlocked|domain\.com$/i.test(m.email) ? String(m.email).toLowerCase() : null;
+      const patch: Record<string, unknown> = email
+        ? { status: "revealed", email, revealed_at: now, credits: 1, first_name: m.first_name ?? p.first_name, last_name: m.last_name ?? p.last_name, title: m.title ?? p.title, linkedin: m.linkedin_url ? liUrl(m.linkedin_url) : p.linkedin, city: m.city ?? p.city, country: isoOf(m.country) ?? p.country, email_verified: /verified/i.test(String(m.email_status ?? "")) }
+        : { status: "no_data", revealed_at: now };
+      await admin.from("mk_prospects").update(patch).eq("id", p.id).eq("tenant_id", tenant);
+      if (email) { got++; Object.assign(p, patch); }
+    }
+  }
+  run.revealed += got; run.credits += got;
+  return got;
+}
+/** Hunter's Domain Search at target companies not searched yet: people with their e-mail (1 Hunter credit per company). */
+async function hunterPeople(plan: any, key: string, deadline: number, maxDomains: number, run: any, targets: Set<string>, cursor: Record<string, number>): Promise<any[]> {
+  const doms = [...targets];
+  if (!doms.length || maxDomains <= 0) return [];
+  const made: any[] = [];
+  let at = (cursor.hunter ?? 0) % doms.length, n = 0;
+  while (n < Math.min(maxDomains, doms.length) && Date.now() < deadline - 20_000) {
+    const dom = doms[at];
+    at = (at + 1) % doms.length; n++;
+    let r: any;
+    try { r = await hunter(key, "/domain-search", { domain: dom, limit: "10", type: "personal", seniority: "senior,executive" }); }
+    catch (e) { if ((e as any).status === 429 || (e as any).status === 401) throw e; continue; }
+    const d = r?.data ?? {};
+    const es: any[] = Array.isArray(d.emails) ? d.emails : [];
+    run.looked += es.length;
+    const xs: PersonIn[] = es.filter((x) => x?.value).map((x, k) => ({
+      source: "hunter", source_id: String(x.value).toLowerCase(), first_name: x.first_name ?? null, last_name: x.last_name ?? null, title: x.position ?? null, seniority: x.seniority ?? null,
+      departments: x.department ? [x.department] : [], country: d.country ?? null, city: d.city ?? null, linkedin: x.linkedin ?? null,
+      company_name: d.organization ?? null, company_domain: dom, company_industry: d.industry ?? null,
+      has_email: true, email_verified: x.verification?.status === "valid" || Number(x.confidence ?? 0) >= 90, has_phone: !!x.phone_number, email: String(x.value), credits: k === 0 ? 1 : 0,
+    }));
+    if (!xs.length) continue;
+    made.push(...await storePeople(plan, xs, targets, run));
+    run.credits += 1;
+  }
+  cursor.hunter = at;
+  run.revealed += made.length;
+  return made;
+}
+
+/** Companies from the free sources (Wikidata, GLEIF, Hunter Discover) → mk_prospect_accounts (targets). */
+async function prospectCompanies(plan: any, srcs: Set<string>, hunterKey: string | null, deadline: number, want = 40): Promise<{ added: number; by: Record<string, number>; errors: string[] }> {
+  const icp = plan.icp ?? {};
+  const isos = strs(icp.countries, 20).map(isoOf).filter(Boolean) as string[];
+  const kw = strs(icp.keywords, 15).map(norm).filter(Boolean);
+  const sizes = strs(icp.sizes, 7).map((k) => SIZE_SET[k]).filter(Boolean);
+  const cursor = { ...(plan.cursor ?? {}) } as Record<string, number>;
+  const { data: had } = await admin.from("mk_prospect_accounts").select("domain, name").eq("plan_id", plan.id).limit(5000);
+  const haveDom = new Set(((had ?? []) as any[]).map((a) => String(a.domain ?? "").toLowerCase()).filter(Boolean));
+  const haveName = new Set(((had ?? []) as any[]).map((a) => coKey(a.name)).filter(Boolean));
+  const by: Record<string, number> = {}; const errors: string[] = [];
+  const put = async (src: string, rows: any[]) => {
+    const fresh = rows.filter((a) => a.name && (a.domain ? !haveDom.has(a.domain) : !haveName.has(coKey(a.name)))).slice(0, want);
+    fresh.forEach((a) => { if (a.domain) haveDom.add(a.domain); haveName.add(coKey(a.name)); });
+    if (!fresh.length) { by[src] = 0; return; }
+    const { error } = await admin.from("mk_prospect_accounts").insert(fresh.map((a) => ({ tenant_id: plan.tenant_id, plan_id: plan.id, source: src, status: "target", verified: !!a.domain, ...a })));
+    if (error) { errors.push(`${src}: ${error.message}`); by[src] = 0; } else by[src] = fresh.length;
+  };
+  const sizeOk = (n: number | null) => n == null || !sizes.length || sizes.some((s) => n >= s.min && n <= s.max);
+  if (srcs.has("wikidata") && Date.now() < deadline - 30_000) {
+    try {
+      const cc = (isos.length ? isos : ["ES"]).map((c) => `"${c}"`).join(" ");
+      const off = cursor.wikidata ?? 0;
+      const q = `SELECT DISTINCT ?item ?itemLabel ?website ?employees ?industryLabel ?cc ?cityLabel WHERE {
+  VALUES ?cc { ${cc} } ?country wdt:P297 ?cc .
+  ?item wdt:P17 ?country ; wdt:P856 ?website ; wdt:P31 ?type .
+  VALUES ?type { wd:Q4830453 wd:Q6881511 wd:Q891723 wd:Q783794 wd:Q219577 wd:Q1589009 wd:Q658255 }
+  OPTIONAL { ?item wdt:P1128 ?employees } OPTIONAL { ?item wdt:P452 ?industry } OPTIONAL { ?item wdt:P159 ?city }
+  FILTER NOT EXISTS { ?item wdt:P576 ?gone }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,es,pt,fr,de,it" }
+} LIMIT 600 OFFSET ${off}`;
+      const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, { headers: { Accept: "application/sparql-results+json", "User-Agent": "NextCRM-Prospecting/1.0 (https://nextcrm.app; marketing)" }, signal: AbortSignal.timeout(45_000) });
+      if (!res.ok) throw new Error(`Wikidata answered ${res.status}`);
+      const b = (await res.json())?.results?.bindings ?? [];
+      cursor.wikidata = b.length < 600 ? 0 : off + 600;
+      const rows = (b as any[]).map((x) => ({
+        name: x.itemLabel?.value ?? null, domain: domainOf(x.website?.value) ?? null, country: x.cc?.value ?? null, city: x.cityLabel?.value ?? null,
+        sector: x.industryLabel?.value ?? null, size: x.employees?.value ? String(Math.round(Number(x.employees.value))) : null,
+        why: "Wikidata", source_url: x.item?.value ?? null, emp: x.employees?.value ? Number(x.employees.value) : null,
+      })).filter((a) => a.domain && !/^Q\d+$/.test(a.name ?? "") && sizeOk(a.emp) && (!kw.length || kw.some((k) => norm(`${a.sector ?? ""} ${a.name}`).includes(k))))
+        .map(({ emp, ...a }) => a);
+      await put("wikidata", rows);
+    } catch (e) { errors.push(`Wikidata: ${String((e as Error).message ?? e)}`); }
+  }
+  if (srcs.has("gleif") && Date.now() < deadline - 25_000) {
+    try {
+      const rows: any[] = [];
+      for (const c of (isos.length ? isos : ["ES"]).slice(0, 4)) {
+        for (const k of (kw.length ? kw : [""]).slice(0, 4)) {
+          const page = ((cursor[`gleif_${c}_${k}`] ?? 0) % 50) + 1;
+          const q = new URLSearchParams({ "filter[entity.legalAddress.country]": c, "filter[entity.status]": "ACTIVE", "filter[entity.category]": "GENERAL", "page[size]": "50", "page[number]": String(page) });
+          if (k) q.set("filter[fulltext]", k);
+          const res = await fetch(`https://api.gleif.org/api/v1/lei-records?${q}`, { headers: { Accept: "application/vnd.api+json" }, signal: AbortSignal.timeout(25_000) });
+          if (!res.ok) throw new Error(`GLEIF answered ${res.status}`);
+          const d = (await res.json())?.data ?? [];
+          cursor[`gleif_${c}_${k}`] = d.length < 50 ? 0 : page;
+          (d as any[]).forEach((x) => { const e = x.attributes?.entity ?? {}; rows.push({ name: e.legalName?.name ?? null, domain: null, country: e.legalAddress?.country ?? c, city: e.legalAddress?.city ?? null, sector: null, size: null, why: `Official register (LEI ${x.attributes?.lei ?? x.id})`, source_url: `https://search.gleif.org/#/record/${x.attributes?.lei ?? x.id}` }); });
+          if (Date.now() > deadline - 25_000) break;
+        }
+      }
+      await put("gleif", rows);
+    } catch (e) { errors.push(`GLEIF: ${String((e as Error).message ?? e)}`); }
+  }
+  if (srcs.has("hunter") && hunterKey && Date.now() < deadline - 25_000) {
+    try {
+      const words = [kw.length ? kw.slice(0, 4).join(", ") : "", isos.length ? `in ${strs(icp.countries, 4).join(", ")}` : "", sizes.length ? `with ${strs(icp.sizes, 4).join(" or ")} employees` : ""].filter(Boolean).join(" ");
+      const r = await hunter(hunterKey, "/discover", {}, { query: `Companies ${words}`.trim() });
+      const d: any[] = Array.isArray(r?.data) ? r.data : [];
+      await put("hunter", d.map((x) => ({ name: x.organization ?? x.name ?? x.domain ?? null, domain: domainOf(x.domain) ?? null, country: x.country ?? null, city: x.city ?? null, sector: x.industry ?? null, size: x.headcount ?? null, why: "Hunter Discover", source_url: null })).filter((a) => a.domain));
+    } catch (e) { errors.push(`Hunter: ${String((e as Error).message ?? e)}`); }
+  }
+  await admin.from("mk_prospect_plans").update({ cursor: { ...(plan.cursor ?? {}), ...cursor } }).eq("id", plan.id);
+  plan.cursor = { ...(plan.cursor ?? {}), ...cursor };
+  return { added: Object.values(by).reduce((s, n) => s + n, 0), by, errors };
+}
+
 /** One run of a plan: find (free) → reveal the best within the month's budget → import. `reveal` = also spend credits. */
 async function runPlan(plan: any, userId: string | null, deadline: number, reveal = true): Promise<{ run?: any; error?: string }> {
-  const t = await tenantKey(plan.tenant_id);
+  // where this search looks (SQL 187): people from Lusha / Apollo / Hunter, companies from Wikidata / GLEIF / Hunter (and the web, from the app)
+  const srcs = sourcesOf(plan);
+  const t = srcs.has("lusha") ? await tenantKey(plan.tenant_id) : null;
+  const ap = srcs.has("apollo") ? await srcKey(plan.tenant_id, "apollo") : null;
+  const hu = srcs.has("hunter") ? await srcKey(plan.tenant_id, "hunter") : null;
   const run: any = { tenant_id: plan.tenant_id, plan_id: plan.id, by_user: userId, looked: 0, fresh: 0, tier_a: 0, tier_b: 0, revealed: 0, imported: 0, credits: 0 };
   const next = plan.cadence === "daily" ? new Date(Date.now() + DAY).toISOString() : plan.cadence === "weekly" ? new Date(Date.now() + 7 * DAY).toISOString() : null;
-  if (!t) {
-    await admin.from("mk_prospect_plans").update({ last_error: "Lusha isn't connected — Settings › Integrations › Lusha.", next_run_at: next, last_run_at: new Date().toISOString() }).eq("id", plan.id);
-    return { error: "Lusha isn't connected — Settings › Integrations › Lusha." };
+  if (!t && !ap && !hu) {
+    const want = PEOPLE_SRC.filter((x) => srcs.has(x));
+    const msg = want.length
+      ? `${want.map((x) => (x === "lusha" ? "Lusha" : SRC_NAME[x as SrcProv])).join(" / ")} isn't connected — Settings › Integrations.`
+      : "Pick where to look for people (Lusha, Apollo or Hunter) in Who to find.";
+    await admin.from("mk_prospect_plans").update({ last_error: msg, next_run_at: next, last_run_at: new Date().toISOString() }).eq("id", plan.id);
+    return { error: msg };
   }
   const { data: started } = await admin.from("mk_prospect_runs").insert({ ...run, status: "running" }).select("id").single();
-  let err: string | null = null, cursor = plan.cursor ?? {};
+  let err: string | null = null;
+  const notes: string[] = [];
+  const per = Math.max(1, Math.min(2000, Number(plan.per_run) || 200));   // SQL 186: 1–2,000
   try {
-    cursor = await prospectFind(plan, t.key, deadline, Math.max(1, Math.min(2000, Number(plan.per_run) || 200)), run);   // SQL 186: 1–2,000
+    // companies first (free sources), while the search has few targets
+    const { count: nTargets } = await admin.from("mk_prospect_accounts").select("id", { count: "exact", head: true }).eq("plan_id", plan.id).eq("status", "target");
+    if ((nTargets ?? 0) < 30 && (srcs.has("wikidata") || srcs.has("gleif") || (srcs.has("hunter") && hu))) {
+      const c = await prospectCompanies(plan, srcs, hu?.key ?? null, deadline);
+      notes.push(...c.errors);
+    }
+    const { data: accs } = await admin.from("mk_prospect_accounts").select("domain").eq("plan_id", plan.id).eq("status", "target").not("domain", "is", null).order("created_at").limit(600);
+    const targets = new Set(((accs ?? []) as any[]).map((a) => String(a.domain).toLowerCase().replace(/^www\./, "")).filter(Boolean));
+    let cursor: Record<string, number> = { ...(plan.cursor ?? {}) };
+    const nSrc = [t, ap].filter(Boolean).length || 1;
+    if (t) { try { cursor = { ...cursor, ...(await prospectFind({ ...plan, cursor }, t.key, deadline, Math.ceil(per / nSrc), run)) }; } catch (e) { notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id); } }
+    if (ap) { try { await apolloFind(plan, ap.key, deadline, Math.ceil(per / nSrc), run, targets, cursor); } catch (e) { notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Apollo didn't accept the API key." }).eq("id", ap.id); } }
     if (reveal && plan.monthly_credits > 0) {
       const { data: spent } = await admin.from("mk_prospects").select("credits").eq("plan_id", plan.id).gte("revealed_at", monthStart()).gt("credits", 0);
       const used = ((spent ?? []) as any[]).reduce((s, x) => s + Number(x.credits || 0), 0);
-      const left = Math.max(0, plan.monthly_credits - used);
-      if (left > 0) {
-        const tiers = (Array.isArray(plan.reveal_tiers) && plan.reveal_tiers.length ? plan.reveal_tiers : ["A"]).filter((x: string) => ["A", "B", "C"].includes(x));
+      let left = Math.max(0, plan.monthly_credits - used);
+      const tiers = (Array.isArray(plan.reveal_tiers) && plan.reveal_tiers.length ? plan.reveal_tiers : ["A"]).filter((x: string) => ["A", "B", "C"].includes(x));
+      const toImport: any[] = [];
+      if (left > 0 && (t || ap)) {
         const { data: best } = await admin.from("mk_prospects").select("*").eq("plan_id", plan.id).eq("status", "found").eq("has_email", true).in("tier", tiers)
-          .order("score", { ascending: false }).order("found_at", { ascending: false }).limit(Math.min(left, 500));
+          .in("source", [t ? "lusha" : "", ap ? "apollo" : ""].filter(Boolean)).order("score", { ascending: false }).order("found_at", { ascending: false }).limit(Math.min(left, 500));
         const rows = (best ?? []) as any[];
-        if (rows.length) { await prospectReveal(plan.tenant_id, t.key, rows, run, deadline); await prospectImport(plan, rows, run); }
+        const lu = rows.filter((r) => r.source === "lusha"), apo = rows.filter((r) => r.source === "apollo");
+        if (lu.length && t) { try { left -= await prospectReveal(plan.tenant_id, t.key, lu, run, deadline); } catch (e) { notes.push(String((e as Error).message ?? e)); } }
+        if (apo.length && ap) { try { left -= await apolloReveal(plan.tenant_id, ap.key, apo, run, deadline); } catch (e) { notes.push(String((e as Error).message ?? e)); } }
+        toImport.push(...rows);
       }
+      // Hunter: people come with their e-mail, 1 credit per company searched — within what's left this month
+      if (left > 0 && hu && targets.size) {
+        try { const got = await hunterPeople(plan, hu.key, deadline, Math.min(left, 25), run, targets, cursor); toImport.push(...got.filter((r) => r.status === "revealed" && tiers.includes(r.tier))); }
+        catch (e) { notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Hunter didn't accept the API key." }).eq("id", hu.id); }
+      }
+      if (toImport.length) await prospectImport(plan, toImport, run);
     }
+    plan.cursor = cursor;
+    // nothing found at all and every source failed: that's the error; otherwise the notes are just notes
+    if (!run.looked && notes.length) err = notes.join(" · ");
   } catch (e) {
     err = String((e as Error).message ?? e);
-    if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id);
   }
-  await admin.from("mk_prospect_runs").update({ ...run, status: err ? "failed" : "done", error: err, finished_at: new Date().toISOString() }).eq("id", (started as any)?.id);
-  await admin.from("mk_prospect_plans").update({ cursor, last_run_at: new Date().toISOString(), next_run_at: plan.status === "active" ? next : plan.next_run_at, last_error: err, updated_at: new Date().toISOString() }).eq("id", plan.id);
-  return { run: { ...run, id: (started as any)?.id, status: err ? "failed" : "done", error: err }, error: err ?? undefined };
+  const note = err ?? (notes.length ? notes.join(" · ").slice(0, 600) : null);
+  await admin.from("mk_prospect_runs").update({ ...run, status: err ? "failed" : "done", error: note, finished_at: new Date().toISOString() }).eq("id", (started as any)?.id);
+  await admin.from("mk_prospect_plans").update({ cursor: plan.cursor ?? {}, last_run_at: new Date().toISOString(), next_run_at: plan.status === "active" ? next : plan.next_run_at, last_error: err, updated_at: new Date().toISOString() }).eq("id", plan.id);
+  return { run: { ...run, id: (started as any)?.id, status: err ? "failed" : "done", error: note }, error: err ?? undefined };
 }
 
 Deno.serve(async (req) => {
@@ -686,6 +1044,50 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    // ---- the other sources (SQL 187): Apollo and Hunter keys, like Lusha's ----
+    if (action === "src_status") {
+      const out: Record<string, unknown> = { lusha: !!(await tenantKey(me.tenant)) };
+      for (const prov of ["apollo", "hunter"] as SrcProv[]) {
+        const k = await srcKey(me.tenant, prov);
+        if (!k) { out[prov] = { connected: false }; continue; }
+        const c = p.credits && prov === "hunter" ? await srcCheck(prov, k.key) : null;
+        out[prov] = { connected: true, credits: c?.credits ?? null, error: c?.error ?? null };
+      }
+      return json(out);
+    }
+    if (action === "src_connect") {
+      const prov = String(p.provider ?? "") as SrcProv;
+      if (!SRC_NAME[prov]) return json({ error: "Unknown source" }, 400);
+      const key = String(p.apiKey ?? "").trim();
+      if (key.length < 16 || /\s/.test(key)) return json({ error: `Paste the whole API key from ${SRC_NAME[prov]}.` }, 400);
+      const ck = await srcCheck(prov, key);
+      if (ck.error) return json({ error: ck.error }, 400);
+      const up = await admin.from("connected_accounts").upsert({
+        tenant_id: me.tenant, user_id: me.id, provider: prov, email: prov, display_name: SRC_NAME[prov], services: [prov],
+        scopes: null, status: "active", last_error: null, updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id,provider,email" }).select("id, provider, connected_at").single();
+      if (up.error) return json({ error: /provider_check/.test(up.error.message) ? "Run 187_base_mk_prospect_sources.sql in Supabase first." : up.error.message }, 400);
+      const accId = (up.data as any).id;
+      await admin.from("connected_account_tokens").upsert({ account_id: accId, access_token: key, refresh_token: null, expires_at: new Date(Date.now() + 10 * 365 * 86400_000).toISOString(), updated_at: new Date().toISOString() });
+      await admin.from("connected_accounts").delete().eq("tenant_id", me.tenant).eq("provider", prov).neq("id", accId);
+      return json({ ok: true, account: up.data, credits: ck.credits ?? null });
+    }
+    if (action === "src_disconnect") {
+      const prov = String(p.provider ?? "") as SrcProv;
+      if (!SRC_NAME[prov]) return json({ error: "Unknown source" }, 400);
+      await admin.from("connected_accounts").delete().eq("tenant_id", me.tenant).eq("provider", prov);
+      return json({ ok: true });
+    }
+    // companies from the free sources (and Hunter Discover), for "Find companies that fit"
+    if (action === "prospect_companies") {
+      const { data: plan } = await admin.from("mk_prospect_plans").select("*").eq("id", String(p.planId ?? "")).eq("tenant_id", me.tenant).maybeSingle();
+      if (!plan) return json({ error: "That search isn't there any more." }, 404);
+      const srcs = sourcesOf(plan);
+      const hu = srcs.has("hunter") ? await srcKey(me.tenant, "hunter") : null;
+      const r = await prospectCompanies(plan, srcs, hu?.key ?? null, Date.now() + 100_000, Math.max(5, Math.min(100, Number(p.want) || 40)));
+      return json(r);
+    }
+
     if (action === "filters" || action === "prospect" || action === "reveal") {
       const t = await tenantKey(me.tenant);
       if (!t) return json({ error: "Lusha isn't connected — Settings › Integrations › Lusha.", notConnected: true }, 400);
@@ -745,7 +1147,7 @@ Deno.serve(async (req) => {
     }
     if (action === "prospect_reveal") {
       const t = await tenantKey(me.tenant);
-      if (!t) return json({ error: "Lusha isn't connected — Settings › Integrations › Lusha.", notConnected: true }, 400);
+      const ap = await srcKey(me.tenant, "apollo");
       const ids = (Array.isArray(p.ids) ? p.ids : []).map((x: unknown) => String(x)).filter(Boolean).slice(0, 300);
       if (!ids.length) return json({ error: "Nothing chosen" }, 400);
       const { data: rows } = await admin.from("mk_prospects").select("*").eq("tenant_id", me.tenant).in("id", ids).in("status", ["found", "revealed"]);
@@ -758,7 +1160,11 @@ Deno.serve(async (req) => {
       try {
         const deadline = Date.now() + 110_000;
         const toReveal = list.filter((x) => x.status === "found");
-        if (toReveal.length) await prospectReveal(me.tenant, t.key, toReveal, run, deadline);
+        const lu = toReveal.filter((x) => (x.source ?? "lusha") === "lusha"), apo = toReveal.filter((x) => x.source === "apollo");
+        if (lu.length && !t) return json({ error: "Lusha isn't connected — Settings › Integrations › Lusha.", notConnected: true }, 400);
+        if (apo.length && !ap) return json({ error: "Apollo isn't connected — Settings › Integrations › Apollo.", notConnected: true }, 400);
+        if (lu.length) await prospectReveal(me.tenant, t!.key, lu, run, deadline);
+        if (apo.length) await apolloReveal(me.tenant, ap!.key, apo, run, deadline);
         await prospectImport(plan, list, run);
         await admin.from("mk_prospect_runs").insert({ ...run, status: "done", finished_at: new Date().toISOString() });
         return json({ revealed: run.revealed, imported: run.imported, credits: run.credits });

@@ -20,7 +20,7 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
-import { blankIcp, fmtAgo, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run } from "./grow";
+import { blankIcp, fmtAgo, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -40,6 +40,17 @@ const I = {
   shield: P(<><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-4.5" /></>),
 };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
+/** where a search can look (SQL 187) — people sources need a key in Settings › Integrations; company sources are free (the web one uses the AI) */
+const SOURCES: { k: string; name: string; kind: "people" | "companies"; what: string; cost: string; tag: string; key?: "lusha" | "apollo" | "hunter" }[] = [
+  { k: "lusha", name: "Lusha", kind: "people", what: "People by role, country and size", cost: "Free to look · 1 credit per e-mail", tag: "L", key: "lusha" },
+  { k: "apollo", name: "Apollo", kind: "people", what: "People by role, country and size", cost: "Free to look · Apollo credits per e-mail", tag: "A", key: "apollo" },
+  { k: "hunter", name: "Hunter", kind: "people", what: "E-mails of the people at your target companies", cost: "1 Hunter credit per company", tag: "H", key: "hunter" },
+  { k: "web", name: "Maya on the web", kind: "companies", what: "Companies that fit, from websites, directories and fairs", cost: "Uses the AI", tag: "W" },
+  { k: "wikidata", name: "Wikidata", kind: "companies", what: "Companies with website, sector and size", cost: "Free · public data", tag: "Wd" },
+  { k: "gleif", name: "GLEIF register", kind: "companies", what: "Official register of companies (LEI)", cost: "Free · public data", tag: "G" },
+];
+const SRC_BY = Object.fromEntries(SOURCES.map((x) => [x.k, x]));
+const srcsOf = (p: Plan) => (Array.isArray(p.sources) && p.sources.length ? p.sources : ["lusha", "web"]);
 const TIER_L = { A: "Best", B: "Good", C: "Others" } as const;
 type Tab = "A" | "B" | "C" | "imported" | "all";
 type Step = "who" | "companies" | "spend" | "people";
@@ -77,7 +88,7 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
   };
   useEffect(() => { void load(); }, []);
   const make = async () => {
-    const { data, error } = await supabase.from("mk_prospect_plans").insert({ name: "New customers", icp: blankIcp(), cadence: "weekly", monthly_credits: 0, reveal_tiers: ["A"], per_run: 200 }).select("*").single();
+    const { data, error } = await supabase.from("mk_prospect_plans").insert({ name: "New customers", icp: blankIcp(), cadence: "weekly", monthly_credits: 0, reveal_tiers: ["A"], per_run: 200, sources: ["lusha", "web"] }).select("*").single();
     if (error) { w.toast(error.message); return; }
     await load(); setPid((data as any).id);
   };
@@ -179,6 +190,7 @@ function Overview({ w, plans, onOpen, onNew }: { w: GrowWorld; plans: Plan[]; on
                 <span><b>{n ? fmtN(n.imported) : "—"}</b><em>Imported</em></span>
               </div>
               <footer>
+                <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <i key={k} className={`gp-src-logo is-sm is-${k}`} title={SRC_BY[k].name}>{SRC_BY[k].tag}</i>)}</span>
                 {p.monthly_credits ? <span className="gp-plan-m"><i style={{ width: `${Math.min(100, ((n?.used ?? 0) / p.monthly_credits) * 100)}%` }} /></span> : null}
                 <em>{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)} credits this month` : "Budget 0 · never spends"}</em>
                 <s>{I.up}</s>
@@ -212,6 +224,8 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const [used, setUsed] = useState(0);
   const [credits, setCredits] = useState<{ remaining: number } | null | undefined>(undefined);
   const [addDom, setAddDom] = useState("");
+  const [conn, setConn] = useState<Partial<SrcState> | null>(null);
+  useEffect(() => { void srcStatus().then((r) => setConn(r.error ? null : r)); }, []);
   const [step, setStep] = useState<Step>(() => (plan.icp.titles.length || plan.icp.keywords.length ? "people" : "who"));
   const dirty = JSON.stringify({ ...d, last_run_at: 0, next_run_at: 0, last_error: 0 }) !== JSON.stringify({ ...plan, last_run_at: 0, next_run_at: 0, last_error: 0 });
   const set = (p: Partial<Plan>) => setD((x) => ({ ...x, ...p }));
@@ -255,7 +269,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     const status = x.status;
     const next = status === "active" ? (x.next_run_at && plan.status === "active" && x.cadence === plan.cadence ? x.next_run_at : new Date(Date.now() + 5 * 60_000).toISOString()) : null;
     const { error } = await supabase.from("mk_prospect_plans").update({
-      name: x.name.trim() || "Prospecting", status, icp: x.icp, monthly_credits: Math.max(0, Math.round(x.monthly_credits || 0)), reveal_tiers: x.reveal_tiers.length ? x.reveal_tiers : ["A"],
+      name: x.name.trim() || "Prospecting", status, icp: x.icp, sources: srcsOf(x), monthly_credits: Math.max(0, Math.round(x.monthly_credits || 0)), reveal_tiers: x.reveal_tiers.length ? x.reveal_tiers : ["A"],
       per_run: Math.max(1, Math.min(2000, Math.round(x.per_run || 200))), cadence: x.cadence, list_id: x.list_id, next_run_at: next, updated_at: new Date().toISOString(),
     }).eq("id", plan.id);
     if (error) { setErr(error.message); return false; }
@@ -309,9 +323,23 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   };
   const webFind = async () => {
     if (dirty && !(await save())) return;
+    const ss = srcsOf(d);
+    const others = ss.some((x) => x === "wikidata" || x === "gleif" || x === "hunter");
+    if (!ss.includes("web") && !others) { setErr("Pick a company source in Who to find (Maya on the web, Wikidata, GLEIF or Hunter)."); return; }
     setBusy("web"); setErr(null);
-    const r = await prospectWeb(d.icp, accs.map((a) => a.domain ?? "").filter(Boolean), w.me.company);
-    if (r.error) { setBusy(null); setErr(r.code === "ai_off" ? "The AI is switched off for your company — a platform administrator switches it on in Superadmin › AI. You can still add companies by hand." : r.error); return; }
+    const oP = others ? prospectCompanies(plan.id) : Promise.resolve(null);
+    if (!ss.includes("web")) {
+      const o = await oP; setBusy(null);
+      if (o?.error) { setErr(o.error); return; }
+      const by = Object.entries(o?.by ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${SRC_BY[k]?.name ?? k} ${n}`).join(" · ");
+      w.toast(o?.added ? `${fmtN(o.added)} companies added · ${by}` : "Nothing new this time — try other sector words or competitors");
+      if (o?.errors?.length) setErr(o.errors.join(" · "));
+      await loadSide(); return;
+    }
+    const [r, o] = await Promise.all([prospectWeb(d.icp, accs.map((a) => a.domain ?? "").filter(Boolean), w.me.company), oP]);
+    if (o?.errors?.length) setErr(o.errors.join(" · "));
+    if (o?.added) w.toast(`${fmtN(o.added)} companies added from ${Object.entries(o.by ?? {}).filter(([, n]) => n > 0).map(([k]) => SRC_BY[k]?.name ?? k).join(", ")}`);
+    if (r.error) { setBusy(null); await loadSide(); setErr(r.code === "ai_off" ? "The AI is switched off for your company — a platform administrator switches it on in Superadmin › AI. You can still add companies by hand." : r.error); return; }
     const have = new Set(accs.map((a) => (a.domain ?? "").toLowerCase()));
     const add = (r.accounts ?? []).filter((a) => a.domain && !have.has(a.domain.toLowerCase())).map((a) => ({ ...a, plan_id: plan.id, source: "web", status: "target" }));
     if (add.length) { const { error } = await supabase.from("mk_prospect_accounts").insert(add); if (error) setErr(error.message); }
@@ -345,6 +373,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     country: { key: "country", label: "Country", group: "", type: "select", get: (r) => r.country ?? null, options: () => uq(base.map((r) => r.country)) },
     industry: { key: "industry", label: "Sector", group: "", type: "select", get: (r) => r.company_industry ?? null, options: () => uq(base.map((r) => r.company_industry)) },
     score: { key: "score", label: "Score", group: "", type: "number", get: (r) => r.score },
+    source: { key: "source", label: "Source", group: "", type: "select", get: (r) => SRC_BY[(r as any).source]?.name ?? (r as any).source ?? null, options: () => uq(base.map((r) => SRC_BY[(r as any).source]?.name ?? (r as any).source)) },
     tier: { key: "tier", label: "Tier", group: "", type: "select", get: (r) => r.tier, options: () => [{ value: "A", label: "A" }, { value: "B", label: "B" }, { value: "C", label: "C" }] },
     reasons: { key: "reasons", label: "Why", group: "", type: "multi", get: (r) => r.reasons ?? [], options: () => uq(base.flatMap((r) => r.reasons ?? [])) },
     email: { key: "email", label: "E-mail", group: "", type: "select", get: mailOf, options: () => uq(base.map(mailOf)) },
@@ -369,7 +398,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   );
 
   const STEPS: { k: Step; n: number; label: string; sub: string; done: boolean }[] = [
-    { k: "who", n: 1, label: "Who to find", sub: d.icp.titles.length ? `${d.icp.titles.length} roles · ${d.icp.countries.length} countries` : "roles, countries, size", done: d.icp.titles.length > 0 || d.icp.keywords.length > 0 },
+    { k: "who", n: 1, label: "Who to find", sub: d.icp.titles.length ? `${d.icp.titles.length} roles · ${d.icp.countries.length} countries · ${srcsOf(d).length} sources` : "roles, countries, size, sources", done: d.icp.titles.length > 0 || d.icp.keywords.length > 0 },
     { k: "companies", n: 2, label: "Companies", sub: targets.length ? `${fmtN(targets.length)} targets` : "optional", done: targets.length > 0 },
     { k: "spend", n: 3, label: "Credits and rhythm", sub: d.monthly_credits ? `${fmtN(d.monthly_credits)} a month` : "budget 0 · free", done: true },
     { k: "people", n: 4, label: "People", sub: counts.all ? `${fmtN(counts.all)} seen` : "not looked yet", done: (counts.all ?? 0) > 0 },
@@ -422,6 +451,33 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
 
       {step === "who" && (
         <section className="gp-card" key="who" style={stag(2)}>
+          <div className="gp-src">
+            <div className="gp-src-h"><b>Where Maya looks</b><em>Pick as many as you like — the same person is never added twice</em></div>
+            {(["people", "companies"] as const).map((kind) => (
+              <div key={kind} className="gp-src-g">
+                <small>{kind === "people" ? "People" : "Companies"}</small>
+                <div className="gp-src-row">
+                  {SOURCES.filter((x) => x.kind === kind).map((x) => {
+                    const on = srcsOf(d).includes(x.k);
+                    const ok = !x.key ? true : x.key === "lusha" ? conn?.lusha : (conn as any)?.[x.key]?.connected;
+                    const state = !x.key ? (x.k === "web" ? "AI" : "Free") : conn == null ? "…" : ok ? "Connected" : "Not connected";
+                    return (
+                      <button key={x.k} type="button" className={`gp-src-t ${on ? "is-on" : ""} ${x.key && conn && !ok ? "is-off" : ""}`} aria-pressed={on}
+                        onClick={() => set({ sources: on ? srcsOf(d).filter((y) => y !== x.k) : [...srcsOf(d), x.k] })}>
+                        <i className={`gp-src-logo is-${x.k}`}>{x.tag}</i>
+                        <span><b>{x.name}</b><em>{x.what}</em><small>{x.cost}</small></span>
+                        <u className={`gp-src-st ${ok ? "is-ok" : ""}`}>{state}</u>
+                        <s className="gp-src-ck">{on ? I.check : I.plus}</s>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            {srcsOf(d).some((k) => SRC_BY[k]?.key && conn && !(SRC_BY[k].key === "lusha" ? conn.lusha : (conn as any)[SRC_BY[k].key!]?.connected)) && (
+              <p className="gp-src-note">{I.warn}<span>Some chosen sources aren't connected yet — connect them in Settings › Integrations (an API key each). Until then Maya skips them.</span></p>
+            )}
+          </div>
           <div className="gp-grid">
             <div className="gp-f"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
             <div className="gp-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
@@ -450,6 +506,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                 <li key={a.id} className={a.status === "excluded" ? "is-out" : ""} title={a.why ?? undefined} style={stag(Math.min(k, 16))}>
                   <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(a.domain ?? "")}&sz=64`} alt="" loading="lazy" />
                   <span><b>{a.name}</b><em>{[a.domain, a.country].filter(Boolean).join(" · ")}</em></span>
+                  {SRC_BY[a.source] && <i className={`gp-src-logo is-sm is-${a.source}`} title={SRC_BY[a.source].name}>{SRC_BY[a.source].tag}</i>}
                   {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="gp-ico" aria-label="Where it was found">{I.link}</a>}
                   <button type="button" className="gp-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
                 </li>
@@ -509,14 +566,14 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
             <div className="mg-table gp-scroll" role="table" onScroll={(e) => { const el = e.currentTarget; if (el.scrollTop + el.clientHeight > el.scrollHeight - 300 && lim < shownAll.length) setLim((n) => n + SHOW); }}>
               <div className="mg-tr is-head" role="row">
                 <span><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.filter((r) => r.status === "found" || r.status === "revealed").map((r) => r.id)))} aria-label="Choose all" /></span>
-                {head("Person", ["name", "title", "seniority"])}{head("Company", ["company", "country", "industry"])}{head("Score", ["score", "tier"])}{head("Why", ["reasons"], "mg-why")}{head("E-mail", ["email", "found"], "mg-mail")}
+                {head("Person", ["name", "title", "seniority"])}{head("Company", ["company", "country", "industry"])}{head("Score", ["score", "tier", "source"])}{head("Why", ["reasons"], "mg-why")}{head("E-mail", ["email", "found"], "mg-mail")}
               </div>
               {rows.map((r, k) => (
                 <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(k, 14))}>
                   <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
                   <span className="mg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
                   <span className="mg-co"><b>{r.company_name || r.company_domain || "—"}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span>
-                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b></span>
+                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b>{SRC_BY[(r as any).source] && <i className={`gp-src-logo is-xs is-${(r as any).source}`} title={SRC_BY[(r as any).source].name}>{SRC_BY[(r as any).source].tag}</i>}</span>
                   <span className="mg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
                   <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
                 </div>

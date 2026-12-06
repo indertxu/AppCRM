@@ -11,8 +11,10 @@ export interface Icp { titles: string[]; countries: string[]; sizes: string[]; k
 export interface Plan {
   id: string; name: string; status: "draft" | "active" | "paused"; icp: Icp; monthly_credits: number; reveal_tiers: string[]; per_run: number;
   cadence: "manual" | "daily" | "weekly"; list_id: string | null; next_run_at: string | null; last_run_at: string | null; last_error: string | null; created_at: string;
+  /** where the search looks (SQL 187): lusha · apollo · hunter (people) · web · wikidata · gleif (companies) */
+  sources: string[];
 }
-export interface Account { id: string; plan_id: string; name: string; domain: string | null; country: string | null; city: string | null; sector: string | null; size: string | null; why: string | null; source: "web" | "manual" | "lusha"; source_url: string | null; fit: number | null; verified: boolean; status: "target" | "excluded"; created_at: string }
+export interface Account { id: string; plan_id: string; name: string; domain: string | null; country: string | null; city: string | null; sector: string | null; size: string | null; why: string | null; source: "web" | "manual" | "lusha" | "apollo" | "hunter" | "gleif" | "wikidata"; source_url: string | null; fit: number | null; verified: boolean; status: "target" | "excluded"; created_at: string }
 export interface Prospect {
   id: string; plan_id: string | null; source_id: string; first_name: string | null; last_name: string | null; title: string | null; seniority: string | null;
   country: string | null; city: string | null; linkedin: string | null; company_name: string | null; company_domain: string | null; company_industry: string | null;
@@ -60,6 +62,12 @@ async function fn<T>(name: string, body: object): Promise<T & { error?: string; 
   } catch { /* not JSON */ }
   return { error: String((error as any)?.message ?? error) } as any;
 }
+/** BASE (SQL 187): the other sources' keys and the free company sources (all in the "lusha" function) */
+export type SrcState = { lusha: boolean; apollo: { connected: boolean; credits?: { total: number; used: number; remaining: number } | null; error?: string | null }; hunter: { connected: boolean; credits?: { total: number; used: number; remaining: number } | null; error?: string | null } };
+export const srcStatus = (credits = false) => fn<Partial<SrcState>>("lusha", { action: "src_status", credits });
+export const srcConnect = (provider: "apollo" | "hunter", apiKey: string) => fn<{ ok?: boolean; credits?: { total: number; used: number; remaining: number } | null }>("lusha", { action: "src_connect", provider, apiKey });
+export const srcDisconnect = (provider: "apollo" | "hunter") => fn<{ ok?: boolean }>("lusha", { action: "src_disconnect", provider });
+export const prospectCompanies = (planId: string) => fn<{ added?: number; by?: Record<string, number>; errors?: string[] }>("lusha", { action: "prospect_companies", planId });
 export const prospectRun = (planId: string, findOnly: boolean) => fn<{ run?: Run | null }>("lusha", { action: "prospect_run", planId, findOnly });
 export const prospectReveal = (planId: string, ids: string[]) => fn<{ revealed?: number; imported?: number; credits?: number }>("lusha", { action: "prospect_reveal", planId, ids });
 export const prospectWeb = (icp: Icp, exclude: string[], company: string) =>

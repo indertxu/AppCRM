@@ -26,6 +26,7 @@ import {
   type ConnectedAccount, type ConnectedAsset, type OutlookFacts, type Provider, type Service, type WhatsAppMessage,
 } from "../../api/connectedAccounts";
 import { BRANDS } from "./brandIcons";
+import { srcConnect, srcDisconnect, srcStatus, type SrcState } from "../growth/campaigns/agent/grow";
 import { LUSHA_LOGOS, lushaConnect, lushaDisconnect, lushaStatus, type LushaStatus } from "../../../components/api/lusha";
 import "./Integrations.css";
 import "./IntegrationsModern.css";
@@ -87,6 +88,11 @@ const LIVE: AppDef[] = [
 // Lusha (as Enterprise, SQL 170 + edge function "lusha"): one API key for the whole company — Find people, Enrich, Import from Lusha use it
 LIVE.push({ k: "lusha", name: "Lusha", what: "Find people and fill contacts and companies: e-mails, phones, job titles, company data", logo: { color: "#5b2be0", letters: "Lu", img: LUSHA_LOGOS }, live: { provider: "lusha", service: "lusha" },
   brings: ["Maya's Find people: new people to write to, scored, credits only for the best", "A person's work e-mails, mobile and direct phones", "Their job title, LinkedIn and location", "A company's website, LinkedIn, location, size and industry", "One key for the whole company"] });
+// Apollo and Hunter (SQL 187, same edge function "lusha"): more places Maya's Find people looks — one key each for the whole company
+LIVE.push({ k: "apollo", name: "Apollo", what: "Find people by role, country and company size — a second people source for Maya", logo: { color: "#f5a400", letters: "Ap" }, live: { provider: "apollo", service: "apollo" },
+  brings: ["Maya's Find people also looks in Apollo's database", "Free to look; revealing an e-mail uses Apollo credits", "The same person is never added twice", "One key for the whole company"] });
+LIVE.push({ k: "hunter", name: "Hunter", what: "E-mails of the people at your target companies, and companies that fit", logo: { color: "#e8501a", letters: "Hu" }, live: { provider: "hunter", service: "hunter" },
+  brings: ["The e-mails of the people working at the companies Maya found", "New companies that fit (Hunter Discover, free)", "1 Hunter credit per company searched — 50 a month on the free plan", "One key for the whole company"] });
 const SOON: AppDef[] = [
   { k: "messenger", name: "Messenger", what: "Facebook and Instagram DMs in one inbox", logo: { k: "messenger", color: "#0866ff" }, brings: ["Every DM in one inbox", "Replies kept on the client"] },
   { k: "linkedin-ads", name: "LinkedIn Ads", what: "Campaigns and lead-gen forms", logo: { k: "linkedin", color: "#0a66c2" }, brings: ["LinkedIn Ads campaigns and results", "Lead-gen forms into Orbit"] },
@@ -98,7 +104,7 @@ const SOON: AppDef[] = [
 ];
 const APP = Object.fromEntries([...LIVE, ...SOON].map((a) => [a.k, a])) as Record<string, AppDef>;
 const WANT_KEY = "next.base.integrations.want";
-const SVC: Record<Service, string> = { mail: "Mail", calendar: "Calendar", facebook: "Facebook", instagram: "Instagram", ads: "Ads", linkedin: "Profile posts", linkedin_pages: "Company pages", mailrelay: "E-mail marketing", whatsapp: "WhatsApp", gads: "Google Ads", analytics: "Analytics", lusha: "Lusha" };
+const SVC: Record<Service, string> = { mail: "Mail", calendar: "Calendar", facebook: "Facebook", instagram: "Instagram", ads: "Ads", linkedin: "Profile posts", linkedin_pages: "Company pages", mailrelay: "E-mail marketing", whatsapp: "WhatsApp", gads: "Google Ads", analytics: "Analytics", lusha: "Lusha", apollo: "Apollo", hunter: "Hunter" };
 /** Which apps of the list an account shows under. */
 const appsOf = (a: ConnectedAccount): string[] =>
   a.provider === "google" ? a.services.map((s) => (s === "mail" ? "gmail" : s === "calendar" ? "gcal" : s === "gads" ? "gads" : s === "analytics" ? "ga" : "")).filter(Boolean)
@@ -106,6 +112,8 @@ const appsOf = (a: ConnectedAccount): string[] =>
   : a.provider === "linkedin" ? ["linkedin"]
   : a.provider === "mailrelay" ? ["mailrelay"]
   : a.provider === "lusha" ? ["lusha"]
+  : a.provider === "apollo" ? ["apollo"]
+  : a.provider === "hunter" ? ["hunter"]
   : ["outlook"];
 /** What one sign-in asks for, per app. */
 const servicesFor = (k: string): Service[] =>
@@ -180,7 +188,12 @@ export default function Integrations({ onBack, outlook }: { onBack: () => void; 
   /** Lusha is one key for the whole company — connected by anyone in it */
   const [lushaOn, setLushaOn] = useState(false);
   useEffect(() => { void lushaStatus(true).then((s) => setLushaOn(!!s.connected)); }, [accounts]);
-  const mine = LIVE.filter((a) => rowsOf(a.k).length > 0 || (a.k === "lusha" && lushaOn));
+  /** Apollo and Hunter: one key each for the whole company, like Lusha */
+  const [srcOn, setSrcOn] = useState<{ apollo: boolean; hunter: boolean }>({ apollo: false, hunter: false });
+  const readSrc = useCallback(async () => { const s = await srcStatus(); setSrcOn({ apollo: !!s.apollo?.connected, hunter: !!s.hunter?.connected }); }, []);
+  useEffect(() => { void readSrc(); }, [accounts, readSrc]);
+  const keyOn = (k: string) => (k === "lusha" && lushaOn) || ((k === "apollo" || k === "hunter") && srcOn[k]);
+  const mine = LIVE.filter((a) => rowsOf(a.k).length > 0 || keyOn(a.k));
 
   /* ---- a newly connected app's logo flies into the Connected list ---- */
   const fly = useRef<{ app: string; rect: DOMRect } | null>(null);
@@ -346,6 +359,7 @@ export default function Integrations({ onBack, outlook }: { onBack: () => void; 
   };
 
   function liveDetail(a: AppDef) {
+    if (a.k === "apollo" || a.k === "hunter") return <SourceKeyPanel provider={a.k} onChanged={async (msg) => { await reload(); await readSrc(); if (msg) setToast(msg); }} />;
     if (a.k === "lusha") return <LushaPanel onChanged={async (msg) => { await reload(); setLushaOn((await lushaStatus(true)).connected); if (msg) setToast(msg); }} />;
     const rs = rowsOf(a.k);
     const ready = a.k === "outlook" || providerReady(a.live!.provider);
@@ -456,10 +470,10 @@ export default function Integrations({ onBack, outlook }: { onBack: () => void; 
 
       <div className={`ig-cols ${squeezed ? "is-squeezed" : ""}`}>
         <section className="ig-col" ref={mineRef}>
-          <header className="ig-col-h"><h2>Connected</h2><span className="ig-n">{rows.length + (lushaOn && !rowsOf("lusha").length ? 1 : 0)}</span></header>
+          <header className="ig-col-h"><h2>Connected</h2><span className="ig-n">{rows.length + (["lusha", "apollo", "hunter"] as const).filter((k) => keyOn(k) && !rowsOf(k).length).length}</span></header>
           {loading ? <div className="ig-skel"><i /><i /></div> : mine.length === 0 ? (
             <div className="ig-empty"><span className="ig-empty-art" aria-hidden="true"><i /><i /><i /></span><b>Nothing connected yet</b><small>Pick an app in Available.</small></div>
-          ) : list("mine", mine, (a) => { if (a.k === "lusha") return "Connected for the whole company"; const n = rowsOf(a.k).length; return `${n} account${n === 1 ? "" : "s"}`; })}
+          ) : list("mine", mine, (a) => { if (a.k === "lusha" || a.k === "apollo" || a.k === "hunter") return "Connected for the whole company"; const n = rowsOf(a.k).length; return `${n} account${n === 1 ? "" : "s"}`; })}
         </section>
         {detail("mine")}
 
@@ -741,6 +755,117 @@ function LushaPanel({ onChanged }: { onChanged: (toast?: string) => Promise<void
             <li><b>Paste it here</b><span>Press <i>Connect Lusha</i>: it's checked with Lusha and your credits show above.</span></li>
           </ol>
           <p className="ig-guide-note">The API needs a Lusha plan with API access (V3). Looking for people is free; every e-mail or phone revealed uses credits.</p>
+        </div>
+      </Fold>
+    </>
+  );
+}
+
+/* ---------- Apollo and Hunter: one API key each for the whole company (edge function "lusha", SQL 187) ---------- */
+const SRC_GUIDE = {
+  apollo: {
+    name: "Apollo",
+    steps: [
+      ["Open Apollo", "Sign in at app.apollo.io with an admin of your Apollo account."],
+      ["Go to the API keys", "Settings → Integrations → API → API keys. Create a key and allow it the people search and enrichment endpoints (or make it a master key)."],
+      ["Paste it here", "Press Connect Apollo: the key is checked with Apollo."],
+    ],
+    note: "Apollo's people search through the API needs an Apollo plan with API access. Looking is free; every e-mail revealed uses Apollo credits.",
+    uses: "Marketing › Maya › Find people also looks in Apollo when a search picks it (free to look, Apollo credits per e-mail revealed).",
+  },
+  hunter: {
+    name: "Hunter",
+    steps: [
+      ["Open Hunter", "Sign in at hunter.io."],
+      ["Go to the API keys", "Your account menu → API (or hunter.io/api-keys). Copy the key."],
+      ["Paste it here", "Press Connect Hunter: the key is checked and your credits show above."],
+    ],
+    note: "Hunter's free plan has 50 credits a month. Each company Maya searches uses 1 credit and brings up to 10 e-mails; finding new companies (Discover) is free.",
+    uses: "Marketing › Maya › Find people uses it, when a search picks it, to find the e-mails of the people at your target companies.",
+  },
+} as const;
+
+function SourceKeyPanel({ provider, onChanged }: { provider: "apollo" | "hunter"; onChanged: (toast?: string) => Promise<void> | void }) {
+  const G = SRC_GUIDE[provider];
+  const [st, setSt] = useState<SrcState["apollo"] | null>(null);
+  const [key, setKey] = useState("");
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState<"" | "connect" | "off">("");
+  const [err, setErr] = useState<string | null>(null);
+  const [replace, setReplace] = useState(false);
+  const [sure, setSure] = useState(false);
+  const read = useCallback(async () => { const s = await srcStatus(true); setSt(s[provider] ?? { connected: false }); }, [provider]);
+  useEffect(() => { setSt(null); void read(); }, [read]);
+  const ok = key.trim().length >= 16 && !/\s/.test(key.trim());
+  const connect = async (e: FormEvent) => {
+    e.preventDefault(); if (!ok || busy) return;
+    setBusy("connect"); setErr(null);
+    const r = await srcConnect(provider, key.trim());
+    setBusy("");
+    if (r.error) { setErr(r.error); return; }
+    setKey(""); setReplace(false); await read();
+    const c = (r as { credits?: { remaining: number } | null }).credits;
+    await onChanged(c ? `${G.name} connected · ${c.remaining.toLocaleString("en-GB")} credits left` : `${G.name} connected`);
+  };
+  const off = async () => {
+    if (!sure) { setSure(true); window.setTimeout(() => setSure(false), 3500); return; }
+    setBusy("off"); setErr(null);
+    const r = await srcDisconnect(provider);
+    setBusy(""); setSure(false);
+    if (r.error) { setErr(r.error); return; }
+    await read(); await onChanged(`${G.name} disconnected`);
+  };
+  const c = st?.credits;
+  const form = (
+    <form className="ig-key" onSubmit={connect}>
+      <label className="ig-fld">
+        <span>API key</span>
+        <span className="ig-fld-in">
+          <input type={show ? "text" : "password"} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste the key" autoComplete="new-password" spellCheck={false} autoFocus={replace} />
+          <button type="button" className="ig-fld-eye" onClick={() => setShow((v) => !v)}>{show ? "Hide" : "Show"}</button>
+        </span>
+      </label>
+      <p className="ig-key-note"><Lock />{`The key is checked with ${G.name} and kept on the server — it never comes back to this page. One key serves everyone in your company.`}</p>
+      <div className="ig-key-act">
+        <button type="submit" className="ig-brand-btn" disabled={!ok || !!busy}>{busy === "connect" ? <span className="ig-spin" /> : <Plus />}{busy === "connect" ? "Checking the key…" : replace ? "Use this key" : `Connect ${G.name}`}</button>
+        {replace && <button type="button" className="ig-mini" onClick={() => { setReplace(false); setKey(""); setErr(null); }}>Cancel</button>}
+      </div>
+    </form>
+  );
+  return (
+    <>
+      <div className="ig-det-sec">
+        {!st ? <div className="ig-skel"><i /></div> : st.connected ? (
+          <div className="ig-lu">
+            <div className="ig-lu-h">
+              <span className={`ig-dot ${st.error ? "is-err" : ""}`} />
+              <b>Connected for the whole company</b>
+            </div>
+            {c ? (
+              <div className="ig-lu-cred">
+                <span><b>{c.remaining.toLocaleString("en-GB")}</b><small>credits left</small></span>
+                <i><em style={{ width: `${c.total > 0 ? Math.min(100, (c.used / c.total) * 100) : 0}%` }} /></i>
+                <small>{`${c.used.toLocaleString("en-GB")} of ${c.total.toLocaleString("en-GB")} used this month`}</small>
+              </div>
+            ) : st.error ? <p className="ig-det-err">{st.error}</p> : null}
+            <p className="ig-det-p">{G.uses}</p>
+            {!replace && (
+              <div className="ig-lu-act">
+                <button type="button" className="ig-mini" onClick={() => void read()}><Refresh />Check now</button>
+                <button type="button" className="ig-mini" onClick={() => setReplace(true)}>Use another key</button>
+                <button type="button" className={`ig-mini ${sure ? "is-danger" : ""}`} disabled={busy === "off"} onClick={() => void off()}>{busy === "off" ? <span className="ig-spin is-dark" /> : null}{sure ? "Sure? Disconnect" : "Disconnect"}</button>
+              </div>
+            )}
+            {replace && form}
+          </div>
+        ) : form}
+        {err && <p className="ig-det-err">{err}</p>}
+      </div>
+      <Fold key={st ? (st.connected ? "on" : "off") : "wait"} title="Where to find the API key" sub="1 min" open={!!st && !st.connected}>
+        <div className="ig-det-sec ig-guide">
+          <h4>{`Your ${G.name} API key · 1 minute`}</h4>
+          <ol>{G.steps.map(([b, t]) => <li key={b}><b>{b}</b><span>{t}</span></li>)}</ol>
+          <p className="ig-guide-note">{G.note}</p>
         </div>
       </Fold>
     </>
