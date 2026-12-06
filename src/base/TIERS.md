@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 23:40 · Base · Settings › Your account: two columns that scroll on their own, About as tiles that grow, billing in one line when empty
+- files: src/base/pages/settings/AccountSettings.tsx (`GrowArea`, `is-split`, `ya-bill`), AccountSettings.css; i18n en/es.
+- The boss's page is split: you on the left, the company on the right; the page is one screen high and each column scrolls on its own; no scroll bars anywhere on the page (scrolling still works). Under 1,150 px it's one column and the page scrolls as before.
+- About your company: each field is a soft tile with its icon (pine once filled or while typing, a tick when filled), the text boxes grow with what's written and can't be dragged; the website is one slim tile with an open-link button; the counter is five little bars; Save shows only when something changed ("Saved" after).
+- Billed as / Billing history with nothing in them: one slim line each ("None yet — …"), side by side; they go back to full cards as soon as there's something.
+- **PORT?** Not pushed.
+
 ### 2026-12-06 23:15 · Base · SQL 189 applied in Supabase (company_about)
 - **DB**: `company_about` created with RLS on and its 3 policies (read: the company + superadmin; insert/update: the boss). Settings › Your account › About your company now saves. The two earlier entries that say "NOT applied" are superseded by this one.
 

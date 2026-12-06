@@ -419,3 +419,58 @@
 .ya-empty { padding: 12px 16px; border-radius: 16px; background: repeating-linear-gradient(135deg, #f7faf8 0 10px, #f2f6f4 10px 20px); box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); text-align: center; font-size: 12.5px; color: #62786e; }
 .ya-ent { border-radius: 18px; }
 @media (prefers-reduced-motion: reduce) { .ya-card, .ya-card:hover, .ya-plan-figs > div:hover, .ya-ico:hover { transform: none; } .ya-ai-fg { animation: none; } }
+
+/* =====================================================================
+   2026-12-06 · split page: you on the left, the company on the right; each column scrolls on its own, no bars anywhere
+   ===================================================================== */
+.ya, .ya * { scrollbar-width: none; }
+.ya ::-webkit-scrollbar, .ya::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.st.ya.is-split { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.st.ya.is-split > .ya-head { flex: none; }
+.st.ya.is-split > .ya-grid { flex: 1; min-height: 0; align-items: stretch; }
+/* room inside each column so the cards' shadows and lean aren't cut */
+.st.ya.is-split > .ya-grid > .ya-col { min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: -10px -18px 0; padding: 10px 18px 40px; }
+
+/* about your company: each field a soft tile with its icon; the box grows with the text */
+.ya-prog { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; background: #f4f8f6; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); }
+.ya-prog i { width: 14px; height: 6px; border-radius: 999px; background: #dfe7e3; transition: background 0.3s, box-shadow 0.3s; }
+.ya-prog i.is-on { background: linear-gradient(90deg, #12a374, #2fd39a); box-shadow: 0 0 6px rgba(18, 163, 116, 0.45); }
+.ya-prog b { margin-left: 4px; font-size: 11.5px; font-weight: 700; color: #3d5c4f; font-variant-numeric: tabular-nums; }
+.ya-saved { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; background: #e4f5ec; color: #0a6a4a; font-size: 12.5px; font-weight: 700; animation: ya-fade 0.3s; }
+.ya-saved svg { width: 14px; height: 14px; }
+.ya-about-f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ya-af { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px 10px; border-radius: 18px; cursor: text;
+  background: linear-gradient(180deg, #f7faf8, #f1f6f3); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(10, 111, 77, 0.07);
+  transition: background 0.25s, box-shadow 0.25s, transform 0.3s var(--ease); }
+.ya-af:hover { background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.12), 0 10px 18px -14px rgba(7, 37, 25, 0.35); }
+.ya-af:focus-within { background: #fff; transform: translateY(-1px); box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.1), 0 14px 24px -16px rgba(7, 37, 25, 0.4); }
+.ya-af.is-web { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; }
+.ya-af-h { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 650; color: #3d5c4f; white-space: nowrap; }
+.ya-af-h > i { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 8px; color: #0a6f4d; background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.12), 0 2px 4px rgba(7, 37, 25, 0.06); transition: background 0.25s, color 0.25s; }
+.ya-af-h > i svg { width: 13px; height: 13px; }
+.ya-af.is-done .ya-af-h > i, .ya-af:focus-within .ya-af-h > i { color: #d8f34e; background: var(--pine); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 8px -4px rgba(4, 32, 22, 0.6); }
+.ya-af-h > u { display: grid; place-items: center; margin-left: auto; width: 18px; height: 18px; border-radius: 50%; background: #e4f5ec; color: #0a6a4a; text-decoration: none; }
+.ya-af-h > u svg { width: 11px; height: 11px; }
+.ya-af textarea { display: block; width: 100%; min-height: 42px; padding: 0 2px; border: 0; background: none; box-shadow: none; resize: none; overflow: hidden;
+  color: #0b241a; font: 500 13.5px/1.5 "Inter", sans-serif; outline: none; }
+.ya-af textarea:focus, .ya-af textarea:hover { background: none; box-shadow: none; }
+.ya-af textarea::placeholder, .ya-af-web input::placeholder { color: #a3b1aa; }
+.ya-af-web { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.ya-af-web input { flex: 1; min-width: 0; height: 32px; padding: 0 2px; border: 0; background: none; color: #0b241a; font: 600 14px "Inter", sans-serif; outline: none; }
+.ya-af-web a { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: #fff; color: #0a6f4d; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14), 0 2px 4px rgba(7, 37, 25, 0.06); transition: background 0.2s, transform 0.2s; }
+.ya-af-web a:hover { background: #f4fadf; transform: translateY(-1px); }
+.ya-af-web a svg { width: 13px; height: 13px; }
+@media (max-width: 760px) { .ya-about-f { grid-template-columns: minmax(0, 1fr); } }
+
+/* billing: with nothing in them, the two cards are one slim line each, side by side */
+.ya-bill { display: flex; flex-direction: column; gap: 16px; }
+.ya-bill.is-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ya-bill.is-pair .ya-card { padding: 14px 16px; }
+.ya-bill.is-pair .ya-card-h { margin-bottom: 0; align-items: flex-start; }
+.ya-bill.is-pair .ya-card-h small { color: #7d978b; }
+@media (max-width: 1300px) { .ya-bill.is-pair { grid-template-columns: minmax(0, 1fr); } }
+/* narrow screens: one column, the page scrolls as usual */
+@media (max-width: 1150px) {
+  .st.ya.is-split { height: auto; min-height: 100vh; overflow: visible; padding-bottom: 32px; }
+  .st.ya.is-split > .ya-grid > .ya-col { overflow: visible; margin: 0; padding: 0; }
+}

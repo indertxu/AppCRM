@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type TextareaHTMLAttributes } from "react";
 import { supabase } from "../../../components/api/supabase";
 import { passwordProblem, PASSWORD_HINT } from "../../../components/login/LoginPage";
 import { levelName } from "../../framework/pageAccess";
@@ -53,6 +53,10 @@ const I = {
   spark: svg("M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"),
   globe: svg("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M3 12h18", "M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"),
   ext: svg("M14 4h6v6", "M20 4l-9 9", "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"),
+  target: svg("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9z", "M12 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z"),
+  flag: svg("M5 21V4", "M5 4h11l-2 4 2 4H5"),
+  people: svg("M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20", "M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M20 20v-1.5a3.5 3.5 0 0 0-2.6-3.4", "M15.5 4.6a3.5 3.5 0 0 1 0 6.8"),
+  check: svg("M5 12.5l4.5 4.5L19 7.5"),
   camera: svg("M4 8h3l2-3h6l2 3h3v11H4z", "M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"),
 };
 
@@ -134,7 +138,7 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
   const name = me ? [me.first_name, me.last_name].filter(Boolean).join(" ") || me.email || "" : "";
 
   return (
-    <div className="st ya" onMouseMove={lean}>
+    <div className={`st ya ${part === "you" && isManager && me?.tenant_id ? "is-split" : ""}`} onMouseMove={lean}>
       <header className="ya-head">
         <button type="button" className="ya-back" onClick={onBack} aria-label="Back to Settings">{I.back}</button>
         {part === "company"
@@ -236,11 +240,17 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
  *  who you sell to. Everyone in the company reads it — Maya uses it to fill in fields; the boss writes it. */
 type AboutRow = { website: string; about: string; mission: string; goal: string; customers: string };
 const ABOUT0: AboutRow = { website: "", about: "", mission: "", goal: "", customers: "" };
-const ABOUT_F: { k: Exclude<keyof AboutRow, "website">; label: string; hint: string; rows: number }[] = [
-  { k: "about", label: "What you do", hint: "e.g. We help mid-sized companies close their books and report every month, with our own software and a team of accountants.", rows: 2 },
-  { k: "customers", label: "Who you sell to", hint: "Sectors, size, roles, countries — e.g. CFOs of groups with 50–500 people in Spain.", rows: 2 },
-  { k: "mission", label: "Your mission", hint: "Why you exist — in a sentence or two.", rows: 2 },
-  { k: "goal", label: "Your goal", hint: "Where you want to be, e.g. 200 customers in Spain and Portugal by 2028.", rows: 2 },
+/** a text box that grows with what's written (no handle to drag) */
+function GrowArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => { const el = ref.current; if (!el) return; el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; }, [props.value]);
+  return <textarea ref={ref} rows={1} {...props} />;
+}
+const ABOUT_F: { k: Exclude<keyof AboutRow, "website">; label: string; hint: string; rows: number; icon: keyof typeof I }[] = [
+  { k: "about", label: "What you do", hint: "e.g. We help mid-sized companies close their books and report every month, with our own software and a team of accountants.", rows: 2, icon: "building" },
+  { k: "customers", label: "Who you sell to", hint: "Sectors, size, roles, countries — e.g. CFOs of groups with 50–500 people in Spain.", rows: 2, icon: "people" },
+  { k: "mission", label: "Your mission", hint: "Why you exist — in a sentence or two.", rows: 2, icon: "flag" },
+  { k: "goal", label: "Your goal", hint: "Where you want to be, e.g. 200 customers in Spain and Portugal by 2028.", rows: 2, icon: "target" },
 ];
 function About({ tenantId }: { tenantId: string }) {
   const [row, setRow] = useState<AboutRow | null>(null);
@@ -272,23 +282,26 @@ function About({ tenantId }: { tenantId: string }) {
   return (
     <section className="ya-card ya-about">
       <div className="ya-card-h">
-        <span className="ya-ico is-pine">{I.spark}</span>
-        <div><b>About your company</b><small>In your own words. Maya reads it to fill in searches, e-mails and forms for you.</small></div>
-        <span className="ya-about-n" title="Filled in">{`${filled} / 5`}</span>
-        <button type="button" className="ya-btn is-go is-sm2" disabled={!dirty || state === "busy" || missing} onClick={() => void save()}>{state === "busy" ? "Saving…" : state === "ok" ? "Saved" : "Save"}</button>
+        <span className="ya-ico">{I.spark}</span>
+        <div><b>About your company</b><small>In your own words — Maya reads it to fill in searches, e-mails and forms.</small></div>
+        <span className="ya-prog" title={`${filled} of 5 filled in`}>{[0, 1, 2, 3, 4].map((k) => <i key={k} className={k < filled ? "is-on" : ""} />)}<b>{`${filled}/5`}</b></span>
+        {dirty ? <button type="button" className="ya-btn is-go is-sm2" disabled={state === "busy" || missing} onClick={() => void save()}>{state === "busy" ? "Saving…" : "Save"}</button>
+          : state === "ok" ? <span className="ya-saved">{I.check}Saved</span> : null}
       </div>
       {missing && <p className="ya-note">This box isn't switched on yet: run <code>sql/189_base_company_about.sql</code> in Supabase.</p>}
       {!row ? <div className="ya-skel"><i /><i /></div> : (
         <div className="ya-about-f">
-          <label className="ya-about-web">
-            <span>Website</span>
-            <span className="ya-about-in">{I.globe}<input value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} placeholder="yourcompany.com" inputMode="url" autoComplete="url" disabled={missing} />
-              {f.website.trim() && <a href={/^https?:\/\//i.test(f.website.trim()) ? f.website.trim() : `https://${f.website.trim()}`} target="_blank" rel="noreferrer" aria-label="Open the website">{I.ext}</a>}</span>
+          <label className={`ya-af is-web ${f.website.trim() ? "is-done" : ""}`}>
+            <span className="ya-af-h"><i>{I.globe}</i>Website</span>
+            <span className="ya-af-web">
+              <input value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} placeholder="yourcompany.com" inputMode="url" autoComplete="url" disabled={missing} />
+              {f.website.trim() && <a href={/^https?:\/\//i.test(f.website.trim()) ? f.website.trim() : `https://${f.website.trim()}`} target="_blank" rel="noreferrer" aria-label="Open the website">{I.ext}</a>}
+            </span>
           </label>
           {ABOUT_F.map((x) => (
-            <label key={x.k}>
-              <span>{x.label}</span>
-              <textarea rows={x.rows} value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} />
+            <label key={x.k} className={`ya-af ${f[x.k].trim() ? "is-done" : ""}`}>
+              <span className="ya-af-h"><i>{I[x.icon]}</i>{x.label}{f[x.k].trim() && <u>{I.check}</u>}</span>
+              <GrowArea value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} />
             </label>
           ))}
         </div>
@@ -441,10 +454,11 @@ function Company({ tenantId }: { tenantId: string }) {
       {notReady && <p className="ya-note">Company billing isn't switched on yet: run <code>src/base/sql/137_tenant_billing.sql</code> in Supabase.</p>}
 
       {/* billed as */}
+      <div className={`ya-bill ${!edit && entities?.length === 0 && invoices?.length === 0 ? "is-pair" : ""}`}>
       <section className="ya-card" style={{ ["--a" as string]: "#3b82f6" }}>
         <div className="ya-card-h">
           <span className="ya-ico">{I.doc}</span>
-          <div><b>Billed as</b><small>The legal entities and tax IDs Next can invoice. The starred one is used unless you ask otherwise.</small></div>
+          <div><b>Billed as</b><small>{entities?.length === 0 && !edit ? "None yet — the company name and tax ID your invoices should carry." : "The legal entities and tax IDs Next can invoice. The starred one is used unless you ask otherwise."}</small></div>
           {!edit && !notReady && <button type="button" className="ya-btn is-sm" onClick={() => { setEdit({ ...EMPTY_ENTITY }); setErr(null); }}>{I.plus}Add</button>}
         </div>
 
@@ -475,7 +489,6 @@ function Company({ tenantId }: { tenantId: string }) {
 
         <div className="ya-ents">
           {entities === null && <div className="ya-skel"><i /><i /></div>}
-          {entities?.length === 0 && !edit && !notReady && <p className="ya-empty">No billing entity yet. Add the company name and tax ID your invoices should carry.</p>}
           {entities?.map((x) => (
             <div key={x.id} className={`ya-ent ${x.is_default ? "is-default" : ""} ${freshRefs.has(x.id) ? "is-new" : ""}`}>
               <button type="button" className="ya-star" aria-label={x.is_default ? "Default entity" : "Use by default"} title={x.is_default ? "Used by default" : "Use by default"} onClick={() => !x.is_default && void makeDefault(x.id)}>{I.star}</button>
@@ -500,9 +513,8 @@ function Company({ tenantId }: { tenantId: string }) {
 
       {/* history */}
       <section className="ya-card" style={{ ["--a" as string]: "#e0a13c" }}>
-        <div className="ya-card-h"><span className="ya-ico">{I.down}</span><div><b>Billing history</b><small>What Next has billed you for the CRM. Click an invoice for the detail.</small></div></div>
+        <div className="ya-card-h"><span className="ya-ico">{I.down}</span><div><b>Billing history</b><small>{invoices?.length === 0 ? "None yet — they appear here as soon as Next bills you." : "What Next has billed you for the CRM. Click an invoice for the detail."}</small></div></div>
         {invoices === null && <div className="ya-skel"><i /><i /><i /></div>}
-        {invoices?.length === 0 && <p className="ya-empty">No invoices yet. They appear here as soon as Next bills you.</p>}
         {!!invoices?.length && (
           <div className="ya-inv">
             <div className="ya-inv-h"><span>Date</span><span>Invoice</span><span>Billed to</span><span className="is-r">Users</span><span className="is-r">Total</span><span>Status</span></div>
@@ -552,6 +564,7 @@ function Company({ tenantId }: { tenantId: string }) {
           </div>
         )}
       </section>
+      </div>
 
       {/* every change, from both sides */}
       {events && events.length > 0 && (
