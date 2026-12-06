@@ -230,6 +230,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-06 22:10 · Base · Find people › all searches, list view: each search is its own raised row
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (Overview list), MkGrow.css; i18n en/es.
+- The list rows were loose text on one white card, hard to tell apart. Now the list is a soft green tray and every search is a white raised row (hover lifts it) with a coloured edge for its state (green on, orange paused, grey not on). The name carries "who to find" under it; seen / best / good / imported are four small tiles like the cards (best in lime); credits and last search have a small line under them (this month / never spends · N looked at). Header: Name · State · Sources · People found · Credits · Last search. Under 1,400 px sources and last search hide.
+- **PORT?** Not pushed.
+
 ### 2026-12-06 11:00 · Base · Find people: a new search opens on its set-up; "find companies that fit first" switch, companies then people in one go
 - files: sql/188_base_mk_prospect_find_companies.sql (**DB**, applied in Supabase), supabase/functions/lusha/index.ts (shared function), supabase/functions/ai-gateway/index.ts (**shared**: new server job), src/base/pages/growth/campaigns/agent/MkProspect.tsx, grow.ts, MkGrow.css; i18n en/es.
 - A search that has never run opens on step 1 (Who to find), not on the people list (blankIcp has default roles, so the old rule "has roles → list" sent new searches straight to the list).

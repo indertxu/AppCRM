@@ -219,25 +219,24 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
       {mode === "list" ? (
         <section className="gp-card gp-ovl" style={stag(1)}>
           <div className="gp-ovl-h">
-            <span>Name</span><span>State</span><span>Who to find</span><span>Sources</span>
-            <span className="is-n">Seen</span><span className="is-n">Best</span><span className="is-n">Good</span><span className="is-n">Imported</span>
-            <span>Credits</span><span>Last search</span><span />
+            <span>Name</span><span>State</span><span>Sources</span><span>People found</span><span>Credits</span><span>Last search</span><span />
           </div>
           {plans.map((p) => {
             const n = nums[p.id];
             const who = [...p.icp.titles.slice(0, 2), ...p.icp.countries.slice(0, 1)].join(" · ") + (p.icp.titles.length > 2 ? ` +${p.icp.titles.length - 2}` : "");
             return (
               <div key={p.id} role="button" tabIndex={0} className={`gp-ovl-r is-${p.status}`} onClick={open(p.id)} onKeyDown={open(p.id)}>
-                <span className="gp-ovl-name"><i className="gp-plan-ico">{I.people}</i><b>{p.name}</b></span>
+                <span className="gp-ovl-name"><i className="gp-plan-ico">{I.people}</i><span><b>{p.name}</b><em>{who || "Say who to find"}</em></span></span>
                 <span><span className="gp-state"><i />{stateOf(p)}</span></span>
-                <span className="gp-ovl-who">{who || "Say who to find"}</span>
-                <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <SrcLogo key={k} k={k} size="xs" />)}</span>
-                <span className="is-n">{n ? fmtN(n.all) : "—"}</span>
-                <span className="is-n is-a">{n ? fmtN(n.A) : "—"}</span>
-                <span className="is-n">{n ? fmtN(n.B) : "—"}</span>
-                <span className="is-n">{n ? fmtN(n.imported) : "—"}</span>
-                <span className="gp-ovl-m">{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)}` : "Never spends"}</span>
-                <span className="gp-ovl-m">{n?.last ? fmtAgo(n.last.started_at) : "Not run yet"}</span>
+                <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <SrcLogo key={k} k={k} size="sm" />)}</span>
+                <span className="gp-ovl-nums">
+                  <span><b>{n ? fmtN(n.all) : "—"}</b><small>Seen</small></span>
+                  <span className="is-a"><b>{n ? fmtN(n.A) : "—"}</b><small>Best</small></span>
+                  <span><b>{n ? fmtN(n.B) : "—"}</b><small>Good</small></span>
+                  <span><b>{n ? fmtN(n.imported) : "—"}</b><small>Imported</small></span>
+                </span>
+                <span className="gp-ovl-m"><b>{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)}` : "0"}</b><small>{p.monthly_credits ? "this month" : "never spends"}</small></span>
+                <span className="gp-ovl-m"><b>{n?.last ? fmtAgo(n.last.started_at) : "—"}</b><small>{n?.last ? `${fmtN(n.last.looked)} looked at` : "not run yet"}</small></span>
                 <span className="gp-ovl-act">{delBtn(p)}<s>{I.up}</s></span>
               </div>
             );
