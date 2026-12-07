@@ -883,3 +883,40 @@
 @media (max-width: 1350px) { .gp .mg-tr { grid-template-columns: 28px minmax(0, 1.3fr) minmax(0, 1.1fr) 104px minmax(0, 0.9fr); } }
 .gp .mg-tr .mg-co.is-logo { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; }
 .gp .mg-tr .mg-co.is-logo > span b, .gp .mg-tr .mg-co.is-logo > span em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* =====================================================================
+   2026-12-07 · the band without the state line, its buttons as icons; the switch in one slim line;
+   in the steps only the step's card scrolls (the companies: only the table), never the whole page
+   ===================================================================== */
+.gp-band:has(.gp-id.is-plan) { grid-template-columns: minmax(200px, 0.8fr) minmax(0, 3fr) auto; }
+.gp-band:has(.gp-id.is-plan) > .gp-id-act.is-side { flex-direction: row; align-items: center; gap: 8px; }
+.gp-icob { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border: 0; border-radius: 16px; cursor: pointer; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 18px -12px rgba(0, 0, 0, 0.6);
+  transition: transform 0.25s var(--g-ease), background 0.2s; }
+.gp-icob svg { width: 19px; height: 19px; }
+.gp-icob:hover:not(:disabled) { transform: translateY(-2px); background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08)); }
+.gp-icob.is-lime { color: #1c2400; background: linear-gradient(150deg, #efffa6 0%, var(--g-lm) 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 10px 20px -10px rgba(216, 243, 78, 0.7); }
+.gp-icob:disabled { cursor: default; opacity: 0.8; }
+.gp-band:has(.gp-id.is-plan) > .gp-id.is-plan { flex-direction: row; align-items: center; }
+
+/* the switch: one line */
+.gp-auto { gap: 12px; margin-bottom: 12px; padding: 8px 12px 8px 8px; border-radius: 16px; }
+.gp-auto-ico { width: 32px; height: 32px; border-radius: 10px; }
+.gp-auto-ico svg { width: 15px; height: 15px; }
+.gp-auto > span:not(.gp-plan-src) { flex-direction: row; align-items: baseline; gap: 10px; }
+.gp-auto b { flex: none; font-size: 13.5px; }
+.gp-auto em { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-auto .gp-sw { width: 40px; height: 22px; }
+.gp-auto .gp-sw u { width: 16px; height: 16px; }
+.gp-auto.is-on .gp-sw u { transform: translateX(18px); }
+.gp-co-top { margin-bottom: 0; }
+
+/* the page doesn't scroll in the steps: the step's card does (bar hidden), the companies' table scrolls on its own */
+.mg.gp.is-steps { overflow: hidden; padding-bottom: 18px; }
+.mg.gp.is-steps > .gp-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+.mg.gp.is-steps > .gp-card::-webkit-scrollbar { display: none; }
+.mg.gp.is-steps > .gp-card > * { flex: none; }
+.mg.gp.is-steps > .gp-card > .gp-foot { margin-top: auto; padding-top: 14px; }
+.mg.gp.is-steps > .gp-card:has(> .gp-cos) { overflow: hidden; }
+.mg.gp.is-steps > .gp-card > .gp-cos { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+.mg.gp.is-steps > .gp-card > .gp-cos > .gp-cos-b { flex: 1 1 auto; min-height: 0; max-height: none; }

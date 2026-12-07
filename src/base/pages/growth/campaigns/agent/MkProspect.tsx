@@ -20,7 +20,7 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
-import { aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
+import { aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -636,7 +636,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const nextBtn = (k: Step, label: string) => <button type="button" className="gp-go" onClick={() => setStep(k)}><span>{label}</span><i>{I.arrow}</i></button>;
 
   return (
-    <div className={`mkx-page mg gp ${step === "people" ? "is-list" : ""}`} onMouseMove={tilt}>
+    <div className={`mkx-page mg gp ${step === "people" ? "is-list" : "is-steps"}`} onMouseMove={tilt}>
       {w.bar && createPortal(tools, w.bar)}
       {err && <p className="mg-alert">{I.warn}<span>{err}</span><button type="button" onClick={() => setErr(null)} aria-label="Close">{I.x}</button></p>}
       {d.last_error && !err && !(credits && /lusha isn.t connected/i.test(d.last_error)) && <p className="mg-alert is-soft">{I.warn}<span>{`Last run: ${d.last_error}`}</span><button type="button" onClick={() => set({ last_error: null })} aria-label="Close">{I.x}</button></p>}
@@ -649,16 +649,14 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
             <button type="button" className="gp-back-b" onClick={() => void goBack()} aria-label="All searches" title="All searches">{I.back}</button>
             <input className="gp-name" value={d.name} onChange={(e) => set({ name: e.target.value })} onBlur={() => void saveName()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { esc.current = true; set({ name: plan.name }); (e.target as HTMLInputElement).blur(); } }} maxLength={80} aria-label="Search name" />
           </div>
-          <p className={`gp-meta ${d.status === "active" ? "is-on" : ""}`}>
-            <i />
-            <span>{d.status === "active" ? `${d.cadence === "daily" ? "Every day" : d.cadence === "weekly" ? "Every week" : "When you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}</span>
-            {lastRun && <span title={lastRun.error ?? undefined}>{lastRun.status === "running" ? "Running…" : lastRun.error ? `Last search ${fmtAgo(lastRun.started_at)} · failed` : `Last search ${fmtAgo(lastRun.started_at)} · ${fmtN(lastRun.looked)} seen · ${fmtN(lastRun.tier_a)} A`}</span>}
-          </p>
         </div>
         <div className="gp-id-act is-side">
-            <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "auto" ? <><span className="mg-spin is-sm" /><span>Finding companies…</span></> : busy === "find" ? <><span className="mg-spin is-sm" /><span>{d.find_companies !== false ? "Companies, then people…" : "Looking…"}</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
-            {step === "people" ? <button type="button" className="gp-go is-glass" onClick={() => setStep("who")}><span>Change who to find</span><i>{I.people}</i></button>
-              : <button type="button" className="gp-go is-glass" onClick={() => setStep("people")}><span>See the people</span><i>{I.people}</i></button>}
+          <button type="button" className="gp-icob is-lime" onClick={() => void find()} disabled={!!busy}
+            title={busy === "auto" ? "Finding companies…" : busy === "find" ? (d.find_companies !== false ? "Companies, then people…" : "Looking…") : "Find people now · free"}
+            aria-label="Find people now · free">{busy === "auto" || busy === "find" ? <span className="mg-spin is-sm" /> : I.search}</button>
+          {step === "people"
+            ? <button type="button" className="gp-icob" onClick={() => setStep("who")} title="Change who to find" aria-label="Change who to find">{I.people}</button>
+            : <button type="button" className="gp-icob" onClick={() => setStep("people")} title="See the people" aria-label="See the people">{I.rows}</button>}
         </div>
         <div className="gp-kpis">
           <Kpi i={1} label="Seen" v={counts.all ?? 0} sub={lastRun ? `${fmtN(lastRun.looked)} last run` : "no run yet"} />

@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 18:00 · Base · Find people: band without the state line, icon buttons; the switch in one line; only the list scrolls, never the page
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (band: `gp-meta` gone, `.gp-icob` buttons; root `is-steps`), MkGrow.css (end of file).
+- Band of a search: just ← name · the five numbers · two 46 px icon buttons (lime search = Find people now · free, with a spinner while it runs; people = Change who to find / rows = See the people), their words in the tooltip. The "Not on yet · Last search … · failed" line is gone (the user found it redundant).
+- Step 2's switch "Find companies that fit first" is one 48 px line (icon, title, text cut with …, logos, switch).
+- Scrolling: in the set-up steps the page no longer scrolls; the step's card fills the screen and scrolls inside (bar hidden), and in Companies only the table's rows scroll (switch, tools and the table's header stay). The people list already did this.
+- **PORT?** Not pushed.
+
 ### 2026-12-07 17:30 · Base · Find people: the band in one row, companies as a table with logos or initials, company logos in the people list
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (band actions to the right, `niceName`, `CoLogo`, `GENERIC`, companies table), MkGrow.css (end of file); i18n en/es.
 - Band of a search: one row — name + state · the five number tiles (as tall as their content: no more empty space under the numbers) · the two buttons stacked on the right ("Find people now", "Change who to find" / "See the people"). Under 1,350 px the tiles go to a second row.
