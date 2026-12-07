@@ -822,3 +822,64 @@
   .gp-crit-h .gp-crit-v { grid-column: 1 / -1; grid-row: 2; }
   .gp-crit-e { padding-left: 16px; }
 }
+
+/* =====================================================================
+   2026-12-07 · a search's band in ONE row (name · the five numbers · the two buttons), tiles as tall as their
+   content; the companies as a tidy table; the switch's logos in a line
+   ===================================================================== */
+.gp-band:has(.gp-id.is-plan) { grid-template-columns: minmax(220px, 0.9fr) minmax(0, 3fr) auto; grid-template-areas: "id kpis act"; align-items: center; gap: 14px; padding: 12px 14px 12px 16px; }
+.gp-band:has(.gp-id.is-plan) > .gp-id.is-plan { grid-area: id; justify-content: center; gap: 4px; }
+.gp-band:has(.gp-id.is-plan) > .gp-kpis { grid-area: kpis; align-items: stretch; }
+.gp-band:has(.gp-id.is-plan) > .gp-id-act.is-side { grid-area: act; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.gp-band:has(.gp-id.is-plan) > .gp-id-act.is-side .gp-go { height: 36px; justify-content: space-between; font-size: 12.5px; }
+.gp-band:has(.gp-id.is-plan) > .gp-id-act.is-side .gp-go > i { width: 26px; height: 26px; }
+.gp-band:has(.gp-id.is-plan) .gp-meta { flex-wrap: wrap; row-gap: 2px; }
+.gp-band:has(.gp-id.is-plan) .gp-kpi { min-height: 0; height: auto; justify-content: center; padding: 9px 13px; }
+.gp-band:has(.gp-id.is-plan) .gp-kpi > b { font-size: clamp(20px, 1.5vw, 24px); }
+.gp-band:has(.gp-id.is-plan) .gp-kpi-m { position: static; margin-top: 5px; }
+@media (max-width: 1350px) {
+  .gp-band:has(.gp-id.is-plan) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "id act" "kpis kpis"; }
+}
+
+/* step 2: the switch's source logos in a line, not a column */
+.gp-auto > .gp-plan-src { flex: none; flex-direction: row; gap: 4px; }
+
+/* step 2: the companies as a table — logo or initials, the whole name, country, sector, where found, why */
+.gp-cos { margin-top: 14px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.1); overflow: hidden; }
+.gp-cos-h, .gp-cos-r { display: grid; grid-template-columns: minmax(260px, 2.2fr) 70px minmax(120px, 1.1fr) 150px minmax(180px, 2fr) 74px; align-items: center; column-gap: 14px; padding: 0 12px 0 14px; }
+.gp-cos-h { height: 38px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--g-mute); background: #f7faf8; box-shadow: inset 0 -1px 0 rgba(10, 111, 77, 0.08); }
+.gp-cos-b { max-height: min(62vh, 640px); overflow-y: auto; scrollbar-width: none; }
+.gp-cos-b::-webkit-scrollbar { display: none; }
+.gp-cos-r { min-height: 54px; font-size: 13px; color: var(--g-ink2); transition: background 0.15s; }
+.gp-cos-r + .gp-cos-r { box-shadow: inset 0 1px 0 rgba(10, 111, 77, 0.06); }
+.gp-cos-r:hover { background: #f8fbf9; }
+.gp-cos-r.is-out { opacity: 0.45; }
+.gp-cos-r > span { min-width: 0; }
+.gp-cos-n { display: flex; align-items: center; gap: 12px; }
+.gp-cos-n > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gp-cos-n b { font-size: 13.5px; font-weight: 650; color: var(--g-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-cos-n a, .gp-cos-n em { font-size: 11.5px; font-style: normal; color: var(--g-mute); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-cos-n a:hover { color: #0a6f4d; text-decoration: underline; }
+.gp-cos-c { font-weight: 650; color: var(--g-ink); }
+.gp-cos-s, .gp-cos-w { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-cos-w { color: var(--g-mute); }
+.gp-cos-src { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--g-ink2); white-space: nowrap; }
+.gp-cos-src .gp-src-logo.is-xs { margin: 0; }
+.gp-cos-a { display: flex; justify-content: flex-end; gap: 4px; opacity: 0.35; transition: opacity 0.15s; }
+.gp-cos-r:hover .gp-cos-a { opacity: 1; }
+/* a company's logo, or its initials */
+.gp-colo { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; overflow: hidden; font-style: normal;
+  background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.1), 0 2px 4px rgba(7, 37, 25, 0.06); }
+.gp-colo img { width: 22px; height: 22px; object-fit: contain; }
+.gp-colo.is-ini { font-size: 12.5px; font-weight: 750; letter-spacing: 0.02em; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 8px -4px rgba(7, 37, 25, 0.45); }
+@media (max-width: 1200px) { .gp-cos-h > :nth-child(5), .gp-cos-r > :nth-child(5) { display: none; } .gp-cos-h, .gp-cos-r { grid-template-columns: minmax(220px, 2fr) 60px minmax(110px, 1fr) 140px 70px; } }
+/* people: the company with its logo; a score column wide enough for its title */
+.gp .mg-tr { grid-template-columns: 28px minmax(210px, 1.25fr) minmax(220px, 1.15fr) 118px minmax(0, 1.5fr) minmax(160px, 0.9fr); }
+.mg-co.is-logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mg-co.is-logo > span { min-width: 0; display: flex; flex-direction: column; }
+.mg-co.is-logo .gp-colo { width: 30px; height: 30px; border-radius: 9px; }
+.mg-co.is-logo .gp-colo img { width: 18px; height: 18px; }
+.mg-co.is-logo .gp-colo.is-ini { font-size: 11px; }
+@media (max-width: 1350px) { .gp .mg-tr { grid-template-columns: 28px minmax(0, 1.3fr) minmax(0, 1.1fr) 104px minmax(0, 0.9fr); } }
+.gp .mg-tr .mg-co.is-logo { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; }
+.gp .mg-tr .mg-co.is-logo > span b, .gp .mg-tr .mg-co.is-logo > span em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

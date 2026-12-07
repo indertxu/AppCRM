@@ -230,6 +230,14 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 17:30 · Base · Find people: the band in one row, companies as a table with logos or initials, company logos in the people list
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (band actions to the right, `niceName`, `CoLogo`, `GENERIC`, companies table), MkGrow.css (end of file); i18n en/es.
+- Band of a search: one row — name + state · the five number tiles (as tall as their content: no more empty space under the numbers) · the two buttons stacked on the right ("Find people now", "Change who to find" / "See the people"). Under 1,350 px the tiles go to a second row.
+- Step 2 Companies: a table instead of 7-column tiles that cut every name to "GRUPO …": logo · whole name (registers' capitals made readable: "GRUPO DE EMPRESAS AZVI SL" → "Grupo de Empresas Azvi SL") · website or "no website yet" · country · sector · where it was found (source logo + name) · why it fits · link / leave out (on hover). All rows, scrolling inside (no bar).
+- Logos: the website's icon; when there's no website (GLEIF gives none) or the site has no icon (Google's 16 px default is detected), the company's initials on a colour of its own, skipping words like Grupo / Empresarial / SL. The same logo now sits by the company in the people list; the Score column is wide enough for "Puntuación".
+- The switch's source logos are in a line again (they stacked in a column).
+- **PORT?** Not pushed.
+
 ### 2026-12-07 05:00 · Base · Find people › Who to find: a tidy list, one row per criterion
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`CRITS`, `crit`; `SizeDrop` removed), MkGrow.css (end of file); i18n en/es.
 - With real data (12 roles, 15 sector words, 8 competitors) the three-column grid grew to uneven heights with holes. Now one white list, one row per criterion, all the same height: Sources (the source chips) · Roles · Countries · Sector words · Competitors (one-line summary: the first few values, "+n", the count; a click opens the row in place with its chips field and a line of help — one open at a time) · Company size (the seven sizes as small toggles in the row). Maya's panel stays on top.

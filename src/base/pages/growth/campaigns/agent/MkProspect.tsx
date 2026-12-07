@@ -654,10 +654,11 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
             <span>{d.status === "active" ? `${d.cadence === "daily" ? "Every day" : d.cadence === "weekly" ? "Every week" : "When you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}</span>
             {lastRun && <span title={lastRun.error ?? undefined}>{lastRun.status === "running" ? "Running…" : lastRun.error ? `Last search ${fmtAgo(lastRun.started_at)} · failed` : `Last search ${fmtAgo(lastRun.started_at)} · ${fmtN(lastRun.looked)} seen · ${fmtN(lastRun.tier_a)} A`}</span>}
           </p>
-          <div className="gp-id-act">
+        </div>
+        <div className="gp-id-act is-side">
             <button type="button" className="gp-go is-lime" onClick={() => void find()} disabled={!!busy}>{busy === "auto" ? <><span className="mg-spin is-sm" /><span>Finding companies…</span></> : busy === "find" ? <><span className="mg-spin is-sm" /><span>{d.find_companies !== false ? "Companies, then people…" : "Looking…"}</span></> : <><span>Find people now · free</span><i>{I.search}</i></>}</button>
-            {step === "people" && <button type="button" className="gp-go is-glass" onClick={() => setStep("who")}><span>Change who to find</span><i>{I.people}</i></button>}
-          </div>
+            {step === "people" ? <button type="button" className="gp-go is-glass" onClick={() => setStep("who")}><span>Change who to find</span><i>{I.people}</i></button>
+              : <button type="button" className="gp-go is-glass" onClick={() => setStep("people")}><span>See the people</span><i>{I.people}</i></button>}
         </div>
         <div className="gp-kpis">
           <Kpi i={1} label="Seen" v={counts.all ?? 0} sub={lastRun ? `${fmtN(lastRun.looked)} last run` : "no run yet"} />
@@ -756,17 +757,26 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
             <span className="gp-count"><b>{fmtN(targets.length)}</b> targets · people there come first</span>
           </div>
           {accs.length ? (
-            <ul className="gp-accs">
-              {accs.slice(0, 60).map((a, k) => (
-                <li key={a.id} className={a.status === "excluded" ? "is-out" : ""} title={a.why ?? undefined} style={stag(Math.min(k, 16))}>
-                  <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(a.domain ?? "")}&sz=64`} alt="" loading="lazy" />
-                  <span><b>{a.name}</b><em>{[a.domain, a.country].filter(Boolean).join(" · ")}</em></span>
-                  {SRC_BY[a.source] && <SrcLogo k={a.source} size="sm" />}
-                  {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="gp-ico" aria-label="Where it was found">{I.link}</a>}
-                  <button type="button" className="gp-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
-                </li>
-              ))}
-            </ul>
+            <div className="gp-cos">
+              <div className="gp-cos-h"><span>Company</span><span>Country</span><span>Sector</span><span>Found in</span><span>Why it fits</span><span /></div>
+              <div className="gp-cos-b">
+                {accs.map((a) => (
+                  <div key={a.id} className={`gp-cos-r ${a.status === "excluded" ? "is-out" : ""}`}>
+                    <span className="gp-cos-n"><CoLogo name={a.name} domain={a.domain} />
+                      <span><b title={a.name}>{niceName(a.name)}</b>{a.domain ? <a href={`https://${a.domain}`} target="_blank" rel="noreferrer">{a.domain}</a> : <em>no website yet</em>}</span>
+                    </span>
+                    <span className="gp-cos-c">{a.country ?? "—"}</span>
+                    <span className="gp-cos-s" title={a.sector ?? undefined}>{a.sector ?? "—"}</span>
+                    <span>{SRC_BY[a.source] ? <span className="gp-cos-src"><SrcLogo k={a.source} size="xs" />{SRC_BY[a.source].name}</span> : "—"}</span>
+                    <span className="gp-cos-w" title={a.why ?? undefined}>{a.why ?? "—"}</span>
+                    <span className="gp-cos-a">
+                      {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="gp-ico" aria-label="Where it was found" title="Where it was found">{I.link}</a>}
+                      <button type="button" className="gp-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"} title={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : <p className="gp-empty">{I.building}<span>{d.find_companies !== false ? "No companies yet — Maya adds them on the first search. You can also look now or add one by its website." : "No companies yet — optional: without them Maya searches by roles and countries."}</span></p>}
           <footer className="gp-foot"><button type="button" className="gp-back" onClick={() => setStep("who")}>Back</button><span className="mg-grow" />{nextBtn("spend", "Next: credits")}</footer>
         </section>
@@ -827,7 +837,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                 <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(k, 14))}>
                   <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
                   <span className="mg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
-                  <span className="mg-co"><b>{r.company_name || r.company_domain || "—"}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span>
+                  <span className="mg-co is-logo"><CoLogo name={r.company_name || r.company_domain || "?"} domain={r.company_domain ?? null} /><span><b>{niceName(r.company_name || r.company_domain || "—")}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span></span>
                   <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b>{SRC_BY[(r as any).source] && <SrcLogo k={(r as any).source} size="xs" />}</span>
                   <span className="mg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
                   <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
@@ -849,6 +859,37 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
 }
 
 /** a number on the band: counts up, with an optional "of" and a thin meter */
+/** "GRUPO EMPRESARIAL SANTOS, S.L." → "Grupo Empresarial Santos, S.L." (registers write names in capitals) */
+const KEEP_UP = new Set(["SA", "S.A.", "SL", "S.L.", "SLU", "S.L.U.", "SAU", "S.A.U.", "AG", "AB", "AS", "A/S", "LTD", "SPA", "S.P.A.", "LDA", "GMBH", "BV", "NV", "SE", "SAS", "CB", "SC", "S.C.", "UK", "USA", "II", "III", "IV"]);
+const KEEP_LOW = new Set(["de", "del", "la", "las", "los", "y", "e", "da", "do", "dos", "das", "of", "and", "the", "en", "el"]);
+function niceName(n: string) {
+  const letters = n.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  if (!letters || letters !== letters.toUpperCase()) return n;
+  return n.split(/(\s+)/).map((w, i) => {
+    const bare = w.replace(/[,;]$/, "");
+    if (KEEP_UP.has(bare.toUpperCase())) return w.toUpperCase();
+    const lw = w.toLowerCase();
+    if (i > 0 && KEEP_LOW.has(lw)) return lw;
+    return lw.replace(/(^|[-'’(/])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
+  }).join("");
+}
+const GENERIC = new Set(["grupo", "group", "the", "empresarial", "empresas", "empresa", "holding", "corporacion", "corporación", "corporation", "inversiones", "inversor", "de", "del", "la", "las", "los", "y", "e", "da", "do", "of", "and", "sl", "sa", "slu", "sau", "s", "l", "a", "u", "ltd", "lda", "ag", "gmbh", "bv", "nv", "spa", "sas", "inc", "llc", "co", "cia", "compañia", "compañía"]);
+/** the company's own icon when its website has one; otherwise its initials on a colour of its own */
+function CoLogo({ name, domain }: { name: string; domain: string | null }) {
+  const [bad, setBad] = useState(!domain);
+  const words = niceName(name).replace(/[.,]/g, " ").split(/\s+/).filter((x) => /\p{L}/u.test(x) && !GENERIC.has(x.toLowerCase()));
+  const ini = (words.length >= 2 ? words[0][0] + words[1][0] : words[0]?.slice(0, 2) ?? name.slice(0, 2)).toUpperCase();
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const hue = [152, 168, 186, 200, 128, 96, 40, 20][h % 8];
+  if (bad) return <i className="gp-colo is-ini" style={{ background: `linear-gradient(145deg, hsl(${hue} 45% 42%), hsl(${hue} 55% 26%))` }}>{ini}</i>;
+  return (
+    <i className="gp-colo">
+      <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain ?? "")}&sz=64`} alt="" loading="lazy"
+        onLoad={(e) => { if ((e.target as HTMLImageElement).naturalWidth <= 16) setBad(true); }} onError={() => setBad(true)} />
+    </i>
+  );
+}
+
 function Kpi({ i, label, v, of, sub, lime }: { i: number; label: string; v: number; of?: number; sub: string; lime?: boolean }) {
   const [x, setX] = useState(0);
   useEffect(() => {
