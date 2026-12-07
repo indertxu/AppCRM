@@ -970,3 +970,7 @@
 .gp-sug.is-pop.is-sm { width: min(560px, 80vw); }
 .gp-cobar .gp-sugpop .gp-sug.is-pop { left: 0; right: auto; }
 .gp-sug.is-pop .gp-sug-h { align-items: flex-start; }
+
+/* people › score: company source + person source side by side */
+.gp-srcs { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; }
+.gp-srcs > * + * { margin-left: -3px; box-shadow: 0 0 0 1.5px var(--surface, #fff); border-radius: 50%; }

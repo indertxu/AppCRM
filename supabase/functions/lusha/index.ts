@@ -889,6 +889,23 @@ async function hunterPeople(plan: any, key: string, deadline: number, maxDomains
 }
 
 /** Companies from the free sources (Wikidata, GLEIF, Hunter Discover) → mk_prospect_accounts (targets). */
+/** websites for the search's GLEIF companies without one: their LEI (in source_url / why) → Wikidata P1278 → P856 */
+async function gleifSites(planId: string, deadline: number): Promise<number> {
+  const { data } = await admin.from("mk_prospect_accounts").select("id, why, source_url").eq("plan_id", planId).eq("source", "gleif").is("domain", null).limit(200);
+  const rows = ((data ?? []) as any[]).map((a) => ({ id: a.id, lei: (String(a.source_url ?? "").match(/[A-Z0-9]{20}/) ?? String(a.why ?? "").match(/[A-Z0-9]{20}/) ?? [null])[0] })).filter((a) => a.lei);
+  let n = 0;
+  for (let i = 0; i < rows.length && Date.now() < deadline - 15_000; i += 80) {
+    const part = rows.slice(i, i + 80);
+    const q = `SELECT ?lei ?website WHERE { VALUES ?lei { ${part.map((r) => `"${r.lei}"`).join(" ")} } ?item wdt:P1278 ?lei ; wdt:P856 ?website . }`;
+    const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, { headers: { Accept: "application/sparql-results+json", "User-Agent": "NextCRM-Prospecting/1.0 (https://nextcrm.app; marketing)" }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) break;
+    const site = new Map<string, string>();
+    for (const x of ((await res.json())?.results?.bindings ?? []) as any[]) { const d = domainOf(x.website?.value); if (d && !site.has(x.lei.value)) site.set(x.lei.value, d); }
+    for (const r of part) { const d = site.get(r.lei!); if (d) { await admin.from("mk_prospect_accounts").update({ domain: d, verified: true }).eq("id", r.id); n++; } }
+  }
+  return n;
+}
+
 async function prospectCompanies(plan: any, srcs: Set<string>, hunterKey: string | null, deadline: number, want = 40): Promise<{ added: number; by: Record<string, number>; errors: string[] }> {
   const icp = plan.icp ?? {};
   const isos = strs(icp.countries, 20).map(isoOf).filter(Boolean) as string[];
@@ -909,23 +926,30 @@ async function prospectCompanies(plan: any, srcs: Set<string>, hunterKey: string
   const sizeOk = (n: number | null) => n == null || !sizes.length || sizes.some((s) => n >= s.min && n <= s.max);
   if (srcs.has("wikidata") && Date.now() < deadline - 30_000) {
     try {
-      const cc = (isos.length ? isos : ["ES"]).map((c) => `"${c}"`).join(" ");
+      // light on purpose (the old one, with the label service and company types, timed out every time): companies of the
+      // countries with a website and a head count inside the sizes asked for; names in the country's language, else English
+      const cc = (isos.length ? isos : ["ES"]).slice(0, 6).map((c) => `"${c}"`).join(" ");
       const off = cursor.wikidata ?? 0;
-      const q = `SELECT DISTINCT ?item ?itemLabel ?website ?employees ?industryLabel ?cc ?cityLabel WHERE {
+      const lo = sizes.length ? Math.min(...sizes.map((s) => s.min)) : 50, hi = sizes.length ? Math.max(...sizes.map((s) => s.max)) : 10_000_000;
+      const q = `SELECT ?item ?name ?website ?employees ?cc ?indName WHERE {
   VALUES ?cc { ${cc} } ?country wdt:P297 ?cc .
-  ?item wdt:P17 ?country ; wdt:P856 ?website ; wdt:P31 ?type .
-  VALUES ?type { wd:Q4830453 wd:Q6881511 wd:Q891723 wd:Q783794 wd:Q219577 wd:Q1589009 wd:Q658255 }
-  OPTIONAL { ?item wdt:P1128 ?employees } OPTIONAL { ?item wdt:P452 ?industry } OPTIONAL { ?item wdt:P159 ?city }
-  FILTER NOT EXISTS { ?item wdt:P576 ?gone }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,es,pt,fr,de,it" }
-} LIMIT 600 OFFSET ${off}`;
-      const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, { headers: { Accept: "application/sparql-results+json", "User-Agent": "NextCRM-Prospecting/1.0 (https://nextcrm.app; marketing)" }, signal: AbortSignal.timeout(45_000) });
+  ?item wdt:P17 ?country ; wdt:P1128 ?employees ; wdt:P856 ?website .
+  FILTER(?employees >= ${lo} && ?employees <= ${hi})
+  ?item rdfs:label ?name . FILTER(LANG(?name) IN ("es", "pt", "en", "da", "fr", "de", "it"))
+  OPTIONAL { ?item wdt:P452 ?ind . ?ind rdfs:label ?indName . FILTER(LANG(?indName) = "es") }
+} LIMIT 400 OFFSET ${off}`;
+      const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`, { headers: { Accept: "application/sparql-results+json", "User-Agent": "NextCRM-Prospecting/1.0 (https://nextcrm.app; marketing)" }, signal: AbortSignal.timeout(50_000) });
       if (!res.ok) throw new Error(`Wikidata answered ${res.status}`);
-      const b = (await res.json())?.results?.bindings ?? [];
-      cursor.wikidata = b.length < 600 ? 0 : off + 600;
+      const raw = (await res.json())?.results?.bindings ?? [];
+      cursor.wikidata = raw.length < 400 ? 0 : off + 400;
+      // one row per company (a label per language): the Spanish / Portuguese name first
+      const best = new Map<string, any>();
+      const rank = (l: string) => ["es", "pt", "da", "en", "fr", "de", "it"].indexOf(l);
+      for (const x of raw as any[]) { const id = x.item?.value; const l = x.name?.["xml:lang"] ?? "en"; const o = best.get(id); if (!o || rank(l) < rank(o.name?.["xml:lang"] ?? "en")) best.set(id, x); }
+      const b = [...best.values()];
       const rows = (b as any[]).map((x) => ({
-        name: x.itemLabel?.value ?? null, domain: domainOf(x.website?.value) ?? null, country: x.cc?.value ?? null, city: x.cityLabel?.value ?? null,
-        sector: x.industryLabel?.value ?? null, size: x.employees?.value ? String(Math.round(Number(x.employees.value))) : null,
+        name: x.name?.value ?? null, domain: domainOf(x.website?.value) ?? null, country: x.cc?.value ?? null, city: null,
+        sector: x.indName?.value ?? null, size: x.employees?.value ? String(Math.round(Number(x.employees.value))) : null,
         why: "Wikidata", source_url: x.item?.value ?? null, emp: x.employees?.value ? Number(x.employees.value) : null,
       })).filter((a) => a.domain && !/^Q\d+$/.test(a.name ?? "") && sizeOk(a.emp) && (!kw.length || kw.some((k) => norm(`${a.sector ?? ""} ${a.name}`).includes(k))))
         .map(({ emp, ...a }) => a);
@@ -951,6 +975,10 @@ async function prospectCompanies(plan: any, srcs: Set<string>, hunterKey: string
       await put("gleif", rows);
     } catch (e) { errors.push(`GLEIF: ${String((e as Error).message ?? e)}`); }
   }
+  // GLEIF gives no websites, and without one nobody can look for their people: the LEI in Wikidata often has it
+  if (Date.now() < deadline - 20_000) {
+    try { by.websites = await gleifSites(plan.id, deadline); } catch (e) { errors.push(`Websites: ${String((e as Error).message ?? e)}`); }
+  }
   if (srcs.has("hunter") && hunterKey && Date.now() < deadline - 25_000) {
     try {
       const words = [kw.length ? kw.slice(0, 4).join(", ") : "", isos.length ? `in ${strs(icp.countries, 4).join(", ")}` : "", sizes.length ? `with ${strs(icp.sizes, 4).join(" or ")} employees` : ""].filter(Boolean).join(" ");
@@ -974,13 +1002,14 @@ async function webCompanies(plan: any, ms: number): Promise<string | null> {
       admin.from("mk_prospect_accounts").select("domain").eq("plan_id", plan.id).not("domain", "is", null).limit(400),
       admin.from("tenants").select("name").eq("id", plan.tenant_id).maybeSingle(),
     ]);
+    const { data: ab } = await admin.from("company_about").select("website, about, customers").eq("tenant_id", plan.tenant_id).maybeSingle();
     const exclude = ((have ?? []) as any[]).map((a) => String(a.domain).toLowerCase());
     const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), ms);
     const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ai-gateway`, {
       method: "POST", signal: ac.signal,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${svc}`, apikey: svc, "x-cs-cron": (k as any).key },
-      body: JSON.stringify({ action: "prospect_web", tenant: plan.tenant_id, user: plan.created_by, icp: plan.icp ?? {}, exclude, company: (tn as any)?.name ?? "", want: 20 }),
+      body: JSON.stringify({ action: "prospect_web", tenant: plan.tenant_id, user: plan.created_by, icp: plan.icp ?? {}, exclude, company: (tn as any)?.name ?? "", about: ab ?? null, want: 20 }),
     }).finally(() => clearTimeout(tm));
     const b = await r.json().catch(() => ({}));
     if (b?.error) return /unknown job/i.test(String(b.error)) ? "Maya on the web: the ai-gateway function needs deploying." : `Maya on the web: ${b.error}`;

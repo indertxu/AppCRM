@@ -419,6 +419,8 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const [busy, setBusy] = useState<null | "save" | "find" | "reveal" | "web" | "on" | "auto">(null);
   const [err, setErr] = useState<string | null>(null);
   const [accs, setAccs] = useState<Account[]>([]);
+  // which source found each company (Maya web, Wikidata, GLEIF…): shown next to the person's own source
+  const coSrc = useMemo(() => new Map(accs.filter((a) => a.domain).map((a) => [a.domain!.toLowerCase(), a.source as string])), [accs]);
   const [runs, setRuns] = useState<Run[]>([]);
   /** every person of the plan (paged in from the server); tabs, search and the column headers filter them here */
   const [all, setAll] = useState<Prospect[] | null>(null);
@@ -833,7 +835,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                   <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
                   <span className="mg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
                   <span className="mg-co is-logo"><CoLogo name={r.company_name || r.company_domain || "?"} domain={r.company_domain ?? null} /><span><b>{niceName(r.company_name || r.company_domain || "—")}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span></span>
-                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b>{SRC_BY[(r as any).source] && <SrcLogo k={(r as any).source} size="xs" />}</span>
+                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b>{(() => { const co = coSrc.get((r.company_domain ?? "").toLowerCase()); const ps = (r as any).source as string; return <span className="gp-srcs" title={co && co !== ps ? `Company found by ${SRC_BY[co]?.name ?? co}, person by ${SRC_BY[ps]?.name ?? ps}` : SRC_BY[ps]?.name}>{co && co !== ps && SRC_BY[co] && <SrcLogo k={co} size="xs" />}{SRC_BY[ps] && <SrcLogo k={ps} size="xs" />}</span>; })()}</span>
                   <span className="mg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
                   <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
                 </div>

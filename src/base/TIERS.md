@@ -230,6 +230,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-08 — Find people: Wikidata no longer times out, GLEIF websites, About in the web search, company source on people (Base chat)
+- lusha `prospectCompanies`: lighter Wikidata query (no label service or company types; companies with website + head count inside the sizes asked, max 6 countries, LIMIT 400, 50 s), one row per company (Spanish/Portuguese name first). New `gleifSites`: GLEIF companies without a website → LEI (from source_url/why) → Wikidata P1278 → P856, so their people can be searched. Scheduled web search sends `company_about`.
+- ai-gateway `mkProspectWeb`: profile gets `seller` (website, what we do, who we sell to) from About your company; `mk_prospect_web` reads company_about itself when the caller didn't send it.
+- MkProspect people table: the company's source logo (Maya web / Wikidata / GLEIF…) next to the person's source (Lusha…), tooltip says which found what. CSS `.gp-srcs`.
+- Note: people always come from Lusha/Apollo/Hunter; web/Wikidata/GLEIF only find companies. Deploy lusha + ai-gateway.
+
 ### 2026-12-07 19:10 · Base · Find people: the CRM's guard (no customers, no one already known, no one who said no); SQL 191 written (campaigns), not applied yet
 - files: supabase/functions/lusha/index.ts (shared: `crmGuard`, `isGenericBox`, `CUSTOMER_REL`, `domOf`; storePeople + prospectImport use it), sql/191_base_mk_outreach.sql (**DB**, NOT applied yet: the Supabase tool's confirmation timed out).
 - Before a found person is kept or imported Maya checks the CRM: a company marked client / customer / key account (companies.relationship, by website domain) → skipped "Already a customer"; the same LinkedIn, or the same name with an e-mail at the same domain → "in CRM" with the contact; unsubscribed anywhere, bounced, or contacts.marketing_opt_out → skipped; generic mailboxes (info@, ventas@, sales@ …) → skipped. Skipped people stay stored (never paid for twice) with the reason first. The import checks again (an e-mail revealed later can be generic, unsubscribed or a customer's).

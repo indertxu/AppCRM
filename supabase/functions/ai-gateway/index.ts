@@ -952,6 +952,8 @@ async function mkProspectWeb(b: any, meter: Spend[]) {
   const profile = {
     roles_we_sell_to: list(icp.titles, 12), countries: list(icp.countries, 10), company_sizes: list(icp.sizes, 7), sector_words: list(icp.keywords, 15),
     competitors: list(icp.competitors, 10), notes: rs(icp.notes, 600), company: rs(b?.company, 120),
+    // About your company (SQL 189): what the seller does and who it sells to — the targets must fit that
+    seller: b?.about ? { website: rs(b.about.website, 200), what_we_do: rs(b.about.about, 900), who_we_sell_to: rs(b.about.customers, 900) } : undefined,
   };
   const msg = `Ideal-customer profile: ${JSON.stringify(profile)}\nExclude these domains (already known): ${JSON.stringify(exclude.slice(0, 250))}\nFind about ${want} companies. Today is ${new Date().toISOString().slice(0, 10)}.`;
   const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 8, ...(profile.countries.length === 1 && /^[A-Z]{2}$/i.test(profile.countries[0]) ? { user_location: { type: "approximate", country: profile.countries[0].toUpperCase() } } : {}) }, MK_ACCOUNTS_TOOL];
@@ -1354,6 +1356,8 @@ Deno.serve(async (req) => {
     }
     if (action === "mk_prospect_web") {
       feature = "marketing_prospect_web";
+      // About your company goes with the search, read here so every caller gets it (RLS: the user's own company)
+      if (!b?.about) { try { const { data: ab } = await asUser.from("company_about").select("website, about, customers").maybeSingle(); if (ab) b.about = ab; } catch { /* searches without it */ } }
       return json(await mkProspectWeb(b, meter));
     }
     if (action === "mk_agent") {
