@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 04:00 · Base · Find people › Who to find: Maya proposes the search from "About your company" (asks first)
+- files: supabase/functions/ai-gateway/index.ts (**shared**: new action `mk_prospect_suggest`, `MK_SUGGEST_BRIEF`, `MK_ICP_TOOL`), src/base/pages/growth/campaigns/agent/MkProspect.tsx (`Suggest`), grow.ts (`loadAbout`, `aboutFilled`, `prospectSuggest`), MkGrow.css (`.gp-sug*`); i18n en/es.
+- Step 1 of a search opens with a Maya panel. A search that has never run asks right away ("Shall Maya fill in who to look for?" · Not now / Yes, suggest); other searches show a slim "Suggest" line. Nothing uses the AI until the person says yes.
+- Yes → ai-gateway `mk_prospect_suggest` (within the company's AI allowance, metered as marketing_prospect_suggest): from company_about (SQL 189) + the search so far it returns roles (in English and the target languages), countries, sizes (the 7 keys), sector words, competitor domains (checked with up to 4 web searches; never the company's own domain) and a one-line why. No personal data.
+- The proposal comes as ticked chips per group (already-in values shown as in, not addable); Untick all / Tick all, Discard, "Add n" merges into the search (nothing is saved until the search is saved, as before). Without About filled in: a slim line pointing to Settings › Your account.
+- Needs deploying: `ai-gateway`. **PORT?** (the action is in the shared function; Enterprise's MkProspect has no panel). Not pushed.
+
 ### 2026-12-07 03:15 · Base · Settings › Your account › About: the open field's green line no longer disappears at the sides
 - files: src/base/pages/settings/AccountSettings.css (end of file).
 - Cause: the open field's line was an inset shadow of the tile, and the text box (full width) got a white background from the generic field hover/focus rules (`.ya-fields input:hover:not(:disabled), .ya-about-f textarea:hover:not(:disabled)`, higher specificity), which covered the line below the title. Now the line is an `::after` drawn above the content, and the text box sits inside the padding with a transparent background in every state. Checked with a forced white textarea background.

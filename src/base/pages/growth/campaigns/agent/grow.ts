@@ -74,6 +74,16 @@ export const prospectRun = (planId: string, findOnly: boolean) => fn<{ run?: Run
 export const prospectReveal = (planId: string, ids: string[]) => fn<{ revealed?: number; imported?: number; credits?: number }>("lusha", { action: "prospect_reveal", planId, ids });
 export const prospectWeb = (icp: Icp, exclude: string[], company: string) =>
   fn<{ accounts?: Omit<Account, "id" | "plan_id" | "source" | "status" | "created_at">[]; web?: boolean; searches?: number }>("ai-gateway", { action: "mk_prospect_web", icp, exclude, company, want: 20 });
+/** About your company (Settings › Your account, SQL 189) — what Maya knows about the company */
+export type About = { website: string | null; about: string | null; customers: string | null; mission: string | null; goal: string | null };
+export const loadAbout = async (): Promise<About | null> => {
+  const { data, error } = await supabase.from("company_about").select("website, about, customers, mission, goal").maybeSingle();
+  return error ? null : ((data as About | null) ?? null);
+};
+export const aboutFilled = (a: About | null) => !!a && !!(a.about?.trim() || a.customers?.trim() || a.website?.trim());
+/** Maya proposes who to look for from About your company (AI, ai-gateway mk_prospect_suggest) */
+export type IcpSuggest = { titles?: string[]; countries?: string[]; sizes?: string[]; keywords?: string[]; competitors?: string[]; why?: string; web?: boolean };
+export const prospectSuggest = (about: About, icp: Icp, company: string) => fn<IcpSuggest>("ai-gateway", { action: "mk_prospect_suggest", about, icp, company });
 export const lushaCredits = () => fn<{ connected?: boolean; credits?: { total: number; used: number; remaining: number } | null }>("lusha", { action: "status", credits: true });
 export const monthStartIso = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
 

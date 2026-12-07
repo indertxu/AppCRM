@@ -866,6 +866,72 @@ const MK_ACCOUNTS_TOOL = {
     required: ["accounts"],
   },
 };
+/* Find people › Who to find (Base, 2026-12-07): from "About your company" (company_about, SQL 189) Maya proposes the
+   roles, countries, sizes, sector words and competitors of a search. The person picks what goes in; nothing is saved here. */
+const MK_SUGGEST_BRIEF = `You help Maya, the head of marketing of a B2B company, decide WHO to look for. From the company's own description (what it does, who it sells to, mission, goal, website) propose the ideal-customer profile of a search for buyers:
+- titles: 6–12 job titles of the buyers and decision makers, most important first, in English AND in the languages of the target countries (e.g. "CFO", "Director Financiero", "Director Financeiro").
+- countries: the target countries as English country names (e.g. "Spain"), most important first — the ones the description points to, or the company's home market if it says none.
+- sizes: the company sizes (employees) that fit, only from: 1–10, 11–50, 51–200, 201–500, 501–1k, 1k–5k, 5k+.
+- keywords: 5–12 words for the TARGET companies' sectors or types (not the seller's product), in the target languages too (e.g. "grupo empresarial", "holding", "distribución").
+- competitors: 3–8 website domains of companies that sell the same thing to the same buyers (e.g. "acme.com", no www); use the web search to check them; never the company itself.
+- why: one or two sentences on the reasoning, in the language of the description.
+Keep what already fits in the current search and add what's missing. Business data only: never names, e-mails or phones of people. Finish with exactly one call to the "icp" tool.`;
+const MK_SIZES = ["1–10", "11–50", "51–200", "201–500", "501–1k", "1k–5k", "5k+"];
+const MK_ICP_TOOL = {
+  name: "icp",
+  description: "The proposed profile of the search.",
+  input_schema: {
+    type: "object",
+    properties: {
+      titles: { type: "array", items: { type: "string" }, maxItems: 14 },
+      countries: { type: "array", items: { type: "string" }, maxItems: 10 },
+      sizes: { type: "array", items: { type: "string", enum: MK_SIZES } },
+      keywords: { type: "array", items: { type: "string" }, maxItems: 14 },
+      competitors: { type: "array", items: { type: "string" }, maxItems: 10 },
+      why: { type: "string" },
+    },
+    required: ["titles", "countries", "sizes", "keywords", "competitors"],
+  },
+};
+async function mkProspectSuggest(b: any, meter: Spend[]) {
+  const a = b?.about ?? {};
+  const about = { website: rs(a.website, 200), about: rs(a.about, 1200), who_we_sell_to: rs(a.customers, 1200), mission: rs(a.mission, 600), goal: rs(a.goal, 600) };
+  if (!about.about && !about.who_we_sell_to && !about.website) return { error: "Fill in About your company first (Settings › Your account).", code: "no_about" };
+  const list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => rs(x, 120)).filter(Boolean).slice(0, n);
+  const cur = b?.icp ?? {};
+  const now = { titles: list(cur.titles, 20), countries: list(cur.countries, 12), sizes: list(cur.sizes, 7), keywords: list(cur.keywords, 15), competitors: list(cur.competitors, 10) };
+  const own = webDomain(about.website);
+  const msg = `The company: ${JSON.stringify({ name: rs(b?.company, 120), ...about })}\nThe search so far: ${JSON.stringify(now)}\nToday is ${new Date().toISOString().slice(0, 10)}.`;
+  const ask = (ts: any[]) => claude(meter, { model: MK_MODEL, max_tokens: 3000, system: [{ type: "text", text: MK_SUGGEST_BRIEF }], tools: ts, messages });
+  const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 4 }, MK_ICP_TOOL];
+  let messages: any[] = [{ role: "user", content: msg }];
+  let web = true, out: any = null;
+  try { out = await ask(tools); }
+  catch (e) {
+    if (!/web.?search|server tool|not enabled|tool type/i.test(String((e as Error).message))) throw e;
+    web = false; out = await ask([MK_ICP_TOOL]);
+  }
+  for (let i = 0; i < 4; i++) {
+    const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "icp");
+    if (hit) { out = hit.input; break; }
+    messages = [...messages, { role: "assistant", content: out?.content ?? [] }];
+    if (out?.stop_reason !== "pause_turn") messages.push({ role: "user", content: `Now give the profile with exactly one call to the "icp" tool.` });
+    out = await ask(web ? tools : [MK_ICP_TOOL]);
+    if (i === 3) out = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "icp")?.input ?? null;
+  }
+  if (!out) return { error: "Maya couldn't put a proposal together this time — try again." };
+  const uniq = (xs: string[]) => [...new Map(xs.map((x) => [x.toLowerCase(), x])).values()];
+  return {
+    titles: uniq(list(out.titles, 14)),
+    countries: uniq(list(out.countries, 10)),
+    sizes: list(out.sizes, 7).filter((x) => MK_SIZES.includes(x)),
+    keywords: uniq(list(out.keywords, 14)),
+    competitors: uniq(list(out.competitors, 10).map(webDomain).filter((d) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && d !== own)),
+    why: rs(out.why, 400),
+    web,
+  };
+}
+
 const webDomain = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:@\s]/)[0];
 async function siteAlive(domain: string): Promise<boolean> {
   for (const url of [`https://${domain}`, `https://www.${domain}`]) {
@@ -1281,6 +1347,10 @@ Deno.serve(async (req) => {
     if (action === "mk_brain") {
       feature = "marketing_brain";
       return json(await mkBrain(b, meter));
+    }
+    if (action === "mk_prospect_suggest") {
+      feature = "marketing_prospect_suggest";
+      return json(await mkProspectSuggest(b, meter));
     }
     if (action === "mk_prospect_web") {
       feature = "marketing_prospect_web";

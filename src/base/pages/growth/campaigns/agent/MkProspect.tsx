@@ -20,7 +20,7 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
-import { blankIcp, fmtAgo, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
+import { aboutFilled, blankIcp, fmtAgo, loadAbout, prospectSuggest, type About, type IcpSuggest, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -287,6 +287,106 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
 }
 
 /* ================================================================== one plan */
+/* ---------------------------------------------------------------------
+   Maya suggests who to look for, from About your company (Settings › Your account, SQL 189).
+   It always asks before using the AI; then the person ticks what goes into the search.
+   --------------------------------------------------------------------- */
+type SugKey = "titles" | "countries" | "sizes" | "keywords" | "competitors";
+const SUG_GROUPS: { k: SugKey; label: string }[] = [
+  { k: "titles", label: "Roles" }, { k: "countries", label: "Countries" }, { k: "sizes", label: "Company size" },
+  { k: "keywords", label: "Sector words" }, { k: "competitors", label: "Competitors" },
+];
+function Suggest({ w, icp, fresh, onAdd }: { w: GrowWorld; icp: Icp; fresh: boolean; onAdd: (p: Partial<Icp>) => void }) {
+  const [about, setAbout] = useState<About | null | undefined>(undefined);
+  // a search that has never run asks straight away; the others offer it quietly
+  const [st, setSt] = useState<"idle" | "ask" | "busy" | "pick" | "err">(fresh ? "ask" : "idle");
+  const [sug, setSug] = useState<IcpSuggest | null>(null);
+  const [pick, setPick] = useState<Record<string, boolean>>({});
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { void loadAbout().then(setAbout); }, []);
+  const has = (k: SugKey, v: string) => (icp[k] as string[]).some((x) => x.toLowerCase() === v.toLowerCase());
+  const go = async () => {
+    if (!about) return;
+    setSt("busy"); setErr(null);
+    const r = await prospectSuggest(about, icp, w.me.company);
+    if (r.error) { setErr(r.code === "ai_off" || r.code === "ai_limit" ? r.error : r.error); setSt("err"); return; }
+    setSug(r);
+    const p: Record<string, boolean> = {};
+    for (const g of SUG_GROUPS) for (const v of r[g.k] ?? []) if (!has(g.k, v)) p[`${g.k}|${v}`] = true;
+    setPick(p); setSt("pick");
+  };
+  const chosen = Object.entries(pick).filter(([, on]) => on).map(([k]) => k);
+  const add = () => {
+    const p: Partial<Icp> = {};
+    for (const g of SUG_GROUPS) {
+      const xs = chosen.filter((k) => k.startsWith(`${g.k}|`)).map((k) => k.slice(g.k.length + 1));
+      if (xs.length) (p as Record<string, string[]>)[g.k] = [...(icp[g.k] as string[]), ...xs.filter((v) => !has(g.k, v))];
+    }
+    onAdd(p);
+    w.toast(`${chosen.length} added to who to find — check them and go on`);
+    setSt("idle"); setSug(null);
+  };
+  if (about === undefined) return null;
+  if (!aboutFilled(about)) return (
+    <div className="gp-sug is-slim">
+      <i className="gp-sug-av">M</i>
+      <span className="gp-sug-t"><b>{`${AGENT.name} can fill this in for you`}</b><em>Tell her about your company first — Settings › Your account › About your company.</em></span>
+      <a className="gp-sug-b is-ghost" href="/settings">Open settings</a>
+    </div>
+  );
+  if (st === "idle") return (
+    <div className="gp-sug is-slim">
+      <i className="gp-sug-av">M</i>
+      <span className="gp-sug-t"><b>{`${AGENT.name} can suggest who to look for`}</b><em>Roles, countries, sizes, sector words and competitors — from About your company.</em></span>
+      <button type="button" className="gp-sug-b" onClick={() => setSt("ask")}>{I.spark}Suggest</button>
+    </div>
+  );
+  return (
+    <div className={`gp-sug is-${st}`}>
+      <div className="gp-sug-h">
+        <i className="gp-sug-av">M</i>
+        <span className="gp-sug-t">
+          {st === "ask" && <><b>{`Shall ${AGENT.name} fill in who to look for?`}</b><em>{`She reads About your company${about?.website ? ` (${about.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")})` : ""} and proposes roles, countries, sizes, sector words and competitors. It uses a little of this month's AI — you choose what goes in.`}</em></>}
+          {st === "busy" && <><b>{`${AGENT.name} is reading about your company…`}</b><em>And checking your competitors on the web — about half a minute.</em></>}
+          {st === "pick" && <><b>{`${AGENT.name}'s proposal`}</b><em>{sug?.why || "Untick what doesn't fit, then add the rest."}</em></>}
+          {st === "err" && <><b>{`${AGENT.name} couldn't do it this time`}</b><em>{err}</em></>}
+        </span>
+        {st === "ask" && <><button type="button" className="gp-sug-b is-ghost" onClick={() => setSt("idle")}>Not now</button><button type="button" className="gp-sug-b" onClick={() => void go()}>{I.spark}Yes, suggest</button></>}
+        {st === "busy" && <span className="mg-spin" />}
+        {st === "err" && <><button type="button" className="gp-sug-b is-ghost" onClick={() => setSt("idle")}>Close</button><button type="button" className="gp-sug-b" onClick={() => void go()}>Try again</button></>}
+      </div>
+      {st === "pick" && sug && (
+        <>
+          <div className="gp-sug-g">
+            {SUG_GROUPS.filter((g) => (sug[g.k] ?? []).length).map((g) => (
+              <div key={g.k} className="gp-sug-row">
+                <small>{g.label}</small>
+                <div className="gp-sug-chips">
+                  {(sug[g.k] ?? []).map((v) => {
+                    const id = `${g.k}|${v}`, inn = has(g.k, v), on = !!pick[id];
+                    return (
+                      <button key={id} type="button" disabled={inn} aria-pressed={on || inn} className={`gp-sug-c ${on ? "is-on" : ""} ${inn ? "is-in" : ""}`}
+                        onClick={() => setPick((p) => ({ ...p, [id]: !p[id] }))} title={inn ? "Already in the search" : undefined}>
+                        {(on || inn) && I.check}{v}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <footer className="gp-sug-f">
+            <button type="button" className="gp-sug-b is-ghost" onClick={() => { setSt("idle"); setSug(null); }}>Discard</button>
+            <span className="mg-grow" />
+            <button type="button" className="gp-sug-b is-ghost" onClick={() => setPick(Object.fromEntries(Object.keys(pick).map((k) => [k, !chosen.length])))}>{chosen.length ? "Untick all" : "Tick all"}</button>
+            <button type="button" className="gp-sug-b" disabled={!chosen.length} onClick={add}>{I.check}{`Add ${chosen.length}`}</button>
+          </footer>
+        </>
+      )}
+    </div>
+  );
+}
+
 function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: Plan; plans: Plan[]; onPick: (id: string) => void; onNew: () => void; onChanged: () => Promise<void>; onBack: () => void }) {
   const [d, setD] = useState<Plan>(plan);
   const [busy, setBusy] = useState<null | "save" | "find" | "reveal" | "web" | "on" | "auto">(null);
@@ -552,6 +652,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
 
       {step === "who" && (
         <section className="gp-card" key="who" style={stag(2)}>
+          <Suggest w={w} icp={d.icp} fresh={!plan.last_run_at} onAdd={(p) => setI(p)} />
           <div className="gp-src">
             <div className="gp-src-h"><b>Where Maya looks</b><em>Pick as many as you like — the same person is never added twice</em></div>
             {(["people", "companies"] as const).map((kind) => (

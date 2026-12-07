@@ -678,3 +678,37 @@
 .gp-sw u { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(7, 37, 25, 0.3); transition: transform 0.3s var(--g-ease); }
 .gp-auto.is-on .gp-sw { background: #12a374; }
 .gp-auto.is-on .gp-sw u { transform: translateX(20px); }
+
+/* ---- Who to find: Maya suggests, from About your company (asks first, then you tick) ---- */
+.gp-sug { margin-bottom: 18px; padding: 14px 16px; border-radius: 22px; background: linear-gradient(120deg, #f4ffd0 0%, #ecfbe9 55%, #f6faf8 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(18, 163, 116, 0.18), 0 14px 26px -20px rgba(7, 37, 25, 0.45); animation: gp-sug-in 0.45s var(--g-ease) both; }
+@keyframes gp-sug-in { from { opacity: 0; transform: translateY(6px); } }
+.gp-sug.is-slim { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; background: linear-gradient(120deg, #f7fde6, #f6faf8); box-shadow: inset 0 0 0 1px rgba(18, 163, 116, 0.14); }
+.gp-sug-h { display: flex; align-items: center; gap: 12px; }
+.gp-sug-av { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 14px; font-style: normal; font-weight: 800; font-size: 15px; color: var(--g-lm);
+  background: var(--g-dk); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -8px 14px -8px rgba(0, 0, 0, 0.5), 0 10px 18px -10px rgba(4, 32, 22, 0.7); }
+.gp-sug.is-slim .gp-sug-av { width: 34px; height: 34px; border-radius: 12px; font-size: 13px; }
+.gp-sug.is-busy .gp-sug-av { animation: gp-sug-pulse 1.4s ease-in-out infinite; }
+@keyframes gp-sug-pulse { 50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 6px rgba(216, 243, 78, 0.35), 0 10px 18px -10px rgba(4, 32, 22, 0.7); } }
+.gp-sug-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gp-sug-t b { font-size: 14.5px; font-weight: 700; color: var(--g-ink); }
+.gp-sug-t em { font-style: normal; font-size: 12.5px; line-height: 1.45; color: var(--g-ink2); }
+.gp-sug-b { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; flex: none; border: 0; border-radius: 999px; cursor: pointer; text-decoration: none;
+  font: 650 13px "Inter", sans-serif; color: #1c2400; background: linear-gradient(150deg, #efffa6 0%, var(--g-lm) 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 16px -10px rgba(110, 140, 0, 0.85); transition: transform 0.2s var(--g-ease), box-shadow 0.2s; }
+.gp-sug-b:hover:not(:disabled) { transform: translateY(-1px); }
+.gp-sug-b:disabled { opacity: 0.5; cursor: default; }
+.gp-sug-b svg { width: 14px; height: 14px; }
+.gp-sug-b.is-ghost { color: var(--g-ink); background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14), 0 2px 4px rgba(7, 37, 25, 0.05); }
+.gp-sug-g { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); }
+.gp-sug-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: start; gap: 12px; }
+.gp-sug-row > small { padding-top: 7px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--g-mute); }
+.gp-sug-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gp-sug-c { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer; font: 600 12.5px "Inter", sans-serif;
+  color: var(--g-ink2); background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14); transition: background 0.15s, color 0.15s, box-shadow 0.15s; }
+.gp-sug-c svg { width: 12px; height: 12px; }
+.gp-sug-c:hover:not(:disabled) { box-shadow: inset 0 0 0 1px rgba(18, 163, 116, 0.45); }
+.gp-sug-c.is-on { color: var(--g-lm); background: var(--g-dk); box-shadow: 0 6px 12px -8px rgba(4, 32, 22, 0.7); }
+.gp-sug-c.is-in { color: #0a6a4a; background: #e4f5ec; box-shadow: none; cursor: default; }
+.gp-sug-f { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+@media (max-width: 900px) { .gp-sug-row { grid-template-columns: minmax(0, 1fr); } .gp-sug-row > small { padding-top: 0; } }
