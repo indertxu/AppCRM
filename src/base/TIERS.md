@@ -230,6 +230,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 05:00 · Base · Find people › Who to find: a tidy list, one row per criterion
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`CRITS`, `crit`; `SizeDrop` removed), MkGrow.css (end of file); i18n en/es.
+- With real data (12 roles, 15 sector words, 8 competitors) the three-column grid grew to uneven heights with holes. Now one white list, one row per criterion, all the same height: Sources (the source chips) · Roles · Countries · Sector words · Competitors (one-line summary: the first few values, "+n", the count; a click opens the row in place with its chips field and a line of help — one open at a time) · Company size (the seven sizes as small toggles in the row). Maya's panel stays on top.
+- **PORT?** Not pushed.
+
 ### 2026-12-07 04:30 · Base · Find people: Maya's proposal is kept for the next searches (SQL 190); Who to find half as tall; a lower band
 - files: sql/190_base_mk_icp_suggest.sql (**DB**, applied in Supabase), src/base/pages/growth/campaigns/agent/MkProspect.tsx (`Suggest` keeps/reuses, `SizeDrop`, one-row sources), grow.ts (`loadSuggest`, `saveSuggest`, About `updated_at`), MkGrow.css (end of file); i18n en/es.
 - SQL 190 (additive): `mk_icp_suggest` — one row per company (tenant_id pk, default current_tenant()), `data` jsonb, created_at/by; RLS: the company reads and writes its own.

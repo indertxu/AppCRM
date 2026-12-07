@@ -288,46 +288,18 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
 }
 
 /* ================================================================== one plan */
-/** company size: a dropdown with ticks instead of a row of pills */
-function SizeDrop({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", off); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", off); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  const sorted = SIZE_KEYS.filter((k) => value.includes(k));
-  const label = !sorted.length ? "Any size" : sorted.length <= 2 ? sorted.join(", ") : `${sorted[0]} … ${sorted[sorted.length - 1]} · ${sorted.length}`;
-  return (
-    <div className={`gp-drop ${open ? "is-open" : ""}`} ref={ref}>
-      <button type="button" className="gp-drop-b" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className={sorted.length ? "" : "is-ph"}>{label}</span><s>{I.down}</s>
-      </button>
-      {open && (
-        <div className="gp-drop-m" role="listbox" aria-multiselectable="true">
-          {SIZE_KEYS.map((k) => {
-            const on = value.includes(k);
-            return (
-              <button key={k} type="button" role="option" aria-selected={on} className={on ? "is-on" : ""} onClick={() => onChange(on ? value.filter((x) => x !== k) : [...value, k])}>
-                <i>{on && I.check}</i>{k}<small>employees</small>
-              </button>
-            );
-          })}
-          <footer><button type="button" onClick={() => onChange([])}>Any size</button><button type="button" onClick={() => setOpen(false)}>Done</button></footer>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ---------------------------------------------------------------------
    Maya suggests who to look for, from About your company (Settings › Your account, SQL 189).
    It always asks before using the AI; then the person ticks what goes into the search.
    --------------------------------------------------------------------- */
 type SugKey = "titles" | "countries" | "sizes" | "keywords" | "competitors";
+type CritKey = "titles" | "countries" | "keywords" | "competitors";
+const CRITS: { k: CritKey; label: string; icon: "people" | "globe" | "spark" | "link"; show: number; empty: string; ph: string; help: string }[] = [
+  { k: "titles", label: "Roles", icon: "people", show: 5, empty: "Add the job titles of the people you sell to", ph: "e.g. CFO, Finance Director", help: "Write a title and press Enter. In English and in the language of each country." },
+  { k: "countries", label: "Countries", icon: "globe", show: 6, empty: "Add the countries to look in", ph: "e.g. Spain", help: "Where the companies are." },
+  { k: "keywords", label: "Sector words", icon: "spark", show: 5, empty: "Optional — words for the sectors of your target companies", ph: "e.g. holding, retail group", help: "Optional. Words that describe your target companies (not your product)." },
+  { k: "competitors", label: "Competitors", icon: "link", show: 4, empty: "Optional — their customers are good targets", ph: "e.g. competitor.com", help: "Optional. Their websites — Maya looks at their public customer stories." },
+];
 const SUG_GROUPS: { k: SugKey; label: string }[] = [
   { k: "titles", label: "Roles" }, { k: "countries", label: "Countries" }, { k: "sizes", label: "Company size" },
   { k: "keywords", label: "Sector words" }, { k: "competitors", label: "Competitors" },
@@ -465,6 +437,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const dirty = JSON.stringify({ ...d, last_run_at: 0, next_run_at: 0, last_error: 0 }) !== JSON.stringify({ ...plan, last_run_at: 0, next_run_at: 0, last_error: 0 });
   const set = (p: Partial<Plan>) => setD((x) => ({ ...x, ...p }));
   const setI = (p: Partial<Icp>) => setD((x) => ({ ...x, icp: { ...x.icp, ...p } }));
+  const [crit, setCrit] = useState<CritKey | null>(null);
 
   const loadSide = async () => {
     const [a, r, sp] = await Promise.all([
@@ -708,34 +681,61 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
       {step === "who" && (
         <section className="gp-card" key="who" style={stag(2)}>
           <Suggest w={w} icp={d.icp} fresh={!plan.last_run_at} onAdd={(p) => setI(p)} />
-          {/* where Maya looks: one row of sources to tick */}
-          <div className="gp-srcs">
-            <span className="gp-srcs-l">{`Where ${AGENT.name} looks`}</span>
-            {SOURCES.map((x) => {
-              const on = srcsOf(d).includes(x.k);
-              const ok = !x.key ? true : x.key === "lusha" ? conn?.lusha : (conn as any)?.[x.key]?.connected;
-              const state = !x.key ? (x.k === "web" ? "AI" : "Free") : conn == null ? "…" : ok ? "Connected" : "Not connected";
+          {/* one row per criterion: a one-line summary; a click opens the row to edit it (one open at a time) */}
+          <div className="gp-crit">
+            <div className="gp-crit-r is-flat">
+              <span className="gp-crit-l"><i>{I.globe}</i>Sources</span>
+              <div className="gp-crit-v gp-srcs">
+                {SOURCES.map((x) => {
+                  const on = srcsOf(d).includes(x.k);
+                  const ok = !x.key ? true : x.key === "lusha" ? conn?.lusha : (conn as any)?.[x.key]?.connected;
+                  const state = !x.key ? (x.k === "web" ? "AI" : "Free") : conn == null ? "…" : ok ? "Connected" : "Not connected";
+                  return (
+                    <button key={x.k} type="button" className={`gp-srcs-c ${on ? "is-on" : ""} ${x.key && conn && !ok ? "is-off" : ""}`} aria-pressed={on}
+                      title={`${x.name} — ${x.what} · ${x.cost} · ${state}`}
+                      onClick={() => set({ sources: on ? srcsOf(d).filter((y) => y !== x.k) : [...srcsOf(d), x.k] })}>
+                      <SrcLogo k={x.k} size="xs" /><span>{x.name}</span>
+                      {x.key && conn && !ok && <u className="is-warn">!</u>}
+                      <s>{on ? I.check : I.plus}</s>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {CRITS.map((c) => {
+              const vals = d.icp[c.k] as string[];
+              const on = crit === c.k;
               return (
-                <button key={x.k} type="button" className={`gp-srcs-c ${on ? "is-on" : ""} ${x.key && conn && !ok ? "is-off" : ""}`} aria-pressed={on}
-                  title={`${x.name} — ${x.what} · ${x.cost} · ${state}`}
-                  onClick={() => set({ sources: on ? srcsOf(d).filter((y) => y !== x.k) : [...srcsOf(d), x.k] })}>
-                  <SrcLogo k={x.k} size="xs" /><span>{x.name}</span>
-                  {x.key && conn && !ok ? <u className="is-warn">{state}</u> : !x.key ? <u>{state}</u> : null}
-                  <s>{on ? I.check : I.plus}</s>
-                </button>
+                <div key={c.k} className={`gp-crit-r ${on ? "is-open" : ""}`}>
+                  <button type="button" className="gp-crit-h" onClick={() => setCrit(on ? null : c.k)} aria-expanded={on}>
+                    <span className="gp-crit-l"><i>{I[c.icon]}</i>{c.label}</span>
+                    <span className="gp-crit-v">
+                      {vals.length ? <>{vals.slice(0, c.show).map((v) => <em key={v}>{c.k === "competitors" && <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(v)}&sz=32`} alt="" />}{v}</em>)}{vals.length > c.show && <b>{`+${vals.length - c.show}`}</b>}</>
+                        : <small>{c.empty}</small>}
+                    </span>
+                    <span className="gp-crit-n">{vals.length || ""}</span>
+                    <s className="gp-crit-chev">{I.down}</s>
+                  </button>
+                  {on && (
+                    <div className="gp-crit-e">
+                      <Chips values={vals} onChange={(v) => setI({ [c.k]: v } as Partial<Icp>)} placeholder={c.ph} ideas={c.k === "titles" ? ROLE_IDEAS : c.k === "countries" ? countryNames : undefined} />
+                      <span>{c.help}</span>
+                    </div>
+                  )}
+                </div>
               );
             })}
+            <div className="gp-crit-r is-flat">
+              <span className="gp-crit-l"><i>{I.building}</i>Company size</span>
+              <div className="gp-crit-v gp-sizes">
+                {SIZE_KEYS.map((k) => { const on = d.icp.sizes.includes(k); return <button key={k} type="button" aria-pressed={on} className={on ? "is-on" : ""} onClick={() => setI({ sizes: on ? d.icp.sizes.filter((x) => x !== k) : [...d.icp.sizes, k] })}>{k}</button>; })}
+              </div>
+              <span className="gp-crit-n is-txt">employees</span>
+            </div>
           </div>
           {srcsOf(d).some((k) => SRC_BY[k]?.key && conn && !(SRC_BY[k].key === "lusha" ? conn.lusha : (conn as any)[SRC_BY[k].key!]?.connected)) && (
             <p className="gp-src-note is-slim">{I.warn}<span>Some chosen sources aren't connected yet — connect them in Settings › Integrations (an API key each). Until then Maya skips them.</span></p>
           )}
-          <div className="gp-grid is-tight">
-            <div className="gp-f is-span2"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
-            <div className="gp-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
-            <div className="gp-f"><span>Company size</span><SizeDrop value={d.icp.sizes} onChange={(v) => setI({ sizes: v })} /></div>
-            <div className="gp-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group" /></div>
-            <div className="gp-f"><span>Competitors <em>web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
-          </div>
           <footer className="gp-foot"><span className="mg-grow" />{nextBtn("companies", "Next: companies")}</footer>
         </section>
       )}
