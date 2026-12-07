@@ -555,3 +555,14 @@
 .ya-af.is-fold .ya-af-h > i svg { width: 14px; height: 14px; }
 .ya-af-todo { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fff4e0; color: #8a5a0a; font-style: normal; font-size: 11px; font-weight: 700; }
 .ya-af.is-fold textarea { padding: 0 16px 16px 52px; }
+
+/* 2026-12-07 · the open field's green line was covered at the sides by the text box (full width, and a white
+   background from the generic field hover/focus rules). The line is now drawn ON TOP of everything (::after),
+   and the text box sits inside the tile's padding with no background or line of its own, whatever the state. */
+.ya-af.is-open { box-shadow: 0 0 0 4px rgba(18, 163, 116, 0.1), 0 8px 18px -10px rgba(7, 37, 25, 0.3); }
+.ya-af.is-open:hover { box-shadow: 0 0 0 4px rgba(18, 163, 116, 0.1), 0 8px 18px -10px rgba(7, 37, 25, 0.3); }
+.ya-af.is-open::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1.5px #12a374; }
+.st.ya .ya-about-f .ya-af textarea,
+.st.ya .ya-about-f .ya-af textarea:hover,
+.st.ya .ya-about-f .ya-af textarea:focus,
+.st.ya .ya-about-f .ya-af textarea:hover:not(:disabled) { display: block; width: calc(100% - 68px); margin: 0 16px 16px 52px; padding: 0; background: transparent !important; box-shadow: none !important; border: 0; border-radius: 0; }

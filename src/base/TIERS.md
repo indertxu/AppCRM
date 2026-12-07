@@ -230,6 +230,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 03:15 · Base · Settings › Your account › About: the open field's green line no longer disappears at the sides
+- files: src/base/pages/settings/AccountSettings.css (end of file).
+- Cause: the open field's line was an inset shadow of the tile, and the text box (full width) got a white background from the generic field hover/focus rules (`.ya-fields input:hover:not(:disabled), .ya-about-f textarea:hover:not(:disabled)`, higher specificity), which covered the line below the title. Now the line is an `::after` drawn above the content, and the text box sits inside the padding with a transparent background in every state. Checked with a forced white textarea background.
+- **PORT?** Not pushed.
+
 ### 2026-12-07 02:30 · Base · Settings › Your account › About: folded fields show only their title; hover no longer cut
 - files: src/base/pages/settings/AccountSettings.tsx, AccountSettings.css (end of file); i18n en/es.
 - Folded fields show only the icon, the title and a tick (or "To fill in"); a click opens the text. The two-line previews are gone.
