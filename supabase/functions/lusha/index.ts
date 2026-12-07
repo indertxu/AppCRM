@@ -521,8 +521,18 @@ async function prospectList(plan: any): Promise<string | null> {
 /** Revealed prospects → contacts (+ companies, + the plan's list). People already in the CRM are linked, not doubled. */
 async function prospectImport(plan: any, rows: any[], run: any) {
   const tenant = plan.tenant_id;
-  const todo = rows.filter((r) => r.email && r.status === "revealed");
+  let todo = rows.filter((r) => r.email && r.status === "revealed");
   if (!todo.length) return 0;
+  {
+    const g = await crmGuard(tenant, [...new Set(todo.map((r) => domOf(r.company_domain)).filter(Boolean))] as string[], [], todo.map((r) => r.email));
+    const out = todo.filter((r) => isGenericBox(r.email) || g.stop.has(String(r.email).toLowerCase()) || g.customer.has(domOf(r.company_domain)));
+    if (out.length) {
+      for (const r of out) await admin.from("mk_prospects").update({ status: "skipped", reasons: [isGenericBox(r.email) ? "Generic mailbox" : g.stop.has(String(r.email).toLowerCase()) ? "Unsubscribed or bounced" : "Already a customer", ...((r.reasons ?? []) as string[])] }).eq("id", r.id);
+      const skip = new Set(out.map((r) => r.id));
+      todo = todo.filter((r) => !skip.has(r.id));
+      if (!todo.length) return 0;
+    }
+  }
   const ex = new Map<string, string>();
   for (let i = 0; i < todo.length; i += 200) {
     const { data } = await admin.from("contacts").select("id, email").eq("tenant_id", tenant).in("email", todo.slice(i, i + 200).map((r) => r.email));
@@ -683,6 +693,44 @@ type PersonIn = {
   country: string | null; city: string | null; linkedin: string | null; company_name: string | null; company_domain: string | null; company_industry: string | null;
   has_email: boolean; email_verified: boolean; has_phone: boolean; email?: string | null; credits?: number;
 };
+/* ---------------------------------------------------------------------
+   The CRM's guard (2026-12-07): nobody already known, nobody who said no.
+   · customers: people at a company the CRM marks as a client / customer / key account (by website domain)
+   · in the CRM: the same LinkedIn, or the same name with an e-mail at the same domain
+   · unsubscribed / bounced / opted out anywhere (marketing_unsubscribes, marketing_sends.bounced_at, contacts.marketing_opt_out)
+   · generic mailboxes (info@, sales@ …) — never revealed, imported or written to
+   --------------------------------------------------------------------- */
+const GENERIC_BOX = /^(info|informacion|información|contact|contacto|hello|hola|admin|administracion|administración|office|oficina|sales|ventas|comercial|marketing|rrhh|hr|jobs|empleo|careers|support|soporte|help|ayuda|noreply|no-reply|webmaster|postmaster|accounts|facturacion|facturación|billing|reception|recepcion|recepción|general|mail|correo|team|equipo)[0-9._-]*@/i;
+const isGenericBox = (e: string | null | undefined) => !!e && GENERIC_BOX.test(e.trim());
+const CUSTOMER_REL = /client|customer|cliente|key account/i;
+const domOf = (v: unknown) => String(v ?? "").toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:@\s]/)[0];
+async function crmGuard(tenant: string, doms: string[], lis: string[], emails: string[]) {
+  const customer = new Set<string>(), nameDom = new Map<string, string>(), li = new Map<string, string>(), stop = new Set<string>();
+  for (let i = 0; i < doms.length; i += 40) {
+    const part = doms.slice(i, i + 40);
+    const { data: cos } = await admin.from("companies").select("website, relationship").eq("tenant_id", tenant).or(part.map((d) => `website.ilike.%${d}%`).join(","));
+    ((cos ?? []) as any[]).forEach((c) => { const d = domOf(c.website); if (d && CUSTOMER_REL.test(JSON.stringify(c.relationship ?? ""))) customer.add(d); });
+    const { data: cs } = await admin.from("contacts").select("id, first_name, last_name, email").eq("tenant_id", tenant).or(part.map((d) => `email.ilike.%@${d}`).join(","));
+    ((cs ?? []) as any[]).forEach((c) => { const d = domOf(String(c.email ?? "").split("@")[1]); if (d) nameDom.set(`${norm(`${c.first_name ?? ""} ${c.last_name ?? ""}`)}@${d}`, c.id); });
+  }
+  const keys = [...new Set(lis.map(liKey).filter(Boolean))];
+  for (let i = 0; i < keys.length; i += 40) {
+    const { data } = await admin.from("contacts").select("id, linkedin").eq("tenant_id", tenant).or(keys.slice(i, i + 40).map((k) => `linkedin.ilike.%${k.split("/").filter(Boolean).pop()}%`).join(","));
+    ((data ?? []) as any[]).forEach((c) => { const k = liKey(c.linkedin); if (k) li.set(k, c.id); });
+  }
+  const ems = [...new Set(emails.map((e) => e.toLowerCase()).filter(Boolean))];
+  for (let i = 0; i < ems.length; i += 200) {
+    const part = ems.slice(i, i + 200);
+    const [u, b, o] = await Promise.all([
+      admin.from("marketing_unsubscribes").select("email").eq("tenant_id", tenant).in("email", part),
+      admin.from("marketing_sends").select("email").eq("tenant_id", tenant).in("email", part).not("bounced_at", "is", null),
+      admin.from("contacts").select("email").eq("tenant_id", tenant).in("email", part).eq("marketing_opt_out", true),
+    ]);
+    for (const r of [...((u.data ?? []) as any[]), ...((b.data ?? []) as any[]), ...((o.data ?? []) as any[])]) stop.add(String(r.email).toLowerCase());
+  }
+  return { customer, nameDom, li, stop };
+}
+
 async function storePeople(plan: any, xs: PersonIn[], targets: Set<string>, run: any): Promise<any[]> {
   if (!xs.length) return [];
   const icp = plan.icp ?? {};
@@ -703,6 +751,7 @@ async function storePeople(plan: any, xs: PersonIn[], targets: Set<string>, run:
     const { data } = await admin.from("contacts").select("email").eq("tenant_id", plan.tenant_id).in("email", emails.slice(i, i + 200));
     ((data ?? []) as any[]).forEach((c) => inCrm.add(String(c.email).toLowerCase()));
   }
+  const guard = await crmGuard(plan.tenant_id, doms, xs.map((x) => x.linkedin ?? "").filter(Boolean), emails);
   const out: any[] = [];
   for (const x of xs) {
     if (!x.source_id || seen.has(`${x.source}:${x.source_id}`)) continue;
@@ -716,13 +765,21 @@ async function storePeople(plan: any, xs: PersonIn[], targets: Set<string>, run:
       company: { domain: x.company_domain, industry: x.company_industry },
     }, icp, targets);
     const email = (x.email ?? "").toLowerCase() || null;
+    // the guard: a customer's people and people who said no are kept (so they're never paid for again) but skipped;
+    // someone already in the CRM is marked so, with the contact
+    const dom = domOf(x.company_domain);
+    const crmId = (x.linkedin && guard.li.get(liKey(x.linkedin))) || (dom && guard.nameDom.get(`${norm(`${x.first_name ?? ""} ${x.last_name ?? ""}`)}@${dom}`)) || null;
+    const why = dom && guard.customer.has(dom) ? "Already a customer" : email && guard.stop.has(email) ? "Unsubscribed or bounced" : isGenericBox(email) ? "Generic mailbox" : null;
+    if (why) sc.reasons = [why, ...sc.reasons];
+    else if (crmId) sc.reasons = ["Already in the CRM", ...sc.reasons];
     out.push({
       tenant_id: plan.tenant_id, plan_id: plan.id, source: x.source, source_id: x.source_id,
       first_name: x.first_name, last_name: x.last_name, title: x.title, seniority: x.seniority, departments: x.departments ?? [],
       country: isoOf(x.country) ?? x.country, city: x.city, linkedin: x.linkedin ? liUrl(x.linkedin) : null,
       company_name: x.company_name, company_domain: x.company_domain, company_industry: x.company_industry,
       has_email: sc.hasEmail || !!email, email_verified: sc.verified || x.email_verified, has_phone: sc.hasPhone, score: sc.score, tier: sc.tier, reasons: sc.reasons,
-      status: email && inCrm.has(email) ? "in_crm" : email ? "revealed" : "found", email, credits: x.credits ?? 0, ...(email ? { revealed_at: new Date().toISOString() } : {}),
+      status: why ? "skipped" : crmId || (email && inCrm.has(email)) ? "in_crm" : email ? "revealed" : "found", email, credits: x.credits ?? 0, ...(email ? { revealed_at: new Date().toISOString() } : {}),
+      ...(crmId && !why ? { contact_id: crmId } : {}),
     });
     if (sc.tier === "A") run.tier_a++; else if (sc.tier === "B") run.tier_b++;
   }
