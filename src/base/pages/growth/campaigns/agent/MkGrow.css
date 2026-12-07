@@ -920,3 +920,34 @@
 .mg.gp.is-steps > .gp-card:has(> .gp-cos) { overflow: hidden; }
 .mg.gp.is-steps > .gp-card > .gp-cos { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
 .mg.gp.is-steps > .gp-card > .gp-cos > .gp-cos-b { flex: 1 1 auto; min-height: 0; max-height: none; }
+
+/* =====================================================================
+   2026-12-07 · Companies: everything above the list in ONE line; the lime icon button keeps its colour on hover;
+   the band's back arrow at the edge
+   ===================================================================== */
+.gp-cobar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gp-cosw { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px 0 8px; border: 0; border-radius: 999px; cursor: pointer;
+  font: 650 12.5px "Inter", sans-serif; color: var(--g-ink); background: #f3f7f5; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.1); transition: background 0.2s, box-shadow 0.2s; }
+.gp-cosw.is-on { background: linear-gradient(120deg, #f4ffd0, #ecfbe9); box-shadow: inset 0 0 0 1.5px rgba(18, 163, 116, 0.45); }
+.gp-cosw .gp-sw { width: 36px; height: 22px; }
+.gp-cosw .gp-sw u { width: 16px; height: 16px; }
+.gp-cosw.is-on .gp-sw { background: #12a374; }
+.gp-cosw.is-on .gp-sw u { transform: translateX(14px); }
+.gp-go.is-sm { height: 40px; font-size: 12.5px; padding-left: 16px; }
+.gp-go.is-sm > i { width: 28px; height: 28px; }
+.gp-add.is-sm { height: 40px; }
+.gp-add.is-sm input { height: 40px; font-size: 12.5px; }
+.gp-cobar .gp-count { font-size: 12.5px; white-space: nowrap; }
+.gp-cobar .gp-count b { font-size: 16px; }
+.gp-back.is-sm { height: 40px; padding: 0 14px; border-radius: 999px; }
+.gp-cobar + .gp-cos { margin-top: 12px; }
+
+/* the lime icon button stays lime on hover (it went grey-white) */
+.gp-icob.is-lime:hover:not(:disabled) { background: linear-gradient(150deg, #f4ffbd 0%, #cdeb3b 70%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 14px 24px -10px rgba(216, 243, 78, 0.8); }
+.gp-icob:active:not(:disabled) { transform: translateY(0); }
+
+/* the band's back arrow at the left edge */
+.gp-band:has(.gp-id.is-plan) { padding-left: 10px; }
+.mg.gp .gp-band:has(.gp-id.is-plan) .gp-id-top { gap: 8px; }
+.mg.gp .gp-band:has(.gp-id.is-plan) .gp-id.is-plan .gp-back-b { width: 38px; height: 38px; margin: 0; }
+.mg.gp .gp-band:has(.gp-id.is-plan) .gp-id.is-plan .gp-name { padding-left: 8px; }

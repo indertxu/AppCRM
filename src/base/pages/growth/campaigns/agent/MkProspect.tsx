@@ -741,18 +741,21 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
 
       {step === "companies" && (
         <section className="gp-card" key="companies" style={stag(2)}>
-          <button type="button" className={`gp-auto ${d.find_companies !== false ? "is-on" : ""}`} role="switch" aria-checked={d.find_companies !== false} onClick={() => set({ find_companies: d.find_companies === false })}>
-            <i className="gp-auto-ico">{I.building}</i>
-            <span><b>Find companies that fit first</b><em>{d.find_companies !== false ? `Every search, ${AGENT.name} first adds companies that fit, then looks for their people — in one go, nothing to wait for.` : `Off — ${AGENT.name} only looks for people by roles, countries and size, and at the companies below.`}</em></span>
-            {d.find_companies !== false && <span className="gp-plan-src">{srcsOf(d).filter((k) => SRC_BY[k]?.kind === "companies" || k === "hunter").map((k) => <SrcLogo key={k} k={k} size="sm" />)}</span>}
-            <i className="gp-sw" aria-hidden="true"><u /></i>
-          </button>
-          <div className="gp-co-top">
-            <button type="button" className="gp-go is-dark" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" || busy === "auto" ? <><span className="mg-spin is-sm" /><span>{`${AGENT.name} is searching the web…`}</span></> : <><span>Find companies that fit</span><i>{I.globe}</i></>}</button>
-            <div className="gp-add"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
-            <span className="gp-tag" title="Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.">{I.shield}No personal data</span>
+          {/* one line: the switch · find · add by website · count · back · next — the rest of the card is the list */}
+          <div className="gp-cobar">
+            <button type="button" className={`gp-cosw ${d.find_companies !== false ? "is-on" : ""}`} role="switch" aria-checked={d.find_companies !== false}
+              onClick={() => set({ find_companies: d.find_companies === false })}
+              title={d.find_companies !== false ? `Every search, ${AGENT.name} first adds companies that fit, then looks for their people — in one go, nothing to wait for.` : `Off — ${AGENT.name} only looks for people by roles, countries and size, and at the companies below.`}>
+              <i className="gp-sw" aria-hidden="true"><u /></i><span>Companies first</span>
+            </button>
+            <button type="button" className="gp-go is-dark is-sm" onClick={() => void webFind()} disabled={!!busy} title="Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.">
+              {busy === "web" || busy === "auto" ? <><span className="mg-spin is-sm" /><span>Searching…</span></> : <><span>Find companies</span><i>{I.globe}</i></>}
+            </button>
+            <div className="gp-add is-sm"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
             <span className="mg-grow" />
-            <span className="gp-count"><b>{fmtN(targets.length)}</b> targets · people there come first</span>
+            <span className="gp-count"><b>{fmtN(targets.length)}</b> targets</span>
+            <button type="button" className="gp-back is-sm" onClick={() => setStep("who")}>Back</button>
+            <button type="button" className="gp-go is-sm" onClick={() => setStep("spend")}><span>Next: credits</span><i>{I.arrow}</i></button>
           </div>
           {accs.length ? (
             <div className="gp-cos">
@@ -776,7 +779,6 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
               </div>
             </div>
           ) : <p className="gp-empty">{I.building}<span>{d.find_companies !== false ? "No companies yet — Maya adds them on the first search. You can also look now or add one by its website." : "No companies yet — optional: without them Maya searches by roles and countries."}</span></p>}
-          <footer className="gp-foot"><button type="button" className="gp-back" onClick={() => setStep("who")}>Back</button><span className="mg-grow" />{nextBtn("spend", "Next: credits")}</footer>
         </section>
       )}
 

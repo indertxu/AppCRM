@@ -230,6 +230,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 18:20 · Base · Find people › Companies: everything above the list in one line; lime button hover; back arrow at the edge
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`gp-cobar`, the step's footer removed), MkGrow.css (end of file); i18n en/es.
+- Step 2 Companies: one 40 px line — "Companies first" switch (its explanation in the tooltip) · Find companies · Add by website · n targets · Back · Next: credits; the "No personal data" tag moved into Find companies' tooltip; no footer. The table takes the rest of the height.
+- The band's lime search button went grey-white on hover (`.gp-icob:hover` beat `.is-lime`): it stays lime now. The back arrow sits at the band's left edge (10 px).
+- **PORT?** Not pushed.
+
 ### 2026-12-07 18:00 · Base · Find people: band without the state line, icon buttons; the switch in one line; only the list scrolls, never the page
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (band: `gp-meta` gone, `.gp-icob` buttons; root `is-steps`), MkGrow.css (end of file).
 - Band of a search: just ← name · the five numbers · two 46 px icon buttons (lime search = Find people now · free, with a spinner while it runs; people = Change who to find / rows = See the people), their words in the tooltip. The "Not on yet · Last search … · failed" line is gone (the user found it redundant).
