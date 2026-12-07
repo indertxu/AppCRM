@@ -75,15 +75,28 @@ export const prospectReveal = (planId: string, ids: string[]) => fn<{ revealed?:
 export const prospectWeb = (icp: Icp, exclude: string[], company: string) =>
   fn<{ accounts?: Omit<Account, "id" | "plan_id" | "source" | "status" | "created_at">[]; web?: boolean; searches?: number }>("ai-gateway", { action: "mk_prospect_web", icp, exclude, company, want: 20 });
 /** About your company (Settings › Your account, SQL 189) — what Maya knows about the company */
-export type About = { website: string | null; about: string | null; customers: string | null; mission: string | null; goal: string | null };
+export type About = { website: string | null; about: string | null; customers: string | null; mission: string | null; goal: string | null; updated_at?: string | null };
 export const loadAbout = async (): Promise<About | null> => {
-  const { data, error } = await supabase.from("company_about").select("website, about, customers, mission, goal").maybeSingle();
+  const { data, error } = await supabase.from("company_about").select("website, about, customers, mission, goal, updated_at").maybeSingle();
   return error ? null : ((data as About | null) ?? null);
 };
 export const aboutFilled = (a: About | null) => !!a && !!(a.about?.trim() || a.customers?.trim() || a.website?.trim());
 /** Maya proposes who to look for from About your company (AI, ai-gateway mk_prospect_suggest) */
 export type IcpSuggest = { titles?: string[]; countries?: string[]; sizes?: string[]; keywords?: string[]; competitors?: string[]; why?: string; web?: boolean };
-export const prospectSuggest = (about: About, icp: Icp, company: string) => fn<IcpSuggest>("ai-gateway", { action: "mk_prospect_suggest", about, icp, company });
+export const prospectSuggest = (about: About, icp: Icp, company: string) => {
+  const { updated_at: _u, ...a } = about;
+  return fn<IcpSuggest>("ai-gateway", { action: "mk_prospect_suggest", about: a, icp, company });
+};
+/** Maya's last proposal, kept for the whole company (SQL 190 mk_icp_suggest) — the next search reuses it, no AI */
+export const loadSuggest = async (): Promise<{ data: IcpSuggest; at: string } | null> => {
+  const { data, error } = await supabase.from("mk_icp_suggest").select("data, created_at").maybeSingle();
+  if (error || !data) return null;
+  return { data: (data as { data: IcpSuggest }).data ?? {}, at: (data as { created_at: string }).created_at };
+};
+export const saveSuggest = async (d: IcpSuggest) => {
+  const { web: _w, ...data } = d;
+  await supabase.from("mk_icp_suggest").upsert({ data, created_at: new Date().toISOString() }, { onConflict: "tenant_id" });
+};
 export const lushaCredits = () => fn<{ connected?: boolean; credits?: { total: number; used: number; remaining: number } | null }>("lusha", { action: "status", credits: true });
 export const monthStartIso = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
 

@@ -20,11 +20,12 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
-import { aboutFilled, blankIcp, fmtAgo, loadAbout, prospectSuggest, type About, type IcpSuggest, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
+import { aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtIn, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
+  down: P(<path d="m6 9 6 6 6-6" />),
   trash: P(<><path d="M4 7h16M9 7V4.8h6V7M6.5 7l1 13h9l1-13" /><path d="M10 11v5.5M14 11v5.5" /></>),
   grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>),
   rows: P(<><path d="M4 6h16M4 12h16M4 18h16" /></>),
@@ -287,6 +288,41 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
 }
 
 /* ================================================================== one plan */
+/** company size: a dropdown with ticks instead of a row of pills */
+function SizeDrop({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", off); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", off); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const sorted = SIZE_KEYS.filter((k) => value.includes(k));
+  const label = !sorted.length ? "Any size" : sorted.length <= 2 ? sorted.join(", ") : `${sorted[0]} … ${sorted[sorted.length - 1]} · ${sorted.length}`;
+  return (
+    <div className={`gp-drop ${open ? "is-open" : ""}`} ref={ref}>
+      <button type="button" className="gp-drop-b" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span className={sorted.length ? "" : "is-ph"}>{label}</span><s>{I.down}</s>
+      </button>
+      {open && (
+        <div className="gp-drop-m" role="listbox" aria-multiselectable="true">
+          {SIZE_KEYS.map((k) => {
+            const on = value.includes(k);
+            return (
+              <button key={k} type="button" role="option" aria-selected={on} className={on ? "is-on" : ""} onClick={() => onChange(on ? value.filter((x) => x !== k) : [...value, k])}>
+                <i>{on && I.check}</i>{k}<small>employees</small>
+              </button>
+            );
+          })}
+          <footer><button type="button" onClick={() => onChange([])}>Any size</button><button type="button" onClick={() => setOpen(false)}>Done</button></footer>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------------
    Maya suggests who to look for, from About your company (Settings › Your account, SQL 189).
    It always asks before using the AI; then the person ticks what goes into the search.
@@ -298,22 +334,33 @@ const SUG_GROUPS: { k: SugKey; label: string }[] = [
 ];
 function Suggest({ w, icp, fresh, onAdd }: { w: GrowWorld; icp: Icp; fresh: boolean; onAdd: (p: Partial<Icp>) => void }) {
   const [about, setAbout] = useState<About | null | undefined>(undefined);
-  // a search that has never run asks straight away; the others offer it quietly
-  const [st, setSt] = useState<"idle" | "ask" | "busy" | "pick" | "err">(fresh ? "ask" : "idle");
+  const [saved, setSaved] = useState<{ data: IcpSuggest; at: string } | null | undefined>(undefined);
+  const [st, setSt] = useState<"idle" | "ask" | "busy" | "pick" | "err">("idle");
   const [sug, setSug] = useState<IcpSuggest | null>(null);
   const [pick, setPick] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { void loadAbout().then(setAbout); }, []);
   const has = (k: SugKey, v: string) => (icp[k] as string[]).some((x) => x.toLowerCase() === v.toLowerCase());
-  const go = async () => {
-    if (!about) return;
-    setSt("busy"); setErr(null);
-    const r = await prospectSuggest(about, icp, w.me.company);
-    if (r.error) { setErr(r.code === "ai_off" || r.code === "ai_limit" ? r.error : r.error); setSt("err"); return; }
+  const show = (r: IcpSuggest) => {
     setSug(r);
     const p: Record<string, boolean> = {};
     for (const g of SUG_GROUPS) for (const v of r[g.k] ?? []) if (!has(g.k, v)) p[`${g.k}|${v}`] = true;
     setPick(p); setSt("pick");
+  };
+  useEffect(() => {
+    void Promise.all([loadAbout(), loadSuggest()]).then(([a, s0]) => {
+      setAbout(a); setSaved(s0);
+      // a search that has never run: the kept proposal straight away (no AI); none kept yet → ask
+      if (fresh && aboutFilled(a)) { if (s0) show(s0.data); else setSt("ask"); }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const go = async () => {
+    if (!about) return;
+    setSt("busy"); setErr(null);
+    const r = await prospectSuggest(about, icp, w.me.company);
+    if (r.error) { setErr(r.error); setSt("err"); return; }
+    void saveSuggest(r); setSaved({ data: r, at: new Date().toISOString() });
+    show(r);
   };
   const chosen = Object.entries(pick).filter(([, on]) => on).map(([k]) => k);
   const add = () => {
@@ -326,7 +373,9 @@ function Suggest({ w, icp, fresh, onAdd }: { w: GrowWorld; icp: Icp; fresh: bool
     w.toast(`${chosen.length} added to who to find — check them and go on`);
     setSt("idle"); setSug(null);
   };
-  if (about === undefined) return null;
+  if (about === undefined || saved === undefined) return null;
+  const when = saved ? new Date(saved.at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "";
+  const stale = !!saved && !!about?.updated_at && about.updated_at > saved.at;
   if (!aboutFilled(about)) return (
     <div className="gp-sug is-slim">
       <i className="gp-sug-av">M</i>
@@ -337,8 +386,13 @@ function Suggest({ w, icp, fresh, onAdd }: { w: GrowWorld; icp: Icp; fresh: bool
   if (st === "idle") return (
     <div className="gp-sug is-slim">
       <i className="gp-sug-av">M</i>
-      <span className="gp-sug-t"><b>{`${AGENT.name} can suggest who to look for`}</b><em>Roles, countries, sizes, sector words and competitors — from About your company.</em></span>
-      <button type="button" className="gp-sug-b" onClick={() => setSt("ask")}>{I.spark}Suggest</button>
+      <span className="gp-sug-t">
+        <b>{saved ? `${AGENT.name}'s proposal is ready` : `${AGENT.name} can suggest who to look for`}</b>
+        <em>{saved ? (stale ? `From ${when} — About your company changed since; ask again for a fresh one.` : `From ${when} — use it again, no AI needed.`) : "Roles, countries, sizes, sector words and competitors — from About your company."}</em>
+      </span>
+      {saved && <button type="button" className="gp-sug-b is-ghost" onClick={() => setSt("ask")}>Ask again</button>}
+      {saved ? <button type="button" className="gp-sug-b" onClick={() => show(saved.data)}>{I.check}Use it</button>
+        : <button type="button" className="gp-sug-b" onClick={() => setSt("ask")}>{I.spark}Suggest</button>}
     </div>
   );
   return (
@@ -348,18 +402,19 @@ function Suggest({ w, icp, fresh, onAdd }: { w: GrowWorld; icp: Icp; fresh: bool
         <span className="gp-sug-t">
           {st === "ask" && <><b>{`Shall ${AGENT.name} fill in who to look for?`}</b><em>{`She reads About your company${about?.website ? ` (${about.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")})` : ""} and proposes roles, countries, sizes, sector words and competitors. It uses a little of this month's AI — you choose what goes in.`}</em></>}
           {st === "busy" && <><b>{`${AGENT.name} is reading about your company…`}</b><em>And checking your competitors on the web — about half a minute.</em></>}
-          {st === "pick" && <><b>{`${AGENT.name}'s proposal`}</b><em>{sug?.why || "Untick what doesn't fit, then add the rest."}</em></>}
+          {st === "pick" && <><b>{saved && sug === saved.data ? `${AGENT.name}'s proposal · ${when}` : `${AGENT.name}'s proposal`}</b><em>{sug?.why || "Untick what doesn't fit, then add the rest."}</em></>}
           {st === "err" && <><b>{`${AGENT.name} couldn't do it this time`}</b><em>{err}</em></>}
         </span>
         {st === "ask" && <><button type="button" className="gp-sug-b is-ghost" onClick={() => setSt("idle")}>Not now</button><button type="button" className="gp-sug-b" onClick={() => void go()}>{I.spark}Yes, suggest</button></>}
         {st === "busy" && <span className="mg-spin" />}
         {st === "err" && <><button type="button" className="gp-sug-b is-ghost" onClick={() => setSt("idle")}>Close</button><button type="button" className="gp-sug-b" onClick={() => void go()}>Try again</button></>}
+        {st === "pick" && saved && sug === saved.data && <button type="button" className="gp-sug-b is-ghost" onClick={() => setSt("ask")}>Ask again</button>}
       </div>
       {st === "pick" && sug && (
         <>
           <div className="gp-sug-g">
             {SUG_GROUPS.filter((g) => (sug[g.k] ?? []).length).map((g) => (
-              <div key={g.k} className="gp-sug-row">
+              <div key={g.k} className={`gp-sug-row is-${g.k}`}>
                 <small>{g.label}</small>
                 <div className="gp-sug-chips">
                   {(sug[g.k] ?? []).map((v) => {
@@ -376,10 +431,10 @@ function Suggest({ w, icp, fresh, onAdd }: { w: GrowWorld; icp: Icp; fresh: bool
             ))}
           </div>
           <footer className="gp-sug-f">
-            <button type="button" className="gp-sug-b is-ghost" onClick={() => { setSt("idle"); setSug(null); }}>Discard</button>
+            <button type="button" className="gp-sug-b is-ghost" onClick={() => { setSt("idle"); setSug(null); }}>Close</button>
             <span className="mg-grow" />
             <button type="button" className="gp-sug-b is-ghost" onClick={() => setPick(Object.fromEntries(Object.keys(pick).map((k) => [k, !chosen.length])))}>{chosen.length ? "Untick all" : "Tick all"}</button>
-            <button type="button" className="gp-sug-b" disabled={!chosen.length} onClick={add}>{I.check}{`Add ${chosen.length}`}</button>
+            <button type="button" className="gp-sug-b" disabled={!chosen.length} onClick={add}>{I.check}{chosen.length ? `Add ${chosen.length}` : "All already in"}</button>
           </footer>
         </>
       )}
@@ -653,41 +708,33 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
       {step === "who" && (
         <section className="gp-card" key="who" style={stag(2)}>
           <Suggest w={w} icp={d.icp} fresh={!plan.last_run_at} onAdd={(p) => setI(p)} />
-          <div className="gp-src">
-            <div className="gp-src-h"><b>Where Maya looks</b><em>Pick as many as you like — the same person is never added twice</em></div>
-            {(["people", "companies"] as const).map((kind) => (
-              <div key={kind} className="gp-src-g">
-                <small>{kind === "people" ? "People" : "Companies"}</small>
-                <div className="gp-src-row">
-                  {SOURCES.filter((x) => x.kind === kind).map((x) => {
-                    const on = srcsOf(d).includes(x.k);
-                    const ok = !x.key ? true : x.key === "lusha" ? conn?.lusha : (conn as any)?.[x.key]?.connected;
-                    const state = !x.key ? (x.k === "web" ? "AI" : "Free") : conn == null ? "…" : ok ? "Connected" : "Not connected";
-                    return (
-                      <button key={x.k} type="button" className={`gp-src-t ${on ? "is-on" : ""} ${x.key && conn && !ok ? "is-off" : ""}`} aria-pressed={on}
-                        onClick={() => set({ sources: on ? srcsOf(d).filter((y) => y !== x.k) : [...srcsOf(d), x.k] })}>
-                        <SrcLogo k={x.k} />
-                        <span><b>{x.name}</b><em>{x.what}</em><small>{x.cost}</small></span>
-                        <u className={`gp-src-st ${ok ? "is-ok" : ""}`}>{state}</u>
-                        <s className="gp-src-ck">{on ? I.check : I.plus}</s>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-            {srcsOf(d).some((k) => SRC_BY[k]?.key && conn && !(SRC_BY[k].key === "lusha" ? conn.lusha : (conn as any)[SRC_BY[k].key!]?.connected)) && (
-              <p className="gp-src-note">{I.warn}<span>Some chosen sources aren't connected yet — connect them in Settings › Integrations (an API key each). Until then Maya skips them.</span></p>
-            )}
+          {/* where Maya looks: one row of sources to tick */}
+          <div className="gp-srcs">
+            <span className="gp-srcs-l">{`Where ${AGENT.name} looks`}</span>
+            {SOURCES.map((x) => {
+              const on = srcsOf(d).includes(x.k);
+              const ok = !x.key ? true : x.key === "lusha" ? conn?.lusha : (conn as any)?.[x.key]?.connected;
+              const state = !x.key ? (x.k === "web" ? "AI" : "Free") : conn == null ? "…" : ok ? "Connected" : "Not connected";
+              return (
+                <button key={x.k} type="button" className={`gp-srcs-c ${on ? "is-on" : ""} ${x.key && conn && !ok ? "is-off" : ""}`} aria-pressed={on}
+                  title={`${x.name} — ${x.what} · ${x.cost} · ${state}`}
+                  onClick={() => set({ sources: on ? srcsOf(d).filter((y) => y !== x.k) : [...srcsOf(d), x.k] })}>
+                  <SrcLogo k={x.k} size="xs" /><span>{x.name}</span>
+                  {x.key && conn && !ok ? <u className="is-warn">{state}</u> : !x.key ? <u>{state}</u> : null}
+                  <s>{on ? I.check : I.plus}</s>
+                </button>
+              );
+            })}
           </div>
-          <div className="gp-grid">
-            <div className="gp-f"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
+          {srcsOf(d).some((k) => SRC_BY[k]?.key && conn && !(SRC_BY[k].key === "lusha" ? conn.lusha : (conn as any)[SRC_BY[k].key!]?.connected)) && (
+            <p className="gp-src-note is-slim">{I.warn}<span>Some chosen sources aren't connected yet — connect them in Settings › Integrations (an API key each). Until then Maya skips them.</span></p>
+          )}
+          <div className="gp-grid is-tight">
+            <div className="gp-f is-span2"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
             <div className="gp-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
-            <div className="gp-f is-wide"><span>Company size (employees)</span>
-              <div className="gp-pills">{SIZE_KEYS.map((k) => { const on = d.icp.sizes.includes(k); return <button key={k} type="button" aria-pressed={on} className={on ? "is-on" : ""} onClick={() => setI({ sizes: on ? d.icp.sizes.filter((x) => x !== k) : [...d.icp.sizes, k] })}>{on && I.check}{k}</button>; })}</div>
-            </div>
-            <div className="gp-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group, manufacturing" /></div>
-            <div className="gp-f"><span>Competitors <em>for the web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
+            <div className="gp-f"><span>Company size</span><SizeDrop value={d.icp.sizes} onChange={(v) => setI({ sizes: v })} /></div>
+            <div className="gp-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group" /></div>
+            <div className="gp-f"><span>Competitors <em>web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
           </div>
           <footer className="gp-foot"><span className="mg-grow" />{nextBtn("companies", "Next: companies")}</footer>
         </section>
