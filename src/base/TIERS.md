@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 18:45 · Base · Find people: Maya's Suggest is a button with a dropdown; Companies without the switch and Find; no "Reveal the best now"
+- files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`Suggest` → `.gp-sugpop` button + `.gp-sug.is-pop`; companies `gp-cobar` with `coAsk`; `revealBest` removed), MkGrow.css (end of file); i18n en/es.
+- Who to find: Maya's Suggest no longer takes a whole line — a lime "Suggest" / "Maya's proposal" button at the end of the Sources row; its panel (ask · busy · pick · errors) opens as a dropdown under it and closes on a click outside. A search that has never run opens it by itself, as before.
+- Companies: the "Companies first" switch and "Find companies" are gone (finding companies first stays on — find_companies default true). One line: Add by website · "Suggest companies" (Maya; a small dropdown asks before using the AI, then the web + public registers search) · n targets · Back · Next.
+- Credits & pace: the "Reveal the best now" button is gone.
+- **PORT?** Not pushed.
+
 ### 2026-12-07 18:20 · Base · Find people › Companies: everything above the list in one line; lime button hover; back arrow at the edge
 - files: src/base/pages/growth/campaigns/agent/MkProspect.tsx (`gp-cobar`, the step's footer removed), MkGrow.css (end of file); i18n en/es.
 - Step 2 Companies: one 40 px line — "Companies first" switch (its explanation in the tooltip) · Find companies · Add by website · n targets · Back · Next: credits; the "No personal data" tag moved into Find companies' tooltip; no footer. The table takes the rest of the height.
