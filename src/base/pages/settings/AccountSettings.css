@@ -499,3 +499,46 @@
 .ya-af.is-fold textarea { padding: 0 16px 14px 46px; min-height: 64px; font-size: 14px; line-height: 1.6; }
 .ya-af.is-open { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.1), 0 14px 24px -16px rgba(7, 37, 25, 0.4); }
 .ya-af.is-open .ya-af-h > i { color: #d8f34e; background: var(--pine); }
+
+/* =====================================================================
+   2026-12-07 · the company column: a cleaner band (three tiles, the website under the name), the About heading,
+   shadows that fit inside the scrolling columns (nothing cut at the edges)
+   ===================================================================== */
+/* shadows that stay inside the columns' 14 px margin */
+.st.ya.is-split { --g-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.07), 0 1px 2px rgba(7, 37, 25, 0.05), 0 12px 22px -12px rgba(7, 37, 25, 0.22);
+  --g-sh-up: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.1), 0 2px 4px rgba(7, 37, 25, 0.06), 0 14px 24px -12px rgba(7, 37, 25, 0.28); }
+.st.ya.is-split > .ya-grid { column-gap: 28px; }
+.st.ya.is-split > .ya-grid > .ya-col { margin: -14px -14px 0; padding: 14px 14px 56px; }
+.st.ya.is-split .ya-plan, .st.ya.is-split .ya-plan:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -30px 50px -40px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(4, 32, 22, 0.2), 0 14px 24px -12px rgba(4, 32, 22, 0.55); }
+
+/* the band: name + website, three tiles */
+.ya-plan-top > div { min-width: 0; }
+.ya-plan-site { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #d8f34e; text-decoration: none;
+  background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); transition: background 0.2s; }
+.ya-plan-site:hover { background: rgba(255, 255, 255, 0.14); }
+.ya-plan-site svg { width: 13px; height: 13px; }
+.ya-plan-figs { grid-template-columns: 1fr 1.25fr 1.25fr; }
+.ya-plan-figs > div { min-height: 92px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.ya-plan-figs .ya-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ya-plan-figs > div .ya-bar { margin-top: 6px; }
+@media (max-width: 1500px) { .ya-plan-figs { grid-template-columns: 1fr 1fr; } .ya-plan-figs > .ya-ai-fig { grid-column: 1 / -1; } }
+
+/* About: a proper heading */
+.ya-about-hd { align-items: flex-start; gap: 14px; margin-bottom: 16px; }
+.ya-ico.is-lg { width: 48px; height: 48px; border-radius: 16px; }
+.ya-ico.is-lg svg { width: 21px; height: 21px; }
+.ya-about-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ya-about-tt > b { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.ya-about-tt > p { margin: 0; font-size: 13px; line-height: 1.45; color: #4d6a5e; max-width: 560px; }
+.ya-about-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.ya-maya { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 3px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: #1c2400;
+  background: linear-gradient(150deg, #efffa6 0%, #d8f34e 75%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 10px -6px rgba(110, 140, 0, 0.7); }
+.ya-maya i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--pine); color: #d8f34e; font-style: normal; font-size: 10px; font-weight: 800; }
+.ya-about-meta small { font-size: 11.5px; color: #7d978b; }
+.ya-about-hd .ya-prog { margin-top: 4px; }
+.ya-about-hd .ya-btn, .ya-about-hd .ya-saved { margin-top: 1px; }
+
+/* long previews fade out at the bottom instead of ending in "…" */
+.ya-af-prev.is-long { display: block; -webkit-line-clamp: unset; max-height: 3em; -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent); }
+.ya-plan-site { align-self: flex-start; width: fit-content; max-width: 100%; }
+.ya-plan-figs > .ya-ai-fig { justify-content: flex-start; }

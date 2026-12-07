@@ -254,7 +254,7 @@ const ABOUT_F: { k: Exclude<keyof AboutRow, "website">; label: string; hint: str
   { k: "mission", label: "Your mission", hint: "Why you exist — in a sentence or two.", rows: 2, icon: "flag" },
   { k: "goal", label: "Your goal", hint: "Where you want to be, e.g. 200 customers in Spain and Portugal by 2028.", rows: 2, icon: "target" },
 ];
-function About({ tenantId }: { tenantId: string }) {
+function About({ tenantId, onSite }: { tenantId: string; onSite?: (url: string) => void }) {
   const [row, setRow] = useState<AboutRow | null>(null);
   const [f, setF] = useState<AboutRow>(ABOUT0);
   const [state, setState] = useState<"idle" | "busy" | "ok" | "err">("idle");
@@ -262,13 +262,19 @@ function About({ tenantId }: { tenantId: string }) {
   const [missing, setMissing] = useState(false);
   /** one field open at a time; the others fold to a two-line preview */
   const [open, setOpen] = useState<AboutKey | null>(null);
+  const [meta, setMeta] = useState<{ at: string; by: string } | null>(null);
   useEffect(() => {
     let off = false;
-    void supabase.from("company_about").select("website, about, mission, goal, customers").eq("tenant_id", tenantId).maybeSingle().then(({ data, error }) => {
+    void supabase.from("company_about").select("website, about, mission, goal, customers, updated_at, updated_by").eq("tenant_id", tenantId).maybeSingle().then(async ({ data, error }) => {
       if (off) return;
       if (error && /company_about|does not exist|schema cache/i.test(error.message)) { setMissing(true); setRow(ABOUT0); return; }
-      const r = { ...ABOUT0, ...Object.fromEntries(Object.entries((data as Record<string, string | null>) ?? {}).map(([k, v]) => [k, v ?? ""])) } as AboutRow;
-      setRow(r); setF(r);
+      const d = (data ?? {}) as Record<string, string | null>;
+      const r: AboutRow = { website: d.website ?? "", about: d.about ?? "", mission: d.mission ?? "", goal: d.goal ?? "", customers: d.customers ?? "" };
+      setRow(r); setF(r); onSite?.(r.website);
+      if (d.updated_at) {
+        const { data: who } = d.updated_by ? await supabase.from("profiles").select("first_name, last_name").eq("id", d.updated_by).maybeSingle() : { data: null };
+        if (!off) setMeta({ at: d.updated_at, by: [(who as { first_name?: string | null } | null)?.first_name, (who as { last_name?: string | null } | null)?.last_name].filter(Boolean).join(" ") });
+      }
       setOpen((o) => o ?? ABOUT_F.find((x) => !r[x.k].trim())?.k ?? null);
     });
     return () => { off = true; };
@@ -282,13 +288,20 @@ function About({ tenantId }: { tenantId: string }) {
     const clean: AboutRow = { website: w ? (/^https?:\/\//i.test(w) ? w : `https://${w.replace(/^\/+/, "")}`) : "", about: f.about.trim(), mission: f.mission.trim(), goal: f.goal.trim(), customers: f.customers.trim() };
     const { error } = await supabase.from("company_about").upsert({ tenant_id: tenantId, ...Object.fromEntries(Object.entries(clean).map(([k, v]) => [k, v || null])), updated_at: new Date().toISOString() }, { onConflict: "tenant_id" });
     if (error) { setState("err"); setMsg(/company_about|does not exist|schema cache/i.test(error.message) ? "Run sql/189_base_company_about.sql in Supabase first." : /row-level security|permission/i.test(error.message) ? "Only the company's boss can change this." : error.message); return; }
-    setRow(clean); setF(clean); setState("ok"); window.setTimeout(() => setState((s) => (s === "ok" ? "idle" : s)), 2200);
+    setRow(clean); setF(clean); setState("ok"); onSite?.(clean.website); setMeta((m) => ({ at: new Date().toISOString(), by: m?.by ?? "" })); window.setTimeout(() => setState((s) => (s === "ok" ? "idle" : s)), 2200);
   };
   return (
     <section className="ya-card ya-about">
-      <div className="ya-card-h">
-        <span className="ya-ico">{I.spark}</span>
-        <div><b>About your company</b><small>In your own words — Maya reads it to fill in searches, e-mails and forms.</small></div>
+      <div className="ya-card-h ya-about-hd">
+        <span className="ya-ico is-lg">{I.spark}</span>
+        <div className="ya-about-tt">
+          <b>About your company</b>
+          <p>What Maya knows about you — she uses it to find people, write e-mails and prepare forms.</p>
+          <span className="ya-about-meta">
+            <span className="ya-maya"><i>M</i>Maya uses this</span>
+            {meta && <small>{meta.by ? `Updated ${new Date(meta.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · ${meta.by}` : `Updated ${new Date(meta.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`}</small>}
+          </span>
+        </div>
         <span className="ya-prog" title={`${filled} of 5 filled in`}>{[0, 1, 2, 3, 4].map((k) => <i key={k} className={k < filled ? "is-on" : ""} />)}<b>{`${filled}/5`}</b></span>
         {dirty ? <button type="button" className="ya-btn is-go is-sm2" disabled={state === "busy" || missing} onClick={() => void save()}>{state === "busy" ? "Saving…" : "Save"}</button>
           : state === "ok" ? <span className="ya-saved">{I.check}Saved</span> : null}
@@ -312,7 +325,7 @@ function About({ tenantId }: { tenantId: string }) {
                 </button>
                 {on
                   ? <GrowArea autoFocus value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} aria-label={x.label} />
-                  : <p className={`ya-af-prev ${txt ? "" : "is-empty"}`} onClick={() => setOpen(x.k)}>{txt || x.hint}</p>}
+                  : <p className={`ya-af-prev ${txt ? "" : "is-empty"} ${txt.length > 170 ? "is-long" : ""}`} onClick={() => setOpen(x.k)}>{txt || x.hint}</p>}
               </div>
             );
           })}
@@ -361,6 +374,7 @@ function AiRing() {
 
 function Company({ tenantId }: { tenantId: string }) {
   const [tenant, setTenant] = useState<{ name: string; plan: string | null; max_users: number | null } | null>(null);
+  const [site, setSite] = useState<string | null>(null);
   const [activeUsers, setActiveUsers] = useState<number | null>(null);
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [invoices, setInvoices] = useState<Invoice[] | null>(null);
@@ -446,22 +460,26 @@ function Company({ tenantId }: { tenantId: string }) {
       <section className="ya-card ya-plan" style={{ ["--a" as string]: "#0a6f4d" }}>
         <div className="ya-plan-top">
           <span className="ya-ico is-pine">{I.building}</span>
-          <div><small>Your company</small><b>{tenant?.name ?? "…"}</b></div>
+          <div><small>Your company</small><b>{tenant?.name ?? "…"}</b>
+            {site && <a className="ya-plan-site" href={site} target="_blank" rel="noreferrer">{I.globe}{site.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "")}</a>}
+          </div>
           <span className="ya-plan-tag">{I.spark}{PLAN[tenant?.plan ?? "base"] ?? tenant?.plan ?? "Base"}</span>
         </div>
         <div className="ya-plan-figs">
-          <div><small>Users</small><b>{used}{seats ? <em> / {seats}</em> : null}</b>
+          <div><small>People in Next</small><b>{used}{seats ? <em> / {seats}</em> : null}</b>
+            {seats ? <span className="ya-sub">{seats - used > 0 ? `${seats - used} free seat${seats - used === 1 ? "" : "s"}` : "All seats in use"}</span> : null}
             {seats ? <span className="ya-bar"><i style={{ width: `${Math.min(100, (used / Math.max(1, seats)) * 100)}%` }} /></span> : null}
           </div>
-          <div><small>Per user / month</small><b>{last ? money(last.price_per_user, last.currency) : "—"}</b>{last && last.discount_pct > 0 && <span className="ya-disc">−{last.discount_pct}%</span>}</div>
-          <div><small>Last invoice</small><b>{last ? money(last.total, last.currency) : "—"}</b><span className="ya-sub">{last ? day(last.issued_on) : "None yet"}</span></div>
-          <div><small>Paid so far</small><b>{money(paidTotal, last?.currency)}</b><span className="ya-sub">{(invoices ?? []).length} invoice{(invoices ?? []).length === 1 ? "" : "s"}</span></div>
+          <div><small>Paid to Next so far</small><b>{money(paidTotal, last?.currency)}</b>
+            <span className="ya-sub">{last ? `${money(last.price_per_user, last.currency)} per user / month · last ${day(last.issued_on)}` : "No invoices yet"}</span>
+            {last && last.discount_pct > 0 && <span className="ya-disc">−{last.discount_pct}%</span>}
+          </div>
           <AiRing />
         </div>
       </section>
 
       {/* about your company (SQL 189) — Maya reads it to fill in fields */}
-      <About tenantId={tenantId} />
+      <About tenantId={tenantId} onSite={(u) => setSite(u || null)} />
 
       {notReady && <p className="ya-note">Company billing isn't switched on yet: run <code>src/base/sql/137_tenant_billing.sql</code> in Supabase.</p>}
 

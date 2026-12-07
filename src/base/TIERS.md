@@ -230,6 +230,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 02:20 · Base · Settings › Your account, the company column: a cleaner band, a real heading for About, nothing cut at the edges
+- files: src/base/pages/settings/AccountSettings.tsx (band tiles, `site`, About `meta`/`onSite`), AccountSettings.css (end of file); i18n en/es.
+- Band: the website (from About) as a chip under the company's name; three tiles instead of five — People in Next (n / seats, free seats, bar) · Paid to Next so far (price per user and last invoice under it, or "No invoices yet") · AI this month (ring). No more tiles full of "—".
+- About your company: a heading (19 px), a line on what Maya does with it, a "Maya uses this" chip and "Updated 6 Dec · Inder" (updated_at / updated_by → profiles). Long previews fade out instead of ending in "…".
+- Split page: card and band shadows shortened to fit the columns' 14 px margin and the gap widened to 28 px, so no shadow is cut at the column edges (the visible vertical cut between the columns is gone).
+- **PORT?** Not pushed.
+
 ### 2026-12-07 00:05 · Base · Settings › Your account › About your company: one field per row, one open at a time; cards no longer cut
 - files: src/base/pages/settings/AccountSettings.tsx (About: `open`, fold), AccountSettings.css (end of file).
 - The four fields are full width, one under the other. One is open at a time (the first empty one on arrival); the others fold to their title and a two-line preview; a click opens one (cursor at the end) and folds the rest; a chevron shows which.
