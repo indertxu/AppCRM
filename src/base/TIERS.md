@@ -230,6 +230,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-07 02:30 · Base · Settings › Your account › About: folded fields show only their title; hover no longer cut
+- files: src/base/pages/settings/AccountSettings.tsx, AccountSettings.css (end of file); i18n en/es.
+- Folded fields show only the icon, the title and a tick (or "To fill in"); a click opens the text. The two-line previews are gone.
+- The hovered tile's shadow was drawn under the next tile (later in the page) and looked cut in a straight line: the hovered / open tile now sits above its neighbours (z-index) with a gentler shadow.
+- **PORT?** Not pushed.
+
 ### 2026-12-07 02:20 · Base · Settings › Your account, the company column: a cleaner band, a real heading for About, nothing cut at the edges
 - files: src/base/pages/settings/AccountSettings.tsx (band tiles, `site`, About `meta`/`onSite`), AccountSettings.css (end of file); i18n en/es.
 - Band: the website (from About) as a chip under the company's name; three tiles instead of five — People in Next (n / seats, free seats, bar) · Paid to Next so far (price per user and last invoice under it, or "No invoices yet") · AI this month (ring). No more tiles full of "—".

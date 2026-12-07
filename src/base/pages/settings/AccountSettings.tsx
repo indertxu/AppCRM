@@ -321,11 +321,9 @@ function About({ tenantId, onSite }: { tenantId: string; onSite?: (url: string) 
             return (
               <div key={x.k} className={`ya-af is-fold ${txt ? "is-done" : ""} ${on ? "is-open" : ""}`}>
                 <button type="button" className="ya-af-h" onClick={() => setOpen(on ? null : x.k)} aria-expanded={on}>
-                  <i>{I[x.icon]}</i>{x.label}{txt && <u>{I.check}</u>}<s className="ya-af-chev">{I.chev}</s>
+                  <i>{I[x.icon]}</i>{x.label}{txt ? <u>{I.check}</u> : <em className="ya-af-todo">To fill in</em>}<s className="ya-af-chev">{I.chev}</s>
                 </button>
-                {on
-                  ? <GrowArea autoFocus value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} aria-label={x.label} />
-                  : <p className={`ya-af-prev ${txt ? "" : "is-empty"} ${txt.length > 170 ? "is-long" : ""}`} onClick={() => setOpen(x.k)}>{txt || x.hint}</p>}
+                {on && <GrowArea autoFocus value={f[x.k]} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} placeholder={x.hint} maxLength={1200} disabled={missing} aria-label={x.label} />}
               </div>
             );
           })}

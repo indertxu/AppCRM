@@ -542,3 +542,16 @@
 .ya-af-prev.is-long { display: block; -webkit-line-clamp: unset; max-height: 3em; -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent); mask-image: linear-gradient(180deg, #000 45%, transparent); }
 .ya-plan-site { align-self: flex-start; width: fit-content; max-width: 100%; }
 .ya-plan-figs > .ya-ai-fig { justify-content: flex-start; }
+
+/* 2026-12-07 · About fields: folded = only the title; the hovered / open tile sits above its neighbours so its
+   shadow is never cut by the next one; a gentler shadow */
+.ya-af { position: relative; z-index: 0; }
+.ya-af:hover, .ya-af.is-open { z-index: 1; }
+.ya-af:hover { box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.14), 0 6px 14px -8px rgba(7, 37, 25, 0.25); }
+.ya-af.is-open, .ya-af.is-open:hover { box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.1), 0 8px 18px -10px rgba(7, 37, 25, 0.3); }
+.ya-af.is-fold .ya-af-h { height: 50px; border-radius: 18px; font-size: 13.5px; color: #17352a; }
+.ya-af.is-fold .ya-af-h:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px #12a374; }
+.ya-af.is-fold .ya-af-h > i { width: 28px; height: 28px; border-radius: 9px; }
+.ya-af.is-fold .ya-af-h > i svg { width: 14px; height: 14px; }
+.ya-af-todo { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fff4e0; color: #8a5a0a; font-style: normal; font-size: 11px; font-weight: 700; }
+.ya-af.is-fold textarea { padding: 0 16px 16px 52px; }
