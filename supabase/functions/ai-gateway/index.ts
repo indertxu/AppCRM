@@ -961,6 +961,19 @@ Do NOT write the greeting ("Hola {{first_name}},") nor the sign-off — the e-ma
 subject: 3–7 words, sentence case, specific to them (may use {{company}}), no clickbait, no "Re:" tricks. Also 2 other subject options with a different angle. preheader: one sentence (≤ 90 characters) that adds to the subject.
 why: one sentence on the angle you chose.
 Finish with exactly one call to the "email" tool.`;
+/* the second read (2026-12-08): an editor who makes the draft sharper and fixes every mistake, for new e-mails and improvements alike */
+const MK_CAMP_EDITOR = `You are the demanding editor of B2B sales e-mails at the company below. You get the campaign and a DRAFT written by a colleague. Turn it into the best e-mail this reader could receive this week — then give it with one call to the "email" tool.
+Go through it line by line:
+- The first line: would a busy person in that role read on? Make it specific to their world and their likely situation; cut throat-clearing ("Espero que estés bien", "Me pongo en contacto contigo porque…").
+- Every sentence must earn its place: cut filler and clichés ("en el entorno actual", "soluciones innovadoras", "llevar al siguiente nivel", "sinergias", "no dudes en contactarme", "a medida", "líder del sector").
+- Concrete beats abstract: outcomes, timeframes, numbers and customer types — ONLY those in About the company; never invent anything.
+- Short sentences, active voice, a natural rhythm, like a sharp person writes to a peer; no robotic or repetitive structures.
+- The list: 2–3 parallel, tangible outcomes for THEM, each a short sentence starting with a capital letter, as one paragraph with lines starting "- ".
+- The call to action: one clear, specific, easy "yes". The P.S.: useful (the secondary goal or a light extra), never a repetition.
+- Subject: specific, honest, makes them curious, 3–7 words, sentence case; the 2 alternatives take truly different angles. Preheader: adds information, doesn't repeat the subject.
+- Spelling, grammar, accents, punctuation and capitals: perfect (in Spanish ¿…? ¡…!, "tú" consistently unless the notes say "usted").
+- Keep the writer's rules: 110–180 words in the body, its structure, no greeting and no sign-off (the e-mail adds them), only {{company}} and {{first_name}} as fields, one button for the main goal with its link.
+"why": one sentence, in the e-mail's language, on the angle and what you sharpened.`;
 const MK_CAMP_TOOL = {
   name: "email",
   description: "The campaign e-mail, in parts.",
@@ -998,14 +1011,31 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
     previous_version: b?.previous ? { subject: rs(b.previous.subject, 120), paragraphs: list(b.previous.paragraphs, 4, 600) } : undefined,
   };
   if (!brief.about_the_company.what_we_do && !brief.about_the_company.who_we_sell_to && !brief.about_the_company.website) return { error: "Fill in About your company first (Settings › Your account) — Maya writes from it.", code: "no_about" };
-  let messages: any[] = [{ role: "user", content: `Campaign: ${JSON.stringify(brief)}${brief.previous_version ? "\nWrite a NEW version with a different angle from the previous one." : ""}` }];
-  const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 2600, system: [{ type: "text", text: MK_CAMP_BRIEF }], tools: [MK_CAMP_TOOL],
-    // some models (Sonnet 5.5) refuse a forced tool_choice ("tool"/"any"): let it choose; the brief says to call the tool, and it's asked once more below
-    tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: "email" } : { type: "auto" }, messages });
-  let out: any = await ask();
-  let hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input;
-  if (!hit) { messages = [...messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Give the e-mail with one call to the "email" tool.` }]; out = await ask(); hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input; }
-  if (!hit) return { error: "Maya couldn't write it this time — try again." };
+  /** one call that must end in the "email" tool (asked once more if the model answers in words first) */
+  const callTool = async (system: string, content: string): Promise<any> => {
+    let messages: any[] = [{ role: "user", content }];
+    const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 2600, system: [{ type: "text", text: system }], tools: [MK_CAMP_TOOL],
+      // some models (Sonnet 5.5) refuse a forced tool_choice ("tool"/"any"): let it choose; the brief says to call the tool, and it's asked once more
+      tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: "email" } : { type: "auto" }, messages });
+    const pick = (o: any) => (o?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input ?? null;
+    let out: any = await ask();
+    let got = pick(out);
+    if (!got) { messages = [...messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Give the e-mail with one call to the "email" tool.` }]; out = await ask(); got = pick(out); }
+    return got;
+  };
+  // improve the e-mail on screen with what the person asked (2026-12-08), or write a new one (another angle when there was one)
+  const ask = rs(b?.improve, 600);
+  const cur = b?.current ? { subject: rs(b.current.subject, 160), preheader: rs(b.current.preheader, 200), paragraphs: list(b.current.paragraphs, 6, 1200), cta_label: rs(b.current.cta_label, 80), ps: rs(b.current.ps, 300) } : null;
+  const camp = `Campaign: ${JSON.stringify(brief)}`;
+  const first = ask && cur
+    ? `${camp}\n\nThe CURRENT e-mail: ${JSON.stringify(cur)}\n\nImprove the current e-mail with this request from the person: "${ask}". Apply the request fully; keep what it doesn't touch unless it breaks a rule.`
+    : `${camp}${brief.previous_version ? "\nWrite a NEW version with a different angle from the previous one." : ""}`;
+  const draft = await callTool(MK_CAMP_BRIEF, first);
+  if (!draft) return { error: "Maya couldn't write it this time — try again." };
+  // the editor's read: sharper and without mistakes (if it fails, the draft goes as it is)
+  let edited: any = null;
+  try { edited = await callTool(MK_CAMP_EDITOR, `${camp}\n\n${ask ? `The person asked: "${ask}" — the final e-mail must still do it.\n\n` : ""}DRAFT: ${JSON.stringify(draft)}`); } catch { /* the draft goes */ }
+  const hit = edited && Array.isArray(edited.paragraphs) && edited.paragraphs.length >= 2 ? edited : draft;
   const url = mainLink || rs(hit.cta_url, 400);
   // the first letter of every sentence, bullet, subject and button in capitals (the model sometimes writes them lower-case)
   const cap1 = (x: string) => x.replace(/^(\s*(?:[-•]\s*)?[¿¡"«(]*)(\p{Ll})/u, (_m, a: string, c: string) => a + c.toUpperCase());

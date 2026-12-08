@@ -215,7 +215,8 @@ export const campSchedule = (m: CampMaya, start: string) => ({
   kind: "every", n: 1, unit: m.rhythm === "daily" ? "day" : "week", days: m.rhythm === "weekdays" ? [1, 2, 3, 4, 5] : m.rhythm === "weekly" ? (m.days.length ? m.days : [1]) : undefined,
   time: hourText(m.hour), start, end: { kind: "never" },
 });
-export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null }) =>
+export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null;
+  /** improve the e-mail on screen: what the person asks, and the current e-mail */ improve?: string; current?: CampMail | null }) =>
   fn<CampMail>("ai-gateway", { action: "mk_campaign_write", ...b });
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
 /** several lists at once (SQL 194): people with an e-mail, each counted once */

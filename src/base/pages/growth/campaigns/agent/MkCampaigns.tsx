@@ -239,7 +239,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const setM = (p: Partial<CampMaya>) => setD((x) => ({ ...x, maya: { ...x.maya, ...p } }));
   const setMail = (p: Partial<CampMail>) => setD((x) => ({ ...x, maya: { ...x.maya, mail: { ...(x.maya.mail ?? { subject: "", preheader: "", paragraphs: [], cta_label: "", cta_url: "" }), ...p } } }));
   const [step, setStep] = useState<Step>(camp.maya.mail ? "mail" : "goal");
-  const [busy, setBusy] = useState<null | "save" | "write" | "on">(null);
+  const [busy, setBusy] = useState<null | "save" | "write" | "improve" | "on">(null);
   const [err, setErr] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   const [st, setSt] = useState<CStats | null>(null);
@@ -311,18 +311,22 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     if (ok) setD((x) => ({ ...x, status: on ? "active" : "paused" }));
     setBusy(null);
   };
-  const write = async () => {
-    setAsk(false); setBusy("write"); setErr(null);
+  /** "Improve": what to change in the e-mail on screen (null = the box is closed) */
+  const [imp, setImp] = useState<string | null>(null);
+  const write = async (improve?: string) => {
+    setAsk(false); setBusy(improve ? "improve" : "write"); setErr(null);
     const names = [...plans.filter((p) => m.plans.includes(p.id)).map((p) => p.name), ...w.lists.filter((l) => m.lists.includes(l.id)).map((l) => l.name)];
     const r = await campWrite({
       goals: m.goals, links: Object.fromEntries(Object.entries(m.links).map(([k, v]) => [k, campUrl(v ?? "")])), notes: m.notes, lang: d.lang, company: w.me.company,
       audience: { name: names.join(", "), sample: people.map((p) => ({ job: p.job, company: p.company, country: p.country })) },
-      previous: m.mail?.paragraphs.length ? { subject: m.mail.subject, paragraphs: m.mail.paragraphs } : null,
+      previous: !improve && m.mail?.paragraphs.length ? { subject: m.mail.subject, paragraphs: m.mail.paragraphs } : null,
+      ...(improve && m.mail ? { improve, current: m.mail } : {}),
     });
     setBusy(null);
     if (r.error) { setErr(r.code === "ai_off" ? "The AI is switched off for your company — a platform administrator switches it on in Superadmin › AI. You can write the e-mail yourself." : r.error); return; }
     setM({ mail: { subject: r.subject, subjects: r.subjects ?? [], preheader: r.preheader ?? "", paragraphs: r.paragraphs ?? [], cta_label: r.cta_label ?? "", cta_url: r.cta_url || mainLink(m), why: r.why, ps: r.ps ?? "" }, written_at: new Date().toISOString() });
-    w.toast(`${AGENT.name} wrote it — read it with real names on the right, change what you like`);
+    if (improve) setImp(null);
+    w.toast(improve ? `${AGENT.name} improved it — read it with real names on the right` : `${AGENT.name} wrote it — read it with real names on the right, change what you like`);
   };
   const toggleGoal = (g: CampGoal) => { const has = m.goals.includes(g); const nx = has ? m.goals.filter((x) => x !== g) : [...m.goals, g]; if (nx.length) setM({ goals: nx }); };
   const toggleIn = (k: "lists" | "plans", id: string) => setM({ [k]: m[k].includes(id) ? m[k].filter((x) => x !== id) : [...m[k], id] } as Partial<CampMaya>);
@@ -516,12 +520,31 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             ) : (
               <span className="gc-mh-a">
                 {!mail && <button type="button" className="mg-btn is-ghost" onClick={() => setMail({ subject: "", paragraphs: [""], preheader: "", cta_label: "", cta_url: mainLink(m) })}>Write it myself</button>}
+                {mail && imp == null && <button type="button" className="mg-btn is-ghost gc-impb" onClick={() => setImp("")} disabled={!!busy}>{I.spark}<span>Improve this one</span></button>}
                 <button type="button" className="gp-go is-lime gc-wb" onClick={() => setAsk(true)} disabled={busy === "write"}>
                   <span>{busy === "write" ? "Writing…" : mail ? "Another version" : `${AGENT.name} writes it`}</span><i>{busy === "write" ? <span className="mg-spin is-sm" /> : I.spark}</i>
                 </button>
               </span>
             )}
           </div>
+          {mail && imp != null && (
+            <div className="gc-imp">
+              <div className="gc-imp-r">
+                <i>{I.spark}</i>
+                <input autoFocus value={imp} onChange={(e) => setImp(e.target.value)} maxLength={600} aria-label="What should Maya change?"
+                  placeholder="What should Maya change? e.g. more direct, mention the 3-day close, a shorter subject"
+                  onKeyDown={(e) => { if (e.key === "Enter" && imp.trim() && busy !== "improve") void write(imp.trim()); if (e.key === "Escape") setImp(null); }} />
+                <button type="button" className="mg-btn is-ghost" onClick={() => setImp(null)} disabled={busy === "improve"}>Cancel</button>
+                <button type="button" className="gp-go is-lime gc-wb" onClick={() => void write(imp.trim())} disabled={!imp.trim() || busy === "improve"}>
+                  <span>{busy === "improve" ? "Improving…" : "Improve"}</span><i>{busy === "improve" ? <span className="mg-spin is-sm" /> : I.spark}</i>
+                </button>
+              </div>
+              <div className="gc-imp-s">
+                {["More direct", "Shorter", "More personal", "A stronger subject", "Less salesy", "Add a concrete result"].map((x) => <button key={x} type="button" onClick={(e) => { const t = (e.currentTarget.textContent || x).trim(); setImp((v) => (v?.trim() ? `${v.trim()}, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t)); }}>{x}</button>)}
+                <em>Uses the AI · keeps what you don't ask to change</em>
+              </div>
+            </div>
+          )}
           {mail && (
             <div className="gc-mb">
               <div className="gc-edit">
