@@ -190,8 +190,29 @@ export interface CampMaya {
   /** everyone again every N months (0 = never: each person gets it once) */
   again: number;
   rhythm: "daily" | "weekdays" | "weekly"; days: number[]; hour: number;
-  mail: CampMail | null; signature: string; written_at?: string | null;
+  /** @deprecated before the sequence: one e-mail (it becomes e-mail 1, version A) */ mail?: CampMail | null;
+  signature: string; written_at?: string | null;
+  /** the sequence (SQL 196): e-mail 1 when they come in, then the follow-ups; each e-mail with its versions (A/B) */
+  seq: CampSeq;
 }
+/** one version of an e-mail of the sequence: the text, its HTML for the server, who wrote it, and how its A/B round ended */
+export interface SeqVar { id: string; mail: CampMail; html?: string; by?: "maya" | "you"; written_at?: string; retired?: string; winner_at?: string; result?: unknown }
+export interface SeqStep { id: string; wait_days: number; variants: SeqVar[] }
+export interface CampSeq {
+  steps: SeqStep[];
+  /** Maya writes the next follow-ups and new challengers by herself, from the results (the yes to the AI) */
+  auto: boolean;
+  /** A/B: versions of each e-mail compete, the best stays */
+  ab: boolean;
+  /** at most this many e-mails per person (2–6) */
+  max: number;
+  log?: { at: string; t: string }[];
+}
+export const SEQ_WAITS = [2, 3, 4, 5, 7, 10, 14];
+export const blankSeq = (): CampSeq => ({ steps: [{ id: "s1", wait_days: 0, variants: [] }], auto: true, ab: false, max: 4 });
+/** how each e-mail / version did (SQL 196 mk_seq_stats) */
+export interface SeqStat { step: number; variant: string; sent: number; opened: number; clicked: number; replied: number; first_at: string | null; waiting: number }
+export const seqStats = async (id: string): Promise<SeqStat[]> => { const { data, error } = await supabase.rpc("mk_seq_stats", { p_series: id }); return error ? [] : ((data ?? []) as SeqStat[]); };
 export interface Camp {
   id: string; name: string; status: "draft" | "active" | "paused" | "ended"; list_id: string | null; schedule: any; emails: any[];
   sender_account: string | null; from_address: string | null; reply_to: string | null; avoid_days: number; max_per_send: number; lang: string;
@@ -199,13 +220,16 @@ export interface Camp {
   created_at: string; updated_at: string;
 }
 export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_account, from_address, reply_to, avoid_days, max_per_send, lang, next_at, sent_count, last_at, last_error, maya, series_avoid_days, only_since, created_at, updated_at";
-export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 3, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, mail: null, signature });
+export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 3, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, signature, seq: blankSeq() });
 export const mayaOf = (x: any, signature = "", listId: string | null = null): CampMaya => {
   const m = { ...blankMaya(signature), ...(x ?? {}) } as CampMaya;
   // the first version had one goal + one link + the series' own list
   if (!x?.goals && x?.goal) { m.goals = [x.goal]; m.links = x.url ? { [x.goal]: x.url } : {}; }
   if (!x?.lists && listId) m.lists = [listId];
   m.goals = m.goals.length ? m.goals : ["demo"];
+  // before the sequence: its one e-mail is e-mail 1, version A
+  if (!x?.seq) m.seq = { ...blankSeq(), steps: [{ id: "s1", wait_days: 0, variants: x?.mail ? [{ id: "A", mail: x.mail, by: "maya" }] : [] }] };
+  if (!m.seq.steps.length) m.seq.steps = [{ id: "s1", wait_days: 0, variants: [] }];
   return m;
 };
 /** the link of the button: the first goal that has one */
@@ -216,7 +240,8 @@ export const campSchedule = (m: CampMaya, start: string) => ({
   time: hourText(m.hour), start, end: { kind: "never" },
 });
 export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null;
-  /** improve the e-mail on screen: what the person asks, and the current e-mail */ improve?: string; current?: CampMail | null }) =>
+  /** improve the e-mail on screen: what the person asks, and the current e-mail */ improve?: string; current?: CampMail | null;
+  /** an e-mail of the sequence: which one, and the earlier ones with their numbers */ sequence?: { step: number; previous?: unknown[] } }) =>
   fn<CampMail>("ai-gateway", { action: "mk_campaign_write", ...b });
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
 /** several lists at once (SQL 194): people with an e-mail, each counted once */

@@ -1135,6 +1135,8 @@ function recPutForm(body: string, block: string): string {
 async function recPlainDue(stats: any) {
   const { data: due } = await admin.from("mk_recurring").select("*").eq("status", "active").eq("ai", false).lte("next_at", new Date().toISOString()).limit(20);
   for (const s of (due ?? []) as any[]) {
+    // Maya › Campaigns as a sequence (SQL 196): each person through e-mails 1, 2, 3… at their own pace
+    if (s.kind === "maya" && Array.isArray(s.maya?.seq?.steps) && s.maya.seq.steps.length) { await seqDue(s, stats).catch((e) => console.error("seq due", s.id, errMsg(e))); continue; }
     const mails = Array.isArray(s.emails) ? s.emails : [];
     const i = Number(s.sent_count) || 0;
     if (!mails.length || !s.list_id || (s.after_last === "stop" && i >= mails.length)) {
@@ -1170,6 +1172,58 @@ async function recPlainDue(stats: any) {
     stats.created++;
     void c;
   }
+}
+
+/* ---------------------------------------------------------------------
+   Maya › Campaigns as a SEQUENCE (Base, 2026-12-08, SQL 196). On each date of the campaign's schedule:
+   the follow-ups first (people waiting for e-mail 3, then 2 — each after its wait, if they haven't replied), then
+   e-mail 1 for the new people (and those whose "everyone again" window opened), at most max_per_send in all.
+   Each e-mail may have active versions (A/B): its people are split between them. Each (e-mail, version) is one
+   campaign (seq_step / seq_variant) whose sends recSend sends like any other. When Maya has writing to do — the next
+   follow-up while people already got the last written one, or an A/B round to judge — ai_due wakes ai-gateway seq_prepare.
+   --------------------------------------------------------------------- */
+async function seqDue(s: any, stats: any) {
+  const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? seq.steps : [];
+  const lists: string[] = Array.isArray(m.list_ids) && m.list_ids.length ? m.list_ids : s.list_id ? [s.list_id] : [];
+  const at = Date.parse(s.next_at) || Date.now();
+  if (!lists.length) { await admin.from("mk_recurring").update({ last_error: "Nobody to send to: choose who gets it." }).eq("id", s.id); await recAdvance(s, at, null); return; }
+  let left = Math.max(1, Math.min(2000, Number(s.max_per_send) || 50));
+  let last: string | null = null, sent = 0, aiNeed = false;
+  for (let i = steps.length - 1; i >= 0 && left > 0; i--) {
+    const k = i + 1, st = steps[i] ?? {};
+    const vars = (Array.isArray(st.variants) ? st.variants : []).filter((v: any) => !v.retired && v.html && v.mail?.subject);
+    if (!vars.length) { if (k > 1 && seq.auto) aiNeed = true; continue; }
+    const { data: ppl, error } = await admin.rpc("mk_seq_recipients", { p_series: s.id, p_step: k, p_wait_days: k === 1 ? 0 : Math.max(0, Number(st.wait_days) || 3), p_max: left });
+    if (error) { await admin.from("mk_recurring").update({ last_error: `Who gets e-mail ${k}: ${error.message}` }).eq("id", s.id); continue; }
+    const people = (ppl ?? []) as any[];
+    if (!people.length) continue;
+    // split between the active versions, in turn
+    const groups: any[][] = vars.map(() => []);
+    people.forEach((p, j) => groups[j % vars.length].push(p));
+    for (let g = 0; g < vars.length; g++) {
+      const v = vars[g], who = groups[g];
+      if (!who.length) continue;
+      const { data: c, error: ce } = await admin.from("marketing_campaigns").insert({
+        tenant_id: s.tenant_id, created_by: s.created_by, status: "sending", started_at: new Date().toISOString(), scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
+        seq_step: k, seq_variant: String(v.id ?? "A"), name: `${s.name} · ${k}${vars.length > 1 ? String(v.id ?? "") : ""} · ${recFmt(at)}`, list_id: lists[0],
+        subject: String(v.mail.subject), preheader: v.mail.preheader || null, body_html: String(v.html),
+        sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to, track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false,
+        tags: ["maya", "sequence"], stats: { total: who.length, queued: who.length, sent: 0, failed: 0, skipped: 0 },
+      }).select("id").single();
+      if (ce || !c) { await admin.from("mk_recurring").update({ last_error: ce?.message ?? "The campaign couldn't be made." }).eq("id", s.id); continue; }
+      const rows = who.map((p) => ({
+        tenant_id: s.tenant_id, campaign_id: (c as any).id, contact_id: p.contact_id, email: p.email, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || null, status: "queued",
+        merge: { first_name: p.first_name, last_name: p.last_name, full_name: [p.first_name, p.last_name].filter(Boolean).join(" "), email: p.email, company: p.company, position: p.job, city: p.city },
+      }));
+      for (let r = 0; r < rows.length; r += 500) await admin.from("marketing_sends").insert(rows.slice(r, r + 500));
+      last = (c as any).id; sent += who.length; left -= who.length; stats.started++;
+    }
+    // the last written e-mail went out and there is room for one more: Maya writes the next follow-up
+    if (k === steps.length && seq.auto && steps.length < Math.min(6, Number(seq.max) || 4)) aiNeed = true;
+    if (vars.length > 1 && seq.auto) aiNeed = true;   // an A/B round to judge
+  }
+  await recAdvance(s, at, last);
+  await admin.from("mk_recurring").update({ last_error: sent ? null : "Nobody to send to this time (everyone is waiting for their next e-mail, or the lists are empty).", ...(aiNeed ? { ai_due: new Date().toISOString() } : {}) }).eq("id", s.id);
 }
 
 /** 1 · a server campaign whose time has come: who gets it, then sending */

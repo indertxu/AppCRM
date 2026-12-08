@@ -1155,3 +1155,77 @@ textarea.gc-in { height: auto; padding: 10px 14px; line-height: 1.55; }
 .gc-imp-s button { height: 28px; padding: 0 11px; border: 0; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); color: var(--g-ink2); font: 500 12px "Inter", system-ui, sans-serif; cursor: pointer; }
 .gc-imp-s button:hover { background: var(--g-dk); color: var(--g-lm); box-shadow: none; }
 .gc-imp-s em { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--g-mute); }
+
+/* =====================================================================
+   Campaigns, simpler (2026-12-08): three steps — Goal & who · The e-mails (a sequence that learns) · Sending.
+   One card per step, scrolling inside; soft blocks, the timeline of e-mails on the left, the e-mail on the right.
+   ===================================================================== */
+.gc .gp-steps.gc-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gc-card { gap: 18px !important; padding: 20px 22px !important; }
+.gc-card > .gc-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--g-ln); }
+.gc-block { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 22px; background: linear-gradient(180deg, #f8fbf9, #f2f7f4); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(10, 111, 77, 0.05); }
+.gc-bh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gc-bh b { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.gc-bh em { font-style: normal; font-size: 12.5px; color: var(--g-mute); }
+.gc-num { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 9px; background: var(--g-dk); color: var(--g-lm); font-size: 12px; font-weight: 800; }
+.gc-block .gc-goals { gap: 8px; }
+.gc-block .gc-goals button { height: 54px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); }
+.gc-block .gc-goals button > i { width: 34px; height: 34px; border-radius: 11px; background: #f1f6f3; box-shadow: none; }
+.gc-block .gc-goals button > b { font-size: 13.5px; }
+.gc-block .gc-goals button.is-on { box-shadow: inset 0 0 0 2px #12a374, 0 10px 18px -14px rgba(7, 37, 25, 0.45); }
+.gc-block .gc-goals button.is-on > i { background: var(--g-dk); color: var(--g-lm); }
+.gc-block .gc-plans { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.gc-block .gc-plans button { height: 54px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); }
+.gc-block .gc-plans button.is-on { box-shadow: inset 0 0 0 2px #12a374; }
+.gc-lhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g-mute); }
+.gc-block .gc-lists { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.gc-block .gc-lists button { background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); }
+.gc-block .gc-lists button.is-on { box-shadow: inset 0 0 0 1.5px #12a374; }
+.gc-block .gc-in { background: #fff; }
+
+/* the e-mails: the switches, then the timeline and the e-mail */
+.gc-auto { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.gc-opt { display: flex; align-items: center; gap: 12px; flex: 1 1 280px; min-width: 0; padding: 12px 14px; border: 0; border-radius: 18px; background: #f5f8f6; box-shadow: inset 0 0 0 1px var(--g-ln); font: inherit; text-align: left; color: var(--g-ink); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
+.gc-opt > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gc-opt b { font-size: 13.5px; font-weight: 600; }
+.gc-opt em { font-style: normal; font-size: 12px; color: var(--g-mute); }
+.gc-opt.is-on { background: linear-gradient(120deg, #f4ffd0, #eefaf1); box-shadow: inset 0 0 0 1.5px rgba(18, 163, 116, 0.45); }
+.gc-max { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 18px; background: #f5f8f6; box-shadow: inset 0 0 0 1px var(--g-ln); font-size: 12.5px; font-weight: 600; color: var(--g-ink2); }
+.gc-seq { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+.gc-tl { position: relative; display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.gc-tl::before { content: ""; position: absolute; left: 22px; top: 24px; bottom: 24px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, #12a374, #d9e6df); }
+.gc-tl > li { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); transition: box-shadow 0.2s, background 0.2s; }
+.gc-tl > li.is-on { box-shadow: inset 0 0 0 2px #12a374, 0 12px 22px -16px rgba(7, 37, 25, 0.45); }
+.gc-tl-h { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--g-ink); cursor: pointer; }
+.gc-tl-h > i { position: relative; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; flex: none; margin-left: 0; border-radius: 50%; background: #e3ece7; color: var(--g-ink2); font-style: normal; font-size: 12px; font-weight: 800; }
+.gc-tl > li.is-done .gc-tl-h > i { background: var(--g-dk); color: var(--g-lm); }
+.gc-tl-h > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.gc-tl-h b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gc-tl-h em { font-style: normal; font-size: 11.5px; color: var(--g-mute); }
+.gc-wait { padding-left: 36px; }
+.gc-vars { display: flex; flex-wrap: wrap; gap: 5px; padding-left: 36px; }
+.gc-vars button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 4px; border: 0; border-radius: 999px; background: #f1f5f3; font: inherit; color: var(--g-ink2); cursor: pointer; }
+.gc-vars button b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; font-size: 10.5px; font-weight: 800; }
+.gc-vars button em { font-style: normal; font-size: 11px; }
+.gc-vars button.is-on { background: var(--g-dk); color: #fff; }
+.gc-vars button.is-on b { background: var(--g-lm); color: var(--g-lm-ink); }
+.gc-vars button.is-win b { background: var(--g-lm); color: var(--g-lm-ink); }
+.gc-vars button.is-out { opacity: 0.5; text-decoration: line-through; }
+.gc-tl-empty { padding-left: 36px; font-size: 11.5px; color: var(--g-mute); }
+.gc-tl-add { padding: 0 !important; background: none !important; box-shadow: none !important; }
+.gc-tl-add button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 44px; border: 1.5px dashed #c9d8d0; border-radius: 16px; background: none; font: 600 12.5px "Inter", system-ui, sans-serif; color: #0a6a4a; cursor: pointer; }
+.gc-tl-add button:hover { background: #f3faf6; border-color: #12a374; }
+.gc-tl-add svg { width: 15px; height: 15px; }
+.gc-ed { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 14px 16px; border-radius: 22px; background: linear-gradient(180deg, #fbfdfc, #f6faf8); box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.06); }
+.gc-ib { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); color: var(--g-mute); cursor: pointer; }
+.gc-ib:hover { color: #b3261e; box-shadow: inset 0 0 0 1px rgba(179, 38, 30, 0.35); }
+.gc-ib svg { width: 15px; height: 15px; }
+.gc-ed .gc-mb { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); }
+.gc-ed .gc-empty { min-height: 220px; }
+.gc-mh-a { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 1350px) { .gc-seq { grid-template-columns: minmax(0, 1fr); } .gc-ed .gc-mb { grid-template-columns: minmax(0, 1fr); } }
+.gc-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 240px; padding: 20px; text-align: center; color: var(--g-ink2); }
+.gc-empty > i { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 18px; background: var(--g-dk); color: var(--g-lm); box-shadow: 0 12px 22px -14px rgba(4, 32, 22, 0.8); }
+.gc-empty > i svg { width: 22px; height: 22px; }
+.gc-empty b { font-size: 15px; font-weight: 700; color: var(--g-ink); }
+.gc-empty em { max-width: 460px; font-style: normal; font-size: 12.5px; line-height: 1.5; color: var(--g-mute); }

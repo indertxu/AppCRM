@@ -1027,14 +1027,22 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
   const ask = rs(b?.improve, 600);
   const cur = b?.current ? { subject: rs(b.current.subject, 160), preheader: rs(b.current.preheader, 200), paragraphs: list(b.current.paragraphs, 6, 1200), cta_label: rs(b.current.cta_label, 80), ps: rs(b.current.ps, 300) } : null;
   const camp = `Campaign: ${JSON.stringify(brief)}`;
+  // a sequence (SQL 196): e-mail #k for people who got the earlier ones and didn't reply, or a challenger to beat the best version so far
+  const sq = b?.sequence && typeof b.sequence === "object" ? b.sequence : null;
+  const k = Math.max(1, Number(sq?.step) || 1);
+  const seqNote = !sq ? "" : b?.challenger
+    ? `\n\nThis campaign tests versions of e-mail #${k}${k > 1 ? " (a follow-up: 60–130 words)" : ""}. How the versions did so far (sent, open, click and reply rates): ${JSON.stringify(b.challenger)}. Write a NEW challenger that keeps what made the best one work and changes ONE lever (the subject, the opening angle or the call to action) to beat it. Learn from the numbers.`
+    : k > 1
+      ? `\n\nThis is e-mail #${k} of a sequence, for people who got the earlier e-mails and haven't replied. The earlier e-mails and how they did: ${JSON.stringify(sq.previous ?? [])}. Write a follow-up that brings something NEW (another angle, a useful insight, a short case, a simpler ask) — never "just following up"; 60–130 words in the body (this overrides the 110–180); it may refer lightly to the earlier e-mail; never guilt-trip. Learn from the results: lean on what got opens, clicks and replies, avoid what didn't.`
+      : `\n\nThis is e-mail #1 of a sequence: the first one every new person gets.${sq.previous?.length ? ` Earlier versions and how they did: ${JSON.stringify(sq.previous)}. Learn from them.` : ""}`;
   const first = ask && cur
-    ? `${camp}\n\nThe CURRENT e-mail: ${JSON.stringify(cur)}\n\nImprove the current e-mail with this request from the person: "${ask}". Apply the request fully; keep what it doesn't touch unless it breaks a rule.`
-    : `${camp}${brief.previous_version ? "\nWrite a NEW version with a different angle from the previous one." : ""}`;
+    ? `${camp}${seqNote}\n\nThe CURRENT e-mail: ${JSON.stringify(cur)}\n\nImprove the current e-mail with this request from the person: "${ask}". Apply the request fully; keep what it doesn't touch unless it breaks a rule.`
+    : `${camp}${seqNote}${brief.previous_version ? "\nWrite a NEW version with a different angle from the previous one." : ""}`;
   const draft = await callTool(MK_CAMP_BRIEF, first);
   if (!draft) return { error: "Maya couldn't write it this time — try again." };
   // the editor's read: sharper and without mistakes (if it fails, the draft goes as it is)
   let edited: any = null;
-  try { edited = await callTool(MK_CAMP_EDITOR, `${camp}\n\n${ask ? `The person asked: "${ask}" — the final e-mail must still do it.\n\n` : ""}DRAFT: ${JSON.stringify(draft)}`); } catch { /* the draft goes */ }
+  try { edited = await callTool(MK_CAMP_EDITOR, `${camp}${k > 1 ? `\n\nThis is follow-up e-mail #${k} of a sequence: 60–130 words in the body.` : ""}\n\n${ask ? `The person asked: "${ask}" — the final e-mail must still do it.\n\n` : ""}DRAFT: ${JSON.stringify(draft)}`); } catch { /* the draft goes */ }
   const hit = edited && Array.isArray(edited.paragraphs) && edited.paragraphs.length >= 2 ? edited : draft;
   const url = mainLink || rs(hit.cta_url, 400);
   // the first letter of every sentence, bullet, subject and button in capitals (the model sometimes writes them lower-case)
@@ -1049,6 +1057,122 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
     ps: capText(rs(hit.ps, 300)).replace(/^(p\.?\s?s\.?|p\.?\s?d\.?)\s*[:\-–]?\s*/i, ""),
     cta_label: url ? cap1(rs(hit.cta_label, 60)) : "", cta_url: url, why: rs(hit.why, 300), goal,
   };
+}
+
+/* ---------------------------------------------------------------------
+   Maya › Campaigns as a sequence that learns (Base, 2026-12-08, SQL 196) — seq_prepare (cron, when mk_recurring.ai_due):
+   · A/B: an e-mail with 2+ active versions and enough sends (each ≥ 40, or ≥ 15 after 14 days) → the best (replies,
+     then clicks, then opens) stays, the others retire with their numbers; with "A/B" on Maya writes a new challenger
+     (also when one version alone has ≥ 30 sends) — up to 8 versions per e-mail;
+   · the next follow-up: people already got the last written e-mail and the sequence has room (max, ≤ 6) → Maya writes
+     it from the earlier e-mails and how they did.
+   Only for campaigns with "Maya writes the next ones" on (seq.auto) — that switch is the person's yes to the AI.
+   Within the company's AI allowance; tokens on the campaign's creator.
+   --------------------------------------------------------------------- */
+const C_GREET: Record<string, string> = { es: "Hola {{first_name}},", en: "Hi {{first_name}},", pt: "Olá {{first_name}},", it: "Ciao {{first_name}},", de: "Hallo {{first_name}},", fr: "Bonjour {{first_name}}," };
+const C_BYE: Record<string, string> = { es: "Un saludo,", en: "Best,", pt: "Cumprimentos,", it: "Un saluto,", de: "Viele Grüße,", fr: "Bien à vous," };
+const C_UNSUB: Record<string, [string, string]> = { es: ["¿Prefieres no recibir más correos?", "Darte de baja"], en: ["Rather not hear from us?", "Unsubscribe"], pt: ["Prefere não receber mais e-mails?", "Cancelar subscrição"], it: ["Preferisci non ricevere altre e-mail?", "Annulla l'iscrizione"], de: ["Keine E-Mails mehr?", "Abmelden"], fr: ["Vous préférez ne plus recevoir d'e-mails ?", "Se désabonner"] };
+const C_PS: Record<string, string> = { es: "P. D.:", en: "P.S.", pt: "P.S.", it: "P.S.", de: "PS:", fr: "P.-S. :" };
+const cEsc = (x: string) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const campUrlSrv = (u: string) => { const t = String(u ?? "").trim(); return !t ? "" : /^(https?:|mailto:)/i.test(t) ? t : `https://${t}`; };
+/** the app's grow.ts campHtml — keep them equal */
+function campHtmlSrv(m: any, lang: string, signature: string): string {
+  const p = (x: string, st = "margin:0 0 14px") => `<p style="${st}">${x}</p>`;
+  const url = campUrlSrv(m.cta_url);
+  const sig = cEsc(signature).replace(/\n/g, "<br>");
+  const [uq, ul] = C_UNSUB[lang] ?? C_UNSUB.en;
+  const block = (x: string): string => {
+    const lines = x.split("\n").map((l) => l.trim()).filter(Boolean);
+    const items = lines.filter((l) => /^[-•]\s+/.test(l));
+    if (items.length >= 2 && items.length === lines.length) return `<ul style="margin:0 0 16px;padding-left:20px">${items.map((l) => `<li style="margin:0 0 6px">${cEsc(l.replace(/^[-•]\s+/, ""))}</li>`).join("")}</ul>`;
+    if (items.length >= 2) { const head = lines.filter((l) => !/^[-•]\s+/.test(l)); return p(cEsc(head.join(" "))) + block(items.join("\n")); }
+    return p(cEsc(x).replace(/\n/g, "<br>"));
+  };
+  return `<div style="font-size:15px;line-height:1.6;color:#1b1f1b">${[
+    p(C_GREET[lang] ?? C_GREET.en),
+    ...(m.paragraphs ?? []).filter((x: string) => String(x).trim()).map(block),
+    m.cta_label && url ? `<p style="margin:6px 0 22px"><a href="${cEsc(url)}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${cEsc(m.cta_label)}</a></p>` : "",
+    p(`${C_BYE[lang] ?? C_BYE.en}${sig ? `<br>${sig}` : ""}`),
+    m.ps?.trim() ? p(`<b>${C_PS[lang] ?? C_PS.en}</b> ${cEsc(m.ps.trim())}`, "margin:16px 0 0;color:#3a4741") : "",
+    p(`${cEsc(uq)} <a href="{{unsubscribe_url}}" style="color:#8a948f">${cEsc(ul)}</a>`, "margin:24px 0 0;font-size:12px;color:#8a948f"),
+  ].join("")}</div>`;
+}
+const SEQ_WAIT = [0, 3, 4, 7, 10, 14];
+async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string[]> {
+  const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? JSON.parse(JSON.stringify(seq.steps)) : [];
+  const did: string[] = [];
+  if (!seq.auto || !steps.length) return did;
+  const { data: rows } = await admin.rpc("mk_seq_stats", { p_series: s.id });
+  const stat = (k: number, v: string) => ((rows ?? []) as any[]).find((r) => r.step === k && r.variant === v) ?? { sent: 0, opened: 0, clicked: 0, replied: 0, first_at: null };
+  const pc = (a: number, n: number) => (n ? Math.round((1000 * a) / n) / 10 : null);
+  const card = (k: number, v: any) => { const x = stat(k, String(v.id)); return { version: v.id, retired: !!v.retired, subject: v.mail?.subject, opening: v.mail?.paragraphs?.[0], cta: v.mail?.cta_label, sent: x.sent, open_pct: pc(x.opened, x.sent), click_pct: pc(x.clicked, x.sent), reply_pct: pc(x.replied, x.sent) }; };
+  const history = () => steps.map((st, i) => ({ email: i + 1, wait_days: i ? st.wait_days : 0, versions: (st.variants ?? []).map((v: any) => card(i + 1, v)) }));
+  const [{ data: ab }, { data: tn }] = await Promise.all([
+    admin.from("company_about").select("website, about, customers, mission, goal").eq("tenant_id", s.tenant_id).maybeSingle(),
+    admin.from("tenants").select("name").eq("id", s.tenant_id).maybeSingle(),
+  ]);
+  const listIds: string[] = Array.isArray(m.list_ids) ? m.list_ids : [];
+  const { data: ls } = listIds.length ? await admin.from("marketing_lists").select("name").in("id", listIds) : { data: [] };
+  const base = { goals: m.goals ?? ["demo"], links: m.links ?? {}, notes: m.notes ?? "", lang: s.lang || "es", company: (tn as any)?.name ?? "", about: ab ?? {}, audience: { name: ((ls ?? []) as any[]).map((l) => l.name).join(", ") } };
+  const letter = (vs: any[]) => { const used = new Set(vs.map((v) => String(v.id))); for (let c = 65; c < 91; c++) { const L = String.fromCharCode(c); if (!used.has(L)) return L; } return `V${vs.length + 1}`; };
+  const fresh = (mail: any, id: string) => ({ id, mail, html: campHtmlSrv(mail, s.lang || "es", m.signature ?? ""), by: "maya", written_at: new Date().toISOString() });
+  // 1 · A/B rounds
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i], vs: any[] = st.variants ?? [], act = vs.filter((v) => !v.retired && v.html);
+    if (act.length >= 2) {
+      const xs = act.map((v) => ({ v, ...stat(i + 1, String(v.id)) }));
+      const old = xs.map((x) => (x.first_at ? Date.parse(x.first_at) : Date.now())).reduce((a, b) => Math.min(a, b), Date.now());
+      const enough = xs.every((x) => x.sent >= 40) || (xs.every((x) => x.sent >= 15) && Date.now() - old > 14 * 864e5);
+      if (!enough) continue;
+      const r = (x: any) => [x.sent ? x.replied / x.sent : 0, x.sent ? x.clicked / x.sent : 0, x.sent ? x.opened / x.sent : 0];
+      xs.sort((a, b) => { const ra = r(a), rb = r(b); return rb[0] - ra[0] || rb[1] - ra[1] || rb[2] - ra[2]; });
+      xs.slice(1).forEach((x) => { x.v.retired = new Date().toISOString(); x.v.result = card(i + 1, x.v); });
+      xs[0].v.winner_at = new Date().toISOString();
+      did.push(`e-mail ${i + 1}: version ${xs[0].v.id} won`);
+    }
+    const live = vs.filter((v) => !v.retired && v.html);
+    if (seq.ab && live.length === 1 && vs.length < 8 && stat(i + 1, String(live[0].id)).sent >= 30) {
+      const w = await mkCampaignWrite({ ...base, sequence: { step: i + 1 }, challenger: vs.map((v) => card(i + 1, v)) }, meter);
+      if (!(w as any).error && (w as any).paragraphs?.length) { const id = letter(vs); vs.push(fresh(w, id)); st.variants = vs; did.push(`e-mail ${i + 1}: new version ${id}`); }
+    }
+  }
+  // 2 · the next follow-up
+  const lastI = steps.length - 1, max = Math.min(6, Math.max(1, Number(seq.max) || 4));
+  const lastLive = (steps[lastI]?.variants ?? []).filter((v: any) => !v.retired && v.html);
+  const lastSent = lastLive.reduce((n: number, v: any) => n + stat(lastI + 1, String(v.id)).sent, 0);
+  if (steps.length < max && lastLive.length && lastSent > 0) {
+    const w = await mkCampaignWrite({ ...base, sequence: { step: steps.length + 1, previous: history() } }, meter);
+    if (!(w as any).error && (w as any).paragraphs?.length) {
+      steps.push({ id: `s${Date.now().toString(36)}`, wait_days: SEQ_WAIT[steps.length] ?? 7, variants: [fresh(w, "A")] });
+      did.push(`e-mail ${steps.length} written`);
+    }
+  }
+  if (did.length) {
+    const first = (steps[0]?.variants ?? []).find((v: any) => !v.retired && v.html);
+    await admin.from("mk_recurring").update({
+      maya: { ...m, seq: { ...seq, steps, log: [...(Array.isArray(seq.log) ? seq.log : []), ...did.map((t) => ({ at: new Date().toISOString(), t }))].slice(-30) } },
+      ...(first ? { emails: [{ subject: first.mail.subject, preheader: first.mail.preheader || null, body_html: first.html }] } : {}),
+      updated_at: new Date().toISOString(),
+    }).eq("id", s.id);
+  }
+  return did;
+}
+async function seqPrepare() {
+  const admin = createClient(URL, SVC_KEY);
+  const deadline = Date.now() + 120_000;
+  const { data: ss } = await admin.from("mk_recurring").select("*").eq("kind", "maya").eq("status", "active").not("ai_due", "is", null).lte("ai_due", new Date().toISOString()).order("ai_due").limit(3);
+  const out: any[] = [];
+  for (const s of (ss ?? []) as any[]) {
+    if (Date.now() > deadline - 45_000) break;
+    await admin.from("mk_recurring").update({ ai_due: null }).eq("id", s.id);   // taken (a failure waits for the next send date)
+    const { data: allow } = await admin.rpc("ai_allowance_for", { p_tenant: s.tenant_id });
+    if (!(allow as any)?.allowed) { await admin.from("mk_recurring").update({ last_error: (allow as any)?.reason === "limit" ? "This month's AI allowance is used up — Maya can't write the next e-mails." : "AI is switched off for your company — Maya can't write the next e-mails." }).eq("id", s.id); continue; }
+    const meter: Spend[] = [];
+    try { out.push({ id: s.id, did: await seqPrepareOne(admin, s, meter) }); }
+    catch (e) { await admin.from("mk_recurring").update({ last_error: `Maya couldn't write the next e-mail: ${String((e as Error)?.message ?? e).slice(0, 200)}` }).eq("id", s.id); }
+    finally { if (meter.length && s.created_by) { try { await admin.from("platform_ai_usage").insert(meter.map((x) => ({ tenant_id: s.tenant_id, user_id: s.created_by, feature: "marketing_campaign_seq", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } } }
+  }
+  return { ok: true, out };
 }
 
 const webDomain = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:@\s]/)[0];
@@ -1405,6 +1529,8 @@ Deno.serve(async (req) => {
       const { data: k } = await svc.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!(k as any)?.key || cron !== (k as any).key) return json({ error: "Not allowed" }, 401);
       if (b0?.action === "rec_prepare") { if (!KEY) return json({ error: "no_key" }, 501); return json(await recPrepare()); }
+      // Maya › Campaigns sequences (SQL 196): write the next follow-up, judge A/B rounds and write challengers
+      if (b0?.action === "seq_prepare") { if (!KEY) return json({ error: "no_key" }, 501); return json(await seqPrepare()); }
       // a scheduled Find people search (edge function "lusha", SQL 188): Maya finds companies that fit on the web, for that company
       if (b0?.action === "prospect_web") {
         if (!KEY) return json({ error: "The AI isn't set up on the platform yet." });
