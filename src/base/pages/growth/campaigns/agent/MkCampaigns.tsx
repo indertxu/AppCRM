@@ -368,7 +368,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   useEffect(() => {
     setReach(null); setPeople([]); setWho(0);
     if (!ids.length) { setReach(0); return; }
-    void listsReach(ids).then(setReach); void listsSample(ids).then(setPeople);
+    void listsReach(ids).then(setReach); void listsSample(ids, 10).then(setPeople);
   }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setD((x) => ({ ...x, status: camp.status, next_at: camp.next_at, last_at: camp.last_at, last_error: camp.last_error, sent_count: camp.sent_count, only_since: camp.only_since, ai_due: camp.ai_due })); }, [camp.status, camp.next_at, camp.last_at, camp.last_error, camp.sent_count, camp.only_since, camp.ai_due]);
   const strip = (c: Camp) => JSON.stringify({ ...c, status: 0, next_at: 0, last_at: 0, last_error: 0, sent_count: 0, only_since: 0, updated_at: 0, emails: 0, schedule: 0, list_id: 0, ai_due: 0, maya: { ...c.maya, list_ids: 0 } });
@@ -590,25 +590,36 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       </nav>
       {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
 
-      {/* ---------------- 1 · the goal and who gets it ---------------- */}
+      {/* ---------------- 1 · the goal and who gets it: two cards, full height ---------------- */}
       {step === "who" && (
-        <section className="gp-card mcv-card" key="who" style={stag(2)}>
+        <section className="gp-card mcv-card is-bare" key="who" style={stag(2)}>
           <div className="mcv-two">
             <div className="mcv-pane">
               <div className="mcv-ph"><i>{GOAL_ICO[m.goals[0]] ?? I.cal}</i><span><b>The goal</b><em>What they should do — the first is the main one</em></span></div>
               <MultiPick label="Goals" ordered value={m.goals} options={goalOpts} placeholder="Choose what they should do" onChange={(v) => { if (v.length) setM({ goals: v as CampGoal[] }); }} />
               {m.goals.some((g) => g !== "reply") && (
-                <div className="mcv-links">
-                  {m.goals.filter((g) => g !== "reply").map((g) => (
-                    <label key={g} className="mcv-lk" title={goalName(g)}>
-                      <i>{GOAL_ICO[g]}</i>
-                      <input value={m.links[g] ?? ""} onChange={(e) => setM({ links: { ...m.links, [g]: e.target.value } })} placeholder={GOALS.find((x) => x.k === g)?.url} aria-label={`Link · ${goalName(g)}`} />
-                      {g === "demo" && myBk && <button type="button" className={`mcv-own ${m.links.demo === myBk ? "is-on" : ""}`} onClick={() => setM({ links: { ...m.links, demo: myBk } })} title={myBk}>{I.cal}<span>My booking page</span></button>}
-                    </label>
-                  ))}
+                <div className="mcv-sec">
+                  <span className="mcv-sh">Where the button takes them</span>
+                  <div className="mcv-links">
+                    {m.goals.filter((g) => g !== "reply").map((g) => (
+                      <label key={g} className="mcv-lk" title={goalName(g)}>
+                        <i>{GOAL_ICO[g]}</i>
+                        <input value={m.links[g] ?? ""} onChange={(e) => setM({ links: { ...m.links, [g]: e.target.value } })} placeholder={GOALS.find((x) => x.k === g)?.url} aria-label={`Link · ${goalName(g)}`} />
+                        {g === "demo" && myBk && <button type="button" className={`mcv-own ${m.links.demo === myBk ? "is-on" : ""}`} onClick={() => setM({ links: { ...m.links, demo: myBk } })} title={myBk}>{I.cal}<span>My booking page</span></button>}
+                      </label>
+                    ))}
+                  </div>
                 </div>
               )}
-              <textarea className="mcv-notes" rows={2} value={m.notes} onChange={(e) => setM({ notes: e.target.value })} placeholder="Anything Maya should say or avoid (optional)" maxLength={600} aria-label="Notes for Maya" />
+              <div className="mcv-sec is-grow">
+                <span className="mcv-sh">{`Notes for ${AGENT.name}`}</span>
+                <textarea className="mcv-notes" value={m.notes} onChange={(e) => setM({ notes: e.target.value })} placeholder="What she should say or avoid: a client case, the tone, what not to mention…" maxLength={600} aria-label="Notes for Maya" />
+                <div className="mcv-tips">
+                  {["Mention a client case", "Keep it short", "Formal tone", "Speak to their role", "Don't talk about prices"].map((t) => (
+                    <button key={t} type="button" onClick={(e) => { const s = (e.currentTarget.textContent || t).trim(); setM({ notes: m.notes.trim() ? `${m.notes.trim().replace(/[.;,]$/, "")}. ${s}.` : `${s}.` }); }}>{I.plus}<span>{t}</span></button>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="mcv-pane">
               <div className="mcv-ph"><i>{I.people}</i><span><b>Who gets it</b><em>{`Lists and ${AGENT.name}'s searches · each person counted once`}</em></span>
@@ -618,11 +629,40 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               <div className="mcv-row"><span>Start with</span>
                 <div className="gp-seg">{([["all", "Everyone, then the new ones"], ["new", "Only new ones from now"]] as const).map(([k, l]) => <button key={k} type="button" className={m.start === k ? "is-on" : ""} onClick={() => setM({ start: k })}>{l}</button>)}</div>
               </div>
-              {people.length > 0 && (
-                <div className="mcv-ppl">
-                  {people.map((p, k) => <span key={p.contact_id ?? k}><i>{(p.first_name || "?").slice(0, 1).toUpperCase()}</i><b>{[p.first_name, p.last_name].filter(Boolean).join(" ")}</b><em>{[p.job, p.company].filter(Boolean).join(" · ")}</em></span>)}
+              {nWho > 0 && (
+                <div className="mcv-sec">
+                  <span className="mcv-sh">Where they come from</span>
+                  <div className="mcv-srcs">
+                    {[...plans.filter((p) => m.plans.includes(p.id)).map((p) => ({ k: `p:${p.id}`, ico: I.search, name: p.name, kind: `${AGENT.name}'s search`, n: p.imported })),
+                      ...w.lists.filter((l) => m.lists.includes(l.id)).map((l) => ({ k: `l:${l.id}`, ico: I.list, name: l.name, kind: l.kind === "dynamic" ? "Dynamic list" : "Your list", n: l.member_count ?? null }))].map((r) => (
+                      <div key={r.k}>
+                        <i>{r.ico}</i><span><b>{r.name}</b><em>{r.kind}</em></span><small>{r.n == null ? "—" : fmtN(r.n)}</small>
+                        <button type="button" aria-label={`Remove ${r.name}`} title="Remove" onClick={() => setM(r.k.startsWith("p:") ? { plans: m.plans.filter((x) => `p:${x}` !== r.k) } : { lists: m.lists.filter((x) => `l:${x}` !== r.k) })}>{I.x}</button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
+              <div className="mcv-sec is-grow">
+                <span className="mcv-sh">{people.length ? "Some of them" : "Who it goes to"}</span>
+                {people.length ? (
+                  <div className="mcv-ppl">
+                    {people.map((p, k) => (
+                      <div key={p.contact_id ?? k}>
+                        <i>{(p.first_name || "?").slice(0, 1).toUpperCase()}</i>
+                        <span><b>{[p.first_name, p.last_name].filter(Boolean).join(" ") || p.email}</b><em>{[p.job, p.company].filter(Boolean).join(" · ") || "—"}</em></span>
+                        <small>{p.email}</small>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mcv-none">
+                    <i>{I.people}</i>
+                    <b>{ids.length || m.plans.length ? "Nobody with an e-mail here yet" : "Choose who gets it"}</b>
+                    <em>{m.plans.length && !ids.length ? `${AGENT.name}'s searches fill their list as she finds people and you import them.` : ids.length ? "When people with an e-mail join these lists, they get it." : "Pick your lists or Maya's searches above — the people show here."}</em>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           {foot()}
@@ -763,7 +803,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             {/* how it looks to three real people */}
             <div className="mcv-pv">
               <div className="mcv-pv-who" role="tablist">
-                {(people.length ? people : [p0 as Sample]).map((p, k) => (
+                {(people.length ? people.slice(0, 3) : [p0 as Sample]).map((p, k) => (
                   <button key={p.contact_id ?? k} type="button" role="tab" aria-selected={who === k} className={who === k ? "is-on" : ""} onClick={() => setWho(k)} title={[p.job, p.company].filter(Boolean).join(" · ") || p.email}>
                     <i>{(p.first_name || "?").slice(0, 1).toUpperCase()}</i><b>{[p.first_name, p.last_name].filter(Boolean).join(" ")}</b>
                   </button>

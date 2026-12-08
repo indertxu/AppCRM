@@ -277,7 +277,7 @@ export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal
   fn<CampMail>("ai-gateway", { action: "mk_campaign_write", ...b });
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
 /** several lists at once (SQL 194): people with an e-mail, each counted once */
-export const listsSample = async (ids: string[]): Promise<Sample[]> => { if (!ids.length) return []; const { data, error } = await supabase.rpc("mk_lists_sample", { p_lists: ids, p_n: 3 }); return error ? [] : ((data ?? []) as Sample[]); };
+export const listsSample = async (ids: string[], n = 3): Promise<Sample[]> => { if (!ids.length) return []; const { data, error } = await supabase.rpc("mk_lists_sample", { p_lists: ids, p_n: n }); return error ? [] : ((data ?? []) as Sample[]); };
 export const listsReach = async (ids: string[]): Promise<number | null> => { if (!ids.length) return 0; const { data, error } = await supabase.rpc("mk_lists_reach", { p_lists: ids }); return error ? null : Number(data ?? 0); };
 
 const cEsc = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
