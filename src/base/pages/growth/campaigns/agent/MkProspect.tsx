@@ -448,7 +448,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   useEffect(() => { void loadSide(); void lushaCredits().then((r) => setCredits(r.connected === false ? null : r.credits ?? null)); }, [plan.id]);
   useEffect(() => { void loadRows(); }, [plan.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // the plan's run fields (last run, next run, last error) follow the server; what's being edited stays
-  useEffect(() => { setD((x) => ({ ...x, last_error: plan.last_error, last_run_at: plan.last_run_at, next_run_at: plan.next_run_at, status: x.status === plan.status ? x.status : x.status })); }, [plan.last_error, plan.last_run_at, plan.next_run_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setD((x) => ({ ...x, last_error: plan.last_error, last_run_at: plan.last_run_at, next_run_at: plan.next_run_at, status: plan.status })); }, [plan.last_error, plan.last_run_at, plan.next_run_at, plan.status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setLim(SHOW); }, [tab, q, fv]);
 
   const save = async (extra?: Partial<Plan>): Promise<boolean> => {
@@ -486,7 +486,10 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const flip = async () => {
     const on = d.status !== "active";
     if (on && !d.icp.titles.length && !d.icp.keywords.length && !accs.length) { setErr("Say who to find first — roles, sector words or target companies."); return; }
+    const was = d.status;
+    set({ status: on ? "active" : "paused" });   // the switch moves at once; back if the save fails
     setBusy("on"); const ok = await save({ status: on ? "active" : "paused" }); setBusy(null);
+    if (!ok) set({ status: was });
     if (ok) w.toast(on ? `On — ${AGENT.name} looks ${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.monthly_credits ? `, up to ${fmtN(d.monthly_credits)} credits a month` : ", without spending credits"}` : "Paused");
   };
   /* Find: the whole search (companies that fit — Maya on the web, Wikidata, GLEIF, Hunter — then their people) runs on the

@@ -230,6 +230,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-08 — Find people: the on/off switch inside a search moves (Base chat)
+- MkProspect PlanView `flip()`: sets d.status at once (back if the save fails); the server-sync effect now also follows plan.status. Before, d.status never changed, so the tile switch and the header's run/pause button looked dead.
+
 ### 2026-12-08 — Find people: searches run on the server, on/off switch, hour and weekdays (Base chat, SQL 192)
 - SQL 192 `sql/192_base_mk_prospect_schedule.sql` (APPLIED): mk_prospect_plans.run_hour (0–23, default 8), run_days smallint[] (ISO 1–7, default {1}), run_tz (default Europe/Madrid); cron `marketing-prospecting` moved to minute 2 of every hour.
 - lusha: `nextRunAt(plan)` (daily at run_hour / weekly on run_days at run_hour, in run_tz) replaces +1 day / +7 days. runPlan writes the "running" run row first (also when no people source is connected → the run fails with the message); new arg `web` runs Maya on the web server-side for searches started in the app. `prospect_run` with `background: true`: stale running runs (>4 min) → failed "Stopped before it finished", one already going → { running }, else `EdgeRuntime.waitUntil(runPlan(…, 140 s, findOnly, web))` → { started }.
