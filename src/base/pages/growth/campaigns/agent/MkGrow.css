@@ -974,3 +974,7 @@
 /* people › score: company source + person source side by side */
 .gp-psrc { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
 .gp-psrc > .gp-src-logo.is-xs { margin-left: 0; }
+
+/* plan band: the back arrow sits at the band's left edge on every screen width (the id row was centred when wider than its content) */
+.mg.gp .gp-band:has(.gp-id.is-plan) > .gp-id.is-plan { justify-content: flex-start; }
+.mg.gp .gp-band:has(.gp-id.is-plan) .gp-id-top { flex: 1 1 auto; width: 100%; }
