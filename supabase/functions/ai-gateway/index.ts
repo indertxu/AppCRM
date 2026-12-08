@@ -990,7 +990,9 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
   };
   if (!brief.about_the_company.what_we_do && !brief.about_the_company.who_we_sell_to && !brief.about_the_company.website) return { error: "Fill in About your company first (Settings › Your account) — Maya writes from it.", code: "no_about" };
   let messages: any[] = [{ role: "user", content: `Campaign: ${JSON.stringify(brief)}${brief.previous_version ? "\nWrite a NEW version with a different angle from the previous one." : ""}` }];
-  const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 1800, system: [{ type: "text", text: MK_CAMP_BRIEF }], tools: [MK_CAMP_TOOL], tool_choice: { type: "tool", name: "email" }, messages });
+  const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 1800, system: [{ type: "text", text: MK_CAMP_BRIEF }], tools: [MK_CAMP_TOOL],
+    // some models (Sonnet 5.5) refuse a forced tool_choice ("tool"/"any"): let it choose; the brief says to call the tool, and it's asked once more below
+    tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: "email" } : { type: "auto" }, messages });
   let out: any = await ask();
   let hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input;
   if (!hit) { messages = [...messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Give the e-mail with one call to the "email" tool.` }]; out = await ask(); hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input; }
