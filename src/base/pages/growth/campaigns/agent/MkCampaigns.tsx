@@ -6,7 +6,7 @@
    Each campaign is a series (mk_recurring, kind "maya") with one e-mail that repeats; the server sends each date to
    the people of its lists this campaign hasn't e-mailed yet (or not in N months) — the app needn't be open.
    ===================================================================== */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -242,25 +242,7 @@ function Overview({ w, camps, plans, plus, onOpen, onDelete, onToggle }: { w: Gr
   );
 }
 
-/* ================================================================== the look: line art, a gentle 3D tilt, numbers that count */
-/** concentric arcs drawn in the corner of a hero card */
-const Arcs = ({ n = 7 }: { n?: number }) => (
-  <svg className="mcv-arcs" viewBox="0 0 240 240" aria-hidden="true">
-    {Array.from({ length: n }, (_, k) => <circle key={k} cx="240" cy="0" r={34 + k * 26} fill="none" stroke="currentColor" strokeWidth="1.2" />)}
-  </svg>
-);
-/** the card leans a little toward the pointer (a few degrees), and settles back */
-const tilt = {
-  onMouseMove: (e: RMouseEvent<HTMLElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
-    e.currentTarget.style.setProperty("--rx", `${(-py * 5).toFixed(2)}deg`);
-    e.currentTarget.style.setProperty("--ry", `${(px * 6).toFixed(2)}deg`);
-    e.currentTarget.style.setProperty("--gx", `${((px + 0.5) * 100).toFixed(1)}%`);
-    e.currentTarget.style.setProperty("--gy", `${((py + 0.5) * 100).toFixed(1)}%`);
-  },
-  onMouseLeave: (e: RMouseEvent<HTMLElement>) => { e.currentTarget.style.setProperty("--rx", "0deg"); e.currentTarget.style.setProperty("--ry", "0deg"); },
-};
+/* ================================================================== a number that counts up */
 /** a number that counts up to its new value */
 function CountUp({ value }: { value: number | null }) {
   const [shown, setShown] = useState(0);
@@ -275,7 +257,6 @@ function CountUp({ value }: { value: number | null }) {
   }, [value]);
   return <>{value == null ? "…" : fmtN(shown)}</>;
 }
-const hostOf = (u: string) => { try { return new URL(campUrl(u)).host.replace(/^www\./, ""); } catch { return u; } };
 
 /* ================================================================== a dropdown that picks several (goals, who gets it) */
 interface PickOpt { value: string; label: string; hint?: string; ico?: ReactNode; group?: string }
@@ -382,7 +363,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [err, setErr] = useState<string | null>(null);
   const [ask, setAsk] = useState<null | "write" | "new" | "variant">(null);
   const [imp, setImp] = useState<string | null>(null);
-  const [st, setSt] = useState<CStats | null>(null);
   const [sq, setSq] = useState<SeqStat[]>([]);
   const [reach, setReach] = useState<number | null>(null);
   const [people, setPeople] = useState<Sample[]>([]);
@@ -397,7 +377,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       setMyBk(!error && pg ? `${window.location.origin}/b/${(pg as { slug: string }).slug}` : null);
     });
   }, []);
-  useEffect(() => { void statsOf([camp.id]).then((x) => setSt(x[camp.id] ?? null)); void seqStats(camp.id).then(setSq); void loadAbout().then((a) => setAbout(aboutFilled(a))); }, [camp.id]);
+  useEffect(() => { void seqStats(camp.id).then(setSq); void loadAbout().then((a) => setAbout(aboutFilled(a))); }, [camp.id]);
   // who it reaches: the chosen lists + the lists of the chosen searches (those that have one yet)
   const ids = useMemo(() => [...new Set([...m.lists, ...plans.filter((p) => m.plans.includes(p.id) && p.list_id).map((p) => p.list_id!)])], [m.lists, m.plans, plans]);
   useEffect(() => {
@@ -547,7 +527,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     { k: "mails", n: 2, label: "The e-mails", sub: written ? `${written} written${seq.auto ? ` · ${AGENT.name} writes up to ${seq.max}` : ""}` : "not written yet", done: written > 0 },
     { k: "send", n: 3, label: "Sending", sub: `${rhythmText(m)} · ${hourText(m.hour)}`, done: !!(d.sender_account || w.outlookMail) },
   ];
-  const at = STEPS.findIndex((x) => x.k === step);
   /** a round's state, in a few words */
   const roundState = (r: SeqRound) => {
     const sent = statOf(0, `R${r.n}`)?.sent ?? 0;
@@ -583,36 +562,22 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   return (
     <div className="mkx-page mg gp is-steps gc mcv">
       {w.bar && createPortal(tools, w.bar)}
-      <section className="gp-band" style={stag(0)}>
-        <i className="gp-glow" aria-hidden="true" />
-        <div className="gp-id is-plan">
-          <div className="gp-id-top">
-            <button type="button" className="gp-back-b" onClick={() => void goBack()} aria-label="All campaigns" title="All campaigns">{I.back}</button>
-            <input className="gp-name" value={d.name} onChange={(e) => setD((x) => ({ ...x, name: e.target.value }))} maxLength={80} aria-label="Campaign name" />
-          </div>
-        </div>
-        <div className="gp-kpis">
-          <div className="gp-kpi" style={stag(1)}><span>Sent</span><b>{fmtN(st?.sent ?? 0)}</b><em>{d.last_at ? fmtAgo(d.last_at) : "not yet"}</em></div>
-          <div className="gp-kpi is-lime" style={stag(2)}><span>Opened</span><b>{pct(st?.opened ?? 0, st?.sent ?? 0)}</b><em>{`${fmtN(st?.opened ?? 0)} people`}</em></div>
-          <div className="gp-kpi" style={stag(3)}><span>Clicked</span><b>{pct(st?.clicked ?? 0, st?.sent ?? 0)}</b><em>{`${fmtN(st?.clicked ?? 0)} people`}</em></div>
-          <div className="gp-kpi" style={stag(4)}><span>Replied</span><b>{fmtN(st?.replied ?? 0)}</b><em>{pct(st?.replied ?? 0, st?.sent ?? 0)}</em></div>
-        </div>
-        <div className="gp-id-act is-side gc-launch">
-          <button type="button" role="switch" aria-checked={isOn} className={`gc-go ${isOn ? "is-on" : ""}`} onClick={() => void flip()} disabled={!!busy}>
-            {sw(isOn)}
-            <span><b>{isOn ? "On" : "Off"}</b><em>{isOn && d.next_at ? fmtSend(Date.parse(d.next_at)) : d.status === "paused" ? "paused" : "not launched"}</em></span>
-          </button>
-        </div>
-      </section>
-
-      <nav className="gp-steps gc-steps mcv-steps" style={stag(1)} aria-label="Steps">
-        {STEPS.map((x, k) => (
-          <button key={x.k} type="button" className={`${x.k === step ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => setStep(x.k)} aria-current={x.k === step ? "step" : undefined}>
-            <i>{x.done && x.k !== step ? I.check : x.n}</i><span><b>{x.label}</b><em>{x.sub}</em></span>
-            {k < STEPS.length - 1 && <u className={k < at ? "is-done" : ""} />}
-          </button>
-        ))}
-      </nav>
+      {/* one line: back, the name, the three steps, on / off */}
+      <header className="mcv-top" style={stag(0)}>
+        <button type="button" className="mcv-back" onClick={() => void goBack()} aria-label="All campaigns" title="All campaigns">{I.back}</button>
+        <input className="mcv-name" value={d.name} onChange={(e) => setD((x) => ({ ...x, name: e.target.value }))} maxLength={80} aria-label="Campaign name" />
+        <nav className="mcv-stepper" aria-label="Steps">
+          {STEPS.map((x) => (
+            <button key={x.k} type="button" className={`${x.k === step ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => setStep(x.k)} aria-current={x.k === step ? "step" : undefined} title={x.sub}>
+              <i>{x.done && x.k !== step ? I.check : x.n}</i><span><b>{x.label}</b><em>{x.sub}</em></span>
+            </button>
+          ))}
+        </nav>
+        <button type="button" role="switch" aria-checked={isOn} className={`mcv-onoff ${isOn ? "is-on" : ""}`} onClick={() => void flip()} disabled={!!busy}>
+          {sw(isOn)}
+          <span><b>{isOn ? "On" : "Off"}</b><em>{isOn && d.next_at ? fmtSend(Date.parse(d.next_at)) : d.status === "paused" ? "paused" : "not launched"}</em></span>
+        </button>
+      </header>
       {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
 
       {/* ---------------- 1 · the goal and who gets it: two cards, full height ---------------- */}
@@ -620,14 +585,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
         <section className="gp-card mcv-card is-bare" key="who" style={stag(2)}>
           <div className="mcv-two">
             <div className="mcv-pane">
-              <div className="mcv-hero is-lime" {...tilt}>
-                <Arcs />
-                <span className="mcv-hero-k">The goal</span>
-                <b className="mcv-hero-t">{goalName(m.goals[0])}</b>
-                <em className="mcv-hero-s">{m.goals[0] === "reply" ? "They answer you by e-mail" : m.links[m.goals[0]] ? hostOf(m.links[m.goals[0]] ?? "") : "Add where the button takes them"}</em>
-                <span className="mcv-hero-c">{m.goals.length > 1 ? <span className="mcv-hero-p">{`+${m.goals.length - 1} more`}</span> : <span className="mcv-hero-p">The main one</span>}</span>
-                <i className="mcv-hero-o">{GOAL_ICO[m.goals[0]] ?? I.cal}</i>
-              </div>
+              <div className="mcv-ph"><i>{GOAL_ICO[m.goals[0]] ?? I.cal}</i><span><b>The goal</b><em>What they should do — the first is the main one</em></span></div>
               <MultiPick label="Goals" ordered value={m.goals} options={goalOpts} placeholder="Choose what they should do" onChange={(v) => { if (v.length) setM({ goals: v as CampGoal[] }); }} />
               {m.goals.some((g) => g !== "reply") && (
                 <div className="mcv-sec">
@@ -654,17 +612,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               </div>
             </div>
             <div className="mcv-pane">
-              <div className="mcv-hero is-dark" {...tilt}>
-                <Arcs />
-                <span className="mcv-hero-k">Who gets it</span>
-                <b className="mcv-hero-t is-num"><CountUp value={reach} /><small>people</small></b>
-                <em className="mcv-hero-s">with an e-mail · each one counted once</em>
-                <span className="mcv-hero-c">
-                  <span className="mcv-hero-p">{`${m.plans.length} ${m.plans.length === 1 ? "search" : "searches"}`}</span>
-                  <span className="mcv-hero-p">{`${m.lists.length} ${m.lists.length === 1 ? "list" : "lists"}`}</span>
-                </span>
-                <i className="mcv-hero-o">{I.people}</i>
-              </div>
+              <div className="mcv-ph"><i>{I.people}</i><span><b>Who gets it</b><em>{`Lists and ${AGENT.name}'s searches · each person counted once`}</em></span>
+                <span className="mcv-reach"><b><CountUp value={reach} /></b><em>people</em></span></div>
               <MultiPick label="Who gets it" search value={whoVal} options={whoOpts} placeholder="Choose lists or searches"
                 onChange={(v) => setM({ plans: v.filter((x) => x.startsWith("p:")).map((x) => x.slice(2)), lists: v.filter((x) => x.startsWith("l:")).map((x) => x.slice(2)) })} />
               <div className="mcv-start" role="radiogroup" aria-label="Who first">

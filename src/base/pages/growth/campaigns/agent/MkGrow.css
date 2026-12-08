@@ -1320,7 +1320,7 @@
 .mcv-start button.is-on { background: #f6fde0; box-shadow: inset 0 0 0 1.5px rgba(140, 185, 20, 0.6); }
 .mcv-start button.is-on i { background: var(--g-dk); color: var(--g-lm); }
 /* 2 · the e-mail and its preview as two cards on the page */
-.is-bare.is-mails > .mcv-work { min-height: 300px !important; gap: 16px; }
+.is-bare.is-mails > .mcv-work { min-height: 240px !important; gap: 16px; }
 .is-bare .mcv-ed, .is-bare .mcv-pv { padding: 16px; border-radius: 28px; background: linear-gradient(180deg, #fff 0%, #fbfdfc 100%); box-shadow: var(--g-sh); }
 .is-bare .mcv-rail { padding: 0 2px; }
 /* 3 · sending: tiles as cards, the middle row grows, the launch bar at the bottom */
@@ -1377,34 +1377,6 @@
 .mcv.mg.gp .is-bare .mcv-two > .mcv-pane:nth-child(2), .mcv.mg.gp .is-bare .mcv-work > .mcv-pv { animation-delay: 0.08s; }
 .mcv.mg.gp .is-bare .mcv-pane { padding: 18px; gap: 16px; }
 
-/* the heroes: lime (the goal) and dark (who) — with line art, a pill or two and a round badge */
-.mcv-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k o" "t o" "s s" "c c"; align-items: start; column-gap: 14px; flex: none;
-  min-height: 168px; padding: 20px 20px 18px 22px; border-radius: 26px; overflow: hidden; isolation: isolate; box-sizing: border-box;
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d; transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.4s; will-change: transform; }
-.mcv-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(60% 80% at var(--gx, 30%) var(--gy, 0%), rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 60%); opacity: 0; transition: opacity 0.4s; pointer-events: none; }
-.mcv-hero:hover::after { opacity: 1; }
-.mcv-hero.is-lime { background: linear-gradient(155deg, #ecff8f 0%, var(--c-lime) 38%, var(--c-lime2) 100%); color: #172000;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -10px 24px -14px rgba(90, 120, 0, 0.45), 0 22px 40px -22px rgba(150, 190, 0, 0.85), 0 6px 12px -8px rgba(90, 120, 0, 0.35); }
-.mcv-hero.is-dark { background: radial-gradient(120% 120% at 100% 0%, #1b3a2e 0%, #0e211a 45%, #07120e 100%); color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.04), 0 26px 44px -24px rgba(3, 20, 13, 0.95), 0 8px 14px -10px rgba(3, 20, 13, 0.6); }
-.mcv-hero.is-dark::after { background: radial-gradient(60% 80% at var(--gx, 30%) var(--gy, 0%), rgba(212, 245, 60, 0.16), rgba(212, 245, 60, 0) 60%); }
-.mcv-arcs { position: absolute; top: -8px; right: -8px; z-index: -1; width: 260px; height: 260px; opacity: 0.22; transform-origin: 100% 0; animation: mcv-spin 90s linear infinite; pointer-events: none; }
-.mcv-hero.is-dark .mcv-arcs { color: var(--c-lime); opacity: 0.18; }
-.mcv-hero-k { grid-area: k; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.62; }
-.mcv-hero-t { grid-area: t; display: flex; align-items: baseline; gap: 10px; min-width: 0; margin-top: 6px; font-size: 28px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; overflow-wrap: anywhere; transform: translateZ(24px); }
-.mcv-hero-t.is-num { font-size: 44px; font-variant-numeric: tabular-nums; letter-spacing: -0.05em; }
-.mcv-hero-t small { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; opacity: 0.6; }
-.mcv-hero-s { grid-area: s; margin-top: 8px; font-style: normal; font-size: 13px; opacity: 0.68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateZ(14px); }
-.mcv-hero-c { grid-area: c; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; transform: translateZ(18px); }
-.mcv-hero-p { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
-.mcv-hero.is-lime .mcv-hero-p { background: rgba(10, 23, 18, 0.9); color: var(--c-lime); }
-.mcv-hero.is-dark .mcv-hero-p { background: rgba(255, 255, 255, 0.08); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
-.mcv-hero-o { grid-area: o; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; transform: translateZ(34px); transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.mcv-hero-o svg { width: 22px; height: 22px; }
-.mcv-hero.is-lime .mcv-hero-o { background: var(--c-ink); color: var(--c-lime); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.35), 0 14px 22px -10px rgba(0, 0, 0, 0.55); }
-.mcv-hero.is-dark .mcv-hero-o { background: linear-gradient(150deg, #efffa6, var(--c-lime) 55%, var(--c-lime2)); color: var(--c-ink); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.06), 0 14px 22px -10px rgba(150, 200, 0, 0.6); }
-.mcv-hero:hover .mcv-hero-o { transform: translateZ(40px) rotate(-8deg); }
-
 /* what you type sits in a well; what you pick floats */
 .mcv .mcv-pick, .mcv .mcv-lk, .mcv .mcv-notes, .mcv .mcv-sig, .mcv .mcv-comp, .mcv .gp-tile input { background: #f3f6f4; box-shadow: var(--c-well); }
 .mcv .mcv-pick { min-height: 52px; border-radius: 18px; }
@@ -1449,9 +1421,6 @@
 .mcv-float > b svg { width: 13px; height: 13px; }
 
 /* the steps bar and the e-mails rail: rounder, raised */
-.mcv .gp-steps > button { border-radius: 26px; box-shadow: var(--c-raise); }
-.mcv .gp-steps > button.is-on { background: radial-gradient(120% 140% at 100% 0%, #1b3a2e 0%, #0e211a 50%, #07120e 100%); box-shadow: 0 22px 36px -22px rgba(3, 20, 13, 0.95); }
-.mcv .gp-steps > button.is-on > i { background: linear-gradient(150deg, #efffa6, var(--c-lime) 55%, var(--c-lime2)); box-shadow: 0 6px 12px -6px rgba(150, 200, 0, 0.8); }
 .mcv .mcv-tab { height: 54px; border-radius: 20px; box-shadow: var(--c-raise); }
 .mcv .mcv-tab.is-on { background: radial-gradient(120% 140% at 100% 0%, #1b3a2e 0%, #0e211a 50%, #07120e 100%); }
 .mcv .mcv-tab.is-on > i { background: linear-gradient(150deg, #efffa6, var(--c-lime) 55%, var(--c-lime2)); }
@@ -1464,4 +1433,38 @@
 .mcv .is-send .gp-tile.mcv-again.is-on { background: radial-gradient(110% 70% at 0% 0%, #f4ffc8 0%, #ffffff 55%); box-shadow: inset 0 0 0 1px rgba(150, 190, 20, 0.3), var(--c-raise); }
 .mcv .mcv-rounds button { min-height: 56px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 40, 25, 0.05), 0 6px 14px -10px rgba(7, 37, 25, 0.4); }
 .mcv .mcv-rounds .is-done i { background: linear-gradient(150deg, #efffa6, var(--c-lime) 55%, var(--c-lime2)); color: var(--c-ink); }
-@media (prefers-reduced-motion: reduce) { .mcv-arcs, .mcv-float, .mcv .mcv-launch::before { animation: none; } .mcv-hero { transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { .mcv-float, .mcv .mcv-launch::before { animation: none; } }
+/* the top line: back, the name, the steps, on / off — instead of the band with figures (2026-12-09) */
+.mcv-top { display: flex; align-items: center; gap: 10px; flex: none; min-height: 64px; padding: 8px 8px 8px 8px; border-radius: 26px; box-sizing: border-box;
+  background: radial-gradient(120% 60% at 0% 0%, #ffffff 0%, #fbfcfb 60%, #f7faf8 100%); box-shadow: var(--c-raise); }
+.mcv-back { display: grid; place-items: center; width: 46px; height: 46px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c-ink); color: var(--c-lime); cursor: pointer; box-shadow: 0 10px 18px -10px rgba(3, 20, 13, 0.9); transition: background 0.2s; }
+.mcv-back:hover { background: #1b3a2e; }
+.mcv-back svg { width: 18px; height: 18px; }
+.mcv-name { flex: 0 1 300px; min-width: 120px; height: 44px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; font: 800 19px "Inter", system-ui, sans-serif; letter-spacing: -0.025em; color: var(--g-ink); outline: none; text-overflow: ellipsis; }
+.mcv-name:hover { background: #f3f6f4; }
+.mcv-name:focus { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
+.mcv-stepper { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; padding: 4px; border-radius: 22px; background: #f1f5f2; box-shadow: var(--c-well); }
+.mcv-stepper button { position: relative; display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; height: 48px; padding: 0 14px 0 6px; border: 0; border-radius: 18px; background: none; text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; transition: background 0.25s, box-shadow 0.25s, color 0.25s; }
+.mcv-stepper button:hover:not(.is-on) { background: rgba(255, 255, 255, 0.75); }
+.mcv-stepper button > i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: #fff; color: var(--g-ink2); font-style: normal; font-size: 13px; font-weight: 800; box-shadow: 0 4px 10px -6px rgba(7, 37, 25, 0.45); }
+.mcv-stepper button > i svg { width: 15px; height: 15px; stroke-width: 2.4; }
+.mcv-stepper button.is-done > i { color: #0a6f4d; }
+.mcv-stepper button > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mcv-stepper b { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-stepper em { font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-stepper button.is-on { background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 50%, #07120e 100%); color: #fff; box-shadow: 0 14px 24px -14px rgba(3, 20, 13, 0.95); }
+.mcv-stepper button.is-on > i { background: linear-gradient(150deg, #efffa6, var(--c-lime) 55%, var(--c-lime2)); color: var(--c-ink); }
+.mcv-stepper button.is-on em { color: rgba(255, 255, 255, 0.6); }
+.mcv-onoff { display: inline-flex; align-items: center; gap: 10px; flex: none; height: 48px; padding: 0 16px 0 12px; border: 0; border-radius: 18px; background: #f1f5f2; box-shadow: var(--c-well); font: inherit; color: var(--g-ink); cursor: pointer; transition: background 0.25s, box-shadow 0.25s; }
+.mcv-onoff > span:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.mcv-onoff b { font-size: 13.5px; font-weight: 700; }
+.mcv-onoff em { font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; }
+.mcv-onoff .gp-swb { pointer-events: none; }
+.mcv-onoff.is-on { background: linear-gradient(150deg, #efffa6 0%, var(--c-lime) 55%, var(--c-lime2) 100%); color: var(--c-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 12px 22px -14px rgba(150, 190, 0, 0.9); }
+.mcv-onoff.is-on em { color: #4b6000; }
+.mcv-onoff.is-on .gp-swb { background: var(--c-ink); }
+.mcv-onoff:disabled { opacity: 0.6; cursor: default; }
+/* the cards never grow past the window: their rows take the room there is, and scroll inside */
+.mcv-two, .mcv-work { grid-template-rows: minmax(0, 1fr); }
+.mg.gp.is-steps.mcv > .gp-card { min-height: 0; }
+@media (max-width: 1400px) { .mcv-stepper em { display: none; } .mcv-name { flex-basis: 200px; } }

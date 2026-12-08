@@ -230,6 +230,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns: title and steps in one line, no figures band, no heroes; cards end level with the side menu again (Base chat)
+- `MkCampaigns.tsx`: the band with Sent / Opened / Clicked / Replied is gone (the Campaigns list keeps them); one raised line instead: back, the name, the three steps (`mcv-stepper`), On / Off. Step 1 drops the lime / dark heroes for the compact headers (the people still count up). Unused `Arcs` / `tilt` removed.
+- `MkGrow.css`: `.mcv-top`, `.mcv-stepper`, `.mcv-onoff`; hero rules removed; `.mcv-two, .mcv-work { grid-template-rows: minmax(0, 1fr) }` — the grid rows had grown past the window (the cards ended below the side menu), now they take the room there is and scroll inside. App only.
+
 ### 2026-12-09 — Maya › Campaigns: a more modern, raised, animated look (Base chat)
 - `MkCampaigns.tsx`: step 1 opens with two heroes — lime "The goal" (main goal big, its link's site, "+N more", a dark round badge with its icon) and dark "Who gets it" (the people counting up, searches / lists pills, a lime badge) — with slowly turning line art and a gentle 3D tilt toward the pointer (`Arcs`, `tilt`, `CountUp`); the empty "who" shows three floating faces.
 - `MkGrow.css` "the look" block (scoped `.mcv`): 32px corners, layered raised shadows on cards, inset wells for what you type, raised chips / rows / options, lime avatars, dark-gradient active steps and tabs, a shine passing over the launch bar, staggered entrance; `prefers-reduced-motion` turns the motion off. i18n 8 strings. App only.
