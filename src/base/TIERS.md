@@ -230,6 +230,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-08 — Marketing section menus: only the page names (Base chat)
+- MarketingHub `MkSubPick`: the menu (Maya · Find people · Campaigns · Inbound leads · Automatic series, and the other sections) no longer shows each page's explanation line (hint kept in the data, not rendered); MarketingOverview.css: menu 232px wide, tighter rows, 32px tiles.
+
 ### 2026-12-08 — Maya › Campaigns: automatic e-mail campaigns Maya writes from a goal (Base chat, SQL 193)
 - SQL 193 `sql/193_base_mk_maya_campaigns.sql` (APPLIED, plus 193b fix inside the same file): mk_recurring.kind ('series' | 'maya'), maya jsonb, series_avoid_days (exclude whoever THIS series e-mailed in the last N days; 36500 = once per person; 90 = everyone again every 3 months; 0 = no rule, as before), only_since (only contacts created after it). `mk_server_recipients` keeps its signature: also skips the per-series window and only_since, skips empty e-mails, newest contacts first (scalar variables — a record left unassigned broke campaigns without a series; tested on a real campaign). New RPC `mk_list_sample(p_list, p_n)` (3 real people of a list, for the preview; authenticated, own tenant). **191 (mk_outreach…) is superseded — never apply it.**
 - A Maya campaign = a plain series (ai = false, after_last repeat, one e-mail in emails[]), so marketing-hub rec_due sends it with no changes: each date a campaign to the list minus the windows, at most max_per_send (the daily cap), avoid_days 2 (anyone the company e-mailed in 2 days), tracking + {{unsubscribe_url}} footer.

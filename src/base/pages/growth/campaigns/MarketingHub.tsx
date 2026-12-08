@@ -1231,7 +1231,7 @@ function MkSubPick({ items, label }: { items: { k: string; ico: React.ReactNode;
             <button key={i.k} type="button" role="menuitemradio" aria-checked={i.on} className={i.on ? "is-on" : ""} style={{ ["--i" as string]: n } as CSSProperties}
               onClick={() => { setOpen(false); if (!i.on) i.pick(); }}>
               <span className="mks-pick-tile">{i.ico}</span>
-              <span className="mks-pick-t"><b>{i.label}{i.count != null && <em>{i.count}</em>}</b><i>{i.hint}</i></span>
+              <span className="mks-pick-t"><b>{i.label}{i.count != null && <em>{i.count}</em>}</b></span>
               {i.on && <span className="mks-pick-ok">{MkIco.check}</span>}
             </button>
           ))}

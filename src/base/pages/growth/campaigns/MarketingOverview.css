@@ -2561,3 +2561,8 @@
 .spl-when.is-none > b { color: #a9b3ae; font-weight: 650; }
 .spl-row.is-due .spl-when > small { color: #b86e00; }
 @media (max-width: 1360px) { .spl-head, .spl-row { grid-template-columns: 84px 92px minmax(0, 1fr) minmax(120px, 150px) 150px; } }
+
+/* section menus: only the page names, no explanation lines (2026-12-08) — a narrower, tighter menu */
+.mks-pick-menu { width: 232px; }
+.mks-pick-menu > button { padding: 7px 10px 7px 8px; }
+.mks-pick-tile { width: 32px; height: 32px; border-radius: 10px; }
