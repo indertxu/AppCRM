@@ -180,7 +180,11 @@ export const GOALS: { k: CampGoal; label: string; url: string }[] = [
 ];
 export interface CampMail { subject: string; subjects?: string[]; preheader: string; paragraphs: string[]; cta_label: string; cta_url: string; why?: string }
 export interface CampMaya {
-  goal: CampGoal; url: string; notes: string;
+  /** several goals (the first is the main one: its link is the button); each goal with a link keeps it here */
+  goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string;
+  /** who: marketing lists + Find people searches (their list); list_ids = all the lists the server reads (SQL 194) */
+  lists: string[]; plans: string[]; list_ids?: string[];
+  /** @deprecated first version: one goal, one link */ goal?: CampGoal; url?: string;
   /** who: everyone in the list (new people as they arrive) / only people who arrive from the launch on */
   start: "all" | "new";
   /** everyone again every N months (0 = never: each person gets it once) */
@@ -195,18 +199,28 @@ export interface Camp {
   created_at: string; updated_at: string;
 }
 export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_account, from_address, reply_to, avoid_days, max_per_send, lang, next_at, sent_count, last_at, last_error, maya, series_avoid_days, only_since, created_at, updated_at";
-export const blankMaya = (signature = ""): CampMaya => ({ goal: "demo", url: "", notes: "", start: "all", again: 3, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, mail: null, signature });
-export const mayaOf = (x: any, signature = ""): CampMaya => ({ ...blankMaya(signature), ...(x ?? {}) });
+export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 3, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, mail: null, signature });
+export const mayaOf = (x: any, signature = "", listId: string | null = null): CampMaya => {
+  const m = { ...blankMaya(signature), ...(x ?? {}) } as CampMaya;
+  // the first version had one goal + one link + the series' own list
+  if (!x?.goals && x?.goal) { m.goals = [x.goal]; m.links = x.url ? { [x.goal]: x.url } : {}; }
+  if (!x?.lists && listId) m.lists = [listId];
+  m.goals = m.goals.length ? m.goals : ["demo"];
+  return m;
+};
+/** the link of the button: the first goal that has one */
+export const mainLink = (m: CampMaya) => { for (const g of m.goals) { const u = campUrl(m.links[g] ?? ""); if (u && g !== "reply") return u; } return ""; };
 /** the series' schedule (Madrid time, as every series) from the campaign's rhythm */
 export const campSchedule = (m: CampMaya, start: string) => ({
   kind: "every", n: 1, unit: m.rhythm === "daily" ? "day" : "week", days: m.rhythm === "weekdays" ? [1, 2, 3, 4, 5] : m.rhythm === "weekly" ? (m.days.length ? m.days : [1]) : undefined,
   time: hourText(m.hour), start, end: { kind: "never" },
 });
-export const campWrite = (b: { goal: CampGoal; url: string; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null }) =>
+export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null }) =>
   fn<CampMail>("ai-gateway", { action: "mk_campaign_write", ...b });
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
-export const listSample = async (listId: string): Promise<Sample[]> => { const { data, error } = await supabase.rpc("mk_list_sample", { p_list: listId, p_n: 3 }); return error ? [] : ((data ?? []) as Sample[]); };
-export const listReach = async (listId: string): Promise<number | null> => { const { data, error } = await supabase.rpc("mk_series_reach", { p_list: listId }); return error ? null : Number(data ?? 0); };
+/** several lists at once (SQL 194): people with an e-mail, each counted once */
+export const listsSample = async (ids: string[]): Promise<Sample[]> => { if (!ids.length) return []; const { data, error } = await supabase.rpc("mk_lists_sample", { p_lists: ids, p_n: 3 }); return error ? [] : ((data ?? []) as Sample[]); };
+export const listsReach = async (ids: string[]): Promise<number | null> => { if (!ids.length) return 0; const { data, error } = await supabase.rpc("mk_lists_reach", { p_lists: ids }); return error ? null : Number(data ?? 0); };
 
 const cEsc = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const C_GREET: Record<string, string> = { es: "Hola {{first_name}},", en: "Hi {{first_name}},", pt: "Olá {{first_name}},", it: "Ciao {{first_name}},", de: "Hallo {{first_name}},", fr: "Bonjour {{first_name}}," };

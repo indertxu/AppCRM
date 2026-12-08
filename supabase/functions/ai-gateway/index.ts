@@ -948,7 +948,7 @@ const MK_CAMP_BRIEF = `You are Maya, the head of marketing of a B2B company. Wri
 Rules:
 - Body: 50–110 words in 2–4 short paragraphs. Plain and human, like one person writing to another; no marketing fluff, no hype words ("free!!!", "guaranteed", "act now", "limited time"), no ALL CAPS, no emojis, at most one exclamation mark.
 - Start with THEM (their role, their kind of company, a problem they likely have), not with us. Then one concrete reason why we are worth a look (from About the company: a result, a difference). Then the call to action.
-- ONE call to action, exactly the goal. cta_label is 2–5 words for the button/link; cta_url is the link given (leave it empty when the goal is a reply).
+- The campaign can have several goals; the FIRST is the main one. ONE button for the main goal that has a link: cta_label is 2–5 words, cta_url is that link (empty when no goal has a link). Mention any other goal in one short, natural line at the end (e.g. "Or simply reply to this e-mail with a good day for you."). Never two buttons.
 - Do NOT write the greeting ("Hola {{first_name}},") nor the sign-off — the e-mail adds them. You may use {{company}} once if it reads naturally (it is the person's company); never invent other {{fields}}.
 - subject: 2–6 words, natural, lower-case style, no clickbait, no "Re:" tricks. Also 2 other subject options. preheader: one line (≤ 90 characters) that adds to the subject.
 - Write in the language asked. Never invent facts, numbers or customers that are not in About the company.
@@ -962,7 +962,7 @@ const MK_CAMP_TOOL = {
       subject: { type: "string" },
       subjects: { type: "array", items: { type: "string" }, maxItems: 3, description: "Two other subject options." },
       preheader: { type: "string" },
-      paragraphs: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4 },
+      paragraphs: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 5 },
       cta_label: { type: "string" },
       cta_url: { type: "string" },
       why: { type: "string", description: "One sentence: the angle chosen and why, in the e-mail's language." },
@@ -972,12 +972,16 @@ const MK_CAMP_TOOL = {
 };
 async function mkCampaignWrite(b: any, meter: Spend[]) {
   const a = b?.about ?? {};
-  const goal = String(b?.goal ?? "demo");
+  // several goals (2026-12-08): the first is the main one; each goal may have its link
+  const goals = (Array.isArray(b?.goals) && b.goals.length ? b.goals : [b?.goal ?? "demo"]).map((g: unknown) => String(g)).filter((g: string) => MK_CAMP_GOALS[g]).slice(0, 6);
+  if (!goals.length) goals.push("demo");
+  const links: Record<string, string> = {};
+  for (const g of goals) { const u = rs(b?.links?.[g] ?? (g === goals[0] ? b?.url : ""), 400); if (u && g !== "reply") links[g] = u; }
+  const goal = goals[0];
+  const mainLink = goals.map((g: string) => links[g]).find(Boolean) ?? "";
   const list = (v: unknown, n: number, m = 160) => (Array.isArray(v) ? v : []).map((x) => rs(x, m)).filter(Boolean).slice(0, n);
   const brief = {
-    goal: MK_CAMP_GOALS[goal] ?? rs(b?.goal_text, 300) ?? MK_CAMP_GOALS.demo,
-    goal_in_their_words: rs(b?.goal_text, 400) || undefined,
-    link: rs(b?.url, 400) || undefined,
+    goals: goals.map((g: string, i: number) => ({ main: i === 0, goal: MK_CAMP_GOALS[g], link: links[g] || undefined })),
     language: rs(b?.lang, 10) || "es",
     extra_notes: rs(b?.notes, 800) || undefined,
     audience: { list: rs(b?.audience?.name, 160), rules: rs(b?.audience?.description, 400), people_like: (Array.isArray(b?.audience?.sample) ? b.audience.sample : []).slice(0, 5).map((x: any) => ({ role: rs(x?.job, 80), company: rs(x?.company, 80), country: rs(x?.country, 40) })) },
@@ -991,10 +995,10 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
   let hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input;
   if (!hit) { messages = [...messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Give the e-mail with one call to the "email" tool.` }]; out = await ask(); hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input; }
   if (!hit) return { error: "Maya couldn't write it this time — try again." };
-  const url = rs(hit.cta_url, 400) || rs(b?.url, 400);
+  const url = mainLink || rs(hit.cta_url, 400);
   return {
     subject: rs(hit.subject, 120), subjects: list(hit.subjects, 3, 120), preheader: rs(hit.preheader, 140),
-    paragraphs: list(hit.paragraphs, 4, 900), cta_label: goal === "reply" && !url ? "" : rs(hit.cta_label, 60), cta_url: goal === "reply" ? "" : url, why: rs(hit.why, 300),
+    paragraphs: list(hit.paragraphs, 5, 900), cta_label: url ? rs(hit.cta_label, 60) : "", cta_url: url, why: rs(hit.why, 300), goal,
   };
 }
 

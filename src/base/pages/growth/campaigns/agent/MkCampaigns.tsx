@@ -1,13 +1,12 @@
 /* =====================================================================
-   Maya › Campaigns (Base, 2026-12-08, SQL 193) — automatic e-mail campaigns.
-   You say the GOAL (book a demo, buy on the website, reply…), the AUDIENCE (a list — Find people fills them) and the
-   RHYTHM (every day / weekdays / some days at an hour; new people as they arrive; everyone again every N months).
-   Maya writes the e-mail (she asks before using the AI), you see it with three real people of the list, and launch it.
-   Each campaign is a series (mk_recurring, kind "maya") with one e-mail that repeats; the server sends each date to the
-   people this campaign hasn't e-mailed yet (or not in N months), at most N a day, from your mailbox, with an
-   unsubscribe link — so it never needs the app open.
+   Maya › Campaigns (Base, 2026-12-08, SQL 193 + 194) — automatic e-mail campaigns.
+   Four steps, like Find people: the GOALS (several; the first is the main one), WHO (lists and Maya's own searches,
+   several), WHEN (every day / weekdays / some days at an hour, everyone again every N months, at most N a day, from
+   which mailbox) and the E-MAIL (Maya writes it — she asks before using the AI — shown with three real people).
+   Each campaign is a series (mk_recurring, kind "maya") with one e-mail that repeats; the server sends each date to
+   the people of its lists this campaign hasn't e-mailed yet (or not in N months) — the app needn't be open.
    ===================================================================== */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -15,7 +14,7 @@ import { NumInput } from "../../../../framework/NumInput";
 import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
-  aboutFilled, loadAbout, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, DAYS, fmtAgo, fmtN, GOALS, hourText, listReach, listSample, mayaOf, blankMaya,
+  aboutFilled, loadAbout, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, DAYS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
   type Camp, type CampGoal, type CampMail, type CampMaya, type GrowWorld, type Sample,
 } from "./grow";
 import "./MkGrow.css";
@@ -24,6 +23,7 @@ const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24
 const I = {
   mail: P(<><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7 8 6 8-6" /></>),
   plus: P(<path d="M12 5v14M5 12h14" />), back: P(<path d="M19 12H5M11 6l-6 6 6 6" />), up: P(<path d="M7 17 17 7M9 7h8v8" />),
+  arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), check: P(<path d="M5 12.5l4.5 4.5L19 7.5" />),
   trash: P(<><path d="M4 7h16M9 7V4.8h6V7M6.5 7l1 13h9l1-13" /><path d="M10 11v5.5M14 11v5.5" /></>),
   spark: P(<path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" />),
   warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5h.01" /></>),
@@ -34,8 +34,9 @@ const I = {
   doc: P(<><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5A.5.5 0 0 1 6.5 20V4a.5.5 0 0 1 .5-.5z" /><path d="M14 3.5V8h4" /></>),
   event: P(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
   people: P(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><path d="M16 4.8a3 3 0 0 1 0 6M18 14.8c1.9.7 3 2.4 3 5.2" /></>),
+  search: P(<><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>),
   loop: P(<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />),
-  send: P(<><path d="M21 3 10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></>),
+  list: P(<><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></>),
 };
 const GOAL_ICO: Record<CampGoal, ReactNode> = { demo: I.cal, buy: I.cart, reply: I.reply, form: I.form, content: I.doc, event: I.event };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
@@ -43,6 +44,32 @@ const LANGS = [["es", "ES"], ["en", "EN"], ["pt", "PT"]] as const;
 const AGAIN = [[0, "Never"], [3, "3 months"], [6, "6 months"], [12, "12 months"]] as const;
 const RHYTHM = [["daily", "Every day"], ["weekdays", "Weekdays"], ["weekly", "Some days"]] as const;
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "—");
+const rhythmText = (m: CampMaya) => (m.rhythm === "daily" ? "Every day" : m.rhythm === "weekdays" ? "Weekdays" : "Some days");
+const goalName = (g: CampGoal) => GOALS.find((x) => x.k === g)?.label ?? g;
+
+/** a Find people search, as an audience: its own list fills as Maya reveals and imports people */
+interface PlanAud { id: string; name: string; list_id: string | null; found: number; imported: number }
+async function loadPlans(): Promise<PlanAud[]> {
+  const { data, error } = await supabase.from("mk_prospect_plans").select("id, name, list_id").order("created_at");
+  if (error) return [];
+  return Promise.all(((data ?? []) as { id: string; name: string; list_id: string | null }[]).map(async (p) => {
+    const c = (f: (b: any) => any) => f(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).eq("plan_id", p.id)).then((r: any) => r.count ?? 0);
+    const [found, imported] = await Promise.all([c((b) => b), c((b) => b.eq("status", "imported"))]);
+    return { ...p, found, imported };
+  }));
+}
+/** the search's list, made now if it has none yet (the same list the search imports into) */
+async function planList(p: PlanAud): Promise<string | null> {
+  if (p.list_id) return p.list_id;
+  const { data, error } = await supabase.from("marketing_lists").insert({
+    name: `${AGENT.name} · ${p.name || "Prospects"}`, description: "People Maya found and imported (Prospecting)", entity: "contacts", kind: "static",
+    definition: { groups: [{ id: "g1", match: "all", conds: [] }], groupsMatch: "any", dealScope: "direct", who: "all" }, member_count: 0, folder: AGENT.name,
+  }).select("id").single();
+  if (error || !data) return null;
+  const id = (data as { id: string }).id;
+  await supabase.from("mk_prospect_plans").update({ list_id: id }).eq("id", p.id);
+  return id;
+}
 
 type CStats = { sent: number; opened: number; clicked: number; replied: number };
 async function statsOf(ids: string[]): Promise<Record<string, CStats>> {
@@ -61,30 +88,40 @@ async function statsOf(ids: string[]): Promise<Record<string, CStats>> {
   return out;
 }
 
+/** what's missing before a campaign can go on (null = ready) */
+function notReady(c: Camp, w: GrowWorld): string | null {
+  const m = c.maya;
+  if (!(m.list_ids ?? []).length && !c.list_id) return "Choose who gets it — a list or one of Maya's searches.";
+  if (!m.mail || !m.mail.subject.trim() || !m.mail.paragraphs.some((x) => x.trim())) return "The e-mail isn't written yet — let Maya write it, or write it yourself.";
+  if (m.goals.some((g) => g !== "reply") && !mainLink(m) && !campUrl(m.mail.cta_url)) return "Add the link of the main goal (where the button takes them).";
+  if (!c.sender_account && !w.outlookMail) return "Choose the mailbox it's sent from (connect one in Settings › Integrations).";
+  return null;
+}
+
 /* ================================================================== the page */
 export default function MkCampaigns({ w }: { w: GrowWorld }) {
   const [camps, setCamps] = useState<Camp[] | null>(null);
+  const [plans, setPlans] = useState<PlanAud[]>([]);
   const [missing, setMissing] = useState(false);
   const [pid, setPid] = useState<string | null>(null);
   const load = async () => {
-    const { data, error } = await supabase.from("mk_recurring").select(CAMP_COLS).eq("kind", "maya").order("created_at");
+    const [{ data, error }, ps] = await Promise.all([supabase.from("mk_recurring").select(CAMP_COLS).eq("kind", "maya").order("created_at"), loadPlans()]);
     if (error) { setMissing(true); setCamps([]); return; }
-    const xs = ((data ?? []) as any[]).map((c) => ({ ...c, maya: mayaOf(c.maya, w.me.company) })) as Camp[];
-    setCamps(xs); setPid((cur) => (cur && xs.some((c) => c.id === cur) ? cur : null));
+    const xs = ((data ?? []) as any[]).map((c) => ({ ...c, maya: mayaOf(c.maya, w.me.company, c.list_id) })) as Camp[];
+    setCamps(xs); setPlans(ps); setPid((cur) => (cur && xs.some((c) => c.id === cur) ? cur : null));
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const make = async () => {
     const m = blankMaya(w.me.company);
     const { data, error } = await supabase.from("mk_recurring").insert({
-      kind: "maya", name: "New campaign", status: "draft", ai: false, emails: [], after_last: "repeat", folder: "Maya", lang: "es",
+      kind: "maya", name: "New campaign", status: "draft", ai: false, emails: [], after_last: "repeat", folder: AGENT.name, lang: "es",
       maya: m, avoid_days: 2, max_per_send: 50, series_avoid_days: 90, schedule: campSchedule(m, madridToday()),
     }).select("id").single();
     if (error) { w.toast(error.message); return; }
     await load(); setPid((data as any).id);
   };
   const drop = async (id: string) => {
-    const { error } = await supabase.from("mk_recurring").update({ status: "ended", next_at: null, ended_at: new Date().toISOString() }).eq("id", id);
-    if (!error) await supabase.from("mk_recurring").delete().eq("id", id);
+    const { error } = await supabase.from("mk_recurring").delete().eq("id", id);
     if (error) { w.toast(error.message); return; }
     w.toast("Campaign deleted — what it already sent stays in E-mail › Campaigns");
     await load();
@@ -105,11 +142,12 @@ export default function MkCampaigns({ w }: { w: GrowWorld }) {
   };
   const camp = camps?.find((c) => c.id === pid) ?? null;
   if (camps == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Campaigns…</div></div>;
-  if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Campaigns need <code>sql/193_base_mk_maya_campaigns.sql</code> in Supabase.</p></div>;
-  if (camp) return <CampView key={camp.id} w={w} camp={camp} onBack={() => { setPid(null); void load(); }} onChanged={load} onNew={() => void make()} onToggle={toggle} />;
+  if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Campaigns need <code>sql/193_base_mk_maya_campaigns.sql</code> and <code>sql/194_base_mk_campaign_lists.sql</code> in Supabase.</p></div>;
+  if (camp) return <CampView key={camp.id} w={w} camp={camp} plans={plans} onBack={() => { setPid(null); void load(); }} onChanged={load} onNew={() => void make()} onToggle={toggle} />;
+  const plus = w.bar && createPortal(<div className="em-tools mg-tools gp-tools"><button type="button" className="gp-newb" onClick={() => void make()} title="New campaign" aria-label="New campaign">{I.plus}</button></div>, w.bar);
   if (!camps.length) return (
     <div className="mkx-page mg gp">
-      {w.bar && createPortal(<div className="em-tools mg-tools gp-tools"><button type="button" className="gp-newb" onClick={() => void make()} title="New campaign" aria-label="New campaign">{I.plus}</button></div>, w.bar)}
+      {plus}
       <section className="gp-band is-intro" style={stag(0)}>
         <i className="gp-glow" aria-hidden="true" />
         <div className="gp-intro">
@@ -119,41 +157,32 @@ export default function MkCampaigns({ w }: { w: GrowWorld }) {
           <button type="button" className="gp-go is-lime" onClick={() => void make()}><span>New campaign</span><i>{I.plus}</i></button>
         </div>
         <ol className="gp-how">
-          {([[I.cal, "The goal", "a demo, a sale, a reply"], [I.people, "Who gets it", "a list · new people as they arrive"], [I.spark, "Maya writes it", "you see it with real names"], [I.loop, "It goes by itself", "every day · again every 3 months"]] as const).map(([ico, t, d], k) => (
+          {([[I.cal, "The goal", "a demo, a sale, a reply"], [I.people, "Who gets it", "lists and Maya's searches"], [I.spark, "Maya writes it", "you see it with real names"], [I.loop, "It goes by itself", "every day · again every 3 months"]] as const).map(([ico, t, d], k) => (
             <li key={k} style={stag(k + 1)}><i>{ico}</i><b>{t}</b><em>{d}</em><u>{k + 1}</u></li>
           ))}
         </ol>
       </section>
     </div>
   );
-  return <Overview w={w} camps={camps} onOpen={setPid} onNew={() => void make()} onDelete={drop} onToggle={toggle} />;
+  return <Overview w={w} camps={camps} plans={plans} plus={plus} onOpen={setPid} onDelete={drop} onToggle={toggle} />;
 }
-
-/** what's missing before a campaign can go on (null = ready) */
-function notReady(c: Camp, w: GrowWorld): string | null {
-  const m = c.maya;
-  if (!c.list_id) return "Choose who gets it (a list).";
-  if (!m.mail || !m.mail.subject.trim() || !m.mail.paragraphs.some((x) => x.trim())) return "The e-mail isn't written yet — let Maya write it, or write it yourself.";
-  if (m.goal !== "reply" && !campUrl(m.mail.cta_url || m.url)) return "Add the link of the goal (where the button takes them).";
-  if (!c.sender_account && !w.outlookMail) return "Choose the mailbox it's sent from (connect one in Settings › Integrations).";
-  if (!c.emails?.length) return "Save the campaign first.";
-  return null;
-}
-const rhythmText = (m: CampMaya) => (m.rhythm === "daily" ? "Every day" : m.rhythm === "weekdays" ? "Weekdays" : "Some days");
 
 /* ================================================================== all the campaigns */
-function Overview({ w, camps, onOpen, onNew, onDelete, onToggle }: { w: GrowWorld; camps: Camp[]; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => Promise<void>; onToggle: (c: Camp) => Promise<boolean> }) {
+function Overview({ w, camps, plans, plus, onOpen, onDelete, onToggle }: { w: GrowWorld; camps: Camp[]; plans: PlanAud[]; plus: ReactNode; onOpen: (id: string) => void; onDelete: (id: string) => Promise<void>; onToggle: (c: Camp) => Promise<boolean> }) {
   const [st, setSt] = useState<Record<string, CStats>>({});
   useEffect(() => { void statsOf(camps.map((c) => c.id)).then(setSt); }, [camps]);
   const [arm, setArm] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const tot = Object.values(st).reduce((t, s) => ({ sent: t.sent + s.sent, opened: t.opened + s.opened, clicked: t.clicked + s.clicked, replied: t.replied + s.replied }), { sent: 0, opened: 0, clicked: 0, replied: 0 });
   const on = camps.filter((c) => c.status === "active").length;
-  const listName = (id: string | null) => w.lists.find((l) => l.id === id)?.name ?? "No list yet";
+  const whoText = (m: CampMaya) => {
+    const names = [...plans.filter((p) => m.plans.includes(p.id)).map((p) => p.name), ...w.lists.filter((l) => m.lists.includes(l.id)).map((l) => l.name)];
+    return names.length ? names : ["No one yet"];
+  };
   return (
     <div className="mkx-page mg gp">
-      {w.bar && createPortal(<div className="em-tools mg-tools gp-tools"><button type="button" className="gp-newb" onClick={onNew} title="New campaign" aria-label="New campaign">{I.plus}</button></div>, w.bar)}
-      <section className="gp-band is-ov" style={stag(0)}>
+      {plus}
+      <section className="gp-band is-ov gc-ovband" style={stag(0)}>
         <i className="gp-glow" aria-hidden="true" />
         <div className="gp-id">
           <span className="gp-eyebrow">{I.mail}{`${AGENT.name} · Campaigns`}</span>
@@ -170,17 +199,17 @@ function Overview({ w, camps, onOpen, onNew, onDelete, onToggle }: { w: GrowWorl
       <section className="gp-card gp-ovl gc-ovl" style={stag(1)}>
         <div className="gp-ovl-h"><span>Campaign</span><span>State</span><span>Who</span><span>Results</span><span>Next send</span><span /></div>
         {camps.map((c) => {
-          const s = st[c.id], isOn = c.status === "active", g = GOALS.find((x) => x.k === c.maya.goal) ?? GOALS[0];
+          const s = st[c.id], isOn = c.status === "active", who = whoText(c.maya);
           const open = () => onOpen(c.id);
           return (
             <div key={c.id} role="button" tabIndex={0} className={`gp-ovl-r is-${c.status}`} onClick={open} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}>
-              <span className="gp-ovl-name"><i className="gp-plan-ico">{GOAL_ICO[c.maya.goal] ?? I.mail}</i><span><b>{c.name}</b><em>{c.maya.mail?.subject || g.label}</em></span></span>
+              <span className="gp-ovl-name"><i className="gp-plan-ico">{GOAL_ICO[c.maya.goals[0]] ?? I.mail}</i><span><b>{c.name}</b><em>{c.maya.goals.map(goalName).join(" · ")}</em></span></span>
               <span className={`gp-ovl-run ${isOn ? "is-on" : ""}`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 <button type="button" role="switch" aria-checked={isOn} className={`gp-swb ${isOn ? "is-on" : ""}`} disabled={busy === c.id} onClick={async () => { setBusy(c.id); await onToggle(c); setBusy(null); }}
                   title={isOn ? "On — click to pause" : "Off — click to switch on"} aria-label={isOn ? "Pause this campaign" : "Switch this campaign on"}><u /></button>
                 <span><b>{isOn ? rhythmText(c.maya) : c.status === "paused" ? "Paused" : "Off"}</b><em><i>{hourText(c.maya.hour)}</i><i>·</i><i>{c.maya.again ? `again every ${c.maya.again} months` : "once each"}</i></em></span>
               </span>
-              <span className="gp-ovl-m"><b>{listName(c.list_id)}</b><small>{c.maya.start === "new" ? "only new people" : "everyone, then new people"}</small></span>
+              <span className="gp-ovl-m gc-who-c"><b>{who[0]}</b><small>{who.length > 1 ? `+${who.length - 1}` : c.maya.start === "new" ? "only new people" : "everyone, then new people"}</small></span>
               <span className="gp-ovl-nums">
                 <span><b>{s ? fmtN(s.sent) : "—"}</b><small>Sent</small></span>
                 <span className="is-a"><b>{s ? pct(s.opened, s.sent) : "—"}</b><small>Opened</small></span>
@@ -202,12 +231,14 @@ function Overview({ w, camps, onOpen, onNew, onDelete, onToggle }: { w: GrowWorl
   );
 }
 
-/* ================================================================== one campaign */
-function CampView({ w, camp, onBack, onChanged, onNew, onToggle }: { w: GrowWorld; camp: Camp; onBack: () => void; onChanged: () => Promise<void>; onNew: () => void; onToggle: (c: Camp) => Promise<boolean> }) {
+/* ================================================================== one campaign, in four steps */
+type Step = "goal" | "who" | "when" | "mail";
+function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: GrowWorld; camp: Camp; plans: PlanAud[]; onBack: () => void; onChanged: () => Promise<void>; onNew: () => void; onToggle: (c: Camp) => Promise<boolean> }) {
   const [d, setD] = useState<Camp>(camp);
   const m = d.maya;
   const setM = (p: Partial<CampMaya>) => setD((x) => ({ ...x, maya: { ...x.maya, ...p } }));
   const setMail = (p: Partial<CampMail>) => setD((x) => ({ ...x, maya: { ...x.maya, mail: { ...(x.maya.mail ?? { subject: "", preheader: "", paragraphs: [], cta_label: "", cta_url: "" }), ...p } } }));
+  const [step, setStep] = useState<Step>(camp.maya.mail ? "mail" : "goal");
   const [busy, setBusy] = useState<null | "save" | "write" | "on">(null);
   const [err, setErr] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
@@ -216,76 +247,93 @@ function CampView({ w, camp, onBack, onChanged, onNew, onToggle }: { w: GrowWorl
   const [people, setPeople] = useState<Sample[]>([]);
   const [who, setWho] = useState(0);
   const [about, setAbout] = useState<boolean | null>(null);
+  const [q, setQ] = useState("");
   useEffect(() => { void statsOf([camp.id]).then((x) => setSt(x[camp.id] ?? null)); void loadAbout().then((a) => setAbout(aboutFilled(a))); }, [camp.id]);
+  // who it reaches: the chosen lists + the lists of the chosen searches (those that have one yet)
+  const ids = useMemo(() => [...new Set([...m.lists, ...plans.filter((p) => m.plans.includes(p.id) && p.list_id).map((p) => p.list_id!)])], [m.lists, m.plans, plans]);
   useEffect(() => {
     setReach(null); setPeople([]); setWho(0);
-    if (!d.list_id) return;
-    void listReach(d.list_id).then(setReach); void listSample(d.list_id).then(setPeople);
-  }, [d.list_id]);
+    if (!ids.length) { setReach(0); return; }
+    void listsReach(ids).then(setReach); void listsSample(ids).then(setPeople);
+  }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setD((x) => ({ ...x, status: camp.status, next_at: camp.next_at, last_at: camp.last_at, last_error: camp.last_error, sent_count: camp.sent_count, only_since: camp.only_since })); }, [camp.status, camp.next_at, camp.last_at, camp.last_error, camp.sent_count, camp.only_since]);
-  const strip = (c: Camp) => JSON.stringify({ ...c, status: 0, next_at: 0, last_at: 0, last_error: 0, sent_count: 0, only_since: 0, updated_at: 0, emails: 0, schedule: 0 });
+  const strip = (c: Camp) => JSON.stringify({ ...c, status: 0, next_at: 0, last_at: 0, last_error: 0, sent_count: 0, only_since: 0, updated_at: 0, emails: 0, schedule: 0, list_id: 0, maya: { ...c.maya, list_ids: 0 } });
   const dirty = strip(d) !== strip(camp);
-  const lists = w.lists.filter((l) => l.entity === "contacts");
-  const list = lists.find((l) => l.id === d.list_id);
-  const goal = GOALS.find((x) => x.k === m.goal) ?? GOALS[0];
+  const lists = w.lists.filter((l) => l.entity === "contacts" && !plans.some((p) => p.list_id === l.id));
+  const shown = q.trim() ? lists.filter((l) => l.name.toLowerCase().includes(q.trim().toLowerCase())) : lists;
 
-  /** everything the server needs: the schedule, the e-mail as HTML, who it skips */
-  const rowOf = (x: Camp) => {
-    const mm = x.maya;
+  /** everything the server needs: the lists (the searches' lists made now if they have none), the schedule, the e-mail as HTML */
+  const save = async (): Promise<boolean> => {
+    setErr(null);
+    const x = d, mm = x.maya;
+    const fromPlans: string[] = [];
+    for (const p of plans.filter((p) => mm.plans.includes(p.id))) { const id = await planList(p); if (id) fromPlans.push(id); }
+    const listIds = [...new Set([...mm.lists, ...fromPlans])];
     const sched = campSchedule(mm, madridToday()) as SeriesSchedule;
-    const mail = mm.mail ? { ...mm.mail, cta_url: campUrl(mm.mail.cta_url || mm.url) } : null;
-    return {
-      name: x.name.trim() || "Campaign", list_id: x.list_id, maya: { ...mm, mail }, lang: x.lang, sender_account: x.sender_account, from_address: x.from_address?.trim() || null, reply_to: x.reply_to?.trim() || null,
+    const link = mainLink(mm);
+    const mail = mm.mail ? { ...mm.mail, cta_url: campUrl(mm.mail.cta_url) || link } : null;
+    const { error } = await supabase.from("mk_recurring").update({
+      name: x.name.trim() || "Campaign", list_id: listIds[0] ?? null, maya: { ...mm, mail, list_ids: listIds }, lang: x.lang,
+      sender_account: x.sender_account, from_address: x.from_address?.trim() || null, reply_to: x.reply_to?.trim() || null,
       max_per_send: Math.max(1, Math.min(2000, Math.round(x.max_per_send || 50))), avoid_days: Math.max(0, Math.round(x.avoid_days ?? 2)),
       series_avoid_days: mm.again ? mm.again * 30 : 36500, schedule: sched,
       emails: mail ? [{ subject: mail.subject.trim(), preheader: mail.preheader?.trim() || null, body_html: campHtml(mail, x.lang, mm.signature) }] : [],
       ...(x.status === "active" ? { next_at: (() => { const n = recNext(sched, Date.now()); return n ? new Date(n).toISOString() : null; })(), only_since: mm.start === "new" ? (x.only_since ?? new Date().toISOString()) : null } : {}),
       updated_at: new Date().toISOString(),
-    };
-  };
-  const save = async (): Promise<boolean> => {
-    setErr(null);
-    const { error } = await supabase.from("mk_recurring").update(rowOf(d)).eq("id", camp.id);
+    }).eq("id", camp.id);
     if (error) { setErr(error.message); return false; }
+    setD((y) => ({ ...y, list_id: listIds[0] ?? null, maya: { ...y.maya, list_ids: listIds } }));
     await onChanged(); return true;
   };
   const doSave = async () => { setBusy("save"); const ok = await save(); setBusy(null); if (ok) w.toast("Saved"); };
   const goBack = async () => { if (dirty && !(await save())) return; onBack(); };
   const flip = async () => {
     const on = d.status !== "active";
-    if (on) {
-      const why = notReady({ ...d, emails: m.mail ? [1] : [] } as any, w);
-      if (why) { setErr(why); return; }
-      const sched = campSchedule(m, madridToday()) as SeriesSchedule;
-      const first = recNext(sched, Date.now());
-      if (!window.confirm(`Launch “${d.name}”?\n\nFirst send ${first ? fmtSend(first) : "soon"} to up to ${fmtN(d.max_per_send)} people of “${list?.name ?? "the list"}”, then ${rhythmText(m).toLowerCase()} at ${hourText(m.hour)} to the new ones${m.again ? `, and everyone again every ${m.again} months` : ""}.`)) return;
-    }
     setBusy("on");
-    if (dirty && !(await save())) { setBusy(null); return; }
-    const ok = await onToggle({ ...d, emails: m.mail ? [1] : [] } as any);
+    if ((dirty || on) && !(await save())) { setBusy(null); return; }
+    if (on) {
+      const probe = { ...d, maya: { ...m, list_ids: ids.length ? ids : m.list_ids } } as Camp;
+      const why = notReady(probe, w);
+      if (why) { setErr(why); setBusy(null); return; }
+      const first = recNext(campSchedule(m, madridToday()) as SeriesSchedule, Date.now());
+      if (!window.confirm(`Launch “${d.name}”?\n\nFirst send ${first ? fmtSend(first) : "soon"} to up to ${fmtN(d.max_per_send)} people, then ${rhythmText(m).toLowerCase()} at ${hourText(m.hour)} to the new ones${m.again ? `, and everyone again every ${m.again} months` : ""}.`)) { setBusy(null); return; }
+    }
+    const ok = await onToggle({ ...d, maya: { ...m, list_ids: ids } } as Camp);
     if (ok) setD((x) => ({ ...x, status: on ? "active" : "paused" }));
     setBusy(null);
   };
   const write = async () => {
     setAsk(false); setBusy("write"); setErr(null);
+    const names = [...plans.filter((p) => m.plans.includes(p.id)).map((p) => p.name), ...w.lists.filter((l) => m.lists.includes(l.id)).map((l) => l.name)];
     const r = await campWrite({
-      goal: m.goal, url: campUrl(m.url), notes: m.notes, lang: d.lang, company: w.me.company,
-      audience: { name: list?.name ?? "", sample: people.map((p) => ({ job: p.job, company: p.company, country: p.country })) },
+      goals: m.goals, links: Object.fromEntries(Object.entries(m.links).map(([k, v]) => [k, campUrl(v ?? "")])), notes: m.notes, lang: d.lang, company: w.me.company,
+      audience: { name: names.join(", "), sample: people.map((p) => ({ job: p.job, company: p.company, country: p.country })) },
       previous: m.mail?.paragraphs.length ? { subject: m.mail.subject, paragraphs: m.mail.paragraphs } : null,
     });
     setBusy(null);
     if (r.error) { setErr(r.code === "ai_off" ? "The AI is switched off for your company — a platform administrator switches it on in Superadmin › AI. You can write the e-mail yourself." : r.error); return; }
-    setM({ mail: { subject: r.subject, subjects: r.subjects ?? [], preheader: r.preheader ?? "", paragraphs: r.paragraphs ?? [], cta_label: r.cta_label ?? "", cta_url: r.cta_url || campUrl(m.url), why: r.why }, written_at: new Date().toISOString() });
+    setM({ mail: { subject: r.subject, subjects: r.subjects ?? [], preheader: r.preheader ?? "", paragraphs: r.paragraphs ?? [], cta_label: r.cta_label ?? "", cta_url: r.cta_url || mainLink(m), why: r.why }, written_at: new Date().toISOString() });
     w.toast(`${AGENT.name} wrote it — read it with real names on the right, change what you like`);
   };
+  const toggleGoal = (g: CampGoal) => { const has = m.goals.includes(g); const nx = has ? m.goals.filter((x) => x !== g) : [...m.goals, g]; if (nx.length) setM({ goals: nx }); };
+  const toggleIn = (k: "lists" | "plans", id: string) => setM({ [k]: m[k].includes(id) ? m[k].filter((x) => x !== id) : [...m[k], id] } as Partial<CampMaya>);
 
   const p0 = people[who] ?? { first_name: "Ana", last_name: "García", company: "Acme", job: "CFO", email: "ana@acme.com" };
   const mail = m.mail;
-  const html = useMemo(() => (mail ? campFill(campHtml({ ...mail, cta_url: campUrl(mail.cta_url || m.url) }, d.lang, m.signature), p0) : ""), [mail, d.lang, m.signature, m.url, p0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const html = mail ? campFill(campHtml({ ...mail, cta_url: campUrl(mail.cta_url) || mainLink(m) }, d.lang, m.signature), p0) : "";
   const acc = w.accounts.find((a) => a.id === d.sender_account);
   const fromText = acc?.email ?? (d.sender_account ? "—" : w.outlookMail ?? "Choose a mailbox");
   const isOn = d.status === "active";
-  const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const nWho = m.lists.length + m.plans.length;
+  const STEPS: { k: Step; n: number; label: string; sub: string; done: boolean }[] = [
+    { k: "goal", n: 1, label: "The goal", sub: m.goals.map(goalName).join(" + "), done: !!m.goals.length },
+    { k: "who", n: 2, label: "Who gets it", sub: nWho ? `${nWho} ${nWho === 1 ? "audience" : "audiences"} · ${reach == null ? "…" : fmtN(reach)} people` : "choose lists", done: nWho > 0 },
+    { k: "when", n: 3, label: "When", sub: `${rhythmText(m)} · ${hourText(m.hour)}`, done: !!(d.sender_account || w.outlookMail) },
+    { k: "mail", n: 4, label: "The e-mail", sub: mail?.subject || "not written yet", done: !!mail?.subject },
+  ];
+  const at = STEPS.findIndex((x) => x.k === step);
+  const next = () => setStep(STEPS[Math.min(STEPS.length - 1, at + 1)].k);
+  const prev = () => setStep(STEPS[Math.max(0, at - 1)].k);
 
   const tools = (
     <div className="em-tools mg-tools gp-tools">
@@ -293,6 +341,15 @@ function CampView({ w, camp, onBack, onChanged, onNew, onToggle }: { w: GrowWorl
       <button type="button" className="gp-newb" onClick={onNew} title="New campaign" aria-label="New campaign">{I.plus}</button>
     </div>
   );
+  const foot = (last = false) => (
+    <footer className="gp-foot">
+      {at > 0 ? <button type="button" className="gp-back" onClick={prev}>Back</button> : <span />}<span className="mg-grow" />
+      {last ? (
+        !isOn && <button type="button" className="gp-go is-lime" onClick={() => void flip()} disabled={!!busy}><span>{busy === "on" ? "Launching…" : "Launch"}</span><i>{I.arrow}</i></button>
+      ) : <button type="button" className="gp-go" onClick={next}><span>Next</span><i>{I.arrow}</i></button>}
+    </footer>
+  );
+
   return (
     <div className="mkx-page mg gp is-steps gc">
       {w.bar && createPortal(tools, w.bar)}
@@ -307,95 +364,161 @@ function CampView({ w, camp, onBack, onChanged, onNew, onToggle }: { w: GrowWorl
         <div className="gp-kpis">
           <div className="gp-kpi" style={stag(1)}><span>Sent</span><b>{fmtN(st?.sent ?? 0)}</b><em>{d.last_at ? fmtAgo(d.last_at) : "not yet"}</em></div>
           <div className="gp-kpi is-lime" style={stag(2)}><span>Opened</span><b>{pct(st?.opened ?? 0, st?.sent ?? 0)}</b><em>{`${fmtN(st?.opened ?? 0)} people`}</em></div>
-          <div className="gp-kpi" style={stag(3)}><span>Clicked</span><b>{pct(st?.clicked ?? 0, st?.sent ?? 0)}</b><em>{goal.label}</em></div>
+          <div className="gp-kpi" style={stag(3)}><span>Clicked</span><b>{pct(st?.clicked ?? 0, st?.sent ?? 0)}</b><em>{`${fmtN(st?.clicked ?? 0)} people`}</em></div>
           <div className="gp-kpi" style={stag(4)}><span>Replied</span><b>{fmtN(st?.replied ?? 0)}</b><em>{pct(st?.replied ?? 0, st?.sent ?? 0)}</em></div>
         </div>
         <div className="gp-id-act is-side gc-launch">
           <button type="button" role="switch" aria-checked={isOn} className={`gc-go ${isOn ? "is-on" : ""}`} onClick={() => void flip()} disabled={!!busy}>
             <span className={`gp-swb ${isOn ? "is-on" : ""}`}><u /></span>
-            <span><b>{isOn ? "On" : "Launch"}</b><em>{isOn && d.next_at ? `next ${fmtSend(Date.parse(d.next_at))}` : isOn ? "sending" : d.status === "paused" ? "paused" : "off"}</em></span>
+            <span><b>{isOn ? "On" : "Off"}</b><em>{isOn && d.next_at ? fmtSend(Date.parse(d.next_at)) : d.status === "paused" ? "paused" : "not launched"}</em></span>
           </button>
         </div>
       </section>
+
+      <nav className="gp-steps" style={stag(1)} aria-label="Steps">
+        {STEPS.map((x, k) => (
+          <button key={x.k} type="button" className={`${x.k === step ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => setStep(x.k)} aria-current={x.k === step ? "step" : undefined}>
+            <i>{x.done && x.k !== step ? I.check : x.n}</i><span><b>{x.label}</b><em>{x.sub}</em></span>
+            {k < STEPS.length - 1 && <u className={k < at ? "is-done" : ""} />}
+          </button>
+        ))}
+      </nav>
       {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
 
-      <div className="gc-grid" style={stag(1)}>
-        {/* ---- left: goal, who, rhythm, sender ---- */}
-        <section className="gp-card gc-side">
-          <div className="gc-sec">
-            <h4>The goal</h4>
-            <div className="gc-goals">
-              {GOALS.map((g) => (
-                <button key={g.k} type="button" className={m.goal === g.k ? "is-on" : ""} onClick={() => setM({ goal: g.k })} aria-pressed={m.goal === g.k}>{GOAL_ICO[g.k]}<span>{g.label}</span></button>
+      {step === "goal" && (
+        <section className="gp-card" key="goal" style={stag(2)}>
+          <div className="gc-h"><b>What should they do?</b><em>Choose one or more — the first is the main one</em></div>
+          <div className="gc-goals">
+            {GOALS.map((g) => {
+              const k = m.goals.indexOf(g.k);
+              return (
+                <button key={g.k} type="button" className={k >= 0 ? "is-on" : ""} aria-pressed={k >= 0} onClick={() => toggleGoal(g.k)}>
+                  <i>{GOAL_ICO[g.k]}</i><b>{g.label}</b>{k >= 0 && <u>{k === 0 ? "Main" : k + 1}</u>}
+                </button>
+              );
+            })}
+          </div>
+          {m.goals.some((g) => g !== "reply") && (
+            <div className="gc-links">
+              {m.goals.filter((g) => g !== "reply").map((g) => (
+                <label key={g} className="gc-link"><span>{GOAL_ICO[g]}{goalName(g)}</span>
+                  <input className="gc-in" value={m.links[g] ?? ""} onChange={(e) => setM({ links: { ...m.links, [g]: e.target.value } })} placeholder={GOALS.find((x) => x.k === g)?.url} aria-label={`Link · ${goalName(g)}`} />
+                </label>
               ))}
             </div>
-            {m.goal !== "reply" && <input className="gc-in" value={m.url} onChange={(e) => { setM({ url: e.target.value }); if (mail && (!mail.cta_url || mail.cta_url === campUrl(m.url))) setMail({ cta_url: campUrl(e.target.value) }); }} placeholder={goal.url} aria-label="Link of the goal" />}
-            <input className="gc-in" value={m.notes} onChange={(e) => setM({ notes: e.target.value })} placeholder="Anything Maya should say or avoid (optional)" aria-label="Notes for Maya" maxLength={600} />
-          </div>
-          <div className="gc-sec">
-            <h4>Who gets it<em>{reach != null ? `${fmtN(reach)} people in the list` : d.list_id ? "…" : ""}</em></h4>
-            <Select value={d.list_id ?? ""} onChange={(v) => setD((x) => ({ ...x, list_id: v || null }))} placeholder="Choose a list…"
-              options={lists.map((l) => ({ value: l.id, label: l.name, hint: l.member_count != null ? fmtN(l.member_count) : l.kind === "dynamic" ? "dynamic" : undefined }))} />
-            <div className="gp-seg">{([["all", "Everyone, then the new ones"], ["new", "Only new ones from now"]] as const).map(([k, l]) => <button key={k} type="button" className={m.start === k ? "is-on" : ""} onClick={() => setM({ start: k })}>{l}</button>)}</div>
-          </div>
-          <div className="gc-sec">
-            <h4>When</h4>
-            <div className="gp-seg">{RHYTHM.map(([k, l]) => <button key={k} type="button" className={m.rhythm === k ? "is-on" : ""} onClick={() => setM({ rhythm: k })}>{l}</button>)}</div>
-            <div className="gp-at">
-              {m.rhythm === "weekly" && <span className="gp-days" role="group" aria-label="Days">{DAYS.map((x) => {
-                const on = m.days.includes(x.n);
-                return <button key={x.n} type="button" className={on ? "is-on" : ""} aria-pressed={on} title={x.l} onClick={() => { const nx = on ? m.days.filter((n) => n !== x.n) : [...m.days, x.n].sort((a, b) => a - b); if (nx.length) setM({ days: nx }); }}>{x.s}</button>;
-              })}</span>}
-              <span className="gp-hour"><Select value={String(m.hour)} onChange={(v) => setM({ hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} /></span>
-            </div>
-            <div className="gc-row"><span>Everyone again</span><div className="gp-seg">{AGAIN.map(([k, l]) => <button key={k} type="button" className={m.again === k ? "is-on" : ""} onClick={() => setM({ again: k })}>{l}</button>)}</div></div>
-            <div className="gc-row"><span>At most a day</span><NumInput className="gc-num" type="number" min={1} max={2000} value={d.max_per_send || ""} onChange={(e) => setD((x) => ({ ...x, max_per_send: Math.max(0, Math.min(2000, Math.round(Number(e.target.value) || 0))) }))} onBlur={() => setD((x) => ({ ...x, max_per_send: Math.max(1, x.max_per_send || 50) }))} /><em>people · start low, a new mailbox ~50</em></div>
-          </div>
-          <div className="gc-sec">
-            <h4>From</h4>
-            <Select value={d.sender_account ?? ""} onChange={(v) => setD((x) => ({ ...x, sender_account: v || null }))} placeholder="Choose a mailbox…"
-              options={[...(w.outlookMail ? [{ value: "", label: w.outlookMail, hint: "Your Outlook" }] : []),
-                ...w.accounts.map((a) => ({ value: a.id, label: `${a.email} · ${a.kind === "gmail" ? "Gmail" : a.kind === "ionos" ? "IONOS" : "Outlook"}`, disabled: a.status === "error", hint: a.status === "error" ? "Sign in again in Integrations" : undefined }))]} />
-            <div className="gc-row"><span>Language</span><div className="gp-seg">{LANGS.map(([k, l]) => <button key={k} type="button" className={d.lang === k ? "is-on" : ""} onClick={() => setD((x) => ({ ...x, lang: k }))}>{l}</button>)}</div></div>
-            <textarea className="gc-in gc-sig" rows={2} value={m.signature} onChange={(e) => setM({ signature: e.target.value })} placeholder={"Signature, e.g.\nInder · Konsolidator"} aria-label="Signature" />
-          </div>
+          )}
+          <label className="gc-link"><span>{I.spark}Notes for Maya</span><input className="gc-in" value={m.notes} onChange={(e) => setM({ notes: e.target.value })} placeholder="Anything Maya should say or avoid (optional)" maxLength={600} /></label>
+          {foot()}
         </section>
+      )}
 
-        {/* ---- right: the e-mail, and how it looks for three real people ---- */}
-        <section className="gp-card gc-mail">
-          <header className="gc-mh">
-            <span><b>The e-mail</b>{mail?.why && <em>{mail.why}</em>}</span>
+      {step === "who" && (
+        <section className="gp-card" key="who" style={stag(2)}>
+          <div className="gc-h"><b>Who gets it</b><em>{reach == null ? "…" : `${fmtN(reach)} people with an e-mail · each one counted once`}</em></div>
+          {plans.length > 0 && (
+            <>
+              <span className="gc-sub">{`${AGENT.name}'s searches`}</span>
+              <div className="gc-plans">
+                {plans.map((p) => {
+                  const on = m.plans.includes(p.id);
+                  return (
+                    <button key={p.id} type="button" className={on ? "is-on" : ""} aria-pressed={on} onClick={() => toggleIn("plans", p.id)}>
+                      <i className="gc-ck">{on && I.check}</i><span><b>{p.name}</b><em>{`${fmtN(p.found)} found · ${fmtN(p.imported)} with e-mail`}</em></span>
+                    </button>
+                  );
+                })}
+              </div>
+              {plans.some((p) => m.plans.includes(p.id) && !p.imported) && <p className="gc-hint">{I.warn}<span>People join as Maya reveals their e-mail and imports them (Find people › Credits & rhythm). Until then they don't receive it.</span></p>}
+            </>
+          )}
+          <span className="gc-sub">Your lists<label className="gc-q">{I.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search lists" /></label></span>
+          <div className="gc-lists">
+            {shown.map((l) => {
+              const on = m.lists.includes(l.id);
+              return (
+                <button key={l.id} type="button" className={on ? "is-on" : ""} aria-pressed={on} onClick={() => toggleIn("lists", l.id)}>
+                  <i className="gc-ck">{on && I.check}</i><b>{l.name}</b><em>{l.member_count != null ? fmtN(l.member_count) : l.kind === "dynamic" ? "dynamic" : ""}</em>
+                </button>
+              );
+            })}
+            {!shown.length && <p className="gc-hint">No lists with that name.</p>}
+          </div>
+          <div className="gc-row"><span>Start with</span><div className="gp-seg">{([["all", "Everyone, then the new ones"], ["new", "Only new ones from now"]] as const).map(([k, l]) => <button key={k} type="button" className={m.start === k ? "is-on" : ""} onClick={() => setM({ start: k })}>{l}</button>)}</div></div>
+          {foot()}
+        </section>
+      )}
+
+      {step === "when" && (
+        <section className="gp-card" key="when" style={stag(2)}>
+          <div className="gc-when">
+            <div className="gp-tile"><span>It goes</span>
+              <div className="gp-seg">{RHYTHM.map(([k, l]) => <button key={k} type="button" className={m.rhythm === k ? "is-on" : ""} onClick={() => setM({ rhythm: k })}>{l}</button>)}</div>
+              <div className="gp-at">
+                {m.rhythm === "weekly" && <span className="gp-days" role="group" aria-label="Days">{DAYS.map((x) => {
+                  const on = m.days.includes(x.n);
+                  return <button key={x.n} type="button" className={on ? "is-on" : ""} aria-pressed={on} title={x.l} onClick={() => { const nx = on ? m.days.filter((n) => n !== x.n) : [...m.days, x.n].sort((a, b) => a - b); if (nx.length) setM({ days: nx }); }}>{x.s}</button>;
+                })}</span>}
+                <span className="gp-hour"><Select value={String(m.hour)} onChange={(v) => setM({ hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} /></span>
+              </div>
+              <em>new people in the lists, as they arrive</em>
+            </div>
+            <div className="gp-tile"><span>Everyone again</span>
+              <div className="gp-seg">{AGAIN.map(([k, l]) => <button key={k} type="button" className={m.again === k ? "is-on" : ""} onClick={() => setM({ again: k })}>{l}</button>)}</div>
+              <em>{m.again ? `each person at most once every ${m.again} months` : "each person gets it once"}</em>
+            </div>
+            <div className="gp-tile"><span>At most a day</span>
+              <NumInput type="number" min={1} max={2000} value={d.max_per_send || ""} onChange={(e) => setD((x) => ({ ...x, max_per_send: Math.max(0, Math.min(2000, Math.round(Number(e.target.value) || 0))) }))} onBlur={() => setD((x) => ({ ...x, max_per_send: Math.max(1, x.max_per_send || 50) }))} />
+              <em>start low · a new mailbox ~50</em>
+            </div>
+            <div className="gp-tile"><span>From</span>
+              <Select value={d.sender_account ?? ""} onChange={(v) => setD((x) => ({ ...x, sender_account: v || null }))} placeholder="Choose a mailbox…"
+                options={[...(w.outlookMail ? [{ value: "", label: w.outlookMail, hint: "Your Outlook" }] : []),
+                  ...w.accounts.map((a) => ({ value: a.id, label: a.email, hint: a.status === "error" ? "Sign in again in Integrations" : a.kind === "gmail" ? "Gmail" : a.kind === "ionos" ? "IONOS" : "Outlook", disabled: a.status === "error" }))]} />
+              <em>{w.accounts.length || w.outlookMail ? "replies come back to it" : "connect one in Settings › Integrations"}</em>
+            </div>
+            <div className="gp-tile"><span>Language</span>
+              <div className="gp-seg">{LANGS.map(([k, l]) => <button key={k} type="button" className={d.lang === k ? "is-on" : ""} onClick={() => setD((x) => ({ ...x, lang: k }))}>{l}</button>)}</div>
+              <em>of the e-mail</em>
+            </div>
+            <div className="gp-tile"><span>Signature</span>
+              <textarea className="gc-in gc-sig" rows={2} value={m.signature} onChange={(e) => setM({ signature: e.target.value })} placeholder={"Inder\nKonsolidator"} aria-label="Signature" />
+            </div>
+          </div>
+          {foot()}
+        </section>
+      )}
+
+      {step === "mail" && (
+        <section className="gp-card gc-mail" key="mail" style={stag(2)}>
+          <div className="gc-mh">
+            <span><b>The e-mail</b><em>{mail?.why || `${AGENT.name} writes it from the goals, who gets it and About your company`}</em></span>
             {ask ? (
-              <span className="gc-ask">{I.spark}<span>{`${AGENT.name} uses the AI to write it${about === false ? " — fill in About your company first for a better e-mail" : ""}.`}</span>
+              <span className="gc-ask">{I.spark}<span>{about === false ? `${AGENT.name} uses the AI to write it — fill in About your company first for a better e-mail.` : `${AGENT.name} uses the AI to write it.`}</span>
                 <button type="button" className="mg-btn is-ghost" onClick={() => setAsk(false)}>Cancel</button>
                 <button type="button" className="gp-go is-lime gc-wb" onClick={() => void write()}><span>Write it</span><i>{I.spark}</i></button>
               </span>
             ) : (
-              <button type="button" className="gp-go is-lime gc-wb" onClick={() => setAsk(true)} disabled={busy === "write"}>
-                <span>{busy === "write" ? "Writing…" : mail ? "Another version" : `${AGENT.name} writes it`}</span><i>{busy === "write" ? <span className="mg-spin is-sm" /> : I.spark}</i>
-              </button>
+              <span className="gc-mh-a">
+                {!mail && <button type="button" className="mg-btn is-ghost" onClick={() => setMail({ subject: "", paragraphs: [""], preheader: "", cta_label: "", cta_url: mainLink(m) })}>Write it myself</button>}
+                <button type="button" className="gp-go is-lime gc-wb" onClick={() => setAsk(true)} disabled={busy === "write"}>
+                  <span>{busy === "write" ? "Writing…" : mail ? "Another version" : `${AGENT.name} writes it`}</span><i>{busy === "write" ? <span className="mg-spin is-sm" /> : I.spark}</i>
+                </button>
+              </span>
             )}
-          </header>
-          {!mail ? (
-            <div className="gc-empty">
-              <i>{I.spark}</i>
-              <b>{`${AGENT.name} writes it from the goal and who gets it`}</b>
-              <em>Short, plain, from your mailbox — one call to action. You read it with real names before anything goes out.</em>
-              <button type="button" className="mg-btn is-ghost" onClick={() => setMail({ subject: "", paragraphs: [""], preheader: "", cta_label: "", cta_url: campUrl(m.url) })}>Or write it yourself</button>
-            </div>
-          ) : (
+          </div>
+          {mail && (
             <div className="gc-mb">
               <div className="gc-edit">
                 <label className="gc-f"><span>Subject</span><input className="gc-in" value={mail.subject} onChange={(e) => setMail({ subject: e.target.value })} maxLength={120} /></label>
-                {!!mail.subjects?.length && <div className="gc-alts">{mail.subjects.filter((x) => x !== mail.subject).map((x) => <button key={x} type="button" onClick={() => setMail({ subject: x, subjects: [mail.subject, ...(mail.subjects ?? []).filter((y) => y !== x)] })} title="Use this subject">{x}</button>)}</div>}
+                {(mail.subjects ?? []).some((x) => x !== mail.subject) && <div className="gc-alts">{(mail.subjects ?? []).filter((x) => x !== mail.subject).map((x) => <button key={x} type="button" onClick={() => setMail({ subject: x, subjects: [mail.subject, ...(mail.subjects ?? []).filter((y) => y !== x)] })} title="Use this subject">{x}</button>)}</div>}
                 <label className="gc-f"><span>Preview line</span><input className="gc-in" value={mail.preheader} onChange={(e) => setMail({ preheader: e.target.value })} maxLength={140} /></label>
-                <label className="gc-f is-grow"><span>Text <em>{"a blank line between paragraphs · {{first_name}} {{company}}"}</em></span>
-                  <textarea ref={taRef} className="gc-in gc-ta" value={mail.paragraphs.join("\n\n")} onChange={(e) => setMail({ paragraphs: e.target.value.split(/\n\s*\n/) })} />
+                <label className="gc-f"><span>Text</span>
+                  <textarea className="gc-in gc-ta" value={mail.paragraphs.join("\n\n")} onChange={(e) => setMail({ paragraphs: e.target.value.split(/\n\s*\n/) })} />
                 </label>
-                {m.goal !== "reply" && (
+                {m.goals.some((g) => g !== "reply") && (
                   <div className="gc-two">
                     <label className="gc-f"><span>Button</span><input className="gc-in" value={mail.cta_label} onChange={(e) => setMail({ cta_label: e.target.value })} maxLength={60} /></label>
-                    <label className="gc-f"><span>Goes to</span><input className="gc-in" value={mail.cta_url} onChange={(e) => setMail({ cta_url: e.target.value })} placeholder={goal.url} /></label>
+                    <label className="gc-f"><span>Goes to</span><input className="gc-in" value={mail.cta_url} onChange={(e) => setMail({ cta_url: e.target.value })} placeholder={mainLink(m) || "https://…"} /></label>
                   </div>
                 )}
               </div>
@@ -414,12 +537,13 @@ function CampView({ w, camp, onBack, onChanged, onNew, onToggle }: { w: GrowWorl
                   {mail.preheader && <em>{mail.preheader}</em>}
                 </div>
                 <div className="gc-html" dangerouslySetInnerHTML={{ __html: html }} />
-                {!people.length && <p className="gc-hint">{d.list_id ? "Nobody with a name and e-mail in this list yet — shown with an example." : "Choose a list to see it with real people."}</p>}
+                {!people.length && <p className="gc-hint">{ids.length ? "Nobody with a name and e-mail in these lists yet — shown with an example." : "Choose who gets it to see it with real people."}</p>}
               </div>
             </div>
           )}
+          {foot(true)}
         </section>
-      </div>
+      )}
     </div>
   );
 }
