@@ -230,6 +230,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-08 — Find people: back arrow is just the icon (Base chat)
+- Plan band `.gp-back-b`: no circle or ring (it clashed with the band's edge), 30×38 transparent, white icon 18px; on hover the icon turns lime over a soft radial glow, nothing moves.
+
 ### 2026-12-08 — Find people: list only, New search is a round "+" next to Quick actions (Base chat)
 - MkProspect Overview: no cards/list switch (always the list; OV_KEY gone), no "New search" row under the list or card. The header's New search is a round 44px "+" (`.gp-newb`, pine with lime icon) pushed to the right, next to Quick actions; the plan view's header has the same "+" instead of the ghost "New search" button.
 - Also today: source chips were oval (class clash `.gp-srcs`, now `.gp-psrc` for the people rows); back arrow pinned to the band's left edge on wide screens (`.gp-id.is-plan` justify-content flex-start).
