@@ -1125,3 +1125,8 @@ textarea.gc-in { height: auto; padding: 10px 14px; line-height: 1.55; }
 .gc-env em { font-style: normal; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gc-html { padding: 18px 20px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); font: 14px/1.6 Arial, Helvetica, sans-serif; color: #1b1f1b; overflow-wrap: anywhere; }
 @media (max-width: 1250px) { .gc-goals, .gc-plans, .gc-lists, .gc-when { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gc-mb { grid-template-columns: minmax(0, 1fr); } }
+/* the On/Off box in the band: the same height, corners and glass as the figures next to it */
+.gc .gp-band:has(.gp-id.is-plan) { align-items: stretch; }
+.gc .gc-launch { align-self: stretch; display: flex; }
+.gc .gc-go { height: auto; min-height: 0; align-self: stretch; border-radius: 16px; padding: 0 18px 0 14px; box-sizing: border-box; }
+.gc .gc-go:not(.is-on) { background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 60%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(134, 239, 192, 0.1); }

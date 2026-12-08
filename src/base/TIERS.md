@@ -230,6 +230,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-08 — Campaigns: the On/Off box the same size as the figures (Base chat)
+- MkGrow.css: in a campaign's band `.gc-go` stretches to the KPI boxes' height (72px), 16px corners, the same glass background when off (lime when on). Checked: KPI and switch box both 72.4px tall, same top.
+
 ### 2026-12-08 — Maya › Campaigns redone: four steps, several goals, several lists + Maya's searches (Base chat, SQL 194)
 - SQL 194 `sql/194_base_mk_campaign_lists.sql` (APPLIED, 194 + 194b): mk_server_recipients reads mk_recurring.maya->'list_ids' (several lists, each person once by e-mail, newest first; list_id alone as before when absent). New RPCs `mk_lists_reach(uuid[])`, `mk_lists_sample(uuid[], n)`. Tested on a real campaign.
 - MkCampaigns rewritten as four steps like Find people (`.gp.is-steps`, one card per step that scrolls inside — the old two-card grid overflowed and didn't scroll in the app): 1 The goal (6 tiles, several on, the first is "Main"; a link field per goal that needs one; notes for Maya), 2 Who gets it (Maya's searches — Find people plans, with found / with-e-mail counts; their list is created on save if they have none, the same list the search imports into — and your lists, ticked, with search; start with everyone or only new ones), 3 When (tiles: rhythm + days + hour, everyone again, at most a day, from, language, signature), 4 The e-mail (Maya writes it / Another version — asks first — or write it myself; edit left, 3 real people of all the chosen lists right; Launch). Band: back, name, 4 KPIs, On/Off switch.
