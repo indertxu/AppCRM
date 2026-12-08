@@ -230,6 +230,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-08 — Find people: list only, New search is a round "+" next to Quick actions (Base chat)
+- MkProspect Overview: no cards/list switch (always the list; OV_KEY gone), no "New search" row under the list or card. The header's New search is a round 44px "+" (`.gp-newb`, pine with lime icon) pushed to the right, next to Quick actions; the plan view's header has the same "+" instead of the ghost "New search" button.
+- Also today: source chips were oval (class clash `.gp-srcs`, now `.gp-psrc` for the people rows); back arrow pinned to the band's left edge on wide screens (`.gp-id.is-plan` justify-content flex-start).
+
 ### 2026-12-08 — Find people: Wikidata no longer times out, GLEIF websites, About in the web search, company source on people (Base chat)
 - lusha `prospectCompanies`: lighter Wikidata query (no label service or company types; companies with website + head count inside the sizes asked, max 6 countries, LIMIT 400, 50 s), one row per company (Spanish/Portuguese name first). New `gleifSites`: GLEIF companies without a website → LEI (from source_url/why) → Wikidata P1278 → P856, so their people can be searched. Scheduled web search sends `company_about`.
 - ai-gateway `mkProspectWeb`: profile gets `seller` (website, what we do, who we sell to) from About your company; `mk_prospect_web` reads company_about itself when the caller didn't send it.

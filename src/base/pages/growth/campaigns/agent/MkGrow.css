@@ -978,3 +978,9 @@
 /* plan band: the back arrow sits at the band's left edge on every screen width (the id row was centred when wider than its content) */
 .mg.gp .gp-band:has(.gp-id.is-plan) > .gp-id.is-plan { justify-content: flex-start; }
 .mg.gp .gp-band:has(.gp-id.is-plan) .gp-id-top { flex: 1 1 auto; width: 100%; }
+
+/* header: New search is a round "+" at the right end, next to Quick actions (same height and colour) */
+.mg-tools.gp-tools { justify-content: flex-end; }
+.mg-tools .gp-newb { display: grid; place-items: center; width: 44px; height: 44px; flex: none; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: var(--m-pine, #0b3d2c); color: var(--m-lime, #d6f46c); cursor: pointer; box-shadow: 0 12px 26px -16px rgba(4, 40, 27, 0.9); transition: box-shadow 0.2s; }
+.mg-tools .gp-newb:hover { box-shadow: 0 16px 30px -14px rgba(4, 40, 27, 0.95), 0 0 0 2px var(--m-lime, #d6f46c); }
+.mg-tools .gp-newb svg { width: 18px; height: 18px; }

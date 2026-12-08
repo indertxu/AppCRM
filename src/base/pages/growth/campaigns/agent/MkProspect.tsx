@@ -154,12 +154,8 @@ function tilt(e: RMouseEvent<HTMLDivElement>) {
 
 /* ================================================================== all the searches */
 type PlanNums = { all: number; A: number; B: number; imported: number; used: number; last: Run | null };
-const OV_KEY = "next.base.prospect.overview";
 function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: Plan[]; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => Promise<void> }) {
   const [nums, setNums] = useState<Record<string, PlanNums>>({});
-  /** cards or a list — remembered in this browser */
-  const [mode, setMode] = useState<"cards" | "list">(() => { try { return localStorage.getItem(OV_KEY) === "list" ? "list" : "cards"; } catch { return "cards"; } });
-  const pick = (m: "cards" | "list") => { setMode(m); try { localStorage.setItem(OV_KEY, m); } catch { /* no storage */ } };
   /** delete asks once more: the first press arms it for a few seconds */
   const [arm, setArm] = useState<string | null>(null);
   const [gone, setGone] = useState<string | null>(null);
@@ -191,12 +187,8 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
   const tot = Object.values(nums).reduce((t, n) => ({ all: t.all + n.all, A: t.A + n.A, B: t.B + n.B, imported: t.imported + n.imported, used: t.used + n.used }), { all: 0, A: 0, B: 0, imported: 0, used: 0 });
   const on = plans.filter((p) => p.status === "active").length;
   const tools = (
-    <div className="em-tools mg-tools">
-      <span className="gp-view" role="group" aria-label="Show as">
-        <button type="button" className={mode === "cards" ? "is-on" : ""} onClick={() => pick("cards")} title="Cards" aria-label="Cards">{I.grid}</button>
-        <button type="button" className={mode === "list" ? "is-on" : ""} onClick={() => pick("list")} title="List" aria-label="List">{I.rows}</button>
-      </span>
-      <button type="button" className="mg-btn is-go" onClick={onNew}>{I.plus}<span>New search</span></button>
+    <div className="em-tools mg-tools gp-tools">
+      <button type="button" className="gp-newb" onClick={onNew} title="New search" aria-label="New search">{I.plus}</button>
     </div>
   );
   return (
@@ -217,8 +209,7 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
           <Kpi i={5} label="Imported" v={tot.imported} sub="into the CRM" />
         </div>
       </section>
-      {mode === "list" ? (
-        <section className="gp-card gp-ovl" style={stag(1)}>
+      <section className="gp-card gp-ovl" style={stag(1)}>
           <div className="gp-ovl-h">
             <span>Name</span><span>State</span><span>Sources</span><span>People found</span><span>Credits</span><span>Last search</span><span />
           </div>
@@ -242,47 +233,7 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
               </div>
             );
           })}
-          <button type="button" className="gp-ovl-new" onClick={onNew}>{I.plus}<span>New search</span></button>
-        </section>
-      ) : (
-      <div className="gp-plans">
-        {plans.map((p, k) => {
-          const n = nums[p.id];
-          const state = stateOf(p);
-          return (
-            <div key={p.id} role="button" tabIndex={0} className={`gp-plan is-${p.status}`} style={stag(k + 1)} onClick={open(p.id)} onKeyDown={open(p.id)}>
-              <header>
-                <i className="gp-plan-ico">{I.people}</i>
-                <span><b>{p.name}</b><em>{n?.last ? `Last run ${fmtAgo(n.last.started_at)}` : "Not run yet"}</em></span>
-                <span className="gp-state"><i />{state}</span>
-              </header>
-              <div className="gp-plan-tags">
-                {p.icp.titles.slice(0, 3).map((t) => <span key={t}>{t}</span>)}
-                {p.icp.titles.length > 3 && <span className="is-more">{`+${p.icp.titles.length - 3}`}</span>}
-                {p.icp.countries.slice(0, 2).map((t) => <span key={t} className="is-geo">{I.globe}{t}</span>)}
-                {!p.icp.titles.length && !p.icp.countries.length && <span className="is-more">Say who to find</span>}
-              </div>
-              <div className="gp-plan-n">
-                <span><b>{n ? fmtN(n.all) : "—"}</b><em>Seen</em></span>
-                <span className="is-lime"><b>{n ? fmtN(n.A) : "—"}</b><em>Best</em></span>
-                <span><b>{n ? fmtN(n.B) : "—"}</b><em>Good</em></span>
-                <span><b>{n ? fmtN(n.imported) : "—"}</b><em>Imported</em></span>
-              </div>
-              <footer>
-                <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <SrcLogo key={k} k={k} size="sm" />)}</span>
-                {p.monthly_credits ? <span className="gp-plan-m"><i style={{ width: `${Math.min(100, ((n?.used ?? 0) / p.monthly_credits) * 100)}%` }} /></span> : null}
-                <em>{p.monthly_credits ? `${fmtN(n?.used ?? 0)} / ${fmtN(p.monthly_credits)} credits this month` : "Budget 0 · never spends"}</em>
-                {delBtn(p)}
-                <s>{I.up}</s>
-              </footer>
-            </div>
-          );
-        })}
-        <button type="button" className="gp-plan is-new" style={stag(plans.length + 1)} onClick={onNew}>
-          <i>{I.plus}</i><b>New search</b><em>Other customers, other countries</em>
-        </button>
-      </div>
-      )}
+      </section>
     </div>
   );
 }
@@ -609,11 +560,11 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
 
   const tools = (
     <div className="em-tools mg-tools">
-      <button type="button" className="mg-btn is-ghost" onClick={onNew} title="Another search (other customers)">{I.plus}<span>New search</span></button>
       <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
       <button type="button" className={`mg-btn ${d.status === "active" ? "is-on" : "is-go"}`} onClick={() => void flip()} disabled={!!busy}>
         {d.status === "active" ? <><i className="mg-pulse" /><span>{`${AGENT.name} runs it · Pause`}</span></> : <>{I.play}<span>{`Let ${AGENT.name} run it`}</span></>}
       </button>
+      <button type="button" className="gp-newb" onClick={onNew} title="New search" aria-label="New search">{I.plus}</button>
     </div>
   );
 
