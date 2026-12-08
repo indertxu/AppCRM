@@ -178,7 +178,7 @@ export const GOALS: { k: CampGoal; label: string; url: string }[] = [
   { k: "content", label: "Read or download", url: "The guide, case or video" },
   { k: "event", label: "Sign up to an event", url: "The sign-up page" },
 ];
-export interface CampMail { subject: string; subjects?: string[]; preheader: string; paragraphs: string[]; cta_label: string; cta_url: string; why?: string }
+export interface CampMail { subject: string; subjects?: string[]; preheader: string; paragraphs: string[]; cta_label: string; cta_url: string; why?: string; /** P.S. after the signature (without the prefix) */ ps?: string }
 export interface CampMaya {
   /** several goals (the first is the main one: its link is the button); each goal with a link keeps it here */
   goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string;
@@ -226,20 +226,32 @@ const cEsc = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g,
 const C_GREET: Record<string, string> = { es: "Hola {{first_name}},", en: "Hi {{first_name}},", pt: "Olá {{first_name}},", it: "Ciao {{first_name}},", de: "Hallo {{first_name}},", fr: "Bonjour {{first_name}}," };
 const C_BYE: Record<string, string> = { es: "Un saludo,", en: "Best,", pt: "Cumprimentos,", it: "Un saluto,", de: "Viele Grüße,", fr: "Bien à vous," };
 const C_UNSUB: Record<string, [string, string]> = { es: ["¿Prefieres no recibir más correos?", "Darte de baja"], en: ["Rather not hear from us?", "Unsubscribe"], pt: ["Prefere não receber mais e-mails?", "Cancelar subscrição"], it: ["Preferisci non ricevere altre e-mail?", "Annulla l'iscrizione"], de: ["Keine E-Mails mehr?", "Abmelden"], fr: ["Vous préférez ne plus recevoir d'e-mails ?", "Se désabonner"] };
+/** the first letter in capitals (after ¿ ¡ " « ( and a list dash) */
+export const capFirst = (x: string) => String(x ?? "").replace(/^(\s*(?:[-•]\s*)?[¿¡"«(]*)(\p{Ll})/u, (_m, a: string, c: string) => a + c.toUpperCase());
 export const campUrl = (u: string) => { const t = String(u ?? "").trim(); return !t ? "" : /^(https?:|mailto:)/i.test(t) ? t : `https://${t}`; };
 /** the e-mail around Maya's parts: greeting, paragraphs, one button, sign-off with the signature, unsubscribe line */
+const C_PS: Record<string, string> = { es: "P. D.:", en: "P.S.", pt: "P.S.", it: "P.S.", de: "PS:", fr: "P.-S. :" };
 export function campHtml(m: CampMail, lang: string, signature: string): string {
   const p = (x: string, st = "margin:0 0 14px") => `<p style="${st}">${x}</p>`;
   const url = campUrl(m.cta_url);
   const sig = cEsc(signature).replace(/\n/g, "<br>");
   const [uq, ul] = C_UNSUB[lang] ?? C_UNSUB.en;
-  return [
+  // a paragraph whose lines start with "- " is a list
+  const block = (x: string): string => {
+    const lines = x.split("\n").map((l) => l.trim()).filter(Boolean);
+    const items = lines.filter((l) => /^[-•]\s+/.test(l));
+    if (items.length >= 2 && items.length === lines.length) return `<ul style="margin:0 0 16px;padding-left:20px">${items.map((l) => `<li style="margin:0 0 6px">${cEsc(l.replace(/^[-•]\s+/, ""))}</li>`).join("")}</ul>`;
+    if (items.length >= 2) { const head = lines.filter((l) => !/^[-•]\s+/.test(l)); return p(cEsc(head.join(" "))) + block(items.join("\n")); }
+    return p(cEsc(x).replace(/\n/g, "<br>"));
+  };
+  return `<div style="font-size:15px;line-height:1.6;color:#1b1f1b">${[
     p(C_GREET[lang] ?? C_GREET.en),
-    ...m.paragraphs.filter((x) => x.trim()).map((x) => p(cEsc(x).replace(/\n/g, "<br>"))),
-    m.cta_label && url ? `<p style="margin:4px 0 20px"><a href="${cEsc(url)}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;padding:11px 20px;border-radius:9px">${cEsc(m.cta_label)}</a></p>` : "",
+    ...m.paragraphs.filter((x) => x.trim()).map(block),
+    m.cta_label && url ? `<p style="margin:6px 0 22px"><a href="${cEsc(url)}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${cEsc(m.cta_label)}</a></p>` : "",
     p(`${C_BYE[lang] ?? C_BYE.en}${sig ? `<br>${sig}` : ""}`),
-    p(`${cEsc(uq)} <a href="{{unsubscribe_url}}" style="color:#8a948f">${cEsc(ul)}</a>`, "margin:22px 0 0;font-size:12px;color:#8a948f"),
-  ].join("");
+    m.ps?.trim() ? p(`<b>${C_PS[lang] ?? C_PS.en}</b> ${cEsc(m.ps.trim())}`, "margin:16px 0 0;color:#3a4741") : "",
+    p(`${cEsc(uq)} <a href="{{unsubscribe_url}}" style="color:#8a948f">${cEsc(ul)}</a>`, "margin:24px 0 0;font-size:12px;color:#8a948f"),
+  ].join("")}</div>`;
 }
 /** a person's values in the e-mail (preview) — the server fills the same fields when sending */
 export const campFill = (s: string, x: Partial<Sample>) => s.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => {

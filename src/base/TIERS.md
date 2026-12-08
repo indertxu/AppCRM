@@ -230,6 +230,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-08 — Campaigns: better e-mails from Maya (capitals, structure, list, P.S.) (Base chat)
+- ai-gateway MK_CAMP_BRIEF rewritten: senior B2B copywriter; structure (opening about them → problem and its cost → what we do + one proof from About only → 2–3 outcomes as a "- " list → low-friction call to action) + optional P.S. (secondary goal); 110–180 words; impeccable spelling/accents/punctuation, sentence case everywhere, ¿? ¡!, "tú"; subject 3–7 words sentence case (the old brief asked for "lower-case style" — the cause of the lower-case subjects). Tool: paragraphs 3–6, `ps`. Server post-pass: capital first letter of subject, alternatives, preheader, button, every paragraph line and every sentence after a full stop of a real word (not "p. ej."); "P.S."/"P.D." prefix stripped. max_tokens 2600.
+- grow.ts: CampMail.ps; campHtml: 15px/1.6 wrapper, a paragraph whose lines start with "- " becomes a list (<ul>), bigger button, "P. D.:" (es) / "P.S." after the signature; `capFirst` (subject and preheader saved and previewed with a capital).
+- MkCampaigns: P.S. field in the editor; the text field says how to make a list.
+- i18n: 2. Deploy `ai-gateway`.
+
 ### 2026-12-08 — Campaigns: "Maya writes it" failed with "tool_choice … not supported" (Base chat)
 - ai-gateway mkCampaignWrite forced tool_choice {type: "tool"}; Sonnet 5.5 refuses it. Now auto (forced only for Haiku), as the other AI features; the existing second ask gets the tool call if she answers in words first. Deploy `ai-gateway`.
 

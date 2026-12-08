@@ -14,7 +14,7 @@ import { NumInput } from "../../../../framework/NumInput";
 import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
-  aboutFilled, loadAbout, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, DAYS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
+  aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, DAYS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
   type Camp, type CampGoal, type CampMail, type CampMaya, type GrowWorld, type Sample,
 } from "./grow";
 import "./MkGrow.css";
@@ -286,7 +286,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       sender_account: x.sender_account, from_address: x.from_address?.trim() || null, reply_to: x.reply_to?.trim() || null,
       max_per_send: Math.max(1, Math.min(2000, Math.round(x.max_per_send || 50))), avoid_days: Math.max(0, Math.round(x.avoid_days ?? 2)),
       series_avoid_days: mm.again ? mm.again * 30 : 36500, schedule: sched,
-      emails: mail ? [{ subject: mail.subject.trim(), preheader: mail.preheader?.trim() || null, body_html: campHtml(mail, x.lang, mm.signature) }] : [],
+      emails: mail ? [{ subject: capFirst(mail.subject.trim()), preheader: capFirst(mail.preheader?.trim() ?? "") || null, body_html: campHtml(mail, x.lang, mm.signature) }] : [],
       ...(x.status === "active" ? { next_at: (() => { const n = recNext(sched, Date.now()); return n ? new Date(n).toISOString() : null; })(), only_since: mm.start === "new" ? (x.only_since ?? new Date().toISOString()) : null } : {}),
       updated_at: new Date().toISOString(),
     }).eq("id", camp.id);
@@ -321,7 +321,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     });
     setBusy(null);
     if (r.error) { setErr(r.code === "ai_off" ? "The AI is switched off for your company — a platform administrator switches it on in Superadmin › AI. You can write the e-mail yourself." : r.error); return; }
-    setM({ mail: { subject: r.subject, subjects: r.subjects ?? [], preheader: r.preheader ?? "", paragraphs: r.paragraphs ?? [], cta_label: r.cta_label ?? "", cta_url: r.cta_url || mainLink(m), why: r.why }, written_at: new Date().toISOString() });
+    setM({ mail: { subject: r.subject, subjects: r.subjects ?? [], preheader: r.preheader ?? "", paragraphs: r.paragraphs ?? [], cta_label: r.cta_label ?? "", cta_url: r.cta_url || mainLink(m), why: r.why, ps: r.ps ?? "" }, written_at: new Date().toISOString() });
     w.toast(`${AGENT.name} wrote it — read it with real names on the right, change what you like`);
   };
   const toggleGoal = (g: CampGoal) => { const has = m.goals.includes(g); const nx = has ? m.goals.filter((x) => x !== g) : [...m.goals, g]; if (nx.length) setM({ goals: nx }); };
@@ -528,9 +528,10 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 <label className="gc-f"><span>Subject</span><input className="gc-in" value={mail.subject} onChange={(e) => setMail({ subject: e.target.value })} maxLength={120} /></label>
                 {(mail.subjects ?? []).some((x) => x !== mail.subject) && <div className="gc-alts">{(mail.subjects ?? []).filter((x) => x !== mail.subject).map((x) => <button key={x} type="button" onClick={() => setMail({ subject: x, subjects: [mail.subject, ...(mail.subjects ?? []).filter((y) => y !== x)] })} title="Use this subject">{x}</button>)}</div>}
                 <label className="gc-f"><span>Preview line</span><input className="gc-in" value={mail.preheader} onChange={(e) => setMail({ preheader: e.target.value })} maxLength={140} /></label>
-                <label className="gc-f"><span>Text</span>
+                <label className="gc-f"><span>Text <em>a blank line between paragraphs · "- " at the start of a line for a list</em></span>
                   <textarea className="gc-in gc-ta" value={mail.paragraphs.join("\n\n")} onChange={(e) => setMail({ paragraphs: e.target.value.split(/\n\s*\n/) })} />
                 </label>
+                <label className="gc-f"><span>P.S.</span><input className="gc-in" value={mail.ps ?? ""} onChange={(e) => setMail({ ps: e.target.value })} maxLength={300} placeholder="Optional — after the signature" /></label>
                 {m.goals.some((g) => g !== "reply") && (
                   <div className="gc-two">
                     <label className="gc-f"><span>Button</span><input className="gc-in" value={mail.cta_label} onChange={(e) => setMail({ cta_label: e.target.value })} maxLength={60} /></label>
@@ -549,7 +550,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 <div className="gc-env">
                   <span><small>From</small>{fromText}</span>
                   <span><small>To</small>{p0.email}</span>
-                  <b>{campFill(mail.subject, p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)"}</b>
+                  <b>{campFill(capFirst(mail.subject), p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)"}</b>
                   {mail.preheader && <em>{mail.preheader}</em>}
                 </div>
                 <div className="gc-html" dangerouslySetInnerHTML={{ __html: html }} />

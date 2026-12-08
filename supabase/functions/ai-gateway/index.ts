@@ -944,14 +944,22 @@ const MK_CAMP_GOALS: Record<string, string> = {
   content: "read or download something useful (the link is the content)",
   event: "sign up for an event or webinar (the link is the sign-up page)",
 };
-const MK_CAMP_BRIEF = `You are Maya, the head of marketing of a B2B company. Write ONE e-mail of an automatic campaign that goes to the people of a list, one by one, from a real person's mailbox. It must get attention and move them to the campaign's GOAL — and land in the inbox, not in spam.
-Rules:
-- Body: 50–110 words in 2–4 short paragraphs. Plain and human, like one person writing to another; no marketing fluff, no hype words ("free!!!", "guaranteed", "act now", "limited time"), no ALL CAPS, no emojis, at most one exclamation mark.
-- Start with THEM (their role, their kind of company, a problem they likely have), not with us. Then one concrete reason why we are worth a look (from About the company: a result, a difference). Then the call to action.
-- The campaign can have several goals; the FIRST is the main one. ONE button for the main goal that has a link: cta_label is 2–5 words, cta_url is that link (empty when no goal has a link). Mention any other goal in one short, natural line at the end (e.g. "Or simply reply to this e-mail with a good day for you."). Never two buttons.
-- Do NOT write the greeting ("Hola {{first_name}},") nor the sign-off — the e-mail adds them. You may use {{company}} once if it reads naturally (it is the person's company); never invent other {{fields}}.
-- subject: 2–6 words, natural, lower-case style, no clickbait, no "Re:" tricks. Also 2 other subject options. preheader: one line (≤ 90 characters) that adds to the subject.
-- Write in the language asked. Never invent facts, numbers or customers that are not in About the company.
+const MK_CAMP_BRIEF = `You are Maya, a senior B2B copywriter and the head of marketing of the company below. Write ONE e-mail of an automatic campaign that goes to the people of a list, one by one, from a real person's mailbox. It must feel written by a thoughtful person for THIS reader, earn their attention and move them to the campaign's GOAL — and land in the inbox, not in spam.
+
+Structure (body = the "paragraphs", in this order):
+1. An opening line about THEM: their role and the kind of company they run or work in (you may use {{company}} once, naturally) and a concrete situation they live — never a generic "I hope you're well".
+2. The problem and what it costs them, specific to their world (1–2 sentences).
+3. What we do differently and one concrete proof taken ONLY from About the company (a result, a number, a type of customer). Never invent facts, figures, names or customers.
+4. A short list of 2–3 tangible outcomes for them, as ONE paragraph whose lines each start with "- " (each line one short sentence, starting with a capital letter).
+5. The call to action: low-friction, a clear next step for the MAIN goal (e.g. "¿Te encaja una llamada de 30 minutos la semana que viene para verlo con vuestros datos?").
+Then "ps": an optional P.S. (one sentence) that adds something useful — the secondary goal (e.g. "o simplemente responde a este correo con el mejor día para ti") or a light extra. Without the "P.S." / "P.D." prefix: the e-mail adds it.
+
+Length and tone: 110–180 words in the body. Confident, warm, consultative; concrete; never pushy. No hype words ("free!!!", "guaranteed", "act now", "limited time"), no ALL CAPS, no emojis, at most one exclamation mark.
+Language: write in the language asked with impeccable spelling, grammar, accents and punctuation. Every sentence, bullet, subject and preheader starts with a capital letter (sentence case; proper names and brands as they are written). In Spanish use ¿…? and ¡…!, and "tú" consistently unless the notes say "usted". Re-read everything before answering and fix any mistake.
+Goals: the FIRST goal is the main one. ONE button for the main goal that has a link: cta_label is 2–5 words in sentence case (e.g. "Reservar una demo"), cta_url is that link (empty when no goal has a link). Never two buttons; mention other goals in the P.S. or the call to action, in words.
+Do NOT write the greeting ("Hola {{first_name}},") nor the sign-off — the e-mail adds them. Never invent other {{fields}} than {{company}} and {{first_name}}.
+subject: 3–7 words, sentence case, specific to them (may use {{company}}), no clickbait, no "Re:" tricks. Also 2 other subject options with a different angle. preheader: one sentence (≤ 90 characters) that adds to the subject.
+why: one sentence on the angle you chose.
 Finish with exactly one call to the "email" tool.`;
 const MK_CAMP_TOOL = {
   name: "email",
@@ -962,7 +970,8 @@ const MK_CAMP_TOOL = {
       subject: { type: "string" },
       subjects: { type: "array", items: { type: "string" }, maxItems: 3, description: "Two other subject options." },
       preheader: { type: "string" },
-      paragraphs: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 5 },
+      paragraphs: { type: "array", items: { type: "string" }, minItems: 3, maxItems: 6, description: "The body in order; the list of outcomes is ONE item whose lines start with \"- \"." },
+      ps: { type: "string", description: "Optional P.S., one sentence, without the P.S. prefix." },
       cta_label: { type: "string" },
       cta_url: { type: "string" },
       why: { type: "string", description: "One sentence: the angle chosen and why, in the e-mail's language." },
@@ -990,7 +999,7 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
   };
   if (!brief.about_the_company.what_we_do && !brief.about_the_company.who_we_sell_to && !brief.about_the_company.website) return { error: "Fill in About your company first (Settings › Your account) — Maya writes from it.", code: "no_about" };
   let messages: any[] = [{ role: "user", content: `Campaign: ${JSON.stringify(brief)}${brief.previous_version ? "\nWrite a NEW version with a different angle from the previous one." : ""}` }];
-  const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 1800, system: [{ type: "text", text: MK_CAMP_BRIEF }], tools: [MK_CAMP_TOOL],
+  const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 2600, system: [{ type: "text", text: MK_CAMP_BRIEF }], tools: [MK_CAMP_TOOL],
     // some models (Sonnet 5.5) refuse a forced tool_choice ("tool"/"any"): let it choose; the brief says to call the tool, and it's asked once more below
     tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: "email" } : { type: "auto" }, messages });
   let out: any = await ask();
@@ -998,9 +1007,17 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
   if (!hit) { messages = [...messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Give the e-mail with one call to the "email" tool.` }]; out = await ask(); hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input; }
   if (!hit) return { error: "Maya couldn't write it this time — try again." };
   const url = mainLink || rs(hit.cta_url, 400);
+  // the first letter of every sentence, bullet, subject and button in capitals (the model sometimes writes them lower-case)
+  const cap1 = (x: string) => x.replace(/^(\s*(?:[-•]\s*)?[¿¡"«(]*)(\p{Ll})/u, (_m, a: string, c: string) => a + c.toUpperCase());
+  // after a full stop of a real word (3+ letters, a number or a closing mark) — not after "p. ej." or "Sr."
+  const capText = (x: string) => cap1(x).replace(/(\p{L}{3,}|\d|[)"»])([.!?…]\s+[¿¡"«(]*)(\p{Ll})/gu, (_m, w: string, a: string, c: string) => w + a + c.toUpperCase());
+  // a paragraph keeps its own lines (the list of outcomes: "- " per line)
+  const para = (v: unknown) => String(v ?? "").split(/\n/).map((l) => capText(l.replace(/[ \t]+/g, " ").trim())).filter(Boolean).join("\n").slice(0, 1200);
   return {
-    subject: rs(hit.subject, 120), subjects: list(hit.subjects, 3, 120), preheader: rs(hit.preheader, 140),
-    paragraphs: list(hit.paragraphs, 5, 900), cta_label: url ? rs(hit.cta_label, 60) : "", cta_url: url, why: rs(hit.why, 300), goal,
+    subject: cap1(rs(hit.subject, 120)), subjects: list(hit.subjects, 3, 120).map(cap1), preheader: capText(rs(hit.preheader, 140)),
+    paragraphs: (Array.isArray(hit.paragraphs) ? hit.paragraphs : []).map(para).filter(Boolean).slice(0, 6),
+    ps: capText(rs(hit.ps, 300)).replace(/^(p\.?\s?s\.?|p\.?\s?d\.?)\s*[:\-–]?\s*/i, ""),
+    cta_label: url ? cap1(rs(hit.cta_label, 60)) : "", cta_url: url, why: rs(hit.why, 300), goal,
   };
 }
 
