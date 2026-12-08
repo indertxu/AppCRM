@@ -2049,11 +2049,11 @@ interface HomeAlert {
 const HA_VERB: Record<string, string> = {
   task_assigned: "assigned you", task_added: "added you to", task_step: "gave you a step on", message: "replied on", mention: "mentioned you on", invite: "invited you to",
   invite_moved: "moved", invite_cancelled: "cancelled", invite_removed: "took you off", invite_accepted: "accepted", invite_declined: "declined",
-  billing_next: "updated your company billing",
+  billing_next: "updated your company billing", booking: "booked a meeting with you",
 };
 const HA_TONE: Record<string, string> = {
   task_assigned: "task", task_added: "task", task_step: "task", message: "msg", mention: "msg", invite: "invite", invite_moved: "warn", invite_cancelled: "bad", invite_removed: "bad", invite_accepted: "ok", invite_declined: "bad",
-  billing_next: "ok",
+  billing_next: "ok", booking: "invite",
 };
 const haIcon = (kind: string) => {
   const p = kind === "task_assigned" || kind === "task_added" || kind === "task_step" ? <><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8.5 12.5l2.5 2.5 4.5-5" /></>
@@ -2201,6 +2201,8 @@ function useHomeAlerts(userId: string | null) {
     if (a.ref_type === "client") { nav("/clients"); return; }
     // Next changed the company's billing (SQL 138, set by Enterprise): Settings › Your account
     if (a.ref_type === "billing") { nav("/settings", { state: { settingsView: "company" } }); return; }
+    // a booking request on your booking page (SQL 195): accept or decline it in Settings › Your account
+    if (a.ref_type === "booking") { nav("/settings", { state: { settingsView: "account" } }); return; }
     nav("/calendar");
   };
 
@@ -2218,7 +2220,7 @@ const HA_CATS: { key: HaCat | "all"; label: string }[] = [
 ];
 const haCatsOf = (a: HomeAlert, cats: Record<string, string>): HaCat[] => {
   if (a.kind === "invite") return ["invites"];
-  if (a.kind.startsWith("invite_")) return ["meetings"];
+  if (a.kind.startsWith("invite_") || a.kind === "booking") return ["meetings"];
   if (a.ref_type === "billing") return ["billing"];
   const out: HaCat[] = [];
   if (a.ref_type === "task") { void cats; out.push("tasks"); }
@@ -2332,7 +2334,7 @@ function HomeAlertsPop({ h, anchor, onClose }: { h: HomeAlertsState; anchor: DOM
                 onClick={() => { open(a); if (a.ref_type !== "task") onClose(); }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") open(a); }}>
                 <i className="hn-ico">{haIcon(a.kind)}</i>
                 <div className="hn-txt">
-                  <span className="hn-line"><b>{a.kind === "billing_next" ? "Next" : who(a) || (a.kind.startsWith("invite_") && a.kind !== "invite_moved" ? "Someone" : "")}</b> {HA_VERB[a.kind] ?? "updated"}{a.kind === "task_assigned" ? (cat === "tickets" ? " a ticket" : " a task") : ""}</span>
+                  <span className="hn-line"><b>{a.kind === "billing_next" ? "Next" : a.kind === "booking" ? mentionsToPlain(a.title).split(" · ")[0] : who(a) || (a.kind.startsWith("invite_") && a.kind !== "invite_moved" ? "Someone" : "")}</b> {HA_VERB[a.kind] ?? "updated"}{a.kind === "task_assigned" ? (cat === "tickets" ? " a ticket" : " a task") : ""}</span>
                   <strong className="hn-title" title={mentionsToPlain(a.title)}><MentionText text={a.title} /></strong>
                   {meta && <span className="hn-meta" title={a.body ?? ""}>{meta}{a.at && a.body ? ` — ${a.body}` : ""}</span>}
                   {st && (

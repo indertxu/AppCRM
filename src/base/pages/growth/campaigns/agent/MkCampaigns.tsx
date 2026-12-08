@@ -248,6 +248,15 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [who, setWho] = useState(0);
   const [about, setAbout] = useState<boolean | null>(null);
   const [q, setQ] = useState("");
+  /** your own booking page (SQL 195), for the demo goal: its link, or null when you have none yet */
+  const [myBk, setMyBk] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    void supabase.auth.getUser().then(async ({ data }) => {
+      const uid = data.user?.id; if (!uid) { setMyBk(null); return; }
+      const { data: pg, error } = await supabase.from("mk_booking_pages").select("slug, is_on").eq("user_id", uid).maybeSingle();
+      setMyBk(!error && pg ? `${window.location.origin}/b/${(pg as { slug: string }).slug}` : null);
+    });
+  }, []);
   useEffect(() => { void statsOf([camp.id]).then((x) => setSt(x[camp.id] ?? null)); void loadAbout().then((a) => setAbout(aboutFilled(a))); }, [camp.id]);
   // who it reaches: the chosen lists + the lists of the chosen searches (those that have one yet)
   const ids = useMemo(() => [...new Set([...m.lists, ...plans.filter((p) => m.plans.includes(p.id) && p.list_id).map((p) => p.list_id!)])], [m.lists, m.plans, plans]);
@@ -402,7 +411,14 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             <div className="gc-links">
               {m.goals.filter((g) => g !== "reply").map((g) => (
                 <label key={g} className="gc-link"><span>{GOAL_ICO[g]}{goalName(g)}</span>
-                  <input className="gc-in" value={m.links[g] ?? ""} onChange={(e) => setM({ links: { ...m.links, [g]: e.target.value } })} placeholder={GOALS.find((x) => x.k === g)?.url} aria-label={`Link · ${goalName(g)}`} />
+                  <span className="gc-lrow">
+                    <input className="gc-in" value={m.links[g] ?? ""} onChange={(e) => setM({ links: { ...m.links, [g]: e.target.value } })} placeholder={GOALS.find((x) => x.k === g)?.url} aria-label={`Link · ${goalName(g)}`} />
+                    {/* a demo: your own booking page (Settings › Your account), or any other link (Calendly, Zoho…) */}
+                    {g === "demo" && myBk && (
+                      <button type="button" className={`gc-own ${m.links.demo === myBk ? "is-on" : ""}`} onClick={() => setM({ links: { ...m.links, demo: myBk } })} title={myBk}>{I.cal}<span>My booking page</span></button>
+                    )}
+                  </span>
+                  {g === "demo" && myBk === null && <em className="gc-lhint">Or set up your own booking page in Settings › Your account.</em>}
                 </label>
               ))}
             </div>

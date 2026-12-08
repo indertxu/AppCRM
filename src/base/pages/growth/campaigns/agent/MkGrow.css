@@ -1130,3 +1130,12 @@ textarea.gc-in { height: auto; padding: 10px 14px; line-height: 1.55; }
 .gc .gc-launch { align-self: stretch; display: flex; }
 .gc .gc-go { height: auto; min-height: 0; align-self: stretch; border-radius: 16px; padding: 0 18px 0 14px; box-sizing: border-box; }
 .gc .gc-go:not(.is-on) { background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 60%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(134, 239, 192, 0.1); }
+
+/* the demo goal: your own booking page next to the link (SQL 195) */
+.gc-lrow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gc-lrow .gc-in { flex: 1; min-width: 0; }
+.gc-own { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 42px; padding: 0 14px; border: 0; border-radius: 14px; background: #f3f6f4; color: var(--g-ink2); font: 600 12.5px "Inter", system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.gc-own svg { width: 15px; height: 15px; color: #0a6f4d; }
+.gc-own.is-on { background: var(--g-dk); color: #fff; }
+.gc-own.is-on svg { color: var(--g-lm); }
+.gc-lhint { font-style: normal; font-size: 11.5px; color: var(--g-mute); }

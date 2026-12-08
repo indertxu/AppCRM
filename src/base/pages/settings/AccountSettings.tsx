@@ -4,6 +4,7 @@ import { passwordProblem, PASSWORD_HINT } from "../../../components/login/LoginP
 import { levelName } from "../../framework/pageAccess";
 import { loadBilling, markBillingSeen, unseenOf, watchBilling, eventText, billingAgo, type BillingEvent } from "../../api/billingApi";
 import { PicOr, avatarUrl, useAvatars, uploadMyAvatar, removeMyAvatar, linkedInAvatar, outlookAvatar, googleAvatar } from "../../framework/avatars";
+import BookingCard from "./BookingCard";
 import "./AccountSettings.css";
 
 /* =====================================================================
@@ -225,6 +226,9 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
               <button type="button" className="ya-btn is-danger" onClick={async () => { await supabase.auth.signOut({ scope: "local" }).catch(() => {}); window.location.assign("/login"); }}>Sign out</button>
             </div>
           </section>
+
+          {/* your public booking page (SQL 195): people book your free times; requests arrive here */}
+          {me && <BookingCard me={me} />}
         </div>
 
         {/* ---------------- your company (the boss): as Enterprise, on the right ---------------- */}

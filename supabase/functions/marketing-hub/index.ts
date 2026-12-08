@@ -1280,6 +1280,42 @@ async function recSend(c: any, lim: { budget: number; deadline: number }, stats:
   await admin.from("marketing_campaigns").update({ stats: await recStats(c.id) }).eq("id", c.id);
 }
 
+/* ---------------------------------------------------------------------
+   Booking page (Base, 2026-12-08, SQL 195): the e-mail to the person who booked, once you accept or decline —
+   from the page's mailbox (or your Outlook), in the page's language; accepted ones carry an "add to calendar" link.
+   --------------------------------------------------------------------- */
+const BK_TXT: Record<string, Record<string, string>> = {
+  es: { ok_s: "Confirmado: {when}", no_s: "Sobre tu reserva del {when}", hi: "Hola {name},", ok: "Te confirmo nuestra reunión del <b>{when}</b> ({min} min).", no: "Lo siento, al final no puedo el <b>{when}</b>.", again: "Si quieres, elige otro hueco aquí: {link}", where: "Dónde", add: "Añadir a mi calendario", bye: "Un saludo," },
+  en: { ok_s: "Confirmed: {when}", no_s: "About your booking on {when}", hi: "Hi {name},", ok: "Our meeting on <b>{when}</b> ({min} min) is confirmed.", no: "Sorry, I can't make it on <b>{when}</b> after all.", again: "If you like, pick another time here: {link}", where: "Where", add: "Add to my calendar", bye: "Best," },
+  pt: { ok_s: "Confirmado: {when}", no_s: "Sobre a sua marcação de {when}", hi: "Olá {name},", ok: "Confirmo a nossa reunião de <b>{when}</b> ({min} min).", no: "Lamento, afinal não posso em <b>{when}</b>.", again: "Se quiser, escolha outro horário aqui: {link}", where: "Onde", add: "Adicionar ao meu calendário", bye: "Cumprimentos," },
+};
+async function bookingMail(b: any, uid: string): Promise<{ ok: boolean; error?: string }> {
+  const { data: pg } = await admin.from("mk_booking_pages").select("*").eq("id", b.page_id).maybeSingle();
+  const { data: pr } = await admin.from("profiles").select("first_name, last_name").eq("id", uid).maybeSingle();
+  const lang = BK_TXT[(pg as any)?.lang] ? (pg as any).lang : "es", T = BK_TXT[lang];
+  const tz = (pg as any)?.tz || "Europe/Madrid";
+  const when = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang === "pt" ? "pt-PT" : "es-ES", { timeZone: tz, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(b.start_at));
+  const min = Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60000);
+  const fill = (s: string) => s.replace("{when}", wfEsc(when)).replace("{min}", String(min)).replace("{name}", wfEsc(String(b.name).split(" ")[0]));
+  const me = [(pr as any)?.first_name, (pr as any)?.last_name].filter(Boolean).join(" ");
+  const ok = b.status === "accepted";
+  const link = `${Deno.env.get("APP_ORIGIN") || "https://nextcrm.atebiz.com"}/b/${(pg as any)?.slug ?? ""}`;
+  const where = String((pg as any)?.location ?? "").trim();
+  const z = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const gcal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`${(pg as any)?.title || "Meeting"} · ${me}`)}&dates=${z(Date.parse(b.start_at))}/${z(Date.parse(b.end_at))}${where ? `&location=${encodeURIComponent(where)}` : ""}`;
+  const pp = (x: string) => `<p style="margin:0 0 14px">${x}</p>`;
+  const html = [
+    pp(fill(T.hi)), pp(fill(ok ? T.ok : T.no)),
+    ok && where ? pp(`${T.where}: ${/^https?:\/\//i.test(where) ? `<a href="${wfEsc(where)}">${wfEsc(where)}</a>` : wfEsc(where)}`) : "",
+    ok ? `<p style="margin:4px 0 20px"><a href="${wfEsc(gcal)}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:9px">${T.add}</a></p>` : pp(T.again.replace("{link}", `<a href="${wfEsc(link)}">${wfEsc(link.replace(/^https?:\/\//, ""))}</a>`)),
+    b.answer ? pp(wfEsc(b.answer).replace(/\n/g, "<br>")) : "",
+    pp(`${T.bye}<br>${wfEsc(me)}`),
+  ].join("");
+  const r = await wfSend({ tenant_id: b.tenant_id, sender_account: (pg as any)?.sender_account ?? null, from_address: null, created_by: uid }, b.email, fill(ok ? T.ok_s : T.no_s), html);
+  if (r.ok) await admin.from("mk_bookings").update({ mailed_at: new Date().toISOString() }).eq("id", b.id);
+  return { ok: r.ok, error: r.error };
+}
+
 async function recDue() {
   const deadline = Date.now() + 110_000;
   const stats = { created: 0, started: 0, sent: 0, failed: 0, skipped: 0, finished: 0 };
@@ -1353,6 +1389,15 @@ Deno.serve(async (req) => {
 
     const me = await caller(req);
     if (!me) return json({ error: "Not authenticated" }, 401);
+
+    // Booking page (Base, SQL 195): the answer to a booking request, by e-mail from your mailbox (after mk_booking_decide)
+    if (action === "booking_mail") {
+      const { data: b } = await admin.from("mk_bookings").select("*").eq("id", String(p.id ?? "")).maybeSingle();
+      if (!b || (b as any).user_id !== me.id) return json({ error: "That booking isn't yours." }, 403);
+      if ((b as any).status === "pending") return json({ error: "Answer it first." }, 400);
+      if ((b as any).mailed_at) return json({ ok: true, already: true });
+      return json(await bookingMail(b as any, me.id));
+    }
 
     if (action === "link_meta") {
       try { return json({ meta: await linkMeta(String(p.url ?? "")) }); }
