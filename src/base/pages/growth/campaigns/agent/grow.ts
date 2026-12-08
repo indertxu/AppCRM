@@ -187,8 +187,15 @@ export interface CampMaya {
   /** @deprecated first version: one goal, one link */ goal?: CampGoal; url?: string;
   /** who: everyone in the list (new people as they arrive) / only people who arrive from the launch on */
   start: "all" | "new";
-  /** everyone again every N months (0 = never: each person gets it once) */
-  again: number;
+  /** everyone again every N weeks / months (0 = never: each person goes through the e-mails once). A new round is a
+   *  NEW e-mail (seq.rounds), drafted draft_days before its date from what the earlier ones taught (2026-12-08) */
+  again: number; again_unit?: "weeks" | "months";
+  /** the first day of round 1 (set when the campaign is first switched on); round n opens (n-1) periods later */
+  again_from?: string | null;
+  /** Maya drafts the round's e-mail this many days before it goes, so you can read it */
+  draft_days?: number;
+  /** the round's e-mail waits for your OK before it goes */
+  round_ok?: boolean;
   rhythm: "daily" | "weekdays" | "weekly"; days: number[]; hour: number;
   /** @deprecated before the sequence: one e-mail (it becomes e-mail 1, version A) */ mail?: CampMail | null;
   signature: string; written_at?: string | null;
@@ -207,7 +214,25 @@ export interface CampSeq {
   /** at most this many e-mails per person (2–6) */
   max: number;
   log?: { at: string; t: string }[];
+  /** "everyone again": one new e-mail per round (round 2, 3…), for everyone who already got the earlier ones */
+  rounds?: SeqRound[];
 }
+/** the e-mail of a new round: written by Maya (draft_days before `at`) or by you; ok_at = your OK when the campaign asks for it */
+export interface SeqRound { n: number; at: string; mail?: CampMail; html?: string; by?: "maya" | "you"; written_at?: string; ok_at?: string | null }
+/** dates as YYYY-MM-DD (Madrid, like every series) */
+const ymd = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+export const addPeriod = (day: string, n: number, unit: "weeks" | "months" | "days"): string => {
+  const [y, m, d] = day.split("-").map(Number);
+  if (unit !== "months") { const t = new Date(Date.UTC(y, m - 1, d + (unit === "weeks" ? 7 : 1) * n)); return t.toISOString().slice(0, 10); }
+  const tm = m - 1 + n, yy = y + Math.floor(tm / 12), mm = ((tm % 12) + 12) % 12;
+  return ymd(yy, mm, Math.min(d, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate()));
+};
+/** round n's first day (round 1 = the start) */
+export const roundDate = (m: CampMaya, from: string, n: number) => addPeriod(from, (n - 1) * Math.max(1, m.again || 1), m.again_unit === "weeks" ? "weeks" : "months");
+/** the round running on `today` (1 when "everyone again" is off) */
+export const roundNow = (m: CampMaya, from: string, today: string) => { if (!m.again) return 1; let n = 1; while (n < 400 && roundDate(m, from, n + 1) <= today) n++; return n; };
+export const roundFrom = (m: CampMaya, created?: string | null) => m.again_from || (created ?? "").slice(0, 10) || new Date().toISOString().slice(0, 10);
+export const againText = (m: CampMaya) => (!m.again ? "once each" : `again every ${m.again === 1 ? (m.again_unit === "weeks" ? "week" : "month") : `${m.again} ${m.again_unit === "weeks" ? "weeks" : "months"}`}`);
 export const SEQ_WAITS = [2, 3, 4, 5, 7, 10, 14];
 export const blankSeq = (): CampSeq => ({ steps: [{ id: "s1", wait_days: 0, variants: [] }], auto: true, ab: false, max: 4 });
 /** how each e-mail / version did (SQL 196 mk_seq_stats) */
@@ -218,9 +243,15 @@ export interface Camp {
   sender_account: string | null; from_address: string | null; reply_to: string | null; avoid_days: number; max_per_send: number; lang: string;
   next_at: string | null; sent_count: number; last_at: string | null; last_error: string | null; maya: CampMaya; series_avoid_days: number; only_since: string | null;
   created_at: string; updated_at: string;
+  /** when Maya has writing to do (SQL 196): the next follow-up, an A/B round, or a round's new e-mail on its draft day */
+  ai_due?: string | null;
 }
-export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_account, from_address, reply_to, avoid_days, max_per_send, lang, next_at, sent_count, last_at, last_error, maya, series_avoid_days, only_since, created_at, updated_at";
-export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 3, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, signature, seq: blankSeq() });
+export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_account, from_address, reply_to, avoid_days, max_per_send, lang, next_at, sent_count, last_at, last_error, maya, series_avoid_days, only_since, created_at, updated_at, ai_due";
+/** a notification (Maya drafted a round's e-mail) opens its campaign: Growth › Campaigns takes it once */
+let campWant: string | null = null;
+export const setCampWant = (id: string | null) => { campWant = id; if (id) window.dispatchEvent(new CustomEvent("next:mk-camp")); };
+export const takeCampWant = () => { const x = campWant; campWant = null; return x; };
+export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 3, again_unit: "months", draft_days: 3, round_ok: true, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, signature, seq: blankSeq() });
 export const mayaOf = (x: any, signature = "", listId: string | null = null): CampMaya => {
   const m = { ...blankMaya(signature), ...(x ?? {}) } as CampMaya;
   // the first version had one goal + one link + the series' own list
@@ -241,7 +272,8 @@ export const campSchedule = (m: CampMaya, start: string) => ({
 });
 export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null;
   /** improve the e-mail on screen: what the person asks, and the current e-mail */ improve?: string; current?: CampMail | null;
-  /** an e-mail of the sequence: which one, and the earlier ones with their numbers */ sequence?: { step: number; previous?: unknown[] } }) =>
+  /** an e-mail of the sequence: which one, and the earlier ones with their numbers */ sequence?: { step: number; previous?: unknown[] };
+  /** a new round's e-mail ("everyone again"): which round; sequence.previous has the earlier e-mails and how they did */ round?: number }) =>
   fn<CampMail>("ai-gateway", { action: "mk_campaign_write", ...b });
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
 /** several lists at once (SQL 194): people with an e-mail, each counted once */

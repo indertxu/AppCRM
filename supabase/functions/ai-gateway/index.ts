@@ -1030,7 +1030,10 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
   // a sequence (SQL 196): e-mail #k for people who got the earlier ones and didn't reply, or a challenger to beat the best version so far
   const sq = b?.sequence && typeof b.sequence === "object" ? b.sequence : null;
   const k = Math.max(1, Number(sq?.step) || 1);
-  const seqNote = !sq ? "" : b?.challenger
+  const rnd = Math.max(0, Number(b?.round) || 0);
+  const seqNote = rnd >= 2
+    ? `\n\nThis is the e-mail of ROUND ${rnd} of the campaign: it goes to people who already got the earlier e-mails some weeks or months ago and never replied. What they got before and how each e-mail did (sent, open, click and reply rates): ${JSON.stringify(sq?.previous ?? [])}. Write a FRESH e-mail that reopens the conversation with something new and timely — a new angle, an insight, a short case, a simple question — never a repeat of an earlier subject or opening, never "just checking in" or "following up"; it may say lightly that you wrote a while ago. 90–150 words in the body (this overrides the 110–180). Learn from the results: lean on what got opens, clicks and replies, avoid what didn't.`
+    : !sq ? "" : b?.challenger
     ? `\n\nThis campaign tests versions of e-mail #${k}${k > 1 ? " (a follow-up: 60–130 words)" : ""}. How the versions did so far (sent, open, click and reply rates): ${JSON.stringify(b.challenger)}. Write a NEW challenger that keeps what made the best one work and changes ONE lever (the subject, the opening angle or the call to action) to beat it. Learn from the numbers.`
     : k > 1
       ? `\n\nThis is e-mail #${k} of a sequence, for people who got the earlier e-mails and haven't replied. The earlier e-mails and how they did: ${JSON.stringify(sq.previous ?? [])}. Write a follow-up that brings something NEW (another angle, a useful insight, a short case, a simpler ask) — never "just following up"; 60–130 words in the body (this overrides the 110–180); it may refer lightly to the earlier e-mail; never guilt-trip. Learn from the results: lean on what got opens, clicks and replies, avoid what didn't.`
@@ -1042,7 +1045,7 @@ async function mkCampaignWrite(b: any, meter: Spend[]) {
   if (!draft) return { error: "Maya couldn't write it this time — try again." };
   // the editor's read: sharper and without mistakes (if it fails, the draft goes as it is)
   let edited: any = null;
-  try { edited = await callTool(MK_CAMP_EDITOR, `${camp}${k > 1 ? `\n\nThis is follow-up e-mail #${k} of a sequence: 60–130 words in the body.` : ""}\n\n${ask ? `The person asked: "${ask}" — the final e-mail must still do it.\n\n` : ""}DRAFT: ${JSON.stringify(draft)}`); } catch { /* the draft goes */ }
+  try { edited = await callTool(MK_CAMP_EDITOR, `${camp}${rnd >= 2 ? `\n\nThis is the e-mail of round ${rnd} (people who got the earlier e-mails a while ago): 90–150 words in the body, nothing repeated from before.` : k > 1 ? `\n\nThis is follow-up e-mail #${k} of a sequence: 60–130 words in the body.` : ""}\n\n${ask ? `The person asked: "${ask}" — the final e-mail must still do it.\n\n` : ""}DRAFT: ${JSON.stringify(draft)}`); } catch { /* the draft goes */ }
   const hit = edited && Array.isArray(edited.paragraphs) && edited.paragraphs.length >= 2 ? edited : draft;
   const url = mainLink || rs(hit.cta_url, 400);
   // the first letter of every sentence, bullet, subject and button in capitals (the model sometimes writes them lower-case)
@@ -1098,6 +1101,16 @@ function campHtmlSrv(m: any, lang: string, signature: string): string {
   ].join("")}</div>`;
 }
 const SEQ_WAIT = [0, 3, 4, 7, 10, 14];
+/* the rounds of "everyone again" — the same dates as grow.ts roundDate and marketing-hub seqRoundDate */
+const rdDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+function rdAdd(day: string, n: number, unit: string): string {
+  const [y, mo, d] = day.split("-").map(Number);
+  if (unit !== "months") return new Date(Date.UTC(y, mo - 1, d + (unit === "weeks" ? 7 : 1) * n)).toISOString().slice(0, 10);
+  const tm = mo - 1 + n, yy = y + Math.floor(tm / 12), mm = ((tm % 12) + 12) % 12;
+  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate())).padStart(2, "0")}`;
+}
+const rdDate = (m: any, from: string, n: number) => rdAdd(from, (n - 1) * Math.max(1, Number(m.again) || 1), m.again_unit === "weeks" ? "weeks" : "months");
+const rdNow = (m: any, from: string, today: string) => { if (!(Number(m.again) > 0)) return 1; let n = 1; while (n < 400 && rdDate(m, from, n + 1) <= today) n++; return n; };
 async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string[]> {
   const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? JSON.parse(JSON.stringify(seq.steps)) : [];
   const did: string[] = [];
@@ -1147,13 +1160,42 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
       did.push(`e-mail ${steps.length} written`);
     }
   }
+  // 3 · "everyone again" (SQL 197): the open round's e-mail, and the next one from its draft day (draft_days before it
+  //     opens) — a NEW e-mail from what the earlier ones taught; you're told, so you can read it (and give your OK)
+  const rounds: any[] = Array.isArray(seq.rounds) ? JSON.parse(JSON.stringify(seq.rounds)) : [];
+  const told: { n: number; at: string }[] = [];
+  if (Number(m.again) > 0) {
+    const today = rdDay(), from = String(m.again_from || s.only_since || s.created_at || today).slice(0, 10);
+    const cur = rdNow(m, from, today);
+    for (const n of [cur, cur + 1]) {
+      if (n < 2 || rounds.some((r) => Number(r.n) === n && r.html)) continue;
+      const at = rdDate(m, from, n);
+      if (n > cur && rdAdd(at, -Math.max(1, Number(m.draft_days) || 3), "days") > today) continue;   // not its draft day yet
+      const past = [...history(), ...rounds.filter((r) => Number(r.n) < n && r.mail).map((r) => { const x = stat(0, `R${r.n}`); return { round: r.n, subject: r.mail.subject, opening: r.mail.paragraphs?.[0], sent: x.sent, open_pct: pc(x.opened, x.sent), click_pct: pc(x.clicked, x.sent), reply_pct: pc(x.replied, x.sent) }; })];
+      const w = await mkCampaignWrite({ ...base, sequence: { step: 1, previous: past }, round: n }, meter);
+      if ((w as any).error || !(w as any).paragraphs?.length) continue;
+      const row = { n, at, mail: w, html: campHtmlSrv(w, s.lang || "es", m.signature ?? ""), by: "maya", written_at: new Date().toISOString(), ok_at: null };
+      const i = rounds.findIndex((r) => Number(r.n) === n);
+      if (i >= 0) rounds[i] = row; else rounds.push(row);
+      rounds.sort((a, b) => Number(a.n) - Number(b.n));
+      did.push(`round ${n}: new e-mail written`); told.push({ n, at });
+    }
+  }
   if (did.length) {
     const first = (steps[0]?.variants ?? []).find((v: any) => !v.retired && v.html);
     await admin.from("mk_recurring").update({
-      maya: { ...m, seq: { ...seq, steps, log: [...(Array.isArray(seq.log) ? seq.log : []), ...did.map((t) => ({ at: new Date().toISOString(), t }))].slice(-30) } },
+      maya: { ...m, seq: { ...seq, steps, rounds, log: [...(Array.isArray(seq.log) ? seq.log : []), ...did.map((t) => ({ at: new Date().toISOString(), t }))].slice(-30) } },
       ...(first ? { emails: [{ subject: first.mail.subject, preheader: first.mail.preheader || null, body_html: first.html }] } : {}),
       updated_at: new Date().toISOString(),
     }).eq("id", s.id);
+    // tell the campaign's owner: a round's e-mail is ready to read (it goes on its day — after their OK when asked)
+    for (const t of told) {
+      if (!s.created_by) break;
+      try {
+        await admin.rpc("alert_push", { p_user: s.created_by, p_tenant: s.tenant_id, p_kind: "mk_round", p_title: `${s.name} · round ${t.n}`,
+          p_body: m.round_ok ? `Read it and give your OK — it goes on ${t.at}` : `Read it before it goes on ${t.at}`, p_ref_type: "mk_campaign", p_ref_id: s.id, p_at: null });
+      } catch { /* never block */ }
+    }
   }
   return did;
 }

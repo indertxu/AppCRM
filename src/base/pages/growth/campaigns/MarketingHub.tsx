@@ -58,7 +58,7 @@ import MkAgent, { AGENT, type AgentWorld } from "./agent/MkAgent";
 import MkProspect from "./agent/MkProspect";
 import MkInbound from "./agent/MkInbound";
 import MkCampaigns from "./agent/MkCampaigns";
-import type { GrowWorld } from "./agent/grow";
+import { setCampWant, type GrowWorld } from "./agent/grow";
 
 type RowMode = "contact" | "company" | "deal";
 interface XRow { ctx: Ctx; key: string }
@@ -1401,8 +1401,9 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   const cs = csOn && csOk && tab === "overview";
   /** From the home: the tab, the campaign, the post or the list the card's value was about. */
   const wantPost = useRef<string | null>(null);
-  useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean }>("/growth", (d) => { // BASE: Growth's path
+  useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean; mcamp?: string }>("/growth", (d) => { // BASE: Growth's path
     setOvEdit(false); setCs(false);
+    if (d.mcamp) setCampWant(d.mcamp);   // a Maya campaign (a round's e-mail to read): Campaigns opens on it
     if (d.tab) setTab(d.tab);
     setCamp(d.campaign ? { id: d.campaign } : null);
     wantPost.current = d.post ?? null;

@@ -1182,14 +1182,63 @@ async function recPlainDue(stats: any) {
    campaign (seq_step / seq_variant) whose sends recSend sends like any other. When Maya has writing to do — the next
    follow-up while people already got the last written one, or an A/B round to judge — ai_due wakes ai-gateway seq_prepare.
    --------------------------------------------------------------------- */
+/* "everyone again" as rounds (SQL 197): round n opens (n-1) periods after again_from — the same dates as grow.ts roundDate */
+const seqDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+function seqAdd(day: string, n: number, unit: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  if (unit !== "months") return new Date(Date.UTC(y, m - 1, d + (unit === "weeks" ? 7 : 1) * n)).toISOString().slice(0, 10);
+  const tm = m - 1 + n, yy = y + Math.floor(tm / 12), mm = ((tm % 12) + 12) % 12;
+  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate())).padStart(2, "0")}`;
+}
+const seqRoundDate = (m: any, from: string, n: number) => seqAdd(from, (n - 1) * Math.max(1, Number(m.again) || 1), m.again_unit === "weeks" ? "weeks" : "months");
+const seqRoundNow = (m: any, from: string, today: string) => { if (!(Number(m.again) > 0)) return 1; let n = 1; while (n < 400 && seqRoundDate(m, from, n + 1) <= today) n++; return n; };
+
 async function seqDue(s: any, stats: any) {
   const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? seq.steps : [];
   const lists: string[] = Array.isArray(m.list_ids) && m.list_ids.length ? m.list_ids : s.list_id ? [s.list_id] : [];
   const at = Date.parse(s.next_at) || Date.now();
   if (!lists.length) { await admin.from("mk_recurring").update({ last_error: "Nobody to send to: choose who gets it." }).eq("id", s.id); await recAdvance(s, at, null); return; }
   let left = Math.max(1, Math.min(2000, Number(s.max_per_send) || 50));
-  let last: string | null = null, sent = 0, aiNeed = false;
+  let last: string | null = null, sent = 0, aiNeed = false, note: string | null = null, aiAt: string | null = null;
+  // the rounds: which one is open today, and when Maya drafts the next one
+  const today = seqDay(), again = Number(m.again) > 0;
+  const from = String(m.again_from || s.only_since || s.created_at || today).slice(0, 10);
+  const rounds: any[] = Array.isArray(seq.rounds) ? seq.rounds : [];
+  const rNow = again ? seqRoundNow(m, from, today) : 1;
+  if (again && seq.auto) {
+    const n1 = rNow + 1;
+    if (!rounds.some((r) => Number(r.n) === n1 && r.html)) {
+      const draft = seqAdd(seqRoundDate(m, from, n1), -Math.max(1, Number(m.draft_days) || 3), "days");
+      if (draft <= today) aiNeed = true; else aiAt = `${draft}T07:00:00Z`;
+    }
+  }
+  /** this round's new e-mail, to everyone who already got the campaign and didn't reply (before the new people's e-mail 1) */
+  const roundSend = async () => {
+    if (!again || rNow < 2) return;
+    const r = rounds.find((x) => Number(x.n) === rNow);
+    if (!r?.html || !r?.mail?.subject) { if (seq.auto) aiNeed = true; else note = `Round ${rNow}'s e-mail isn't written yet — write it in The e-mails.`; return; }
+    if (m.round_ok && !r.ok_at) { note = `Round ${rNow}'s e-mail is waiting for your OK.`; return; }
+    const { data: ppl, error } = await admin.rpc("mk_round_recipients", { p_series: s.id, p_round: rNow, p_open: `${seqRoundDate(m, from, rNow)}T00:00:00Z`, p_last_step: steps.length, p_max: left });
+    if (error) { note = `Who gets round ${rNow}: ${error.message}`; return; }
+    const who = (ppl ?? []) as any[];
+    if (!who.length) return;
+    const { data: c, error: ce } = await admin.from("marketing_campaigns").insert({
+      tenant_id: s.tenant_id, created_by: s.created_by, status: "sending", started_at: new Date().toISOString(), scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
+      seq_step: 0, seq_variant: `R${rNow}`, name: `${s.name} · R${rNow} · ${recFmt(at)}`, list_id: lists[0],
+      subject: String(r.mail.subject), preheader: r.mail.preheader || null, body_html: String(r.html),
+      sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to, track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false,
+      tags: ["maya", "sequence", "round"], stats: { total: who.length, queued: who.length, sent: 0, failed: 0, skipped: 0 },
+    }).select("id").single();
+    if (ce || !c) { note = ce?.message ?? "The round's campaign couldn't be made."; return; }
+    const rows = who.map((p) => ({
+      tenant_id: s.tenant_id, campaign_id: (c as any).id, contact_id: p.contact_id, email: p.email, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || null, status: "queued",
+      merge: { first_name: p.first_name, last_name: p.last_name, full_name: [p.first_name, p.last_name].filter(Boolean).join(" "), email: p.email, company: p.company, position: p.job, city: p.city },
+    }));
+    for (let q = 0; q < rows.length; q += 500) await admin.from("marketing_sends").insert(rows.slice(q, q + 500));
+    last = (c as any).id; sent += who.length; left -= who.length; stats.started++;
+  };
   for (let i = steps.length - 1; i >= 0 && left > 0; i--) {
+    if (i === 0) { await roundSend().catch((e) => { note = `Round ${rNow}: ${errMsg(e)}`; }); if (left <= 0) break; }
     const k = i + 1, st = steps[i] ?? {};
     const vars = (Array.isArray(st.variants) ? st.variants : []).filter((v: any) => !v.retired && v.html && v.mail?.subject);
     if (!vars.length) { if (k > 1 && seq.auto) aiNeed = true; continue; }
@@ -1223,7 +1272,8 @@ async function seqDue(s: any, stats: any) {
     if (vars.length > 1 && seq.auto) aiNeed = true;   // an A/B round to judge
   }
   await recAdvance(s, at, last);
-  await admin.from("mk_recurring").update({ last_error: sent ? null : "Nobody to send to this time (everyone is waiting for their next e-mail, or the lists are empty).", ...(aiNeed ? { ai_due: new Date().toISOString() } : {}) }).eq("id", s.id);
+  const due = aiNeed ? new Date().toISOString() : aiAt && (!s.ai_due || aiAt < s.ai_due) ? aiAt : null;
+  await admin.from("mk_recurring").update({ last_error: note ?? (sent ? null : "Nobody to send to this time (everyone is waiting for their next e-mail, or the lists are empty)."), ...(due ? { ai_due: due } : {}) }).eq("id", s.id);
 }
 
 /** 1 · a server campaign whose time has come: who gets it, then sending */
