@@ -1023,23 +1023,48 @@ async function webCompanies(plan: any, ms: number): Promise<string | null> {
   }
 }
 
-async function runPlan(plan: any, userId: string | null, deadline: number, reveal = true): Promise<{ run?: any; error?: string }> {
+/* when a search looks by itself (SQL 192): daily at run_hour, or weekly on run_days (ISO 1 Mon … 7 Sun) at run_hour, in run_tz */
+function tzOff(tz: string, at: number): number {
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const p = Object.fromEntries(f.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(at / 1000) * 1000;
+}
+function nextRunAt(plan: any, from = Date.now()): string | null {
+  if (plan.cadence !== "daily" && plan.cadence !== "weekly") return null;
+  let tz = String(plan.run_tz || "Europe/Madrid");
+  try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { tz = "Europe/Madrid"; }
+  const hour = Math.max(0, Math.min(23, Math.round(Number(plan.run_hour ?? 8))));
+  const days = plan.cadence === "daily" ? [1, 2, 3, 4, 5, 6, 7] : ((Array.isArray(plan.run_days) && plan.run_days.length ? plan.run_days : [1]) as number[]).map(Number);
+  const local = new Date(from + tzOff(tz, from));
+  for (let i = 0; i < 9; i++) {
+    const d = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + i, hour));
+    if (!days.includes(d.getUTCDay() || 7)) continue;
+    let t = d.getTime() - tzOff(tz, d.getTime());
+    t = d.getTime() - tzOff(tz, t);
+    if (t > from + 60_000) return new Date(t).toISOString();
+  }
+  return null;
+}
+
+async function runPlan(plan: any, userId: string | null, deadline: number, reveal = true, web = false): Promise<{ run?: any; error?: string }> {
   // where this search looks (SQL 187): people from Lusha / Apollo / Hunter, companies from Wikidata / GLEIF / Hunter (and the web, from the app)
   const srcs = sourcesOf(plan);
   const t = srcs.has("lusha") ? await tenantKey(plan.tenant_id) : null;
   const ap = srcs.has("apollo") ? await srcKey(plan.tenant_id, "apollo") : null;
   const hu = srcs.has("hunter") ? await srcKey(plan.tenant_id, "hunter") : null;
   const run: any = { tenant_id: plan.tenant_id, plan_id: plan.id, by_user: userId, looked: 0, fresh: 0, tier_a: 0, tier_b: 0, revealed: 0, imported: 0, credits: 0 };
-  const next = plan.cadence === "daily" ? new Date(Date.now() + DAY).toISOString() : plan.cadence === "weekly" ? new Date(Date.now() + 7 * DAY).toISOString() : null;
+  const next = nextRunAt(plan);
+  // the run row first: the app (and the overview) shows "Searching…" while it's there, also after you leave the page
+  const { data: started } = await admin.from("mk_prospect_runs").insert({ ...run, status: "running" }).select("id").single();
   if (!t && !ap && !hu) {
     const want = PEOPLE_SRC.filter((x) => srcs.has(x));
     const msg = want.length
       ? `${want.map((x) => (x === "lusha" ? "Lusha" : SRC_NAME[x as SrcProv])).join(" / ")} isn't connected — Settings › Integrations.`
       : "Pick where to look for people (Lusha, Apollo or Hunter) in Who to find.";
-    await admin.from("mk_prospect_plans").update({ last_error: msg, next_run_at: next, last_run_at: new Date().toISOString() }).eq("id", plan.id);
+    await admin.from("mk_prospect_runs").update({ status: "failed", error: msg, finished_at: new Date().toISOString() }).eq("id", (started as any)?.id);
+    await admin.from("mk_prospect_plans").update({ last_error: msg, next_run_at: plan.status === "active" ? next : plan.next_run_at, last_run_at: new Date().toISOString() }).eq("id", plan.id);
     return { error: msg };
   }
-  const { data: started } = await admin.from("mk_prospect_runs").insert({ ...run, status: "running" }).select("id").single();
   let err: string | null = null;
   const notes: string[] = [];
   const per = Math.max(1, Math.min(2000, Number(plan.per_run) || 200));   // SQL 186: 1–2,000
@@ -1052,7 +1077,7 @@ async function runPlan(plan: any, userId: string | null, deadline: number, revea
       const c = await prospectCompanies(plan, srcs, hu?.key ?? null, deadline);
       notes.push(...c.errors);
     }
-    if (findCo && !userId && srcs.has("web") && plan.created_by && (nTargets ?? 0) < 600 && deadline - Date.now() > 95_000) {
+    if (findCo && (!userId || web) && srcs.has("web") && plan.created_by && (nTargets ?? 0) < 600 && deadline - Date.now() > 95_000) {
       const e = await webCompanies(plan, Math.min(75_000, deadline - Date.now() - 35_000));
       if (e) notes.push(e);
     }
@@ -1095,6 +1120,8 @@ async function runPlan(plan: any, userId: string | null, deadline: number, revea
   await admin.from("mk_prospect_plans").update({ cursor: plan.cursor ?? {}, last_run_at: new Date().toISOString(), next_run_at: plan.status === "active" ? next : plan.next_run_at, last_error: err, updated_at: new Date().toISOString() }).eq("id", plan.id);
   return { run: { ...run, id: (started as any)?.id, status: err ? "failed" : "done", error: note }, error: err ?? undefined };
 }
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -1263,6 +1290,18 @@ Deno.serve(async (req) => {
     if (action === "prospect_run") {
       const { data: plan } = await admin.from("mk_prospect_plans").select("*").eq("id", String(p.planId ?? "")).eq("tenant_id", me.tenant).maybeSingle();
       if (!plan) return json({ error: "That plan isn't there any more." }, 404);
+      if (p.background) {
+        // the search goes on on the server after the answer: you can leave the page (the overview shows it searching)
+        const { data: live } = await admin.from("mk_prospect_runs").select("id, started_at").eq("plan_id", plan.id).eq("status", "running").order("started_at", { ascending: false });
+        const fresh = ((live ?? []) as any[]).filter((r) => Date.now() - new Date(r.started_at).getTime() < 4 * 60_000);
+        const stale = ((live ?? []) as any[]).filter((r) => !fresh.includes(r)).map((r) => r.id);
+        if (stale.length) await admin.from("mk_prospect_runs").update({ status: "failed", error: "Stopped before it finished", finished_at: new Date().toISOString() }).in("id", stale);
+        if (fresh.length) return json({ running: true });
+        const job = runPlan(plan, me.id, Date.now() + 140_000, !p.findOnly, true).catch(() => null);
+        if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) { EdgeRuntime.waitUntil(job); return json({ started: true }); }
+        const r = await job;
+        return json({ run: r?.run ?? null, error: r?.error ?? null });
+      }
       const r = await runPlan(plan, me.id, Date.now() + 110_000, !p.findOnly);
       return json({ run: r.run ?? null, error: r.error ?? null });
     }

@@ -989,3 +989,29 @@
 .mg.gp .gp-band:has(.gp-id.is-plan) .gp-id.is-plan .gp-back-b { width: 30px; height: 38px; border-radius: 12px; background: transparent; box-shadow: none; color: rgba(255, 255, 255, 0.85); transition: color 0.2s, background 0.25s, box-shadow 0.25s; }
 .mg.gp .gp-band:has(.gp-id.is-plan) .gp-id.is-plan .gp-back-b svg { width: 18px; height: 18px; }
 .mg.gp .gp-band:has(.gp-id.is-plan) .gp-id.is-plan .gp-back-b:hover { transform: none; color: var(--g-lm, #d6f46c); background: radial-gradient(closest-side, rgba(214, 244, 108, 0.16), transparent); box-shadow: none; }
+
+/* ---- on / off and when it looks (SQL 192) ---- */
+.gp-swb { position: relative; width: 40px; height: 22px; flex: none; padding: 0; border: 0; border-radius: 999px; background: #cfdad4; box-shadow: inset 0 1px 2px rgba(7, 37, 25, 0.18); cursor: pointer; transition: background 0.25s; }
+.gp-swb u { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(7, 37, 25, 0.3); transition: transform 0.3s var(--g-ease); }
+.gp-swb.is-on { background: #12a374; }
+.gp-swb.is-on u { transform: translateX(18px); }
+.gp-swb:disabled { opacity: 0.6; cursor: default; }
+.gp-ovl-h, .gp-ovl-r { grid-template-columns: minmax(230px, 1.7fr) 190px 120px minmax(340px, 2.2fr) 120px 130px 96px; }
+.gp-ovl-run { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: default; }
+.gp-ovl-run > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gp-ovl-run b { font-size: 13px; font-weight: 600; color: var(--g-ink2); white-space: nowrap; }
+.gp-ovl-run.is-on b { color: #0a6a4a; }
+.gp-ovl-run em { display: flex; gap: 4px; font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; }
+.gp-ovl-run em i { font-style: normal; }
+.gp-ovl-run em i + i::before { content: ""; }
+.gp-live { display: inline-flex; align-items: center; gap: 6px; color: #0a6a4a !important; }
+.gp-tile.is-when { gap: 8px; }
+.gp-when-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--g-ink2); }
+.gp-at { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.gp-days { align-items: center; }
+.gp-days { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); }
+.gp-days button { width: 24px; height: 26px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--g-mute); font: 600 11px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.2s, color 0.2s; }
+.gp-days button.is-on { background: var(--g-dk); color: var(--g-lm); }
+.gp-hour { flex: 1; min-width: 74px; }
+.gp-spend { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.55fr) minmax(0, 1.3fr); }
+@media (max-width: 1300px) { .gp-spend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

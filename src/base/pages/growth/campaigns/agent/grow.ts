@@ -11,6 +11,8 @@ export interface Icp { titles: string[]; countries: string[]; sizes: string[]; k
 export interface Plan {
   id: string; name: string; status: "draft" | "active" | "paused"; icp: Icp; monthly_credits: number; reveal_tiers: string[]; per_run: number;
   cadence: "manual" | "daily" | "weekly"; list_id: string | null; next_run_at: string | null; last_run_at: string | null; last_error: string | null; created_at: string;
+  /** SQL 192: when it looks by itself — the hour (0–23), the weekdays of a weekly search (ISO 1 Mon … 7 Sun), the time zone */
+  run_hour?: number; run_days?: number[]; run_tz?: string;
   /** where the search looks (SQL 187): lusha · apollo · hunter (people) · web · wikidata · gleif (companies) */
   sources: string[];
   /** SQL 188: before each search Maya adds companies that fit (web + the picked company sources), then looks for their people */
@@ -71,6 +73,45 @@ export const srcConnect = (provider: "apollo" | "hunter", apiKey: string) => fn<
 export const srcDisconnect = (provider: "apollo" | "hunter") => fn<{ ok?: boolean }>("lusha", { action: "src_disconnect", provider });
 export const prospectCompanies = (planId: string) => fn<{ added?: number; by?: Record<string, number>; errors?: string[] }>("lusha", { action: "prospect_companies", planId });
 export const prospectRun = (planId: string, findOnly: boolean) => fn<{ run?: Run | null }>("lusha", { action: "prospect_run", planId, findOnly });
+/** the search runs on the server and goes on if you leave: { started } (or { running } when one is already going) */
+export const prospectStart = (planId: string) => fn<{ started?: boolean; running?: boolean; run?: Run | null }>("lusha", { action: "prospect_run", planId, findOnly: true, background: true });
+/** a run still going (one older than 4 minutes was cut off by the server) */
+export const isLive = (r: Run | null | undefined) => !!r && r.status === "running" && Date.now() - new Date(r.started_at).getTime() < 4 * 60_000;
+
+/* when a search looks by itself (same rule as the lusha function) */
+export const DAYS: { n: number; s: string; l: string }[] = [
+  { n: 1, s: "Mo", l: "Monday" }, { n: 2, s: "Tu", l: "Tuesday" }, { n: 3, s: "We", l: "Wednesday" }, { n: 4, s: "Th", l: "Thursday" },
+  { n: 5, s: "Fr", l: "Friday" }, { n: 6, s: "Sa", l: "Saturday" }, { n: 7, s: "Su", l: "Sunday" },
+];
+export const myTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Madrid"; } catch { return "Europe/Madrid"; } };
+const tzOff = (tz: string, at: number) => {
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const p = Object.fromEntries(f.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(at / 1000) * 1000;
+};
+export function nextRunAt(p: Pick<Plan, "cadence" | "run_hour" | "run_days" | "run_tz">, from = Date.now()): string | null {
+  if (p.cadence !== "daily" && p.cadence !== "weekly") return null;
+  let tz = p.run_tz || myTz();
+  try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { tz = "Europe/Madrid"; }
+  const hour = Math.max(0, Math.min(23, Math.round(p.run_hour ?? 8)));
+  const days = p.cadence === "daily" ? [1, 2, 3, 4, 5, 6, 7] : (p.run_days?.length ? p.run_days : [1]);
+  const local = new Date(from + tzOff(tz, from));
+  for (let i = 0; i < 9; i++) {
+    const d = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + i, hour));
+    if (!days.includes(d.getUTCDay() || 7)) continue;
+    let t = d.getTime() - tzOff(tz, d.getTime());
+    t = d.getTime() - tzOff(tz, t);
+    if (t > from + 60_000) return new Date(t).toISOString();
+  }
+  return null;
+}
+export const hourText = (h?: number) => `${String(Math.max(0, Math.min(23, h ?? 8))).padStart(2, "0")}:00`;
+/** for the overview: "Every day" / "Every week" + the weekdays (short, each its own word so they translate) / "When you ask" */
+export function whenOf(p: Pick<Plan, "cadence" | "run_hour" | "run_days">): { what: string; days: string[]; hour: string } {
+  if (p.cadence === "daily") return { what: "Every day", days: [], hour: hourText(p.run_hour) };
+  if (p.cadence === "weekly") { const ds = (p.run_days?.length ? p.run_days : [1]).slice().sort((a, b) => a - b); return { what: ds.length === 7 ? "Every day" : "Every week", days: ds.length === 7 ? [] : ds.map((n) => DAYS[n - 1].s), hour: hourText(p.run_hour) }; }
+  return { what: "When you ask", days: [], hour: "" };
+}
 export const prospectReveal = (planId: string, ids: string[]) => fn<{ revealed?: number; imported?: number; credits?: number }>("lusha", { action: "prospect_reveal", planId, ids });
 export const prospectWeb = (icp: Icp, exclude: string[], company: string) =>
   fn<{ accounts?: Omit<Account, "id" | "plan_id" | "source" | "status" | "created_at">[]; web?: boolean; searches?: number }>("ai-gateway", { action: "mk_prospect_web", icp, exclude, company, want: 20 });

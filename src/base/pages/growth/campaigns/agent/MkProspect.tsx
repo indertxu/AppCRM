@@ -20,7 +20,7 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
-import { aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectRun, prospectWeb, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
+import { aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectStart, prospectWeb, isLive, nextRunAt, whenOf, hourText, DAYS, myTz, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -119,7 +119,16 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
     w.toast("Search deleted — the people it found stay, so they're never paid for twice");
     await load();
   };
-  if (!plan && plans.length) return <Overview w={w} plans={plans} onOpen={setPid} onNew={() => void make()} onDelete={drop} />;
+  /** on / off from the overview: on works out when it next looks (hour, days); off forgets it */
+  const toggle = async (p: Plan) => {
+    const on = p.status !== "active";
+    if (on && !p.icp.titles.length && !p.icp.keywords.length) { w.toast("Say who to find first — open the search and add roles or sector words"); return; }
+    const { error } = await supabase.from("mk_prospect_plans").update({ status: on ? "active" : "paused", next_run_at: on ? nextRunAt(p) : null, run_tz: p.run_tz || myTz(), updated_at: new Date().toISOString() }).eq("id", p.id);
+    if (error) { w.toast(error.message); return; }
+    w.toast(on ? (p.cadence === "manual" ? "On — it looks when you press Find" : `On — ${AGENT.name} looks by herself`) : "Paused");
+    await load();
+  };
+  if (!plan && plans.length) return <Overview w={w} plans={plans} onOpen={setPid} onNew={() => void make()} onDelete={drop} onToggle={toggle} />;
   if (!plan) return (
     <div className="mkx-page mg gp">
       <section className="gp-band is-intro" style={stag(0)}>
@@ -154,8 +163,14 @@ function tilt(e: RMouseEvent<HTMLDivElement>) {
 
 /* ================================================================== all the searches */
 type PlanNums = { all: number; A: number; B: number; imported: number; used: number; last: Run | null };
-function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: Plan[]; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => Promise<void> }) {
+function Overview({ w, plans, onOpen, onNew, onDelete, onToggle }: { w: GrowWorld; plans: Plan[]; onOpen: (id: string) => void; onNew: () => void; onDelete: (id: string) => Promise<void>; onToggle: (p: Plan) => Promise<void> }) {
   const [nums, setNums] = useState<Record<string, PlanNums>>({});
+  /** a search that's running is read again every few seconds, so "Searching…" ends by itself */
+  const [tick, setTick] = useState(0);
+  const anyLive = Object.values(nums).some((n) => isLive(n.last));
+  useEffect(() => { if (!anyLive) return; const id = window.setTimeout(() => setTick((t) => t + 1), 5000); return () => window.clearTimeout(id); }, [anyLive, nums]);
+  const [flipping, setFlipping] = useState<string | null>(null);
+  const tog = async (p: Plan) => { setFlipping(p.id); await onToggle(p); setFlipping(null); };
   /** delete asks once more: the first press arms it for a few seconds */
   const [arm, setArm] = useState<string | null>(null);
   const [gone, setGone] = useState<string | null>(null);
@@ -170,7 +185,6 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
       {gone === p.id ? <span className="mg-spin is-sm" /> : I.trash}{arm === p.id && <span>Delete?</span>}
     </button>
   );
-  const stateOf = (p: Plan) => (p.status === "active" ? `${p.cadence === "daily" ? "every day" : p.cadence === "weekly" ? "every week" : "when you ask"}` : p.status === "paused" ? "Paused" : "Not on yet");
   useEffect(() => {
     let live = true;
     const c = async (id: string, f: (b: any) => any) => { const { count } = await f(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).eq("plan_id", id)); return count ?? 0; };
@@ -183,7 +197,7 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
       return [p.id, { all, A, B, imported, used: (((spent as any).data ?? []) as any[]).reduce((s, x) => s + Number(x.credits || 0), 0), last: (((runs as any).data ?? []) as Run[])[0] ?? null }] as const;
     })).then((xs) => { if (live) setNums(Object.fromEntries(xs)); });
     return () => { live = false; };
-  }, [plans]);
+  }, [plans, tick]);
   const tot = Object.values(nums).reduce((t, n) => ({ all: t.all + n.all, A: t.A + n.A, B: t.B + n.B, imported: t.imported + n.imported, used: t.used + n.used }), { all: 0, A: 0, B: 0, imported: 0, used: 0 });
   const on = plans.filter((p) => p.status === "active").length;
   const tools = (
@@ -219,7 +233,19 @@ function Overview({ w, plans, onOpen, onNew, onDelete }: { w: GrowWorld; plans: 
             return (
               <div key={p.id} role="button" tabIndex={0} className={`gp-ovl-r is-${p.status}`} onClick={open(p.id)} onKeyDown={open(p.id)}>
                 <span className="gp-ovl-name"><i className="gp-plan-ico">{I.people}</i><span><b>{p.name}</b><em>{who || "Say who to find"}</em></span></span>
-                <span><span className="gp-state"><i />{stateOf(p)}</span></span>
+                {(() => {
+                  const wh = whenOf(p), live = isLive(n?.last), on = p.status === "active";
+                  return (
+                    <span className={`gp-ovl-run ${on ? "is-on" : ""}`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      <button type="button" role="switch" aria-checked={on} className={`gp-swb ${on ? "is-on" : ""}`} onClick={() => void tog(p)} disabled={flipping === p.id}
+                        title={on ? "On — click to pause" : "Off — click to switch on"} aria-label={on ? "Pause this search" : "Switch this search on"}><u /></button>
+                      <span>
+                        {live ? <b className="gp-live"><i className="mg-spin is-sm" />Searching…</b> : <b>{on ? wh.what : p.status === "paused" ? "Paused" : "Off"}</b>}
+                        <em>{wh.hour ? <>{(!on || live) && <i>{wh.what}</i>}{wh.days.map((x) => <i key={x}>{x}</i>)}<i>{wh.hour}</i></> : wh.what}</em>
+                      </span>
+                    </span>
+                  );
+                })()}
                 <span className="gp-plan-src">{srcsOf(p).filter((k) => SRC_BY[k]).map((k) => <SrcLogo key={k} k={k} size="sm" />)}</span>
                 <span className="gp-ovl-nums">
                   <span><b>{n ? fmtN(n.all) : "—"}</b><small>Seen</small></span>
@@ -429,10 +455,12 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     setErr(null);
     const x = { ...d, ...(extra ?? {}) };
     const status = x.status;
-    const next = status === "active" ? (x.next_run_at && plan.status === "active" && x.cadence === plan.cadence ? x.next_run_at : new Date(Date.now() + 5 * 60_000).toISOString()) : null;
+    const tz = x.run_tz || myTz();
+    const next = status === "active" ? nextRunAt({ ...x, run_tz: tz }) : null;
     const { error } = await supabase.from("mk_prospect_plans").update({
       name: x.name.trim() || "Prospecting", status, icp: x.icp, sources: srcsOf(x), find_companies: x.find_companies !== false, monthly_credits: Math.max(0, Math.round(x.monthly_credits || 0)), reveal_tiers: x.reveal_tiers.length ? x.reveal_tiers : ["A"],
       per_run: Math.max(1, Math.min(2000, Math.round(x.per_run || 200))), cadence: x.cadence, list_id: x.list_id, next_run_at: next, updated_at: new Date().toISOString(),
+      run_hour: Math.max(0, Math.min(23, Math.round(x.run_hour ?? 8))), run_days: x.run_days?.length ? x.run_days : [1], run_tz: tz,
     }).eq("id", plan.id);
     if (error) { setErr(error.message); return false; }
     await onChanged();
@@ -461,18 +489,40 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     setBusy("on"); const ok = await save({ status: on ? "active" : "paused" }); setBusy(null);
     if (ok) w.toast(on ? `On — ${AGENT.name} looks ${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.monthly_credits ? `, up to ${fmtN(d.monthly_credits)} credits a month` : ", without spending credits"}` : "Paused");
   };
+  /* Find: the whole search (companies that fit — Maya on the web, Wikidata, GLEIF, Hunter — then their people) runs on the
+     server and goes on if you leave; this page and the overview read its run until it ends */
+  const [watch, setWatch] = useState<number | null>(null);
+  const live = isLive(runs[0]);
+  const searching = live || watch != null;
+  const wasLive = useRef(false);
+  const ended = (r: Run | null | undefined, mine: boolean) => {
+    if (r?.status === "failed" && r.error) setErr(r.error);
+    else if (r) w.toast(`Looked at ${fmtN(r.looked)} people · ${fmtN(r.fresh)} new · ${fmtN(r.tier_a)} best · no credits used`);
+    void Promise.all([loadSide(), loadRows(), onChanged()]);
+    if (mine) { setTab("A"); setStep("people"); }
+  };
+  useEffect(() => {
+    const r = runs[0];
+    if (live) wasLive.current = true;
+    const mine = watch != null && !!r && new Date(r.started_at).getTime() >= watch - 15_000;
+    if (r && !live && (wasLive.current || mine)) {
+      wasLive.current = false; setWatch(null); setBusy((b) => (b === "find" ? null : b));
+      ended(r, mine); return;
+    }
+    if (!searching) return;
+    if (watch != null && !live && Date.now() - watch > 45_000) { setWatch(null); setBusy((b) => (b === "find" ? null : b)); return; }
+    const id = window.setTimeout(() => void loadSide(), 4000);
+    return () => window.clearTimeout(id);
+  }, [runs, watch]); // eslint-disable-line react-hooks/exhaustive-deps
   const find = async () => {
     if (dirty && !(await save())) return;
-    setErr(null);
-    // one go: companies that fit first (Maya on the web from here; Wikidata, GLEIF, Hunter inside the search), then their people
-    if (d.find_companies !== false && srcsOf(d).includes("web")) { setBusy("auto"); await webFind(true); }
-    setBusy("find");
-    const r = await prospectRun(plan.id, true);
-    setBusy(null);
-    if (r.error) { setErr(r.error); return; }
-    const run = r.run;
-    w.toast(run ? `Looked at ${fmtN(run.looked)} people · ${fmtN(run.fresh)} new · ${fmtN(run.tier_a)} best · no credits used` : "Done");
-    await Promise.all([loadSide(), loadRows(), onChanged()]); setTab("A"); setStep("people");
+    setErr(null); setBusy("find");
+    const r = await prospectStart(plan.id);
+    if (r.error) { setBusy(null); setErr(r.error); return; }
+    if (!r.started && !r.running) { setBusy(null); ended(r.run, true); return; }   // a server without background work: it already finished
+    setWatch(Date.now());
+    w.toast(r.running ? "Already searching — it goes on even if you leave" : `${AGENT.name} is searching — you can leave, it goes on`);
+    await loadSide();
   };
   const revealSel = async () => {
     const ids = [...sel]; const n = (all ?? []).filter((x) => sel.has(x.id) && x.status === "found").length;
@@ -593,9 +643,9 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
           </div>
         </div>
         <div className="gp-id-act is-side">
-          <button type="button" className="gp-icob is-lime" onClick={() => void find()} disabled={!!busy}
-            title={busy === "auto" ? "Finding companies…" : busy === "find" ? (d.find_companies !== false ? "Companies, then people…" : "Looking…") : "Find people now · free"}
-            aria-label="Find people now · free">{busy === "auto" || busy === "find" ? <span className="mg-spin is-sm" /> : I.search}</button>
+          <button type="button" className="gp-icob is-lime" onClick={() => void find()} disabled={!!busy || searching}
+            title={searching ? "Searching… it goes on even if you leave" : "Find people now · free"}
+            aria-label="Find people now · free">{searching ? <span className="mg-spin is-sm" /> : I.search}</button>
           {step === "people"
             ? <button type="button" className="gp-icob" onClick={() => setStep("who")} title="Change who to find" aria-label="Change who to find">{I.people}</button>
             : <button type="button" className="gp-icob" onClick={() => setStep("people")} title="See the people" aria-label="See the people">{I.rows}</button>}
@@ -737,7 +787,22 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
             <div className="gp-tile"><span>Credits a month</span><NumInput type="number" min={0} max={100000} value={d.monthly_credits} onChange={(e) => set({ monthly_credits: Math.max(0, Number(e.target.value) || 0) })} /><em>{d.monthly_credits ? `${fmtN(left)} left this month` : "0 = never spends"}</em></div>
             <div className="gp-tile"><span>People per run</span><NumInput type="number" min={1} max={2000} value={d.per_run || ""} onChange={(e) => set({ per_run: Math.max(0, Math.min(2000, Math.round(Number(e.target.value) || 0))) })} onBlur={() => set({ per_run: Math.max(1, Math.min(2000, d.per_run || 200)) })} /><em>1 – 2,000 · free to look at</em></div>
             <div className="gp-tile"><span>Reveal</span><div className="gp-seg">{[["A", "Best"], ["A,B", "+ good"], ["A,B,C", "All"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div><em>1 credit per e-mail</em></div>
-            <div className="gp-tile"><span>{`${AGENT.name} looks`}</span><div className="gp-seg">{([["daily", "Daily"], ["weekly", "Weekly"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div><em>{d.status === "active" ? "on" : "once you switch it on"}</em></div>
+            <div className={`gp-tile is-when ${d.status === "active" ? "is-on" : ""}`}>
+              <span className="gp-when-h"><span>{`${AGENT.name} looks`}</span>
+                <button type="button" role="switch" aria-checked={d.status === "active"} className={`gp-swb ${d.status === "active" ? "is-on" : ""}`} onClick={() => void flip()} disabled={busy === "on" || busy === "save"}
+                  title={d.status === "active" ? "On — click to pause" : "Off — click to switch on"} aria-label={d.status === "active" ? "Pause this search" : "Switch this search on"}><u /></button>
+              </span>
+              <div className="gp-seg">{([["daily", "Daily"], ["weekly", "Weekly"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div>
+              {d.cadence === "manual" ? <em>Only when you press Find</em> : (
+                <div className="gp-at">
+                  {d.cadence === "weekly" && <span className="gp-days" role="group" aria-label="Days">{DAYS.map((x) => {
+                    const cur = d.run_days?.length ? d.run_days : [1], on = cur.includes(x.n);
+                    return <button key={x.n} type="button" className={on ? "is-on" : ""} aria-pressed={on} title={x.l} onClick={() => { const nx = on ? cur.filter((n) => n !== x.n) : [...cur, x.n].sort((a, b) => a - b); if (nx.length) set({ run_days: nx }); }}>{x.s}</button>;
+                  })}</span>}
+                  <span className="gp-hour"><Select value={String(d.run_hour ?? 8)} onChange={(v) => set({ run_hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} /></span>
+                </div>
+              )}
+            </div>
             <div className="gp-tile is-list"><span>They go into the list</span>
               <Select value={d.list_id ?? ""} onChange={(v) => set({ list_id: v || null })} options={[{ value: "", label: `A new list “Maya · ${d.name || "Prospects"}”` }, ...listOpts.map((l) => ({ value: l.id, label: l.name, hint: l.member_count != null ? fmtN(l.member_count) : undefined }))]} />
               <em>ready for a series</em>
