@@ -230,6 +230,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns: the three steps reach the bottom, level with the side menu (Base chat)
+- `MkCampaigns.tsx`: no footer (Back / Next) — the steps bar moves between steps; every step is bare (no card around): step 1 two cards; step 2 the rail + the e-mail and its preview as two cards; step 3 two columns (It goes + Everyone again with the next 4 rounds — date, Maya's draft day, state, a click opens its e-mail — and Max a day / Language / From / Signature) + a dark launch bar (what happens, Launch). "Start with" without its label: two option cards with icon and a line each.
+- `MkGrow.css`: `.mg.gp.is-steps.mcv` no bottom padding and `.mk.mkh:has(.mg.gp.mcv)` 5px, so the cards end where the side menu ends; `mcv-start`, `mcv-col`, `mcv-rounds`, `mcv-launch`. i18n 5 strings. App only.
+
 ### 2026-12-09 — Maya › Campaigns · Goal & who: two separate full-height cards (Base chat)
 - `MkCampaigns.tsx` step 1: no card around the two panes (`.gp-card.mcv-card.is-bare`); each pane is its own raised card as tall as the page, scrolling inside. The goal: "Where the button takes them" links + "Notes for Maya" growing with quick tips (client case, short, formal, their role, no prices). Who: "Where they come from" (each chosen list / search with its count, remove) + "Some of them" (up to 10 real people with e-mail; `listsSample(ids, n)`), or an empty state that says why nobody's there.
 - `MkGrow.css` (`mcv-sec`, `mcv-sh`, `mcv-tips`, `mcv-srcs`, `mcv-ppl` as rows, `mcv-none`); i18n 16 strings. No deploy needed (app only).

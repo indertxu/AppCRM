@@ -1266,7 +1266,6 @@
 /* 1 · no card around the two: each pane is its own raised card, as tall as the page */
 .mg.gp.is-steps > .gp-card.mcv-card.is-bare { padding: 0 !important; background: none; box-shadow: none; border-radius: 0; overflow: visible; gap: 16px !important; }
 .mg.gp.is-steps > .gp-card.is-bare > .mcv-two { flex: 1 1 auto; min-height: 0; }
-.mg.gp.is-steps > .gp-card.is-bare > .mcv-foot { border-top: 0; padding-top: 0; }
 .is-bare .mcv-two { gap: 16px; }
 .is-bare .mcv-pane { min-height: 0; padding: 20px; gap: 14px; border-radius: 28px; background: linear-gradient(180deg, #fff 0%, #fbfdfc 100%); box-shadow: var(--g-sh); overflow-y: auto; scrollbar-width: none; }
 .is-bare .mcv-pane::-webkit-scrollbar { display: none; }
@@ -1306,6 +1305,54 @@
 .mcv-none b { font-size: 14px; font-weight: 700; }
 .mcv-none em { max-width: 380px; font-style: normal; font-size: 12.5px; line-height: 1.5; color: var(--g-mute); }
 @media (max-width: 1250px) { .mg.gp.is-steps > .gp-card.mcv-card.is-bare { overflow-y: auto; } .is-bare .mcv-pane { overflow: visible; } }
+
+/* the steps reach the bottom of the window, level with the side menu (no footer: the steps above move between them) */
+.mg.gp.is-steps.mcv { padding-bottom: 0; }
+.mk.mkh:has(.mg.gp.mcv) { padding-bottom: 5px; }
+.mcv-start { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mcv-start button { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; border: 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
+.mcv-start button:hover { box-shadow: inset 0 0 0 1px rgba(18, 163, 116, 0.4); }
+.mcv-start i { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 11px; background: var(--g-soft); color: #0a6f4d; transition: background 0.2s, color 0.2s; }
+.mcv-start i svg { width: 15px; height: 15px; }
+.mcv-start span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mcv-start b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-start em { font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-start button.is-on { background: #f6fde0; box-shadow: inset 0 0 0 1.5px rgba(140, 185, 20, 0.6); }
+.mcv-start button.is-on i { background: var(--g-dk); color: var(--g-lm); }
+/* 2 · the e-mail and its preview as two cards on the page */
+.is-bare.is-mails > .mcv-work { min-height: 300px !important; gap: 16px; }
+.is-bare .mcv-ed, .is-bare .mcv-pv { padding: 16px; border-radius: 28px; background: linear-gradient(180deg, #fff 0%, #fbfdfc 100%); box-shadow: var(--g-sh); }
+.is-bare .mcv-rail { padding: 0 2px; }
+/* 3 · sending: tiles as cards, the middle row grows, the launch bar at the bottom */
+.mg.gp.is-steps > .gp-card.is-send > .mcv-send { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 16px; }
+.mcv-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; margin: -14px -18px; padding: 14px 18px; overflow-y: auto; scrollbar-width: none; }
+.mcv-col::-webkit-scrollbar { display: none; }
+.mcv-col > .gp-tile.is-grow { min-height: 140px !important; }
+.mcv-col > .gp-tile { flex: none; }
+.mcv-col > .gp-tile.is-grow { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.mcv-col > .gp-tile.is-grow::-webkit-scrollbar { display: none; }
+.mcv-rounds { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.mcv-rounds button { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 14px 0 10px; border: 0; border-radius: 15px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; transition: box-shadow 0.2s, background 0.2s; }
+.mcv-rounds button:hover { box-shadow: inset 0 0 0 1px rgba(18, 163, 116, 0.45); }
+.mcv-rounds i { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: #e6eee9; color: var(--g-ink2); font-style: normal; font-size: 12px; font-weight: 700; }
+.mcv-rounds .is-done i { background: var(--g-dk); color: var(--g-lm); }
+.mcv-rounds span { display: flex; flex-direction: column; gap: 1px; width: 150px; flex: none; }
+.mcv-rounds b { font-size: 13px; font-weight: 600; }
+.mcv-rounds em { font-style: normal; font-size: 11.5px; color: var(--g-mute); }
+.mcv-rounds small { flex: 1; min-width: 0; font-size: 12.5px; color: var(--g-ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-rounds .is-wait small { color: #a8710a; font-weight: 600; }
+.mcv-rounds s { display: grid; place-items: center; color: var(--g-mute); text-decoration: none; }
+.mcv-rounds s svg { width: 14px; height: 14px; }
+.is-send .gp-tile { padding: 16px 18px; border-radius: 26px; background: linear-gradient(180deg, #fff 0%, #fbfdfc 100%); box-shadow: var(--g-sh); }
+.is-send .gp-tile.mcv-again.is-on { background: linear-gradient(150deg, #f7ffe0 0%, #ffffff 60%); box-shadow: inset 0 0 0 1px rgba(150, 190, 20, 0.35), var(--g-sh); }
+.is-send .gp-tile .mcv-sig { flex: 1 1 auto; min-height: 64px; }
+.mcv-launch { grid-column: 1 / -1; min-height: 64px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 14px; border-radius: 26px; background: var(--g-dk); color: #fff; box-shadow: 0 20px 34px -22px rgba(4, 32, 22, 0.9); }
+.mcv-launch > i { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--g-lm); color: var(--g-lm-ink); }
+.mcv-launch > i svg { width: 18px; height: 18px; }
+.mcv-launch > span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.mcv-launch b { font-size: 15px; font-weight: 700; }
+.mcv-launch em { font-style: normal; font-size: 12px; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-launch .gp-go { flex: none; }
 
 @media (max-width: 1250px) {
   .mcv-two, .mcv-work { grid-template-columns: minmax(0, 1fr); }
