@@ -167,7 +167,8 @@ export default function MkSeries({ w }: { w: SeriesWorld }) {
   }, [w.startTick]);
   const [q, setQ] = useState("");
   const load = async () => {
-    const { data, error } = await supabase.from("mk_recurring").select(COLS).order("created_at", { ascending: false });
+    // Maya's own campaigns (Maya › Campaigns, SQL 193: kind "maya") live there, not here
+    const { data, error } = await supabase.from("mk_recurring").select(COLS).neq("kind", "maya").order("created_at", { ascending: false });
     if (error) { setMissing(/form|column|mk_recurring|schema cache/i.test(error.message)); setRows([]); return; }
     setRows(((data ?? []) as any[]).map((r) => ({ ...blank(), ...r, emails: Array.isArray(r.emails) ? r.emails : [], form: r.form ?? {} })));
   };

@@ -932,6 +932,72 @@ async function mkProspectSuggest(b: any, meter: Spend[]) {
   };
 }
 
+/* Maya › Campaigns (Base, 2026-12-08, SQL 193): Maya writes the e-mail of an automatic campaign from its GOAL (book a demo,
+   buy on the website, reply…), the audience and About your company. Parts only (subject, preheader, paragraphs, call to
+   action); the app builds the e-mail around them (greeting with {{first_name}}, sign-off, unsubscribe link) and the
+   person edits and approves it before anything goes out. The app asks before using the AI. */
+const MK_CAMP_GOALS: Record<string, string> = {
+  demo: "book a short demo / meeting (the link is the booking page)",
+  buy: "go to the website and buy or start (the link is the product or pricing page)",
+  reply: "simply reply to the e-mail (no link needed; the call to action is a question they can answer in one line)",
+  form: "answer a very short form (the link is the form)",
+  content: "read or download something useful (the link is the content)",
+  event: "sign up for an event or webinar (the link is the sign-up page)",
+};
+const MK_CAMP_BRIEF = `You are Maya, the head of marketing of a B2B company. Write ONE e-mail of an automatic campaign that goes to the people of a list, one by one, from a real person's mailbox. It must get attention and move them to the campaign's GOAL — and land in the inbox, not in spam.
+Rules:
+- Body: 50–110 words in 2–4 short paragraphs. Plain and human, like one person writing to another; no marketing fluff, no hype words ("free!!!", "guaranteed", "act now", "limited time"), no ALL CAPS, no emojis, at most one exclamation mark.
+- Start with THEM (their role, their kind of company, a problem they likely have), not with us. Then one concrete reason why we are worth a look (from About the company: a result, a difference). Then the call to action.
+- ONE call to action, exactly the goal. cta_label is 2–5 words for the button/link; cta_url is the link given (leave it empty when the goal is a reply).
+- Do NOT write the greeting ("Hola {{first_name}},") nor the sign-off — the e-mail adds them. You may use {{company}} once if it reads naturally (it is the person's company); never invent other {{fields}}.
+- subject: 2–6 words, natural, lower-case style, no clickbait, no "Re:" tricks. Also 2 other subject options. preheader: one line (≤ 90 characters) that adds to the subject.
+- Write in the language asked. Never invent facts, numbers or customers that are not in About the company.
+Finish with exactly one call to the "email" tool.`;
+const MK_CAMP_TOOL = {
+  name: "email",
+  description: "The campaign e-mail, in parts.",
+  input_schema: {
+    type: "object",
+    properties: {
+      subject: { type: "string" },
+      subjects: { type: "array", items: { type: "string" }, maxItems: 3, description: "Two other subject options." },
+      preheader: { type: "string" },
+      paragraphs: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4 },
+      cta_label: { type: "string" },
+      cta_url: { type: "string" },
+      why: { type: "string", description: "One sentence: the angle chosen and why, in the e-mail's language." },
+    },
+    required: ["subject", "paragraphs", "cta_label"],
+  },
+};
+async function mkCampaignWrite(b: any, meter: Spend[]) {
+  const a = b?.about ?? {};
+  const goal = String(b?.goal ?? "demo");
+  const list = (v: unknown, n: number, m = 160) => (Array.isArray(v) ? v : []).map((x) => rs(x, m)).filter(Boolean).slice(0, n);
+  const brief = {
+    goal: MK_CAMP_GOALS[goal] ?? rs(b?.goal_text, 300) ?? MK_CAMP_GOALS.demo,
+    goal_in_their_words: rs(b?.goal_text, 400) || undefined,
+    link: rs(b?.url, 400) || undefined,
+    language: rs(b?.lang, 10) || "es",
+    extra_notes: rs(b?.notes, 800) || undefined,
+    audience: { list: rs(b?.audience?.name, 160), rules: rs(b?.audience?.description, 400), people_like: (Array.isArray(b?.audience?.sample) ? b.audience.sample : []).slice(0, 5).map((x: any) => ({ role: rs(x?.job, 80), company: rs(x?.company, 80), country: rs(x?.country, 40) })) },
+    about_the_company: { name: rs(b?.company, 120), website: rs(a.website, 200), what_we_do: rs(a.about, 1200), who_we_sell_to: rs(a.customers, 1000), mission: rs(a.mission, 400), goal: rs(a.goal, 400) },
+    previous_version: b?.previous ? { subject: rs(b.previous.subject, 120), paragraphs: list(b.previous.paragraphs, 4, 600) } : undefined,
+  };
+  if (!brief.about_the_company.what_we_do && !brief.about_the_company.who_we_sell_to && !brief.about_the_company.website) return { error: "Fill in About your company first (Settings › Your account) — Maya writes from it.", code: "no_about" };
+  let messages: any[] = [{ role: "user", content: `Campaign: ${JSON.stringify(brief)}${brief.previous_version ? "\nWrite a NEW version with a different angle from the previous one." : ""}` }];
+  const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 1800, system: [{ type: "text", text: MK_CAMP_BRIEF }], tools: [MK_CAMP_TOOL], tool_choice: { type: "tool", name: "email" }, messages });
+  let out: any = await ask();
+  let hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input;
+  if (!hit) { messages = [...messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Give the e-mail with one call to the "email" tool.` }]; out = await ask(); hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input; }
+  if (!hit) return { error: "Maya couldn't write it this time — try again." };
+  const url = rs(hit.cta_url, 400) || rs(b?.url, 400);
+  return {
+    subject: rs(hit.subject, 120), subjects: list(hit.subjects, 3, 120), preheader: rs(hit.preheader, 140),
+    paragraphs: list(hit.paragraphs, 4, 900), cta_label: goal === "reply" && !url ? "" : rs(hit.cta_label, 60), cta_url: goal === "reply" ? "" : url, why: rs(hit.why, 300),
+  };
+}
+
 const webDomain = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#:@\s]/)[0];
 async function siteAlive(domain: string): Promise<boolean> {
   for (const url of [`https://${domain}`, `https://www.${domain}`]) {
@@ -1353,6 +1419,11 @@ Deno.serve(async (req) => {
     if (action === "mk_prospect_suggest") {
       feature = "marketing_prospect_suggest";
       return json(await mkProspectSuggest(b, meter));
+    }
+    if (action === "mk_campaign_write") {
+      feature = "marketing_campaign_write";
+      if (!b?.about) { try { const { data: ab } = await asUser.from("company_about").select("website, about, customers, mission, goal").maybeSingle(); if (ab) b.about = ab; } catch { /* writes without it */ } }
+      return json(await mkCampaignWrite(b, meter));
     }
     if (action === "mk_prospect_web") {
       feature = "marketing_prospect_web";

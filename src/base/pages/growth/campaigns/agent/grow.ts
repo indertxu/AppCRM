@@ -6,6 +6,7 @@
    ===================================================================== */
 import { supabase } from "../../../../../components/api/supabase";
 import type { SeriesRow } from "../series/MkSeries";
+import type { MailAcct } from "../../../../../components/api/marketingHub";
 
 export interface Icp { titles: string[]; countries: string[]; sizes: string[]; keywords: string[]; competitors: string[]; notes: string }
 export interface Plan {
@@ -35,7 +36,9 @@ export interface GrowWorld {
   me: { id: string | null; email: string; company: string };
   reload: () => void;
   newSeries: (seed: Partial<SeriesRow>) => void;
-  go: (k: "forms" | "website" | "series" | "audiences" | "agent" | "prospect" | "inbound") => void;
+  go: (k: "forms" | "website" | "series" | "audiences" | "agent" | "prospect" | "inbound" | "mcamp") => void;
+  /** the mailboxes campaigns can go from (Settings › Integrations) and the person's Outlook, if connected */
+  accounts: MailAcct[]; outlookMail: string | null;
 }
 
 export const SIZE_KEYS = ["1–10", "11–50", "51–200", "201–500", "501–1k", "1k–5k", "5k+"];
@@ -159,3 +162,73 @@ export function leadScore(c: { position?: string | null; email?: string | null; 
   s = Math.min(100, s);
   return { score: s, tier: (s >= 60 ? "A" : s >= 35 ? "B" : "C") as "A" | "B" | "C", why };
 }
+
+/* =====================================================================
+   Maya › Campaigns (Base, 2026-12-08, SQL 193): automatic e-mail campaigns. Each one is a series (mk_recurring,
+   kind "maya", ai = false) with ONE e-mail Maya wrote from its goal, repeating on its schedule; the server
+   (marketing-hub rec_due) sends each date to the list's people this campaign hasn't e-mailed yet — or not in the
+   last N months ("everyone again every 3 months") — at most max_per_send a day.
+   ===================================================================== */
+export type CampGoal = "demo" | "buy" | "reply" | "form" | "content" | "event";
+export const GOALS: { k: CampGoal; label: string; url: string }[] = [
+  { k: "demo", label: "Book a demo", url: "Booking link, e.g. calendly.com/you/30min" },
+  { k: "buy", label: "Buy on the website", url: "Product or pricing page" },
+  { k: "reply", label: "Reply to the e-mail", url: "" },
+  { k: "form", label: "Answer a form", url: "The form's link" },
+  { k: "content", label: "Read or download", url: "The guide, case or video" },
+  { k: "event", label: "Sign up to an event", url: "The sign-up page" },
+];
+export interface CampMail { subject: string; subjects?: string[]; preheader: string; paragraphs: string[]; cta_label: string; cta_url: string; why?: string }
+export interface CampMaya {
+  goal: CampGoal; url: string; notes: string;
+  /** who: everyone in the list (new people as they arrive) / only people who arrive from the launch on */
+  start: "all" | "new";
+  /** everyone again every N months (0 = never: each person gets it once) */
+  again: number;
+  rhythm: "daily" | "weekdays" | "weekly"; days: number[]; hour: number;
+  mail: CampMail | null; signature: string; written_at?: string | null;
+}
+export interface Camp {
+  id: string; name: string; status: "draft" | "active" | "paused" | "ended"; list_id: string | null; schedule: any; emails: any[];
+  sender_account: string | null; from_address: string | null; reply_to: string | null; avoid_days: number; max_per_send: number; lang: string;
+  next_at: string | null; sent_count: number; last_at: string | null; last_error: string | null; maya: CampMaya; series_avoid_days: number; only_since: string | null;
+  created_at: string; updated_at: string;
+}
+export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_account, from_address, reply_to, avoid_days, max_per_send, lang, next_at, sent_count, last_at, last_error, maya, series_avoid_days, only_since, created_at, updated_at";
+export const blankMaya = (signature = ""): CampMaya => ({ goal: "demo", url: "", notes: "", start: "all", again: 3, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, mail: null, signature });
+export const mayaOf = (x: any, signature = ""): CampMaya => ({ ...blankMaya(signature), ...(x ?? {}) });
+/** the series' schedule (Madrid time, as every series) from the campaign's rhythm */
+export const campSchedule = (m: CampMaya, start: string) => ({
+  kind: "every", n: 1, unit: m.rhythm === "daily" ? "day" : "week", days: m.rhythm === "weekdays" ? [1, 2, 3, 4, 5] : m.rhythm === "weekly" ? (m.days.length ? m.days : [1]) : undefined,
+  time: hourText(m.hour), start, end: { kind: "never" },
+});
+export const campWrite = (b: { goal: CampGoal; url: string; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null }) =>
+  fn<CampMail>("ai-gateway", { action: "mk_campaign_write", ...b });
+export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
+export const listSample = async (listId: string): Promise<Sample[]> => { const { data, error } = await supabase.rpc("mk_list_sample", { p_list: listId, p_n: 3 }); return error ? [] : ((data ?? []) as Sample[]); };
+export const listReach = async (listId: string): Promise<number | null> => { const { data, error } = await supabase.rpc("mk_series_reach", { p_list: listId }); return error ? null : Number(data ?? 0); };
+
+const cEsc = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const C_GREET: Record<string, string> = { es: "Hola {{first_name}},", en: "Hi {{first_name}},", pt: "Olá {{first_name}},", it: "Ciao {{first_name}},", de: "Hallo {{first_name}},", fr: "Bonjour {{first_name}}," };
+const C_BYE: Record<string, string> = { es: "Un saludo,", en: "Best,", pt: "Cumprimentos,", it: "Un saluto,", de: "Viele Grüße,", fr: "Bien à vous," };
+const C_UNSUB: Record<string, [string, string]> = { es: ["¿Prefieres no recibir más correos?", "Darte de baja"], en: ["Rather not hear from us?", "Unsubscribe"], pt: ["Prefere não receber mais e-mails?", "Cancelar subscrição"], it: ["Preferisci non ricevere altre e-mail?", "Annulla l'iscrizione"], de: ["Keine E-Mails mehr?", "Abmelden"], fr: ["Vous préférez ne plus recevoir d'e-mails ?", "Se désabonner"] };
+export const campUrl = (u: string) => { const t = String(u ?? "").trim(); return !t ? "" : /^(https?:|mailto:)/i.test(t) ? t : `https://${t}`; };
+/** the e-mail around Maya's parts: greeting, paragraphs, one button, sign-off with the signature, unsubscribe line */
+export function campHtml(m: CampMail, lang: string, signature: string): string {
+  const p = (x: string, st = "margin:0 0 14px") => `<p style="${st}">${x}</p>`;
+  const url = campUrl(m.cta_url);
+  const sig = cEsc(signature).replace(/\n/g, "<br>");
+  const [uq, ul] = C_UNSUB[lang] ?? C_UNSUB.en;
+  return [
+    p(C_GREET[lang] ?? C_GREET.en),
+    ...m.paragraphs.filter((x) => x.trim()).map((x) => p(cEsc(x).replace(/\n/g, "<br>"))),
+    m.cta_label && url ? `<p style="margin:4px 0 20px"><a href="${cEsc(url)}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;padding:11px 20px;border-radius:9px">${cEsc(m.cta_label)}</a></p>` : "",
+    p(`${C_BYE[lang] ?? C_BYE.en}${sig ? `<br>${sig}` : ""}`),
+    p(`${cEsc(uq)} <a href="{{unsubscribe_url}}" style="color:#8a948f">${cEsc(ul)}</a>`, "margin:22px 0 0;font-size:12px;color:#8a948f"),
+  ].join("");
+}
+/** a person's values in the e-mail (preview) — the server fills the same fields when sending */
+export const campFill = (s: string, x: Partial<Sample>) => s.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => {
+  const v: Record<string, string> = { first_name: x.first_name ?? "", last_name: x.last_name ?? "", full_name: [x.first_name, x.last_name].filter(Boolean).join(" "), email: x.email ?? "", company: x.company ?? "", position: x.job ?? "", city: x.city ?? "", unsubscribe_url: "#" };
+  return cEsc(v[k] ?? "");
+});
