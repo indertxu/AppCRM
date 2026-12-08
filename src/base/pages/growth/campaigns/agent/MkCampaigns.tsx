@@ -6,7 +6,7 @@
    Each campaign is a series (mk_recurring, kind "maya") with one e-mail that repeats; the server sends each date to
    the people of its lists this campaign hasn't e-mailed yet (or not in N months) — the app needn't be open.
    ===================================================================== */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -241,6 +241,41 @@ function Overview({ w, camps, plans, plus, onOpen, onDelete, onToggle }: { w: Gr
     </div>
   );
 }
+
+/* ================================================================== the look: line art, a gentle 3D tilt, numbers that count */
+/** concentric arcs drawn in the corner of a hero card */
+const Arcs = ({ n = 7 }: { n?: number }) => (
+  <svg className="mcv-arcs" viewBox="0 0 240 240" aria-hidden="true">
+    {Array.from({ length: n }, (_, k) => <circle key={k} cx="240" cy="0" r={34 + k * 26} fill="none" stroke="currentColor" strokeWidth="1.2" />)}
+  </svg>
+);
+/** the card leans a little toward the pointer (a few degrees), and settles back */
+const tilt = {
+  onMouseMove: (e: RMouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
+    e.currentTarget.style.setProperty("--rx", `${(-py * 5).toFixed(2)}deg`);
+    e.currentTarget.style.setProperty("--ry", `${(px * 6).toFixed(2)}deg`);
+    e.currentTarget.style.setProperty("--gx", `${((px + 0.5) * 100).toFixed(1)}%`);
+    e.currentTarget.style.setProperty("--gy", `${((py + 0.5) * 100).toFixed(1)}%`);
+  },
+  onMouseLeave: (e: RMouseEvent<HTMLElement>) => { e.currentTarget.style.setProperty("--rx", "0deg"); e.currentTarget.style.setProperty("--ry", "0deg"); },
+};
+/** a number that counts up to its new value */
+function CountUp({ value }: { value: number | null }) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (value == null) return;
+    const a = from.current, b = value, t0 = performance.now();
+    let raf = 0;
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - k, 3); setShown(Math.round(a + (b - a) * e)); if (k < 1) raf = requestAnimationFrame(step); else from.current = b; };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{value == null ? "…" : fmtN(shown)}</>;
+}
+const hostOf = (u: string) => { try { return new URL(campUrl(u)).host.replace(/^www\./, ""); } catch { return u; } };
 
 /* ================================================================== a dropdown that picks several (goals, who gets it) */
 interface PickOpt { value: string; label: string; hint?: string; ico?: ReactNode; group?: string }
@@ -585,7 +620,14 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
         <section className="gp-card mcv-card is-bare" key="who" style={stag(2)}>
           <div className="mcv-two">
             <div className="mcv-pane">
-              <div className="mcv-ph"><i>{GOAL_ICO[m.goals[0]] ?? I.cal}</i><span><b>The goal</b><em>What they should do — the first is the main one</em></span></div>
+              <div className="mcv-hero is-lime" {...tilt}>
+                <Arcs />
+                <span className="mcv-hero-k">The goal</span>
+                <b className="mcv-hero-t">{goalName(m.goals[0])}</b>
+                <em className="mcv-hero-s">{m.goals[0] === "reply" ? "They answer you by e-mail" : m.links[m.goals[0]] ? hostOf(m.links[m.goals[0]] ?? "") : "Add where the button takes them"}</em>
+                <span className="mcv-hero-c">{m.goals.length > 1 ? <span className="mcv-hero-p">{`+${m.goals.length - 1} more`}</span> : <span className="mcv-hero-p">The main one</span>}</span>
+                <i className="mcv-hero-o">{GOAL_ICO[m.goals[0]] ?? I.cal}</i>
+              </div>
               <MultiPick label="Goals" ordered value={m.goals} options={goalOpts} placeholder="Choose what they should do" onChange={(v) => { if (v.length) setM({ goals: v as CampGoal[] }); }} />
               {m.goals.some((g) => g !== "reply") && (
                 <div className="mcv-sec">
@@ -612,8 +654,17 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               </div>
             </div>
             <div className="mcv-pane">
-              <div className="mcv-ph"><i>{I.people}</i><span><b>Who gets it</b><em>{`Lists and ${AGENT.name}'s searches · each person counted once`}</em></span>
-                <span className="mcv-reach"><b>{reach == null ? "…" : fmtN(reach)}</b><em>people</em></span></div>
+              <div className="mcv-hero is-dark" {...tilt}>
+                <Arcs />
+                <span className="mcv-hero-k">Who gets it</span>
+                <b className="mcv-hero-t is-num"><CountUp value={reach} /><small>people</small></b>
+                <em className="mcv-hero-s">with an e-mail · each one counted once</em>
+                <span className="mcv-hero-c">
+                  <span className="mcv-hero-p">{`${m.plans.length} ${m.plans.length === 1 ? "search" : "searches"}`}</span>
+                  <span className="mcv-hero-p">{`${m.lists.length} ${m.lists.length === 1 ? "list" : "lists"}`}</span>
+                </span>
+                <i className="mcv-hero-o">{I.people}</i>
+              </div>
               <MultiPick label="Who gets it" search value={whoVal} options={whoOpts} placeholder="Choose lists or searches"
                 onChange={(v) => setM({ plans: v.filter((x) => x.startsWith("p:")).map((x) => x.slice(2)), lists: v.filter((x) => x.startsWith("l:")).map((x) => x.slice(2)) })} />
               <div className="mcv-start" role="radiogroup" aria-label="Who first">
@@ -651,7 +702,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   </div>
                 ) : (
                   <div className="mcv-none">
-                    <i>{I.people}</i>
+                    <span className="mcv-float" aria-hidden="true"><i /><i /><i /><b>{I.plus}</b></span>
                     <b>{ids.length || m.plans.length ? "Nobody with an e-mail here yet" : "Choose who gets it"}</b>
                     <em>{m.plans.length && !ids.length ? `${AGENT.name}'s searches fill their list as she finds people and you import them.` : ids.length ? "When people with an e-mail join these lists, they get it." : "Pick your lists or Maya's searches above — the people show here."}</em>
                   </div>

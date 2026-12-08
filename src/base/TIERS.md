@@ -230,6 +230,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns: a more modern, raised, animated look (Base chat)
+- `MkCampaigns.tsx`: step 1 opens with two heroes — lime "The goal" (main goal big, its link's site, "+N more", a dark round badge with its icon) and dark "Who gets it" (the people counting up, searches / lists pills, a lime badge) — with slowly turning line art and a gentle 3D tilt toward the pointer (`Arcs`, `tilt`, `CountUp`); the empty "who" shows three floating faces.
+- `MkGrow.css` "the look" block (scoped `.mcv`): 32px corners, layered raised shadows on cards, inset wells for what you type, raised chips / rows / options, lime avatars, dark-gradient active steps and tabs, a shine passing over the launch bar, staggered entrance; `prefers-reduced-motion` turns the motion off. i18n 8 strings. App only.
+
 ### 2026-12-09 — Maya › Campaigns: the three steps reach the bottom, level with the side menu (Base chat)
 - `MkCampaigns.tsx`: no footer (Back / Next) — the steps bar moves between steps; every step is bare (no card around): step 1 two cards; step 2 the rail + the e-mail and its preview as two cards; step 3 two columns (It goes + Everyone again with the next 4 rounds — date, Maya's draft day, state, a click opens its e-mail — and Max a day / Language / From / Signature) + a dark launch bar (what happens, Launch). "Start with" without its label: two option cards with icon and a line each.
 - `MkGrow.css`: `.mg.gp.is-steps.mcv` no bottom padding and `.mk.mkh:has(.mg.gp.mcv)` 5px, so the cards end where the side menu ends; `mcv-start`, `mcv-col`, `mcv-rounds`, `mcv-launch`. i18n 5 strings. App only.
