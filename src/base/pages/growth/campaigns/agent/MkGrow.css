@@ -972,5 +972,5 @@
 .gp-sug.is-pop .gp-sug-h { align-items: flex-start; }
 
 /* people › score: company source + person source side by side */
-.gp-srcs { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; }
-.gp-srcs > * + * { margin-left: -3px; box-shadow: 0 0 0 1.5px var(--surface, #fff); border-radius: 50%; }
+.gp-psrc { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; }
+.gp-psrc > .gp-src-logo.is-xs { margin-left: 0; }
