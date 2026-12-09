@@ -429,3 +429,55 @@ button.mkw-fold-t:hover { background: rgba(255, 255, 255, 0.7); }
 .mkw-fold-b { margin-left: 0; padding-left: 0; border-left: 0; }
 .mkw-fold-b > .wfl-row { box-shadow: var(--m-shadow), inset 3px 0 0 #f6dc8f; }
 .mkw-lbody .mkw-fold-b > .wfl-row:hover, .mkw-lbody .mkw-fold-b > .wfl-row.is-hold { box-shadow: var(--m-shadow), inset 3px 0 0 #f6dc8f, inset 0 0 0 1.5px rgba(150, 196, 30, 0.6); }
+
+/* =====================================================================
+   Folders v3: each folder is one white card. Its own row carries the folder's
+   totals in the list's columns; open, its workflows sit inside as plain rows
+   with hairlines between them (no cards in cards, no coloured edges).
+   ===================================================================== */
+.wfl-list .wfl-lh { padding: 0 12px 0 16px; }
+.wfl-lbody { gap: 10px; }
+.wff { position: relative; flex: none; display: flex; flex-direction: column; border-radius: 22px; background: #fff; box-shadow: var(--m-shadow); transition: box-shadow 0.2s, background 0.2s;
+  animation: mkw-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.wff:hover { box-shadow: var(--m-shadow-h, var(--m-shadow)); }
+.wff.is-over { background: #fbfdf2; box-shadow: var(--m-shadow), inset 0 0 0 2px rgba(150, 196, 30, 0.7); }
+.wff-h { min-height: 68px; padding: 10px 12px 10px 16px; border-radius: 22px; cursor: pointer; }
+.wff.is-loose .wff-h { cursor: default; min-height: 58px; }
+.wff-h:focus-visible { outline: 2px solid var(--m-lime); outline-offset: 2px; }
+.wff-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.wff-name > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.wff-name b { font-size: 15px; font-weight: 750; letter-spacing: -0.01em; color: var(--m-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wff-name em { font-style: normal; font-size: 12.5px; color: var(--m-mute); white-space: nowrap; }
+.wff-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--ft); color: var(--fi); }
+.wff.is-loose .wff-ico { width: 38px; height: 38px; }
+.wff-in { width: min(280px, 100%); height: 36px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 11px; background: #fff; box-shadow: inset 0 0 0 1.5px rgba(150, 196, 30, 0.85), 0 0 0 4px rgba(195, 239, 92, 0.25);
+  font: 700 14.5px "Inter", system-ui, sans-serif; color: var(--m-ink); outline: none; }
+/* one dot per workflow: on, paused, draft */
+.wff-dots { justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; max-width: 100%; }
+.wff-dots i { width: 9px; height: 9px; border-radius: 50%; background: #dfe4e1; }
+.wff-dots i.is-active { background: var(--m-jade, #1fb98a); }
+.wff-dots i.is-paused { background: #f0b443; }
+.wff-dots small { font-size: 11px; font-weight: 650; color: var(--m-mute); }
+.wff-tools { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+.wff-h:hover .wff-tools, .wff-tools:focus-within { opacity: 1; }
+.wff-tools button, .wff-chev { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--m-soft); color: var(--m-ink2); cursor: pointer; transition: background 0.15s, color 0.15s, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.wff-tools button:hover { background: var(--m-ink); color: #fff; }
+.wff-tools button:last-child:hover { background: #fde9e4; color: #c2412d; }
+.wff-chev { transform: rotate(90deg); }
+.wff.is-shut .wff-chev { transform: none; }
+.wff-h:hover .wff-chev { background: var(--m-lime); color: var(--m-lime-ink); }
+/* the workflows inside: plain rows, a hairline between them */
+.wff-b { display: flex; flex-direction: column; padding: 0 6px 6px; animation: mkw-up 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.wff-b::before { content: ""; height: 1px; margin: 0 10px 4px; background: #eef1ef; }
+.wff-b > .wfl-row { position: relative; min-height: 60px; padding: 8px 6px 8px 10px; border-radius: 16px; background: none; box-shadow: none; cursor: pointer;
+  animation: mkw-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: calc(var(--i, 0) * 25ms); transition: background 0.15s; }
+.wff-b > .wfl-row + .wfl-row::before { content: ""; position: absolute; top: 0; left: 60px; right: 12px; height: 1px; background: #f0f2f1; transition: opacity 0.15s; }
+.wff-b > .wfl-row:hover, .wff-b > .wfl-row.is-hold { background: #f5f7f6; box-shadow: none; }
+.wff-b > .wfl-row:hover::before, .wff-b > .wfl-row:hover + .wfl-row::before, .wff-b > .wfl-row.is-hold::before, .wff-b > .wfl-row.is-hold + .wfl-row::before { opacity: 0; }
+.wff-b > .wfl-row:focus-visible { outline: 2px solid var(--m-lime); outline-offset: -2px; }
+.wff-b > .wfl-row.is-drag { opacity: 0.4; }
+.wff-b .mkw-r-name .mkw-trig { width: 36px; height: 36px; }
+.wff-empty { margin: 4px 6px 6px; padding: 16px; border: 1.5px dashed #d9e1dc; border-radius: 16px; font-size: 12.5px; color: var(--m-mute); text-align: center; }
+/* inside a folder every row is "in a folder": its folder button only shows on hover, like the others */
+.wff-b .mkw-act.is-set { opacity: 0; }
+.wff-b .wfl-row:hover .mkw-act.is-set, .wff-b .wfl-row.is-hold .mkw-act.is-set, .wff-b .mkw-act.is-set:focus-visible { opacity: 1; }

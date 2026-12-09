@@ -47,14 +47,14 @@ function Chips({ values, onChange, placeholder, ideas }: { values: string[]; onC
   const add = (v: string) => { const x = v.trim(); if (x && !values.some((y) => y.toLowerCase() === x.toLowerCase())) onChange([...values, x]); setQ(""); };
   const sug = (ideas ?? []).filter((x) => !values.some((y) => y.toLowerCase() === x.toLowerCase()) && (!q || x.toLowerCase().includes(q.toLowerCase()))).slice(0, 6);
   return (
-    <div className="mg-chips">
-      <div className="mg-chips-in">
+    <div className="mkg-chips">
+      <div className="mkg-chips-in">
         {values.map((v) => <span key={v}>{v}<button type="button" onClick={() => onChange(values.filter((x) => x !== v))} aria-label={`Remove ${v}`}>{I.x}</button></span>)}
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={values.length ? "" : placeholder}
           onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && q.trim()) { e.preventDefault(); add(q); } if (e.key === "Backspace" && !q && values.length) onChange(values.slice(0, -1)); }}
           onFocus={() => setFocus(true)} onBlur={() => { setFocus(false); if (q.trim()) add(q); }} />
       </div>
-      {focus && sug.length > 0 && <div className="mg-sug">{sug.map((x) => <button key={x} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => add(x)}>{I.plus}{x}</button>)}</div>}
+      {focus && sug.length > 0 && <div className="mkg-sug">{sug.map((x) => <button key={x} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => add(x)}>{I.plus}{x}</button>)}</div>}
     </div>
   );
 }
@@ -77,18 +77,18 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
     await load(); setPid((data as any).id);
   };
   const plan = plans?.find((p) => p.id === pid) ?? null;
-  if (plans == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Find people…</div></div>;
-  if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Find people needs <code>sql/185_mk_prospecting.sql</code> in Supabase.</p></div>;
+  if (plans == null) return <div className="mkx-page mkg"><div className="mkg-wait"><span className="mkg-spin" />Opening Find people…</div></div>;
+  if (missing) return <div className="mkx-page mkg"><p className="mkg-note">{I.warn}Find people needs <code>sql/185_mk_prospecting.sql</code> in Supabase.</p></div>;
   if (!plan) return (
-    <div className="mkx-page mg">
-      <section className="mg-hero">
-        <div className="mg-hero-x">
-          <span className="mg-eyebrow">{I.search}{AGENT.name} · Find people</span>
+    <div className="mkx-page mkg">
+      <section className="mkg-hero">
+        <div className="mkg-hero-x">
+          <span className="mkg-eyebrow">{I.search}{AGENT.name} · Find people</span>
           <h3>New people to write to, every week — spending as few credits as possible</h3>
           <p>Tell {AGENT.name} who your customers are. She finds companies that fit on the public web, looks for the right people there in Lusha's database <b>without spending credits</b>, scores each one, and reveals e-mails only for the best — within a monthly budget you set. They land in your CRM and in a list, ready for a series.</p>
-          <button type="button" className="mg-go is-big" onClick={() => void make()}>{I.plus}Set up who to find</button>
+          <button type="button" className="mkg-go is-big" onClick={() => void make()}>{I.plus}Set up who to find</button>
         </div>
-        <ol className="mg-steps">
+        <ol className="mkg-steps">
           {[[I.building, "Companies that fit", "From company websites, directories, trade fairs and your competitors' public customer stories"],
             [I.people, "The right people there", "Roles, seniority, country — from Lusha's preview, free"],
             [I.shield, "Only the best cost credits", "Scored A / B / C; A first, within your monthly budget"],
@@ -239,31 +239,31 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
   const allSel = rows.length > 0 && rows.every((r) => sel.has(r.id));
 
   const tools = (
-    <div className="em-tools mg-tools">
-      {plans.length > 1 && <span className="mg-pick"><Select size="sm" value={plan.id} onChange={(v) => v && onPick(v)} options={plans.map((p) => ({ value: p.id, label: p.name }))} /></span>}
-      <button type="button" className="mg-btn is-ghost" onClick={onNew} title="Another plan (other customers)">{I.plus}<span>Plan</span></button>
-      <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
-      <button type="button" className={`mg-btn ${d.status === "active" ? "is-on" : "is-go"}`} onClick={() => void flip()} disabled={!!busy}>
-        {d.status === "active" ? <><i className="mg-pulse" /><span>{AGENT.name} runs it · Pause</span></> : <>{I.play}<span>Let {AGENT.name} run it</span></>}
+    <div className="em-tools mkg-tools">
+      {plans.length > 1 && <span className="mkg-pick"><Select size="sm" value={plan.id} onChange={(v) => v && onPick(v)} options={plans.map((p) => ({ value: p.id, label: p.name }))} /></span>}
+      <button type="button" className="mkg-btn is-ghost" onClick={onNew} title="Another plan (other customers)">{I.plus}<span>Plan</span></button>
+      <button type="button" className="mkg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+      <button type="button" className={`mkg-btn ${d.status === "active" ? "is-on" : "is-go"}`} onClick={() => void flip()} disabled={!!busy}>
+        {d.status === "active" ? <><i className="mkg-pulse" /><span>{AGENT.name} runs it · Pause</span></> : <>{I.play}<span>Let {AGENT.name} run it</span></>}
       </button>
     </div>
   );
 
   return (
-    <div className="mkx-page mg">
+    <div className="mkx-page mkg">
       {w.bar && createPortal(tools, w.bar)}
-      {err && <p className="mg-alert">{I.warn}<span>{err}</span><button type="button" onClick={() => setErr(null)} aria-label="Close">{I.x}</button></p>}
-      {d.last_error && !err && <p className="mg-alert is-soft">{I.warn}<span>Last run: {d.last_error}</span></p>}
+      {err && <p className="mkg-alert">{I.warn}<span>{err}</span><button type="button" onClick={() => setErr(null)} aria-label="Close">{I.x}</button></p>}
+      {d.last_error && !err && <p className="mkg-alert is-soft">{I.warn}<span>Last run: {d.last_error}</span></p>}
 
       {/* this month, as a funnel */}
-      <section className="mg-funnel" style={stag(0)}>
-        <div className="mg-fn-h">
-          <input className="mg-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
+      <section className="mkg-funnel" style={stag(0)}>
+        <div className="mkg-fn-h">
+          <input className="mkg-name" value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label="Plan name" />
           <em>{d.status === "active" ? `${AGENT.name} runs it ${d.cadence === "daily" ? "every day" : d.cadence === "weekly" ? "every week" : "when you ask"}${d.next_run_at ? ` · next ${fmtIn(d.next_run_at)}` : ""}` : d.status === "paused" ? "Paused" : "Not on yet"}{d.last_run_at ? ` · last run ${fmtAgo(d.last_run_at)}` : ""}</em>
-          <span className="mg-grow" />
-          <button type="button" className="mg-btn is-go" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mg-spin is-sm" />Looking…</> : <>{I.search}<span>Find people now · free</span></>}</button>
+          <span className="mkg-grow" />
+          <button type="button" className="mkg-btn is-go" onClick={() => void find()} disabled={!!busy}>{busy === "find" ? <><span className="mkg-spin is-sm" />Looking…</> : <>{I.search}<span>Find people now · free</span></>}</button>
         </div>
-        <div className="mg-fn">
+        <div className="mkg-fn">
           <Step i={0} label="Seen" v={fmtN(counts.all ?? 0)} sub={lastRun ? `${fmtN(lastRun.looked)} last run` : "no run yet"} />
           <Step i={1} label="Best (A)" v={fmtN(counts.A ?? 0)} sub="to reveal first" lime />
           <Step i={2} label="Good (B)" v={fmtN(counts.B ?? 0)} sub="next in line" />
@@ -272,48 +272,48 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
         </div>
       </section>
 
-      <div className="mg-cols">
+      <div className="mkg-cols">
         {/* the people */}
-        <section className="mg-card mg-people" style={stag(1)}>
-          <header className="mg-ph">
-            <div className="mg-tabs" role="tablist">
+        <section className="mkg-card mkg-people" style={stag(1)}>
+          <header className="mkg-ph">
+            <div className="mkg-tabs" role="tablist">
               {(["A", "B", "C", "imported", "all"] as Tab[]).map((t) => (
                 <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} onClick={() => setTab(t)}>
-                  {t === "A" || t === "B" || t === "C" ? <><i className={`mg-tier is-${t}`}>{t}</i>{TIER_L[t]}</> : t === "imported" ? "Imported" : "All"}
+                  {t === "A" || t === "B" || t === "C" ? <><i className={`mkg-tier is-${t}`}>{t}</i>{TIER_L[t]}</> : t === "imported" ? "Imported" : "All"}
                   <em>{fmtN(counts[t] ?? 0)}</em>
                 </button>
               ))}
             </div>
-            <label className="mg-find">{I.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, role, company" /></label>
+            <label className="mkg-find">{I.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, role, company" /></label>
           </header>
           {sel.size > 0 && (
-            <div className="mg-selbar">
+            <div className="mkg-selbar">
               <b>{fmtN(sel.size)} chosen</b>
-              <span className="mg-grow" />
-              <button type="button" className="mg-btn is-ghost" onClick={() => void skipSel()} disabled={!!busy}>Skip</button>
-              <button type="button" className="mg-btn is-go" onClick={() => void revealSel()} disabled={!!busy}>{busy === "reveal" ? "Revealing…" : <>{I.mail}<span>Reveal & import</span></>}</button>
+              <span className="mkg-grow" />
+              <button type="button" className="mkg-btn is-ghost" onClick={() => void skipSel()} disabled={!!busy}>Skip</button>
+              <button type="button" className="mkg-btn is-go" onClick={() => void revealSel()} disabled={!!busy}>{busy === "reveal" ? "Revealing…" : <>{I.mail}<span>Reveal & import</span></>}</button>
             </div>
           )}
           {rows.length ? (
-            <div className="mg-table" role="table">
-              <div className="mg-tr is-head" role="row">
+            <div className="mkg-table" role="table">
+              <div className="mkg-tr is-head" role="row">
                 <span><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.filter((r) => r.status === "found" || r.status === "revealed").map((r) => r.id)))} aria-label="Choose all" /></span>
-                <span>Person</span><span>Company</span><span>Score</span><span className="mg-why">Why</span><span className="mg-mail">E-mail</span>
+                <span>Person</span><span>Company</span><span>Score</span><span className="mkg-why">Why</span><span className="mkg-mail">E-mail</span>
               </div>
               {rows.map((r, i) => (
-                <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(i, 14))}>
+                <div key={r.id} className={`mkg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row" style={stag(Math.min(i, 14))}>
                   <span>{(r.status === "found" || r.status === "revealed") && <input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} aria-label="Choose" />}</span>
-                  <span className="mg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
-                  <span className="mg-co"><b>{r.company_name || r.company_domain || "—"}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span>
-                  <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b></span>
-                  <span className="mg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
-                  <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
+                  <span className="mkg-who"><i>{(r.first_name ?? "?").slice(0, 1).toUpperCase()}</i><span><b>{[r.first_name, r.last_name].filter(Boolean).join(" ") || "—"}</b><em>{r.title || "—"}</em></span></span>
+                  <span className="mkg-co"><b>{r.company_name || r.company_domain || "—"}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span>
+                  <span className="mkg-score"><i className={`mkg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b></span>
+                  <span className="mkg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
+                  <span className="mkg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
                 </div>
               ))}
-              {more && <button type="button" className="mg-more" onClick={() => void loadRows(true)}>Show more</button>}
+              {more && <button type="button" className="mkg-more" onClick={() => void loadRows(true)}>Show more</button>}
             </div>
           ) : (
-            <div className="mg-empty">
+            <div className="mkg-empty">
               <i>{I.people}</i>
               <b>{counts.all ? "Nobody here" : "No people yet"}</b>
               <span>{counts.all ? "Try another tab." : `Say who to find on the right, then “Find people now” — ${AGENT.name} looks in Lusha's database without spending credits.`}</span>
@@ -322,64 +322,64 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
         </section>
 
         {/* who, where, how much */}
-        <aside className="mg-side">
-          <section className="mg-card" style={stag(2)}>
-            <header className="mg-ch"><i>{I.people}</i><span><b>Who to find</b><em>Your ideal customer</em></span></header>
-            <div className="mg-f"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
-            <div className="mg-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
-            <div className="mg-f"><span>Company size (employees)</span>
-              <div className="mg-pills">{SIZE_KEYS.map((k) => { const on = d.icp.sizes.includes(k); return <button key={k} type="button" aria-pressed={on} className={on ? "is-on" : ""} onClick={() => setI({ sizes: on ? d.icp.sizes.filter((x) => x !== k) : [...d.icp.sizes, k] })}>{k}</button>; })}</div>
+        <aside className="mkg-side">
+          <section className="mkg-card" style={stag(2)}>
+            <header className="mkg-ch"><i>{I.people}</i><span><b>Who to find</b><em>Your ideal customer</em></span></header>
+            <div className="mkg-f"><span>Roles</span><Chips values={d.icp.titles} onChange={(v) => setI({ titles: v })} placeholder="e.g. CFO, Finance Director" ideas={ROLE_IDEAS} /></div>
+            <div className="mkg-f"><span>Countries</span><Chips values={d.icp.countries} onChange={(v) => setI({ countries: v })} placeholder="e.g. Spain" ideas={countryNames} /></div>
+            <div className="mkg-f"><span>Company size (employees)</span>
+              <div className="mkg-pills">{SIZE_KEYS.map((k) => { const on = d.icp.sizes.includes(k); return <button key={k} type="button" aria-pressed={on} className={on ? "is-on" : ""} onClick={() => setI({ sizes: on ? d.icp.sizes.filter((x) => x !== k) : [...d.icp.sizes, k] })}>{k}</button>; })}</div>
             </div>
-            <div className="mg-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group, manufacturing" /></div>
-            <div className="mg-f"><span>Competitors <em>for the web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
+            <div className="mkg-f"><span>Sector words <em>optional</em></span><Chips values={d.icp.keywords} onChange={(v) => setI({ keywords: v })} placeholder="e.g. holding, retail group, manufacturing" /></div>
+            <div className="mkg-f"><span>Competitors <em>for the web search</em></span><Chips values={d.icp.competitors} onChange={(v) => setI({ competitors: v })} placeholder="e.g. competitor.com" /></div>
           </section>
 
-          <section className="mg-card" style={stag(3)}>
-            <header className="mg-ch"><i>{I.building}</i><span><b>Target companies</b><em>{fmtN(targets.length)} · people there come first</em></span></header>
-            <button type="button" className="mg-btn is-wide" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" ? <><span className="mg-spin is-sm" />{AGENT.name} is searching the web…</> : <>{I.globe}<span>Find companies that fit</span></>}</button>
-            <p className="mg-hint">Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.</p>
-            <div className="mg-add"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" className="mg-ico" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
+          <section className="mkg-card" style={stag(3)}>
+            <header className="mkg-ch"><i>{I.building}</i><span><b>Target companies</b><em>{fmtN(targets.length)} · people there come first</em></span></header>
+            <button type="button" className="mkg-btn is-wide" onClick={() => void webFind()} disabled={!!busy}>{busy === "web" ? <><span className="mkg-spin is-sm" />{AGENT.name} is searching the web…</> : <>{I.globe}<span>Find companies that fit</span></>}</button>
+            <p className="mkg-hint">Companies only — from their websites, directories, trade fairs and your competitors' public customer stories. No personal data.</p>
+            <div className="mkg-add"><input value={addDom} onChange={(e) => setAddDom(e.target.value)} placeholder="Add by website, e.g. acme.es" onKeyDown={(e) => { if (e.key === "Enter") void addAccount(); }} /><button type="button" className="mkg-ico" onClick={() => void addAccount()} aria-label="Add">{I.plus}</button></div>
             {accs.length > 0 && (
-              <ul className="mg-accs">
+              <ul className="mkg-accs">
                 {accs.slice(0, 40).map((a) => (
                   <li key={a.id} className={a.status === "excluded" ? "is-out" : ""} title={a.why ?? undefined}>
                     <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(a.domain ?? "")}&sz=64`} alt="" loading="lazy" />
                     <span><b>{a.name}</b><em>{[a.domain, a.country, a.source === "web" ? "web" : null].filter(Boolean).join(" · ")}</em></span>
-                    {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="mg-ico" aria-label="Where it was found">{I.link}</a>}
-                    <button type="button" className="mg-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
+                    {a.source_url && <a href={a.source_url} target="_blank" rel="noreferrer" className="mkg-ico" aria-label="Where it was found">{I.link}</a>}
+                    <button type="button" className="mkg-ico" onClick={() => void dropAccount(a)} aria-label={a.status === "target" ? "Leave out" : "Bring back"}>{a.status === "target" ? I.x : I.plus}</button>
                   </li>
                 ))}
               </ul>
             )}
           </section>
 
-          <section className="mg-card" style={stag(4)}>
-            <header className="mg-ch"><i>{I.coin}</i><span><b>Spending</b><em>Only revealing an e-mail costs a credit</em></span></header>
-            <div className="mg-row2">
-              <div className="mg-f"><span>Credits a month</span><NumInput type="number" min={0} max={100000} value={d.monthly_credits} onChange={(e) => set({ monthly_credits: Math.max(0, Number(e.target.value) || 0) })} /></div>
-              <div className="mg-f"><span>People per run</span><NumInput type="number" min={25} max={1000} value={d.per_run} onChange={(e) => set({ per_run: Math.max(25, Math.min(1000, Number(e.target.value) || 200)) })} /></div>
+          <section className="mkg-card" style={stag(4)}>
+            <header className="mkg-ch"><i>{I.coin}</i><span><b>Spending</b><em>Only revealing an e-mail costs a credit</em></span></header>
+            <div className="mkg-row2">
+              <div className="mkg-f"><span>Credits a month</span><NumInput type="number" min={0} max={100000} value={d.monthly_credits} onChange={(e) => set({ monthly_credits: Math.max(0, Number(e.target.value) || 0) })} /></div>
+              <div className="mkg-f"><span>People per run</span><NumInput type="number" min={25} max={1000} value={d.per_run} onChange={(e) => set({ per_run: Math.max(25, Math.min(1000, Number(e.target.value) || 200)) })} /></div>
             </div>
-            <div className="mg-f"><span>Reveal</span>
-              <div className="mg-seg">{[["A", "Best only"], ["A,B", "Best + good"], ["A,B,C", "Everyone"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div>
+            <div className="mkg-f"><span>Reveal</span>
+              <div className="mkg-seg">{[["A", "Best only"], ["A,B", "Best + good"], ["A,B,C", "Everyone"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div>
             </div>
-            <div className="mg-f"><span>{AGENT.name} looks</span>
-              <div className="mg-seg">{([["daily", "Every day"], ["weekly", "Every week"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div>
+            <div className="mkg-f"><span>{AGENT.name} looks</span>
+              <div className="mkg-seg">{([["daily", "Every day"], ["weekly", "Every week"], ["manual", "When I ask"]] as const).map(([k, l]) => <button key={k} type="button" className={d.cadence === k ? "is-on" : ""} onClick={() => set({ cadence: k })}>{l}</button>)}</div>
             </div>
-            <div className="mg-f"><span>They go into the list</span>
+            <div className="mkg-f"><span>They go into the list</span>
               <Select value={d.list_id ?? ""} onChange={(v) => set({ list_id: v || null })} options={[{ value: "", label: `A new list “Maya · ${d.name || "Prospects"}”` }, ...listOpts.map((l) => ({ value: l.id, label: l.name, hint: l.member_count != null ? fmtN(l.member_count) : undefined }))]} />
             </div>
-            <div className="mg-budget">
+            <div className="mkg-budget">
               <i style={{ width: `${d.monthly_credits ? Math.min(100, (used / d.monthly_credits) * 100) : 0}%` }} />
               <span>{d.monthly_credits ? `${fmtN(left)} credits left this month` : "Budget 0: Maya finds and scores, and never spends — you reveal by hand"}</span>
             </div>
-            <button type="button" className="mg-btn is-wide" onClick={() => void revealBest()} disabled={!!busy || !left}>{I.mail}<span>Reveal the best now{left ? ` · up to ${fmtN(left)}` : ""}</span></button>
-            {d.list_id && <button type="button" className="mg-link" onClick={() => w.newSeries({ name: `Welcome · ${d.name}`, ai: true, list_id: d.list_id, brief: `A short, useful first e-mail to ${d.icp.titles.slice(0, 3).join(", ") || "new contacts"} at companies like theirs: one concrete idea for their job, no hard selling, ending with a soft question.`, max_per_send: 200, avoid_days: 14, schedule: { kind: "every", n: 1, unit: "week", days: [2], time: "09:30", start: new Date().toISOString().slice(0, 10), end: { kind: "never" } }, form: { on: true, mode: "each", brief: "Whether this topic matters to them now, and if they'd like a short call." } })}>{I.loop}Start a series for this list</button>}
+            <button type="button" className="mkg-btn is-wide" onClick={() => void revealBest()} disabled={!!busy || !left}>{I.mail}<span>Reveal the best now{left ? ` · up to ${fmtN(left)}` : ""}</span></button>
+            {d.list_id && <button type="button" className="mkg-link" onClick={() => w.newSeries({ name: `Welcome · ${d.name}`, ai: true, list_id: d.list_id, brief: `A short, useful first e-mail to ${d.icp.titles.slice(0, 3).join(", ") || "new contacts"} at companies like theirs: one concrete idea for their job, no hard selling, ending with a soft question.`, max_per_send: 200, avoid_days: 14, schedule: { kind: "every", n: 1, unit: "week", days: [2], time: "09:30", start: new Date().toISOString().slice(0, 10), end: { kind: "never" } }, form: { on: true, mode: "each", brief: "Whether this topic matters to them now, and if they'd like a short call." } })}>{I.loop}Start a series for this list</button>}
           </section>
 
           {runs.length > 0 && (
-            <section className="mg-card" style={stag(5)}>
-              <header className="mg-ch"><i>{I.loop}</i><span><b>Runs</b><em>The last {runs.length}</em></span></header>
-              <ul className="mg-runs">
+            <section className="mkg-card" style={stag(5)}>
+              <header className="mkg-ch"><i>{I.loop}</i><span><b>Runs</b><em>The last {runs.length}</em></span></header>
+              <ul className="mkg-runs">
                 {runs.map((r) => (
                   <li key={r.id} className={`is-${r.status}`}>
                     <b>{fmtAgo(r.started_at)}</b>
@@ -397,9 +397,9 @@ function PlanView({ w, plan, plans, onPick, onNew, onChanged }: { w: GrowWorld; 
 
 function Step({ i, label, v, sub, lime, meter }: { i: number; label: string; v: string; sub: string; lime?: boolean; meter?: number }) {
   return (
-    <div className={`mg-step ${lime ? "is-lime" : ""}`} style={stag(i)}>
+    <div className={`mkg-step ${lime ? "is-lime" : ""}`} style={stag(i)}>
       <span>{label}</span><b>{v}</b><em>{sub}</em>
-      {meter != null && meter > 0 && <i className="mg-meter"><u style={{ width: `${Math.min(100, meter * 100)}%` }} /></i>}
+      {meter != null && meter > 0 && <i className="mkg-meter"><u style={{ width: `${Math.min(100, meter * 100)}%` }} /></i>}
     </div>
   );
 }

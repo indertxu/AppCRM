@@ -800,6 +800,14 @@ export default function SalesPage({ settings }: { settings?: { onBack: () => voi
       dealList = cos;
       setCompanies((cur) => mergeCos(fullList ?? cur, cos));
       setPipelines(sales);
+      // A pipeline in the remembered filter that isn't here (deleted, or from
+      // another company used on this browser) would hide every deal: drop it.
+      {
+        const known = new Set(sales.map((p) => p.id));
+        const cur = quickOf(dviewRef.current, "pipeline");
+        const vals = cur?.values ?? [];
+        if (vals.some((v) => !known.has(v))) setQuick("pipeline")(vals.filter((v) => known.has(v)));
+      }
       setPhaseByPipe(Object.fromEntries(sales.map((p) => [p.id, (phases[p.id] ?? []).filter((ph) => ph.sales_visible !== false)])));
       setEmployees((cur) => (cur.length ? cur : fromProfiles(profs)));
       setBooted(true);

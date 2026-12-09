@@ -4960,50 +4960,6 @@ export default function TrackingDetail({ tracking, companies, contacts, products
           </div>
           {nameErr && <span className="sl-dn-err">{nameErr}</span>}
         </div>
-        {/* the deal at a glance, on the header's line: each one opens its card */}
-        {(() => {
-          const chance = repProb ?? closeProb;
-          const since = curPhase ? phaseEnteredAt(curPhase) : null;
-          const days = since ? Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 864e5)) : null;
-          const close = repDate ? new Date(`${repDate.slice(0, 10)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : null;
-          const go = (k: DkKey) => {
-            if (!dkItems.some((i) => i.key === k)) return;
-            setDkFolded((m) => ({ ...m, [k]: false }));
-            window.setTimeout(() => document.querySelector(`.dk-board .hb-card.k-${k}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 40);
-          };
-          const fig = (cls: string, ico: string, v: ReactNode, k: string, open: () => void, tip: string) => (
-            <button type="button" className={`sl-d-fig ${cls}`} onClick={open} title={tip}>
-              <span className="sl-d-fig-ico">{dkIcon(ico)}</span>
-              <span className="sl-d-fig-t"><b>{v}</b><small>{k}</small></span>
-            </button>
-          );
-          return (
-            <div className="sl-d-figs" aria-label="This deal at a glance">
-              <FigurePick className="sl-d-figpick" value={potentialShown} money={money} options={revOptions} onPick={pickRev}
-                trigger={(toggle, open) => (
-                  <button type="button" className={`sl-d-fig is-pine ${open ? "is-open" : ""}`} aria-haspopup="listbox" aria-expanded={open}
-                    onClick={(e) => { e.stopPropagation(); toggle(); }} title="What the deal is worth in your view — click to choose what it counts">
-                    <span className="sl-d-fig-ico">{dkIcon("M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6")}</span>
-                    <span className="sl-d-fig-t"><b>{money(potentialShown)}</b><small>Potential · {revWord}</small></span>
-                    {activePotentials.length > 0 && (
-                      <span className={`sl-d-fig-svc ${servicesCounted ? "is-in" : ""}`} title={servicesCounted ? "Services, counted in the figure" : "Services (a one-off fee) — not counted in this view"}>
-                        <b>{money(servicesTotal)}</b><small>{servicesCounted ? "incl. services" : "+ services"}</small>
-                      </span>
-                    )}
-                  </button>
-                )}
-                footer={<>
-                  {activeContracts.length > 0 && <span><em>Contracts · whole term</em><b>{money(contractsTotal)}</b></span>}
-                  {activePotentials.length > 0 && <span><em>Services · one-off</em><b>{money(servicesTotal)}</b></span>}
-                  <span><em>Total if won · whole contract</em><b>{money(totalPotential)}</b></span>
-                  <button type="button" onClick={() => go("calculator")}>Open the calculator</button>
-                </>} />
-              {fig("is-green", FOLD_ICON.probability, chance == null ? "—" : `${chance}%`, close ? `Close by ${close}` : "Close chance", () => go("probability"), "The chance it closes and when — open the estimates")}
-              {fig("", "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", days == null ? "—" : `${days} ${days === 1 ? "day" : "days"}`, curIdx >= 0 ? `In ${phases[curIdx].name}` : "In this phase", () => go("activity"), "How long it has been in this phase — open the activity")}
-              {fig("", FOLD_ICON.contacts, owner ? empName(owner).split(" ")[0] : "Nobody", team.length > 1 ? `Owner · ${team.length} on it` : "Owner", () => setTeamMenu(true), team.length ? `On this deal: ${team.map(empName).join(", ")}` : "Nobody owns it yet — pick who is on this deal")}
-            </div>
-          );
-        })()}
         <div className="sl-d-actions">
           {status === "won" && dealClientId && (
             <button type="button" className="sl-openclient-btn" onClick={() => navigate(`/clients?client=${dealClientId}`)} title="Open this client's page">

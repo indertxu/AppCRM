@@ -251,6 +251,8 @@ export default function MkWorkflows({ w, bar }: { w: WfWorld; /** kept for the c
 
 /* ---------- the list: rows, in folders (SQL 173), the page's bar holds search · new folder · new workflow ---------- */
 const LS_WF_EMPTY = "mk-wf-folders-empty", LS_WF_SHUT = "mk-wf-folders-shut";
+/** Soft tints for folder tiles, picked by the folder's name: [tile, icon]. */
+const FOLDER_TINTS: [string, string][] = [["#fdf0c8", "#9a6d00"], ["#e3eefc", "#2f6cc0"], ["#eee9fd", "#6a4fc2"], ["#e2f4ea", "#0c7e58"], ["#fde7e2", "#b4432e"], ["#e2f2f5", "#14788a"]];
 const lsGet = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const lsPut = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -391,6 +393,62 @@ function WfList({ rows, loading, missing, w, bar, statsOf, onOpen, onReload }: {
     );
   };
 
+  /**
+   * A folder as one white card: its own row carries the folder's totals in the
+   * list's columns (status, its workflows, in progress, e-mails, opened,
+   * replies); open, its workflows sit inside it as plain rows. `fd` null = the
+   * workflows in no folder.
+   */
+  const folderCard = (fd: string | null, members: MkWorkflow[], visible: MkWorkflow[], isShut: boolean) => {
+    const key = fd ?? "";
+    const tint = fd ? FOLDER_TINTS[[...fd].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % FOLDER_TINTS.length] : ["#eef1ef", "#6b7872"];
+    const tot = members.reduce((a, x) => { const st = statsOf(x.id); a.live += st.live; a.sent += st.sent; a.opened += st.opened; a.replied += st.replied; return a; }, { live: 0, sent: 0, opened: 0, replied: 0 });
+    const on = members.filter((x) => x.status === "active").length;
+    const paused = members.filter((x) => x.status === "paused").length;
+    const editing = fd != null && renaming === fd;
+    return (
+      <div key={key || "__loose"} className={`wff ${isShut ? "is-shut" : ""} ${over === key ? "is-over" : ""} ${fd ? "" : "is-loose"}`} style={{ ["--ft" as string]: tint[0], ["--fi" as string]: tint[1] } as CSSProperties} {...dropOn(key)}>
+        <div className="wfl-row wff-h" role={fd ? "button" : undefined} tabIndex={fd ? 0 : undefined} aria-expanded={fd ? !isShut : undefined}
+          onClick={() => { if (fd && !editing) toggle(fd); }} onKeyDown={(e) => { if (fd && !editing && e.key === "Enter" && e.target === e.currentTarget) toggle(fd); }}>
+          <span className="wff-name">
+            <span className="wff-ico"><Ico n="folder" s={18} /></span>
+            {editing ? (
+              <input className="wff-in" autoFocus defaultValue={fd!} maxLength={60} aria-label="Folder name" onClick={(e) => e.stopPropagation()} onFocus={(e) => e.currentTarget.select()}
+                onBlur={(e) => renameFolder(fd!, e.currentTarget.value)}
+                onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = fd!; e.currentTarget.blur(); } }} />
+            ) : (
+              <span><b title={fd ?? "Not in a folder"} onDoubleClick={(e) => { if (fd) { e.stopPropagation(); setRenaming(fd); } }}>{fd ?? "Not in a folder"}</b>
+                <em>{members.length} workflow{members.length === 1 ? "" : "s"}{paused ? ` · ${paused} paused` : ""}</em></span>
+            )}
+          </span>
+          <span className="mkw-r-st">{on ? <span className="mkw-status is-active"><i />{on} on</span> : <span className="mkw-status"><i />{members.length ? "All off" : "Empty"}</span>}</span>
+          <span className="wff-dots" aria-hidden="true">
+            {members.slice(0, 16).map((x) => <i key={x.id} className={`is-${x.status}`} />)}
+            {members.length > 16 && <small>+{members.length - 16}</small>}
+          </span>
+          <span className="mkw-r-n">{tot.live ? fmtN(tot.live) : <i>—</i>}</span>
+          <span className="mkw-r-n">{tot.sent ? fmtN(tot.sent) : <i>—</i>}</span>
+          <span className="mkw-r-n">{tot.sent ? pct(tot.opened, tot.sent) : <i>—</i>}</span>
+          <span className="mkw-r-n">{tot.replied ? fmtN(tot.replied) : <i>—</i>}</span>
+          <span className="mkw-r-acts" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            {fd && !editing && (
+              <span className="wff-tools">
+                <button type="button" onClick={() => setRenaming(fd)} title="Rename the folder" aria-label="Rename the folder"><Ico n="pen" s={13} /></button>
+                <button type="button" onClick={() => removeFolder(fd)} title="Remove the folder — its workflows stay, outside any folder" aria-label="Remove the folder"><Ico n="x" s={13} /></button>
+              </span>
+            )}
+            {fd && <button type="button" className="wff-chev" onClick={() => toggle(fd)} aria-label={isShut ? "Open the folder" : "Close the folder"}><Ico n="chev" s={14} /></button>}
+          </span>
+        </div>
+        {!isShut && (
+          <div className="wff-b">
+            {visible.length ? visible.map(row) : <p className="wff-empty">{drag ? "Drop it here" : fd ? "Empty — drag workflows here" : "Drop it here to take it out of its folder"}</p>}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <section className="mkw">
       {bar ? createPortal(tools, bar) : null}
@@ -413,46 +471,9 @@ function WfList({ rows, loading, missing, w, bar, statsOf, onOpen, onReload }: {
               const inF = shownRows.filter((x) => x.folder === fd);
               if (searching && !inF.length) return null;
               const isShut = !searching && shut.has(fd);
-              const n = all.filter((x) => x.folder === fd).length;
-              return (
-                <div key={fd} className={`mkw-fold ${isShut ? "is-shut" : ""} ${over === fd ? "is-over" : ""}`} {...dropOn(fd)}>
-                  <div className="mkw-fold-h">
-                    {renaming === fd ? (
-                      <span className="mkw-fold-t is-edit">
-                        <span className="mkw-fold-ico"><Ico n="folder" s={15} /></span>
-                        <input autoFocus defaultValue={fd} maxLength={60} aria-label="Folder name" onFocus={(e) => e.currentTarget.select()}
-                          onBlur={(e) => renameFolder(fd, e.currentTarget.value)}
-                          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = fd; e.currentTarget.blur(); } }} />
-                      </span>
-                    ) : (
-                      <button type="button" className="mkw-fold-t" onClick={() => toggle(fd)} onDoubleClick={() => setRenaming(fd)} aria-expanded={!isShut}>
-                        <span className="mkw-fold-chev"><Ico n="chev" s={12} /></span>
-                        <span className="mkw-fold-ico"><Ico n="folder" s={15} /></span>
-                        <b>{fd}</b><em>{n}</em>
-                      </button>
-                    )}
-                    {renaming !== fd && (
-                      <span className="mkw-fold-tools">
-                        <button type="button" onClick={() => setRenaming(fd)} title="Rename the folder" aria-label="Rename the folder"><Ico n="pen" s={13} /></button>
-                        <button type="button" onClick={() => removeFolder(fd)} title="Remove the folder — its workflows stay, outside any folder" aria-label="Remove the folder"><Ico n="x" s={13} /></button>
-                      </span>
-                    )}
-                  </div>
-                  {!isShut && (
-                    <div className="mkw-fold-b">
-                      {inF.length ? inF.map(row) : <p className="mkw-fold-empty">{drag ? "Drop it here" : "Empty — drag workflows here"}</p>}
-                    </div>
-                  )}
-                </div>
-              );
+              return folderCard(fd, all.filter((x) => x.folder === fd), inF, isShut);
             })}
-            {folders.length > 0 && (loose.length > 0 || drag) && (
-              <div className={`mkw-loose ${over === "" ? "is-over" : ""}`} {...dropOn("")}>
-                <span className="mkw-loose-h">Not in a folder</span>
-                {loose.map(row)}
-                {!loose.length && <p className="mkw-fold-empty">Drop it here to take it out of its folder</p>}
-              </div>
-            )}
+            {folders.length > 0 && (loose.length > 0 || drag) && folderCard(null, all.filter((x) => !x.folder), loose, false)}
             {!folders.length && loose.map(row)}
             {searching && !shownRows.length && <div className="mkw-none"><Ico n="search" s={16} />Nothing matches “{q}”.</div>}
           </div>

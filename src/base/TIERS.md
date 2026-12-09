@@ -239,6 +239,18 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 
 - 2026-12-09 · Base chat · App only (no SQL). Campaigns › Sending: the page no longer moves when you click a field, a dropdown or type — CampView snapshots the scroll of every container around the page (and the window) on mousedown/focusin/keydown/click and puts it back (rAF, 60 ms, 260 ms), so a dropdown's scrollIntoView or a focus can't shift the hub. "How it goes out" now uses the same rows as "When it goes": Mailboxes is one row with an "Add a mailbox…" select (first option "New sending mailbox…" opens the SMTP box, which now has a close ×); each mailbox is a sub-row with a × to remove it; "Each mailbox, at most a day" is a sub-row; the language counts moved into the hint of "Maya writes in"; Signature has Text/HTML in the control column and the editor fills the rest of the card, bottom level with the left card. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +4 s, +2 p.
 
+### 2026-12-09 22:45 · Enterprise · Marketing › Workflows: folders as cards with their totals
+- files: src/components/pages/contacts/workflows/MkWorkflows.tsx, MkWorkflows.css
+- each folder is one white card: a coloured folder tile (tint picked by name), name, "N workflows · N paused", and in the list's columns its totals (N on / All off, a dot per workflow by status, in progress, e-mails, opened %, replies); click or the chevron opens it; rename / remove on hover. Open, its workflows sit inside as plain rows with hairlines (no cards in cards, no yellow left edge, folder button only on hover). "Not in a folder" is the same kind of card
+- deploy: written to the Mac · user to commit
+
+### 2026-12-09 13:10 · Enterprise · Lists: remembered filters per user (no filters carried from one company to another) · Deals drop a pipeline that isn't there
+- files: src/components/pages/companies/CompaniesPage.tsx (useStoredView), src/components/pages/sales/sales/SalesPage.tsx
+- useStoredView (Deals, Companies, Contacts, Clients, Contracts, Projects, CS accounts) now keys the browser-stored view by the signed-in user ("np-deals-view:<user id>"): Basilio, using Konsolidator and Atebiz on one browser, got Konsolidator's "Pipeline is any of <id>" in Atebiz → 0 deals. Old unkeyed views are not carried over (filters start clean once)
+- Deals: once pipelines load, pipeline ids in the filter that don't exist (deleted, other company) are removed
+- tags: PORT? (if Base keeps list filters in localStorage)
+- deploy: written to the Mac · user to commit
+
 ### 2026-12-09 — Maya › Campaigns: each person in their own language, from their country; Maya translates every e-mail (Base chat, SQL 200)
 - SQL 200 `sql/200_base_mk_lists_countries.sql` (APPLIED; tested as Inder: ES 3,196 · CO 219 · MX 132 · IT 76 · PT 71 · DE 71 · FR 10 · GB 4): `mk_lists_countries(lists)` — the countries of the lists' people, each e-mail once (current_tenant, authenticated).
 - Languages es, en, pt, fr, de, it — country (ISO code or name, any case / accents) → language in `grow.ts langOf`, the same table in marketing-hub `mkLangOf` (Spain + Latin America → es; Portugal, Brazil, Angola… → pt; France, Belgium, Morocco… → fr; Germany, Austria, Switzerland → de; Italy → it; others → en; no country → the campaign's language).
@@ -256,11 +268,27 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 ### 2026-12-09 — Maya › Campaigns › Sending: no launch bar at the bottom (Base chat)
 - `MkCampaigns.tsx`: the dark bar under Sending (summary + Launch) removed — On / Off in the top line launches it; `MkGrow.css`: `.is-send2 .mcv-sendx` one row, the two cards take the whole height. App only.
 
+### 2026-12-09 03:45 · Enterprise · Management: every tab out of line (header and cards misaligned) — CSS clash with Maya's Grow pages
+- files: src/components/pages/contacts/agent/MkGrow.css, src/components/pages/contacts/agent/MkProspect.tsx, src/components/pages/contacts/agent/MkInbound.tsx
+- Maya's Find people / Leads pages used the class prefix `mg` (`.mg > * { max-width: 1640px; margin: auto }`, `.mg-btn`, `.mg-hero`…), the same as Management's root `.mg`, so once loaded it shrank and shifted Management's header, figures and lists. Renamed that namespace to `mkg` (classes and keyframes); Management untouched
+- lesson for both chats: global class prefixes must be unique per page (mg = Management)
+- deploy: written to the Mac · user to commit
+
 ### 2026-12-09 — Maya › Campaigns: several sending mailboxes taking turns (custom SMTP added right there, a daily limit each) + no more shadows cut (Base chat, SQL 199)
 - SQL 199 `sql/199_base_mk_sender_today.sql` (APPLIED): `mk_sender_today(ids)` (service role) — sends queued / sent today (Madrid) per sending account, across all campaigns.
 - `marketing-hub` seqDue: `maya.senders` (connected account ids, "" = your Outlook) take turns, each at most `maya.sender_cap` a day (default 40, counted across campaigns); signed-out mailboxes are skipped; one campaign per mailbox per (e-mail, version) with `sender_account`; "Every mailbox reached its limit for today" when full. A campaign without `senders` sends as before (its one sender_account). Deploy.
 - `MkCampaigns.tsx` › Sending › How it goes out: "Mailboxes" (the chosen ones with remove, "Add another of your mailboxes…", "New mailbox" → `NewBox`: IONOS / Google Workspace / Microsoft 365 / Zoho / Other host+port, address, (app) password typed by the user, the name they see → `addSender` = marketing-hub `smtp_connect` with label "Campaigns"; the password stays on the server) + "Each mailbox, at most a day". `grow.ts`: CampMaya.senders / sender_cap, SenderBox, addSender. Save keeps sender_account = the first mailbox.
 - `MkGrow.css`: `.mcv-box*`, `.mcv-newbox*`; shadows: `overflow-clip-margin: 34px` on the page and the hub body, room around what scrolls (the e-mails rail, the preview's people, the people list, the dropdown panel). i18n 37 strings.
+
+### 2026-12-09 03:30 · Enterprise · Deals › Deal tracker: the Handoff pop-up fits on screen and looks like the rest
+- files: src/components/pages/sales/trackings/DealModern.css
+- the pop-up opened to the right of the Handoff button and was cut off at the screen edge; it now opens towards the left (right-aligned to the button, max 400px), with soft grey rows, a green tick box, wrapping names, a soft red notice and a pill "Send" button
+- deploy: written to the Mac · user to commit
+
+### 2026-12-09 03:20 · Enterprise · Deals › Deal tracker: header without the at-a-glance figures
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, src/components/pages/sales/trackings/DealModern.css
+- removed the strip next to the deal name (Potential · services, Close by, days in phase, Owner): all of it is already on the deal's cards; the actions stay on the right. Team menu still opens from the actions menu, the revenue view from the calculator card
+- deploy: written to the Mac · user to commit
 
 ### 2026-12-09 03:10 · Enterprise · Management › Incoming: a handoff with several services builds one project per service
 - files: src/components/pages/management/IncomingPanel.tsx/.css, src/components/pages/management/IncomingConvertModal.tsx/.css

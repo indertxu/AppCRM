@@ -174,16 +174,16 @@ export default function MkInbound({ w }: { w: GrowWorld }) {
   const delta = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : null);
   const dl = delta(last30.length, prev30.length);
 
-  if (!loaded) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Reading who came to you…</div></div>;
+  if (!loaded) return <div className="mkx-page mkg"><div className="mkg-wait"><span className="mkg-spin" />Reading who came to you…</div></div>;
   return (
-    <div className="mkx-page mg">
-      {w.bar && createPortal(<div className="em-tools mg-tools"><span className="mg-state"><i />{routed ? `${AGENT.name} handles every new lead` : "Not handled yet"}</span></div>, w.bar)}
-      {err && <p className="mg-alert">{I.warn}<span>{err}</span></p>}
-      {noTable && <p className="mg-alert is-soft">{I.warn}<span>Run the last part of <code>sql/185_mk_prospecting.sql</code> (mk_inbound) in Supabase to let {AGENT.name} route every answer.</span></p>}
+    <div className="mkx-page mkg">
+      {w.bar && createPortal(<div className="em-tools mkg-tools"><span className="mkg-state"><i />{routed ? `${AGENT.name} handles every new lead` : "Not handled yet"}</span></div>, w.bar)}
+      {err && <p className="mkg-alert">{I.warn}<span>{err}</span></p>}
+      {noTable && <p className="mkg-alert is-soft">{I.warn}<span>Run the last part of <code>sql/185_mk_prospecting.sql</code> (mk_inbound) in Supabase to let {AGENT.name} route every answer.</span></p>}
 
-      <section className="mg-funnel" style={stag(0)}>
-        <div className="mg-fn-h"><b className="mg-title">Inbound leads</b><em>The people who come to you · last 30 days</em></div>
-        <div className="mg-fn">
+      <section className="mkg-funnel" style={stag(0)}>
+        <div className="mkg-fn-h"><b className="mkg-title">Inbound leads</b><em>The people who come to you · last 30 days</em></div>
+        <div className="mkg-fn">
           <Stat i={0} label="Answers" v={fmtN(last30.length)} sub={dl == null ? "first month" : `${dl >= 0 ? "+" : ""}${dl}% vs the 30 days before`} />
           <Stat i={1} label="New people" v={fmtN(new30.length)} sub={`${fmtN(scored.length)} in 90 days`} />
           <Stat i={2} label="Hot (A)" v={fmtN(hot.length)} sub="right role, work e-mail" lime />
@@ -192,9 +192,9 @@ export default function MkInbound({ w }: { w: GrowWorld }) {
         </div>
       </section>
 
-      <section className="mg-sec" style={stag(1)}>
-        <header className="mg-h"><b>What {AGENT.name} does with every lead</b><em>By herself, as soon as someone answers</em></header>
-        <div className="mg-autos">
+      <section className="mkg-sec" style={stag(1)}>
+        <header className="mkg-h"><b>What {AGENT.name} does with every lead</b><em>By herself, as soon as someone answers</em></header>
+        <div className="mkg-autos">
           <Auto i={0} on={routed} ico={I.route} title="Every answer joins one list" text={routed ? `“${inboundList?.name ?? INBOUND_NAME}” · ${fmtN(inboundList?.member_count ?? 0)} people — whatever list each form also fills` : `All forms — series, website, links — feed “${INBOUND_NAME}”, so nobody is missed`}
             cta={routed ? "Switch off" : "Switch on"} onClick={() => void route(!routed)} busy={busy === "route"} />
           <Auto i={1} on={!!welcome && welcome.status === "active"} ico={I.loop} title="New leads get a welcome series" text={welcome ? `“${welcome.name}” · ${welcome.status === "active" ? "on" : welcome.status}` : "A useful e-mail twice a week, written by the AI, to the inbound list — never the same twice"}
@@ -206,15 +206,15 @@ export default function MkInbound({ w }: { w: GrowWorld }) {
         </div>
       </section>
 
-      <div className="mg-cols is-even">
-        <section className="mg-card" style={stag(2)}>
-          <header className="mg-ch"><i>{I.route}</i><span><b>Where leads come from</b><em>90 days · people, and how many are A or B</em></span></header>
+      <div className="mkg-cols is-even">
+        <section className="mkg-card" style={stag(2)}>
+          <header className="mkg-ch"><i>{I.route}</i><span><b>Where leads come from</b><em>90 days · people, and how many are A or B</em></span></header>
           {bySrc.length ? (
-            <div className="mg-srcs">
+            <div className="mkg-srcs">
               {bySrc.slice(0, 8).map((g, i) => {
                 const max = bySrc[0].people.size || 1;
                 return (
-                  <div key={g.k} className="mg-src" style={stag(i)}>
+                  <div key={g.k} className="mkg-src" style={stag(i)}>
                     <span><b>{SRC_L[g.k] ?? g.k}</b><em>last {fmtAgo(g.last)}</em></span>
                     <i><u style={{ width: `${(g.people.size / max) * 100}%` }} /><s style={{ width: `${(g.a / max) * 100}%` }} /></i>
                     <b>{fmtN(g.people.size)}</b><em className="is-q">{g.people.size ? Math.round((g.a / g.people.size) * 100) : 0}% A/B</em>
@@ -222,38 +222,38 @@ export default function MkInbound({ w }: { w: GrowWorld }) {
                 );
               })}
             </div>
-          ) : <p className="mg-emptyline">No form answers in the last 90 days yet.</p>}
+          ) : <p className="mkg-emptyline">No form answers in the last 90 days yet.</p>}
           {live.length > 0 && (
-            <div className="mg-forms">
+            <div className="mkg-forms">
               {live.slice(0, 6).map((f) => <span key={f.id}>{I.form}<b>{f.name}</b><em>{fmtN(byForm.get(f.id) ?? 0)} in 30 d · {fmtN(f.response_count)} total</em></span>)}
             </div>
           )}
         </section>
 
-        <section className="mg-card" style={stag(3)}>
-          <header className="mg-ch"><i>{I.inbox}</i><span><b>Newest leads</b><em>Scored as they arrive</em></span></header>
+        <section className="mkg-card" style={stag(3)}>
+          <header className="mkg-ch"><i>{I.inbox}</i><span><b>Newest leads</b><em>Scored as they arrive</em></span></header>
           {scored.length ? (
-            <ul className="mg-leads">
+            <ul className="mkg-leads">
               {scored.slice(0, 12).map((x, i) => (
                 <li key={x.r.id} style={stag(i)}>
-                  <i className={`mg-tier is-${x.tier}`}>{x.tier}</i>
+                  <i className={`mkg-tier is-${x.tier}`}>{x.tier}</i>
                   <span><b>{x.c ? [x.c.first_name, x.c.last_name].filter(Boolean).join(" ") || x.c.email : x.r.email ?? "Someone"}</b><em>{[x.c?.position, forms.find((f) => f.id === x.r.form_id)?.name].filter(Boolean).join(" · ") || "—"}</em></span>
-                  <em className="mg-leads-src">{SRC_L[srcOf(x.r)] ?? srcOf(x.r)}</em>
+                  <em className="mkg-leads-src">{SRC_L[srcOf(x.r)] ?? srcOf(x.r)}</em>
                   <em>{fmtAgo(x.r.created_at)}</em>
                 </li>
               ))}
             </ul>
-          ) : <p className="mg-emptyline">Nobody yet — switch on the routing and add forms where people are (below).</p>}
+          ) : <p className="mkg-emptyline">Nobody yet — switch on the routing and add forms where people are (below).</p>}
         </section>
       </div>
 
-      <section className="mg-sec" style={stag(4)}>
-        <header className="mg-h"><b>More leads: what I'd fix or add</b><em>From your forms, series and website</em></header>
-        <div className="mg-ideas">
+      <section className="mkg-sec" style={stag(4)}>
+        <header className="mkg-h"><b>More leads: what I'd fix or add</b><em>From your forms, series and website</em></header>
+        <div className="mkg-ideas">
           {ideas.slice(0, 4).map((x, i) => (
-            <article key={x.key} className={`mg-idea ${x.tone === "warn" ? "is-warn" : ""}`} style={stag(i)}>
+            <article key={x.key} className={`mkg-idea ${x.tone === "warn" ? "is-warn" : ""}`} style={stag(i)}>
               <i>{x.ico}</i><b>{x.title}</b><span>{x.why}</span>
-              <button type="button" className="mg-btn is-go" onClick={x.go}>{x.cta}{I.arrow}</button>
+              <button type="button" className="mkg-btn is-go" onClick={x.go}>{x.cta}{I.arrow}</button>
             </article>
           ))}
         </div>
@@ -263,14 +263,14 @@ export default function MkInbound({ w }: { w: GrowWorld }) {
 }
 
 function Stat({ i, label, v, sub, lime, small }: { i: number; label: string; v: string; sub: string; lime?: boolean; small?: boolean }) {
-  return <div className={`mg-step ${lime ? "is-lime" : ""} ${small ? "is-small" : ""}`} style={stag(i)}><span>{label}</span><b>{v}</b><em>{sub}</em></div>;
+  return <div className={`mkg-step ${lime ? "is-lime" : ""} ${small ? "is-small" : ""}`} style={stag(i)}><span>{label}</span><b>{v}</b><em>{sub}</em></div>;
 }
 function Auto({ i, on, ico, title, text, cta, onClick, busy }: { i: number; on: boolean; ico: ReactNode; title: string; text: string; cta: string; onClick: () => void; busy?: boolean }) {
   return (
-    <article className={`mg-auto ${on ? "is-on" : ""}`} style={stag(i)}>
-      <header><i>{ico}</i><span className={`mg-onoff ${on ? "is-on" : ""}`}>{on ? <>{I.check}On</> : "Off"}</span></header>
+    <article className={`mkg-auto ${on ? "is-on" : ""}`} style={stag(i)}>
+      <header><i>{ico}</i><span className={`mkg-onoff ${on ? "is-on" : ""}`}>{on ? <>{I.check}On</> : "Off"}</span></header>
       <b>{title}</b><p>{text}</p>
-      <button type="button" className={`mg-btn ${on ? "" : "is-go"}`} onClick={onClick} disabled={busy}>{busy ? "…" : cta}</button>
+      <button type="button" className={`mkg-btn ${on ? "" : "is-go"}`} onClick={onClick} disabled={busy}>{busy ? "…" : cta}</button>
     </article>
   );
 }

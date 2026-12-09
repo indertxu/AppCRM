@@ -4359,13 +4359,36 @@ export function useSavedViews(prefKey: string): [SavedView[], (list: SavedView[]
   const save = (next: SavedView[]) => { setList(next); savePref(prefKey, next).catch(() => {}); };
   return [list, save];
 }
-/** The current filters + sort, remembered on this browser between visits. */
+/** The signed-in user, known once per page load: remembered views are kept per user (and so per company). */
+let storedViewUser: string | null | undefined;
+const readStoredView = (key: string): FView | null => {
+  try { const raw = localStorage.getItem(key); if (raw) { const v = JSON.parse(raw); if (v && Array.isArray(v.conds) && Array.isArray(v.sort)) return { match: v.match === "any" ? "any" : "all", conds: v.conds, sort: v.sort }; } } catch { /* no storage */ }
+  return null;
+};
+/**
+ * The current filters + sort, remembered on this browser between visits, per
+ * signed-in user: someone who uses two companies on one browser doesn't carry
+ * one company's filters (its pipelines, owners…) into the other.
+ */
 export function useStoredView(storeKey: string, initial: FView): [FView, (v: FView) => void] {
-  const [view, setView] = useState<FView>(() => {
-    try { const raw = localStorage.getItem(storeKey); if (raw) { const v = JSON.parse(raw); if (v && Array.isArray(v.conds) && Array.isArray(v.sort)) return { match: v.match === "any" ? "any" : "all", conds: v.conds, sort: v.sort }; } } catch { /* no storage */ }
-    return initial;
-  });
-  const set = (v: FView) => { setView(v); try { localStorage.setItem(storeKey, JSON.stringify(v)); } catch { /* no storage */ } };
+  const keyOf = (uid: string | null | undefined) => (uid ? `${storeKey}:${uid}` : null);
+  const keyRef = useRef<string | null>(keyOf(storedViewUser));
+  const [view, setView] = useState<FView>(() => (keyRef.current ? readStoredView(keyRef.current) : null) ?? initial);
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      const uid = data.session?.user?.id ?? null;
+      storedViewUser = uid;
+      const k = keyOf(uid);
+      if (!alive || !k || k === keyRef.current) return;
+      keyRef.current = k;
+      const v = readStoredView(k);
+      if (v) setView(v);
+    }).catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeKey]);
+  const set = (v: FView) => { setView(v); try { if (keyRef.current) localStorage.setItem(keyRef.current, JSON.stringify(v)); } catch { /* no storage */ } };
   return [view, set];
 }
 
