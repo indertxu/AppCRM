@@ -751,6 +751,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const pvMail = pvTr && pvTr.src === srcKey(mail!) ? pvTr.mail : null;
   const shown = pvLang !== d.lang ? pvMail : mail;
   const html = shown ? campFill(campHtml({ ...shown, cta_url: campUrl(mail!.cta_url) || mainLink(m) }, pvLang, sigOf(m)), p0) : "";
+  const fromName = (m.signature ?? "").replace(/<[^>]+>/g, "\n").split("\n").map((s) => s.trim()).find(Boolean) || w.me.company || "";
   const fromText = senders.length > 1 ? `${senders.length} mailboxes` : senders.length ? boxOf(senders[0]).email : "Choose a mailbox";
   const isOn = d.status === "active";
   const nWho = m.lists.length + m.plans.length;
@@ -916,7 +917,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   return (
                     <button key={s?.id ?? "s0"} type="button" role="tab" aria-selected={on} className={`mcv-mi ${on ? "is-on" : ""} ${ok ? "" : "is-todo"}`} onClick={() => pickStep(i)}>
                       <i>{i + 1}</i>
-                      <span><b>{ok ? capFirst(live[0].mail.subject) || "(no subject)" : `E-mail ${i + 1}`}</b><em className="mcv-dots">{[when, ...(rep.s && ok ? [`${fmtN(rep.s)} sent`, `${pctOf(rep.r, rep.s)} replied`] : [state]), live.length > 1 ? `${live.length} versions` : ""].filter(Boolean).map((t, k) => <span key={k}>{t}</span>)}</em></span>
+                      <span><b>{ok ? capFirst(live[0].mail.subject) || "(no subject)" : `E-mail ${i + 1}`}</b><em className="mcv-dots">{[when, ...(rep.s && ok ? [`${fmtN(rep.s)} sent`, `${pctOf(rep.r, rep.s)} replied`] : [state])].filter(Boolean).map((t, k) => <span key={k}>{t}</span>)}</em></span>
                     </button>
                   );
                 })}
@@ -944,6 +945,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               <header className="mcv-edh">
                 <span className="mcv-edt">
                   <b>{title}</b>
+                  {selR == null && sel.s === 0 && <span className="mcv-chip">{I.clock}<span>Day 0</span></span>}
+                  {selR != null && rd && <span className="mcv-chip">{I.cal}<span>{fmtDay(rd.at)}</span></span>}
                   {selR == null && cs && sel.s > 0 && (
                     <span className="mcv-wait"><Select size="sm" value={String(cs.wait_days)} onChange={(v) => setSeq((y) => ({ ...y, steps: y.steps.map((z, j) => (j === sel.s ? { ...z, wait_days: Number(v) } : z)) }))} options={SEQ_WAITS.map((n) => ({ value: String(n), label: `${n} days later` }))} aria-label="When it goes" /></span>
                   )}
@@ -973,13 +976,18 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   </span>
                 ) : mail ? (
                   <span className="mcv-acts">
-                    <button type="button" className={`mcv-tb ${edit ? "is-on" : ""}`} onClick={() => setEdit(!edit)} disabled={!!busy}>{edit ? I.check : I.pen}<span>{edit ? "Done" : "Edit"}</span></button>
+                    <span className="mcv-mode" role="group" aria-label="View">
+                      <button type="button" className={edit ? "" : "is-on"} onClick={() => setEdit(false)}>{I.mail}<span>Read</span></button>
+                      <button type="button" className={edit ? "is-on" : ""} onClick={() => setEdit(true)}>{I.pen}<span>Edit</span></button>
+                    </span>
                     <button type="button" className={`mcv-tb is-lime ${imp != null ? "is-on" : ""}`} onClick={() => setImp(imp == null ? "" : null)} disabled={!!busy}>{busy === "improve" ? <span className="mg-spin is-sm" /> : I.wand}<span>{`Ask ${AGENT.name}`}</span></button>
+                    <span className="mcv-ibg">
                     <button type="button" className="mcv-ib" onClick={() => setAsk("new")} disabled={!!busy} title={`Another angle — ${AGENT.name} writes it again`} aria-label="Another angle">{busy === "write" ? <span className="mg-spin is-sm" /> : I.loop}</button>
                     {canAB && <button type="button" className="mcv-ib" onClick={() => setAsk("variant")} disabled={!!busy} title="Another version that goes out too — the best one stays (A/B)" aria-label="Another version">{I.ab}</button>}
                     {selR == null && sel.s > 0 && cs && <button type="button" className="mcv-ib is-del" onClick={() => dropStep(sel.s)} title="Remove this e-mail" aria-label="Remove this e-mail">{I.trash}</button>}
                     {selR == null && cv && cs && cs.variants.length > 1 && <button type="button" className="mcv-ib is-del" onClick={() => dropVar(sel.s, sel.v)} title="Remove this version" aria-label="Remove this version">{I.x}</button>}
                     {selR != null && rd?.mail && !(statOf(0, `R${rd.n}`)?.sent) && <button type="button" className="mcv-ib is-del" onClick={() => dropRound(rd.n)} title={`Remove it — ${AGENT.name} drafts it again`} aria-label="Remove it">{I.trash}</button>}
+                    </span>
                   </span>
                 ) : null}
               </header>
@@ -1015,7 +1023,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   </span>
                 </div>
               ) : edit ? (
-                <div className="mcv-comp">
+                <div className="mcv-stage"><div className="mcv-comp mcv-sheet">
                   <label className="mcv-cr"><span>Subject</span><input value={mail.subject} onChange={(e) => setMail({ subject: e.target.value })} maxLength={120} /></label>
                   {(mail.subjects ?? []).some((z) => z !== mail.subject) && <div className="mcv-alts">{(mail.subjects ?? []).filter((z) => z !== mail.subject).map((z) => <button key={z} type="button" onClick={() => setMail({ subject: z, subjects: [mail.subject, ...(mail.subjects ?? []).filter((y) => y !== z)] })} title="Use this subject">{z}</button>)}</div>}
                   <label className="mcv-cr"><span>Preview</span><input value={mail.preheader} onChange={(e) => setMail({ preheader: e.target.value })} maxLength={140} placeholder="The grey line after the subject" /></label>
@@ -1029,9 +1037,9 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                     </div>
                   )}
                   <label className="mcv-cr"><span>P.S.</span><input value={mail.ps ?? ""} onChange={(e) => setMail({ ps: e.target.value })} maxLength={300} placeholder="Optional — after the signature" /></label>
-                </div>
+                </div></div>
               ) : (
-                <div className="mcv-pv is-in">
+                <div className="mcv-stage mcv-pv is-in">
                   <div className="mcv-pv-who" role="tablist">
                     {(people.length ? people.slice(0, 3) : [p0 as Sample]).map((pp, k) => (
                       <button key={pp.contact_id ?? k} type="button" role="tab" aria-selected={who === k} className={who === k ? "is-on" : ""} onClick={() => setWho(k)} title={[pp.job, pp.company].filter(Boolean).join(" · ") || pp.email}>
@@ -1044,12 +1052,11 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                       </span>
                     )}
                   </div>
-                  <div className="mcv-mail">
+                  <div className="mcv-mail mcv-sheet">
                     <div className="mcv-env">
-                      <span><small>From</small>{senders.length ? boxOf(senders[0]).email : fromText}</span>
-                      <span><small>To</small>{p0.email}</span>
+                      <span className="mcv-env-r"><i>{(fromName || "?").slice(0, 1).toUpperCase()}</i><span><strong>{fromName}</strong><small>{senders.length ? boxOf(senders[0]).email : fromText}</small></span><em><small>To</small>{[p0.first_name, p0.last_name].filter(Boolean).join(" ") || p0.email}</em></span>
                       <b>{shown ? campFill(capFirst(shown.subject), p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)" : "—"}</b>
-                      {shown?.preheader && <em>{shown.preheader}</em>}
+                      {shown?.preheader && <em className="mcv-env-p">{shown.preheader}</em>}
                     </div>
                     {shown ? <div className="mcv-html" dangerouslySetInnerHTML={{ __html: html }} /> : <div className="mcv-html is-none">{I.globe}<span>{`The ${pvLang.toUpperCase()} version is made when you save`}</span></div>}
                   </div>

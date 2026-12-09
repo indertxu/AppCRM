@@ -1684,3 +1684,57 @@
 .mcv-tb:disabled { opacity: 0.5; cursor: default; }
 .mcv .is-bare .mcv-det .mcv-pv.is-in { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
 @media (max-width: 1250px) { .mg.gp.is-steps > .gp-card.is-mails > .mcv-work.is-list { grid-template-columns: minmax(0, 1fr); } }
+/* The e-mails, look 2 (2026-12-09): the list as a timeline (a node on a line, a raised card beside it);
+   the one you picked on a soft stage — the e-mail as a sheet of paper in the middle, read or edit, with the actions in one row */
+.mcv-ml { gap: 10px; }
+.mcv .mcv-mi { position: relative; display: flex; align-items: center; gap: 12px; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.mcv .mcv-mi:hover:not(.is-on) { box-shadow: none; }
+.mcv .mcv-mi > i { position: relative; z-index: 1; width: 30px; height: 30px; background: #fff; color: #0a6f4d; box-shadow: var(--c-raise, 0 0 0 1px var(--g-ln)); }
+.mcv .mcv-mi:has(+ .mcv-mi:not(.is-round))::before { content: ""; position: absolute; left: 14px; top: 50%; width: 2px; height: calc(100% + 10px); border-radius: 2px; background: linear-gradient(180deg, #bfe3cf, #d9ebe1); }
+.mcv .mcv-mi.is-todo:has(+ .mcv-mi)::before, .mcv .mcv-mi:has(+ .mcv-mi.is-todo)::before { background: repeating-linear-gradient(180deg, #c9dccf 0 5px, transparent 5px 10px); }
+.mcv .mcv-mi > span { flex: 1 1 auto; min-width: 0; padding: 10px 14px; border-radius: 16px; background: #fff; box-shadow: var(--c-raise, inset 0 0 0 1px var(--g-ln)); transition: box-shadow 0.2s, background 0.2s; }
+.mcv .mcv-mi:hover:not(.is-on) > span { box-shadow: inset 0 0 0 1.5px rgba(18, 163, 116, 0.35), 0 8px 18px -14px rgba(7, 37, 25, 0.5); }
+.mcv .mcv-mi.is-todo { background: none; box-shadow: none; }
+.mcv .mcv-mi.is-todo > span { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(10, 111, 77, 0.12); }
+.mcv .mcv-mi.is-todo > i { background: #f1f5f3; color: var(--g-mute); box-shadow: inset 0 0 0 1.5px rgba(10, 111, 77, 0.14); }
+.mcv .mcv-mi.is-on { background: none; box-shadow: none; }
+.mcv .mcv-mi.is-on > span { background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 50%, #07120e 100%); box-shadow: 0 14px 26px -16px rgba(4, 32, 22, 0.85); }
+.mcv .mcv-mi.is-on > i { background: linear-gradient(150deg, #efffa6, var(--c-lime, #d4f53c) 55%, var(--c-lime2, #b9e02a)); color: #0a1712; box-shadow: 0 0 0 4px rgba(212, 245, 60, 0.25); }
+.mcv .mcv-mi.is-round > i { border-radius: 10px; }
+.mcv .mcv-ml-sep { margin: 6px 0 0 2px; }
+/* header: one row — title + its day, then Read | Edit, Ask Maya, the rest in one group */
+.mcv-det .mcv-edh { gap: 12px; }
+.mcv-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; border-radius: 999px; background: #f3f6f4; box-shadow: var(--c-well); font-size: 12px; font-weight: 600; color: var(--g-ink2); white-space: nowrap; }
+.mcv-chip svg { width: 13px; height: 13px; color: #0a6f4d; }
+.mcv-mode { display: inline-flex; gap: 2px; height: 38px; padding: 3px; border-radius: 13px; background: #f3f6f4; box-shadow: var(--c-well); box-sizing: border-box; }
+.mcv-mode button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border: 0; border-radius: 10px; background: none; font: 600 12.5px "Inter", system-ui, sans-serif; color: var(--g-ink2); cursor: pointer; transition: background 0.2s, color 0.2s; }
+.mcv-mode button svg { width: 14px; height: 14px; }
+.mcv-mode button.is-on { background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 55%, #07120e 100%); color: #fff; box-shadow: 0 8px 16px -10px rgba(4, 32, 22, 0.8); }
+.mcv-mode button.is-on svg { color: var(--c-lime, #d4f53c); }
+.mcv-det .mcv-tb { height: 38px; border-radius: 13px; }
+.mcv-ibg { display: inline-flex; gap: 2px; height: 38px; padding: 3px; border-radius: 13px; background: #f3f6f4; box-shadow: var(--c-well); box-sizing: border-box; }
+.mcv-ibg:empty { display: none; }
+.mcv-ibg .mcv-ib { width: 32px; height: 32px; border-radius: 10px; background: none; box-shadow: none; }
+.mcv-ibg .mcv-ib svg { width: 15px; height: 15px; }
+.mcv-det .mcv-why { margin: -6px 0 0; }
+/* the stage: a soft well; the e-mail as a sheet in the middle */
+.mcv .is-bare .mcv-det .mcv-stage, .mcv-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; flex: 1 1 auto; min-height: 0; padding: 14px 18px 0; border-radius: 20px; background: linear-gradient(180deg, #eef4f0, #e8f0eb); box-shadow: var(--c-well, inset 0 1px 3px rgba(7, 37, 25, 0.08)); overflow: hidden; }
+.mcv-stage > .mcv-pv-who { width: 100%; max-width: 760px; }
+.mcv-stage .mcv-pv-who > button { background: rgba(255, 255, 255, 0.6); }
+.mcv-stage .mcv-pv-who > button.is-on { background: #fff; }
+.mcv-stage .mcv-pv-langs { background: rgba(255, 255, 255, 0.6); }
+.mcv .mcv-sheet { width: 100%; max-width: 760px; flex: 1 1 auto; min-height: 0; border-radius: 18px 18px 0 0; background: #fff; box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.9), 0 18px 40px -18px rgba(7, 37, 25, 0.45), 0 0 0 1px rgba(10, 111, 77, 0.07); overflow-y: auto; scrollbar-width: none; }
+.mcv .mcv-sheet::-webkit-scrollbar { display: none; }
+.mcv-stage > .mcv-comp.mcv-sheet { margin-top: 4px; }
+.mcv-sheet .mcv-env { gap: 8px; padding: 18px 26px 16px; }
+.mcv-env-r { display: flex !important; align-items: center; gap: 10px; }
+.mcv-env-r > i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 55%, #07120e 100%); color: var(--c-lime, #d4f53c); font-style: normal; font-size: 13px; font-weight: 700; }
+.mcv-env-r > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mcv-env-r strong { font-size: 13px; font-weight: 600; color: var(--g-ink); }
+.mcv-env-r small { width: auto !important; font-size: 11.5px; color: var(--g-mute); }
+.mcv-env-r > em { margin-left: auto; padding: 4px 10px; border-radius: 999px; background: #f3f6f4; font-size: 11.5px; color: var(--g-ink2); }
+.mcv-sheet .mcv-env > b { margin-top: 6px; font-size: 19px; letter-spacing: -0.015em; line-height: 1.3; white-space: normal; }
+.mcv-sheet .mcv-env-p { margin-top: -4px; }
+.mcv-sheet .mcv-html { padding: 20px 26px 28px; }
+.mcv .is-bare .mcv-det .mcv-stage.mcv-pv.is-in { padding: 14px 18px 0; border-radius: 20px; background: linear-gradient(180deg, #eef4f0, #e8f0eb); box-shadow: var(--c-well, inset 0 1px 3px rgba(7, 37, 25, 0.08)); }
+.mcv-env-r > em small { margin-right: 5px; font-size: 11px; color: var(--g-mute); }
