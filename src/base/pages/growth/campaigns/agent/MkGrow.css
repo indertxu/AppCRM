@@ -1967,3 +1967,15 @@
 .mcv-stepb.is-who .mcv-wl b { flex: 0 1 auto; }
 .mcv-stepb.is-who .mcv-wl em { flex: none; }
 .mcv-stepb.is-who .mcv-wl small { min-width: 64px; text-align: right; }
+/* the step's head, compact (2026-12-09): the icon, the question, the progress — one line */
+.mcv-mh { align-items: center; gap: 14px; margin-bottom: 18px; padding-bottom: 18px; }
+.mcv-mico { width: 44px; height: 44px; border-radius: 15px; }
+.mcv-mico svg { width: 20px; height: 20px; }
+.mcv-mh > .mcv-q { flex: 1; min-width: 0; margin: 0; font-size: 24px; line-height: 1.2; }
+.mcv-prog { padding-top: 0; }
+.mcv-main { padding-top: 22px; }
+/* changing the lists: no reload — the people stay (dimmed a moment) until the new ones arrive; the bars slide */
+.mcv-sc.is-ppl .mcv-ppl > div { animation: none; }
+.mcv-sc.is-ppl .mcv-ppl { transition: opacity 0.25s; }
+.mcv-sc.is-ppl .mcv-ppl.is-busy { opacity: 0.55; }
+.mcv-bars s { transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }

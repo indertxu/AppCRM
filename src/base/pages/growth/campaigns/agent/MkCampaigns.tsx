@@ -446,6 +446,9 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [all, setAll] = useState<ListPerson[]>([]);
   const [allMore, setAllMore] = useState(false);
   const [allBusy, setAllBusy] = useState(false);
+  const [allReset, setAllReset] = useState(false);
+  /** the lists the numbers on screen are for: a late answer for other lists is dropped */
+  const whoKey = useRef("");
   const [cnt, setCnt] = useState<ListCounts | null>(null);
   /** the people's countries → the languages the campaign needs (SQL 200) */
   const [ctry, setCtry] = useState<{ country: string; n: number }[]>([]);
@@ -465,23 +468,25 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   // who it reaches: the chosen lists + the lists of the chosen searches (those that have one yet)
   const ids = useMemo(() => [...new Set([...m.lists, ...plans.filter((p) => m.plans.includes(p.id) && p.list_id).map((p) => p.list_id!)])], [m.lists, m.plans, plans]);
   useEffect(() => {
-    setReach(null); setPeople([]); setWho(0);
-    if (!ids.length) { setReach(0); return; }
-    void listsReach(ids).then(setReach); void listsSample(ids, 10).then(setPeople);
+    const key = ids.join(",");
+    whoKey.current = key; setWho(0);
+    if (!ids.length) { setReach(0); setPeople([]); return; }
+    void listsReach(ids).then((r) => { if (whoKey.current === key) setReach(r); });
+    void listsSample(ids, 10).then((r) => { if (whoKey.current === key) setPeople(r); });
   }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const allReq = useRef(0);
   const loadAll = async (reset: boolean) => {
     const n = ++allReq.current;
-    setAllBusy(true);
+    setAllBusy(true); setAllReset(reset);
     const r = await listsPeople(ids, pq, reset ? 0 : all.length);
     if (n !== allReq.current) return;
     setAllBusy(false);
     if (r == null) { setAll(reset ? people.map((p) => ({ ...p, in_lists: 1 })) : all); setAllMore(false); return; }   // before SQL 198: the sample
     setAll((cur) => (reset ? r : [...cur, ...r])); setAllMore(r.length >= 60);
   };
-  useEffect(() => { const t = window.setTimeout(() => { setAll([]); void loadAll(true); }, pq ? 250 : 0); return () => window.clearTimeout(t); }, [ids.join(","), pq]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setCnt(null); if (ids.length) void listsCounts(ids).then(setCnt); }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setCtry([]); if (ids.length) void listsCountries(ids).then(setCtry); }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t = window.setTimeout(() => { if (!ids.length) setAll([]); void loadAll(true); }, pq ? 250 : 0); return () => window.clearTimeout(t); }, [ids.join(","), pq]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const key = ids.join(","); if (!ids.length) { setCnt(null); return; } void listsCounts(ids).then((r) => { if (whoKey.current === key) setCnt(r); }); }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const key = ids.join(","); if (!ids.length) { setCtry([]); return; } void listsCountries(ids).then((r) => { if (whoKey.current === key) setCtry(r); }); }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoL = d.maya.auto_lang !== false;
   /** people per language (unknown country → the campaign's language), most first */
   const langN = useMemo(() => { const mp = new Map<string, number>(); for (const c of ctry) { const L = langOf(c.country) || d.lang; mp.set(L, (mp.get(L) ?? 0) + c.n); } return [...mp].sort((a, b) => b[1] - a[1]); }, [ctry, d.lang]);
@@ -869,11 +874,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
           <main className="mcv-main" key={step} style={stag(1)}>
             <header className="mcv-mh">
               <i className="mcv-mico">{[GOAL_ICO[m.goals[0]] ?? I.cal, I.people, I.clock, I.mail][cur]}</i>
-              <span>
-                <span className="mcv-eye">{`Step ${cur + 1} of 4`}</span>
-                <h1 className="mcv-q">{STEPS[cur].q}</h1>
-                <p className="mcv-qs">{STEPS[cur].qs}</p>
-              </span>
+              <h1 className="mcv-q">{STEPS[cur].q}</h1>
               <span className="mcv-prog" aria-hidden="true">{STEPS.map((x, k) => <s key={x.k} className={k === cur ? "is-on" : x.done ? "is-done" : ""} />)}</span>
             </header>
             {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
@@ -970,7 +971,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 {ids.length > 0 && <label className="mcv-lq">{I.search}<input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Search" aria-label="Search people" /></label>}
               </div>
               {all.length ? (
-                <div className="mcv-ppl" onScroll={(e) => { const el = e.currentTarget; if (allMore && !allBusy && el.scrollTop + el.clientHeight > el.scrollHeight - 240) void loadAll(false); }}>
+                <div className={`mcv-ppl ${allBusy && allReset ? "is-busy" : ""}`} onScroll={(e) => { const el = e.currentTarget; if (allMore && !allBusy && el.scrollTop + el.clientHeight > el.scrollHeight - 240) void loadAll(false); }}>
                   {all.map((p, k) => (
                     <div key={p.contact_id ?? k}>
                       <i>{(p.first_name || p.email || "?").slice(0, 1).toUpperCase()}</i>
@@ -978,7 +979,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                       {p.in_lists > 1 && <u title="In more than one of these lists — it goes once">{`${p.in_lists} lists`}</u>}
                     </div>
                   ))}
-                  {allBusy && <p className="mcv-more"><span className="mg-spin is-sm" /></p>}
+                  {allBusy && !allReset && <p className="mcv-more"><span className="mg-spin is-sm" /></p>}
                 </div>
               ) : allBusy ? (
                 <div className="mcv-none"><span className="mg-spin" /></div>
