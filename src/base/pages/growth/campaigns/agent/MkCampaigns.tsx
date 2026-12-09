@@ -601,7 +601,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       if (why) { setErr(why); return; }
       const has1 = !!seq.steps[0]?.variants.some(varOk);
       const first = recNext(campSchedule(m, madridToday()) as SeriesSchedule, Date.now());
-      if (!window.confirm(`Launch “${d.name}”?\n\n${has1 ? `${AGENT.name} writes` : `${AGENT.name} writes e-mail 1 now and`} each next e-mail when its time comes, with the AI — you see them all in The e-mails, to read, change or ask for changes.\n\nFirst send ${first ? fmtSend(first) : "soon"}: e-mail 1 to everyone the mailboxes can take (${fmtN(Math.max(1, senders.length) * (m.sender_cap ?? 40))} a day), then every day at ${hourText(m.hour)} the follow-ups and the new people${m.again ? `; a new e-mail for everyone ${againText(m)}` : ""}.`)) return;
+      if (!window.confirm(`Launch “${d.name}”?\n\n${has1 ? `${AGENT.name} writes` : `${AGENT.name} writes e-mail 1 now and`} each “everyone again” e-mail when its time comes, with the AI — you see them all in The e-mails, to read, change or ask for changes.\n\nFirst send ${first ? fmtSend(first) : "soon"}: e-mail 1 to everyone the mailboxes can take (${fmtN(Math.max(1, senders.length) * (m.sender_cap ?? 40))} a day), then every day at ${hourText(m.hour)} the new people${m.again ? `; a new e-mail for everyone ${againText(m)}` : ""}.`)) return;
       x = { ...x, maya: { ...x.maya, seq: { ...x.maya.seq, auto: true } } };
       if (!has1) {
         setBusy("write");
@@ -701,7 +701,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     { k: "who", n: 2, label: "Who", sub: nWho ? `${reach == null ? "…" : fmtN(reach)} people` : "Lists and searches", done: nWho > 0,
       q: "Who do we write to?", qs: "Pick one or more lists, or one of Maya's searches. Whoever is in two gets it once." },
     { k: "when", n: 3, label: "When it goes", sub: `Every day · ${hourText(m.hour)}`, done: nWho > 0 || isOn,
-      q: "When does it go?", qs: `Every day at this hour: e-mail 1 to whoever is new, and each follow-up when its time comes.` },
+      q: "When does it go?", qs: "Every day at this hour: the e-mail to whoever is new." },
     { k: "how", n: 4, label: "How it goes out", sub: senders.length ? (senders.length > 1 ? `${senders.length} mailboxes` : boxOf(senders[0]).email) : "Mailbox, language, signature", done: senders.length > 0,
       q: "How does it go out?", qs: "The mailboxes it goes from, the language and how you sign." },
   ];
@@ -748,9 +748,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     <div className="mcv-sendx is-one"><div className="mcv-sets">
                 <SetRow ico={I.clock} label="Hour" hint="Every day at this hour · Madrid time">
                   <span className="mcv-ctl-s"><Select value={String(m.hour)} onChange={(v) => setM({ hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} aria-label="Hour" /></span>
-                </SetRow>
-                <SetRow ico={I.mail} label="E-mails per person" hint={`${AGENT.name} writes each follow-up when its time comes`}>
-                  <span className="mcv-ctl-s"><Select value={String(seq.max)} onChange={(v) => setSeq((y) => ({ ...y, max: Number(v) }))} options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: n === 1 ? "Only 1" : `Up to ${n}` }))} aria-label="E-mails per person" /></span>
                 </SetRow>
                 <SetRow ico={I.ab} label="Try two versions" hint={seq.ab ? "The one with more replies stays, a new one tries to beat it" : "Off — one version of each e-mail"}>
                   <button type="button" role="switch" aria-checked={seq.ab} className="mcv-sw" onClick={() => setSeq((y) => ({ ...y, ab: !y.ab }))} aria-label="Try two versions">{sw(seq.ab)}</button>

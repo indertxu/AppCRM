@@ -249,7 +249,7 @@ export const againText = (m: CampMaya) => { const u = againUnit(m); return !m.ag
 /** the signature that goes under the e-mail: HTML when chosen, else the text */
 export const sigOf = (m: CampMaya) => (m.sig_mode === "html" && m.sig_html?.trim() ? { html: m.sig_html } : { text: m.signature });
 export const SEQ_WAITS = [2, 3, 4, 5, 7, 10, 14];
-export const blankSeq = (): CampSeq => ({ steps: [{ id: "s1", wait_days: 0, variants: [] }], auto: true, ab: false, max: 4 });
+export const blankSeq = (): CampSeq => ({ steps: [{ id: "s1", wait_days: 0, variants: [] }], auto: true, ab: false, max: 1 });
 /** how each e-mail / version did (SQL 196 mk_seq_stats) */
 export interface SeqStat { step: number; variant: string; sent: number; opened: number; clicked: number; replied: number; first_at: string | null; waiting: number }
 export const seqStats = async (id: string): Promise<SeqStat[]> => { const { data, error } = await supabase.rpc("mk_seq_stats", { p_series: id }); return error ? [] : ((data ?? []) as SeqStat[]); };
@@ -278,6 +278,8 @@ export const mayaOf = (x: any, signature = "", listId: string | null = null): Ca
   if (!m.seq.steps.length) m.seq.steps = [{ id: "s1", wait_days: 0, variants: [] }];
   // every day (2026-12-09): e-mail 1 to whoever is new and the follow-ups as they fall due — no days to choose
   m.rhythm = "daily";
+  // warm campaigns (2026-12-10): one e-mail, no follow-ups — then "everyone again" rounds to whoever didn't reply
+  m.seq = { ...m.seq, max: 1, steps: m.seq.steps.slice(0, 1) };
   return m;
 };
 /** the link of the button: the first goal that has one */

@@ -1210,7 +1210,7 @@ const mkTrKey = (m: any): string => {
 };
 
 async function seqDue(s: any, stats: any) {
-  const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? seq.steps : [];
+  const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = (Array.isArray(seq.steps) ? seq.steps : []).slice(0, 1);   // warm campaigns (2026-12-10): only e-mail 1, no follow-ups — then the rounds
   const lists: string[] = Array.isArray(m.list_ids) && m.list_ids.length ? m.list_ids : s.list_id ? [s.list_id] : [];
   const at = Date.parse(s.next_at) || Date.now();
   if (!lists.length) { await admin.from("mk_recurring").update({ last_error: "Nobody to send to: choose who gets it." }).eq("id", s.id); await recAdvance(s, at, null); return; }
@@ -1328,7 +1328,6 @@ async function seqDue(s: any, stats: any) {
       await launchL(who, v, { step: k, variant: String(v.id ?? "A"), name: `${s.name} · ${k}${vars.length > 1 ? String(v.id ?? "") : ""} · ${recFmt(at)}`, tags: ["maya", "sequence"] });
     }
     // the last written e-mail went out and there is room for one more: Maya writes the next follow-up
-    if (k === steps.length && seq.auto && steps.length < Math.min(6, Number(seq.max) || 4)) aiNeed = true;
     if (vars.length > 1 && seq.auto) aiNeed = true;   // an A/B round to judge
   }
   await recAdvance(s, at, last);

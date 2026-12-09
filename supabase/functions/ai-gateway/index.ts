@@ -1195,7 +1195,7 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
     }
   }
   // 2 · the next follow-up
-  const lastI = steps.length - 1, max = Math.min(6, Math.max(1, Number(seq.max) || 4));
+  const lastI = steps.length - 1, max = 1;   // warm campaigns (2026-12-10): no follow-ups — one e-mail, then "everyone again" rounds
   const lastLive = (steps[lastI]?.variants ?? []).filter((v: any) => !v.retired && v.html);
   const lastSent = lastLive.reduce((n: number, v: any) => n + stat(lastI + 1, String(v.id)).sent, 0);
   if (steps.length < max && lastLive.length && lastSent > 0) {
