@@ -1213,9 +1213,10 @@ async function seqDue(s: any, stats: any) {
   }
   const capEach = Math.max(1, Math.min(2000, Number(m.sender_cap) || 40));
   const used: Record<string, number> = {};
-  if (pickd && idsOf(senders).length) { const { data: u } = await admin.rpc("mk_sender_today", { p_ids: idsOf(senders) }); for (const r of (u ?? []) as any[]) used[r.account] = Number(r.n) || 0; }
-  const room: Record<string, number> = Object.fromEntries(senders.map((v) => [v, pickd ? Math.max(0, capEach - (used[v] ?? 0)) : Number.MAX_SAFE_INTEGER]));
-  if (pickd) left = Math.min(left, senders.reduce((t, v) => t + room[v], 0));
+  // everyone it can (2026-12-09): the only limit is each mailbox's own a day (one mailbox too)
+  if (idsOf(senders).length) { const { data: u } = await admin.rpc("mk_sender_today", { p_ids: idsOf(senders) }); for (const r of (u ?? []) as any[]) used[r.account] = Number(r.n) || 0; }
+  const room: Record<string, number> = Object.fromEntries(senders.map((v) => [v, Math.max(0, capEach - (used[v] ?? 0))]));
+  left = Math.min(left, senders.reduce((t, v) => t + room[v], 0));
   if (!senders.length || left <= 0) {
     await recAdvance(s, at, null);
     await admin.from("mk_recurring").update({ last_error: !senders.length ? "None of the campaign's mailboxes can send: connect them again (Settings › Integrations)." : "Every mailbox reached its limit for today — it goes on tomorrow." }).eq("id", s.id);

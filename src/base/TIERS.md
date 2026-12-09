@@ -231,6 +231,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns › Sending: no "At most a day" — everyone it can, within each mailbox's limit (Base chat)
+- `MkCampaigns.tsx`: the "At most a day" row removed; "Each mailbox, at most a day" shows with one mailbox too; new and saved campaigns get max_per_send 2000. `marketing-hub` seqDue: each mailbox's limit (sender_cap, default 40, counted across campaigns) applies always, also to a single mailbox — the only cap. Deploy marketing-hub. i18n 3 strings.
+
 ### 2026-12-09 — Maya › Campaigns › Sending: one standard for every control (Base chat)
 - `MkGrow.css` (scoped `.mcv .mcv-sendx`): every select, number, segment and text area is the same well (40px, 12px corners, the same grey and inset, the same type), in one right-hand column of the same width (340px, 290 under 1500px) so edges line up row by row; segments = the well with a dark pill; numbers 72px centred; switches at the right end; the buttons beside a row's name 40px. App only.
 

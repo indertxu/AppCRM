@@ -128,7 +128,7 @@ export default function MkCampaigns({ w }: { w: GrowWorld }) {
     const m = blankMaya(w.me.company);
     const { data, error } = await supabase.from("mk_recurring").insert({
       kind: "maya", name: "New campaign", status: "draft", ai: false, emails: [], after_last: "repeat", folder: AGENT.name, lang: "es",
-      maya: m, avoid_days: 2, max_per_send: 50, series_avoid_days: 90, schedule: campSchedule(m, madridToday()),
+      maya: m, avoid_days: 2, max_per_send: 2000, series_avoid_days: 90, schedule: campSchedule(m, madridToday()),
     }).select("id").single();
     if (error) { w.toast(error.message); return; }
     await load(); setPid((data as any).id);
@@ -581,7 +581,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     const { error } = await supabase.from("mk_recurring").update({
       name: x.name.trim() || "Campaign", list_id: listIds[0] ?? null, maya: { ...rest, seq: { ...mm.seq, steps, rounds: rs }, list_ids: listIds }, lang: x.lang,
       sender_account: (mm.senders ? mm.senders.find(Boolean) ?? null : x.sender_account) || null, from_address: x.from_address?.trim() || null, reply_to: x.reply_to?.trim() || null,
-      max_per_send: Math.max(1, Math.min(2000, Math.round(x.max_per_send || 50))), avoid_days: Math.max(0, Math.round(x.avoid_days ?? 2)),
+      max_per_send: 2000, avoid_days: Math.max(0, Math.round(x.avoid_days ?? 2)),
       // e-mail 1 goes once per person: "everyone again" is a new e-mail per round now (seq.rounds), not e-mail 1 again
       series_avoid_days: 36500, schedule: sched, ...(aiDue ? { ai_due: aiDue } : {}),
       emails: first ? [{ subject: first.mail.subject, preheader: first.mail.preheader || null, body_html: first.html }] : [],
@@ -603,7 +603,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       const why = notReady(probe, w);
       if (why) { setErr(why); setBusy(null); return; }
       const first = recNext(campSchedule(m, madridToday()) as SeriesSchedule, Date.now());
-      if (!window.confirm(`Launch “${d.name}”?\n\nFirst send ${first ? fmtSend(first) : "soon"}: e-mail 1 to up to ${fmtN(d.max_per_send)} people, then ${rhythmText(m).toLowerCase()} at ${hourText(m.hour)} the follow-ups and the new people${m.again ? `; a new e-mail for everyone ${againText(m)}` : ""}.`)) { setBusy(null); return; }
+      if (!window.confirm(`Launch “${d.name}”?\n\nFirst send ${first ? fmtSend(first) : "soon"}: e-mail 1 to everyone the mailboxes can take (${fmtN(Math.max(1, senders.length) * (m.sender_cap ?? 40))} a day), then ${rhythmText(m).toLowerCase()} at ${hourText(m.hour)} the follow-ups and the new people${m.again ? `; a new e-mail for everyone ${againText(m)}` : ""}.`)) { setBusy(null); return; }
     }
     const ok = await onToggle({ ...d, maya: { ...m, list_ids: ids } } as Camp);
     if (ok) setD((x) => ({ ...x, status: on ? "active" : "paused", maya: { ...x.maya, again_from: x.maya.again_from || madridToday() } }));
@@ -970,9 +970,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 <SetRow ico={I.clock} label="Hour" hint="Every day at this hour · Madrid time">
                   <span className="mcv-ctl-s"><Select value={String(m.hour)} onChange={(v) => setM({ hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} aria-label="Hour" /></span>
                 </SetRow>
-                <SetRow ico={I.gauge} label="At most a day" hint="Start low — a new mailbox ~50">
-                  <span className="mcv-ctl-n"><NumInput type="number" min={1} max={2000} value={d.max_per_send || ""} onChange={(e) => setD((x) => ({ ...x, max_per_send: Math.max(0, Math.min(2000, Math.round(Number(e.target.value) || 0))) }))} onBlur={() => setD((x) => ({ ...x, max_per_send: Math.max(1, x.max_per_send || 50) }))} aria-label="At most a day" /><em>people</em></span>
-                </SetRow>
                 <SetRow ico={I.loop} label="Everyone again" hint={m.again ? "A new e-mail for those who got it and didn't reply" : "Off — each person goes through the e-mails once"}>
                   <button type="button" role="switch" aria-checked={m.again > 0} className="mcv-sw" onClick={() => setM({ again: m.again ? 0 : 3, again_unit: m.again_unit ?? "months" })} aria-label="Everyone again">{sw(m.again > 0)}</button>
                 </SetRow>
@@ -1014,7 +1011,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               <div className="mcv-ph"><i>{I.mail}</i><span><b>How it goes out</b><em>The mailbox, the language and how you sign</em></span></div>
               <div className="mcv-sets is-fill">
                 <SetRow ico={I.mail} label="Mailboxes" col
-                  hint={senders.length > 1 ? `${senders.length} take turns · at most ${m.sender_cap ?? 40} a day each` : senders.length ? "Replies come back to it — add more so none gets burned" : "Choose or add the mailboxes it goes out from"}
+                  hint={senders.length > 1 ? `${senders.length} take turns · at most ${m.sender_cap ?? 40} a day each` : senders.length ? "Replies come back to it — add more to send more without burning any" : "Choose or add the mailboxes it goes out from"}
                   aside={<button type="button" className="mcv-sigb" onClick={() => setNewBox((v) => !v)}>{newBox ? I.x : I.plus}<span>{newBox ? "Cancel" : "New mailbox"}</span></button>}>
                   <div className="mcv-boxes">
                     {newBox && <NewBox onAdded={(a) => { setExtra((xs) => [...xs, a]); setM({ senders: [...senders, a.id] }); setNewBox(false); w.toast(`${a.email} is ready to send`); }} />}
@@ -1034,10 +1031,10 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                     )}
                   </div>
                 </SetRow>
-                {senders.length > 1 && (
-                  <SetRow sub label="Each mailbox, at most a day" hint="Low and steady keeps them healthy · ~30–50 for a new one">
+                {senders.length > 0 && (
+                  <SetRow sub label="Each mailbox, at most a day" hint="It sends to everyone it can, up to this">
                     <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={2000} value={m.sender_cap ?? 40} onChange={(e) => setM({ sender_cap: Math.max(1, Math.min(2000, Math.round(Number(e.target.value) || 1))) })} aria-label="Each mailbox, at most a day" /></span>
-                    <em className="mcv-ctl-t">{`= ${fmtN(senders.length * (m.sender_cap ?? 40))} a day`}</em>
+                    <em className="mcv-ctl-t">{senders.length > 1 ? `= ${fmtN(senders.length * (m.sender_cap ?? 40))} a day` : "a day"}</em>
                   </SetRow>
                 )}
                 <SetRow ico={I.globe} label="Language" hint="Of the e-mails">
