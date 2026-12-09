@@ -230,6 +230,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns: Sending is step 2 (before The e-mails), as two cards of plain settings rows (Base chat)
+- `MkCampaigns.tsx`: steps are Goal & who → Sending → The e-mails. Sending = "When it goes" (Days · Which days · Hour · At most a day · Everyone again → Every N weeks/months · Maya writes it N days before · Wait for my OK · a lime "Next round / Maya writes it" line that opens that round's e-mail) and "How it goes out" (From · Language · Signature, growing), each row an icon, a name with one line, and its control on the right (`SetRow`); the launch bar under both. The rounds list and the tiles are gone.
+- `MkGrow.css`: `.is-send2`, `.mcv-sendx`, `.mcv-sets`, `.mcv-set` (is-sub, is-col), `.mcv-ctl-*`, `.mcv-nextr`. i18n 18 strings. App only.
+
 ### 2026-12-09 — Maya › Campaigns › Who gets it: no "Where they come from" (the dropdown already shows it), no repeated count (Base chat)
 - `MkCampaigns.tsx`: the rows of chosen lists / searches under "Start with" removed (the chips in the dropdown are the same); the list's title is just "Everyone who gets it" (the number is in the card's header). `MkGrow.css`: `.mcv-srcs` removed. App only.
 

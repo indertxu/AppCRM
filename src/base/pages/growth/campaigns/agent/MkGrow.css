@@ -1472,3 +1472,48 @@
 .mcv-dedup em { font-style: normal; color: #4b6000; }
 .mcv-ppl > div > u { flex: none; height: 22px; padding: 0 9px; border-radius: 999px; background: #f3fcd6; box-shadow: inset 0 0 0 1px rgba(150, 195, 10, 0.45); color: #3f5c08; font-size: 11px; font-weight: 700; line-height: 22px; text-decoration: none; }
 .mcv-more { display: flex; justify-content: center; margin: 0; padding: 10px 0; }
+/* 2 · Sending, simpler (2026-12-09): two cards of settings rows — When it goes · How it goes out — and the launch bar */
+.mg.gp.is-steps > .gp-card.is-send2 > .mcv-sendx { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto; gap: 16px; }
+.is-send2 .mcv-launch { grid-column: 1 / -1; min-height: 64px; box-sizing: border-box; }
+.is-send2 .mcv-pane { overflow-y: auto; scrollbar-width: none; }
+.is-send2 .mcv-pane::-webkit-scrollbar { display: none; }
+.mcv-sets { display: flex; flex-direction: column; min-height: 0; border-radius: 22px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 40, 25, 0.05), 0 8px 18px -14px rgba(7, 37, 25, 0.45); }
+.mcv-sets.is-fill { flex: 1 0 auto; }
+.mcv-set { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; column-gap: 14px; min-height: 72px; padding: 10px 16px; border-bottom: 1px solid rgba(10, 111, 77, 0.08); box-sizing: border-box; }
+.mcv-set:last-child { border-bottom: 0; }
+.mcv-set > i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #f1f6f3; color: #0a6f4d; }
+.mcv-set > i svg { width: 17px; height: 17px; }
+.mcv-set > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mcv-set > span b { font-size: 14px; font-weight: 650; color: var(--g-ink); }
+.mcv-set > span em { font-style: normal; font-size: 12px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-set-c { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.mcv-set.is-sub { min-height: 58px; padding-top: 6px; padding-bottom: 6px; background: linear-gradient(90deg, rgba(212, 245, 60, 0.1), rgba(212, 245, 60, 0) 60%); }
+.mcv-set.is-sub > i { width: 40px; height: 100%; min-height: 30px; border-radius: 0; background: none; position: relative; }
+.mcv-set.is-sub > i::before { content: ""; position: absolute; left: 19px; top: -10px; bottom: -10px; width: 2px; border-radius: 2px; background: #cfe67a; }
+.mcv-set.is-sub > span b { font-size: 13px; font-weight: 600; }
+.mcv-set.is-col { grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); row-gap: 10px; align-items: start; flex: 1 1 auto; }
+.mcv-set.is-col > i { grid-row: 1; }
+.mcv-set.is-col > span { align-self: center; }
+.mcv-set.is-col > .mcv-set-c { grid-column: 1 / -1; align-items: stretch; height: 100%; }
+.mcv-set.is-col .mcv-sig { flex: 1 1 auto; min-height: 90px; height: 100%; }
+.mcv-seg { flex: 0 1 340px; min-width: 0; }
+.mcv-seg.is-sm { flex-basis: 200px; }
+.mcv-seg button { height: 34px; }
+.mcv-ctl-s { width: 170px; flex: none; }
+.mcv-ctl-w { width: min(320px, 100%); flex: 0 1 auto; }
+.mcv-ctl-n { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.mcv-ctl-n input { width: 96px; height: 42px; padding: 0 12px; border: 0; border-radius: 14px; background: #f3f6f4; box-shadow: var(--c-well, inset 0 0 0 1px var(--g-ln)); font: 700 17px "Inter", system-ui, sans-serif; text-align: center; color: var(--g-ink); outline: none; box-sizing: border-box; }
+.mcv-ctl-n.is-sm input { width: 70px; height: 38px; font-size: 15px; }
+.mcv-ctl-n input:focus { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
+.mcv-ctl-n em { font-style: normal; font-size: 12.5px; color: var(--g-mute); }
+.mcv-nextr { display: flex; align-items: center; gap: 16px; margin: 6px 10px 10px; padding: 10px 14px 10px 10px; border: 0; border-radius: 18px; background: linear-gradient(150deg, #f6ffd4, #eefcc0); box-shadow: inset 0 0 0 1px rgba(150, 195, 10, 0.4); text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; transition: box-shadow 0.2s; }
+.mcv-nextr:hover { box-shadow: inset 0 0 0 1.5px rgba(120, 165, 0, 0.7); }
+.mcv-nextr > i { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--c-ink, #0a1712); color: var(--c-lime, #d4f53c); }
+.mcv-nextr > i svg { width: 15px; height: 15px; }
+.mcv-nextr > span { display: flex; flex-direction: column; gap: 1px; }
+.mcv-nextr em { font-style: normal; font-size: 11.5px; color: #4b6000; }
+.mcv-nextr b { font-size: 14px; font-weight: 700; }
+.mcv-nextr > s { margin-left: auto; display: grid; place-items: center; color: #4b6000; text-decoration: none; }
+.mcv-nextr > s svg { width: 15px; height: 15px; }
+.is-send2 .gp-days button { width: 36px; height: 34px; }
+@media (max-width: 1250px) { .mg.gp.is-steps > .gp-card.is-send2 > .mcv-sendx { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow-y: auto; } }
