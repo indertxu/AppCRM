@@ -1651,3 +1651,36 @@
 .mcv .mcv-sendx .mcv-newbox-h > .mcv-x { margin-left: auto; }
 .mcv .mcv-sendx .mcv-newbox-g input { height: 40px; border-radius: 12px; }
 .mcv .mcv-sendx .mcv-newbox .gp-seg.is-hosts { width: 100%; }
+/* The e-mails (2026-12-09): not a step any more — you launch with 1 and 2, Maya writes each e-mail when its time comes.
+   Left, the list (written, coming, the rounds); right, the one you picked: read it with real people, Edit, Ask Maya */
+.mg.gp.is-steps > .gp-card.is-mails > .mcv-work.is-list { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); min-height: 0 !important; }
+.mcv-mlist { overflow-y: auto; scrollbar-width: none; }
+.mcv-mlist::-webkit-scrollbar { display: none; }
+.mcv-ml { display: flex; flex-direction: column; gap: 8px; padding: 4px; margin: -4px; }
+.mcv-mi { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 14px 8px 10px; border: 0; border-radius: 18px; background: #fff; box-shadow: var(--c-raise, inset 0 0 0 1px var(--g-ln)); text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
+.mcv-mi:hover:not(.is-on) { box-shadow: inset 0 0 0 1px rgba(18, 163, 116, 0.4), 0 6px 14px -12px rgba(7, 37, 25, 0.45); }
+.mcv-mi > i { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: #dff3e8; color: #0a6f4d; font-style: normal; font-size: 12px; font-weight: 700; }
+.mcv-mi > i svg { width: 14px; height: 14px; }
+.mcv-mi > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mcv-mi b { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-mi em { font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-mi.is-todo { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(10, 111, 77, 0.14); }
+.mcv-mi.is-todo > i { background: #eef3f0; color: var(--g-mute); }
+.mcv-mi.is-todo b { color: var(--g-ink2); font-weight: 500; }
+.mcv-mi.is-wait em { color: #a8710a; }
+.mcv-mi.is-on { background: radial-gradient(120% 140% at 100% 0%, #1b3a2e 0%, #0e211a 50%, #07120e 100%); color: #fff; box-shadow: 0 14px 24px -16px rgba(4, 32, 22, 0.85); }
+.mcv-mi.is-on b { color: #fff; }
+.mcv-mi.is-on em { color: rgba(255, 255, 255, 0.62); }
+.mcv-mi.is-on.is-wait em { color: var(--c-lime, #d4f53c); }
+.mcv-mi.is-on > i { background: linear-gradient(150deg, #efffa6, var(--c-lime, #d4f53c) 55%, var(--c-lime2, #b9e02a)); color: #0a1712; }
+.mcv-ml-sep { display: flex; align-items: center; gap: 8px; margin: 8px 4px 0; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--g-mute); }
+.mcv-ml-sep svg { width: 14px; height: 14px; }
+.mcv-det { min-height: 0; overflow: hidden; }
+.mcv-tb { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 0; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); font: 600 13px/1 inherit; color: var(--g-ink); cursor: pointer; transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.mcv-tb svg { width: 15px; height: 15px; }
+.mcv-tb:hover:not(:disabled), .mcv-tb.is-on { background: var(--g-dk); color: var(--g-lm); box-shadow: none; }
+.mcv-tb.is-lime { background: linear-gradient(150deg, #efffa6, var(--c-lime, #d4f53c) 55%, var(--c-lime2, #b9e02a)); color: #0a1712; box-shadow: 0 8px 16px -12px rgba(80, 110, 0, 0.8); }
+.mcv-tb.is-lime:hover:not(:disabled), .mcv-tb.is-lime.is-on { background: var(--g-dk); color: var(--g-lm); }
+.mcv-tb:disabled { opacity: 0.5; cursor: default; }
+.mcv .is-bare .mcv-det .mcv-pv.is-in { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
+@media (max-width: 1250px) { .mg.gp.is-steps > .gp-card.is-mails > .mcv-work.is-list { grid-template-columns: minmax(0, 1fr); } }
