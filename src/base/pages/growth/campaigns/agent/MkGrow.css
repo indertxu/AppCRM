@@ -1587,3 +1587,42 @@
 
 /* no launch bar under Sending (2026-12-09): On / Off up top launches it; the two cards take the whole height */
 .mg.gp.is-steps > .gp-card.is-send2 > .mcv-sendx { grid-template-rows: minmax(0, 1fr); }
+/* =====================================================================
+   Sending, one standard (2026-12-09): every control is the same well — 40px high, 12px corners, the same grey,
+   the same type — in one column of the same width on the right, so the left and right edges line up row by row.
+   Segments: the well with a dark pill; numbers: 72px; switches at the right end.
+   ===================================================================== */
+.mcv .mcv-sendx { --ctl-h: 40px; --ctl-r: 12px; --ctl-bg: #f3f6f4; --ctl-w: 340px; }
+.mcv .mcv-sendx .mcv-set { grid-template-columns: 40px minmax(0, 1fr) var(--ctl-w); min-height: 68px; }
+.mcv .mcv-sendx .mcv-set.is-sub { min-height: 60px; }
+.mcv .mcv-sendx .mcv-set.is-col { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.mcv .mcv-sendx .mcv-set-c { justify-content: flex-start; gap: 8px; width: 100%; }
+.mcv .mcv-sendx .mcv-set-c:has(> .mcv-sw) { justify-content: flex-end; }
+.mcv .mcv-sendx .mcv-set-c > * { min-width: 0; }
+/* the select */
+.mcv .mcv-sendx .mcv-ctl-s, .mcv .mcv-sendx .mcv-ctl-w { width: 100%; flex: 1 1 auto; }
+.mcv .mcv-sendx .sel-trigger { height: var(--ctl-h); min-height: var(--ctl-h); padding: 0 12px 0 14px; border: 0; border-radius: var(--ctl-r); background: var(--ctl-bg); box-shadow: var(--c-well); font: 600 13.5px "Inter", system-ui, sans-serif; color: var(--g-ink); }
+.mcv .mcv-sendx .sel-trigger:hover { box-shadow: var(--c-well), inset 0 0 0 1.5px rgba(18, 163, 116, 0.3); }
+.mcv .mcv-sendx .sel-trigger.is-open { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
+.mcv .mcv-sendx .sel-trigger.is-empty { color: var(--g-mute); font-weight: 500; }
+/* the numbers */
+.mcv .mcv-sendx .mcv-ctl-n { flex: none; gap: 8px; }
+.mcv .mcv-sendx .mcv-ctl-n input, .mcv .mcv-sendx .mcv-ctl-n.is-sm input { width: 72px; height: var(--ctl-h); padding: 0 8px; border-radius: var(--ctl-r); background: var(--ctl-bg); box-shadow: var(--c-well); font: 650 14px "Inter", system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
+.mcv .mcv-sendx .mcv-ctl-n em, .mcv .mcv-sendx .mcv-ctl-t { font-style: normal; font-size: 12.5px; font-weight: 500; color: var(--g-mute); white-space: nowrap; }
+/* the segments */
+.mcv .mcv-sendx .gp-seg { flex: 1 1 auto; min-width: 0; height: var(--ctl-h); padding: 4px; gap: 2px; border-radius: var(--ctl-r); background: var(--ctl-bg); box-shadow: var(--c-well); box-sizing: border-box; }
+.mcv .mcv-sendx .gp-seg button { flex: 1 1 0; height: 32px; padding: 0 8px; border-radius: 9px; font: 600 12.5px "Inter", system-ui, sans-serif; color: var(--g-ink2); }
+.mcv .mcv-sendx .gp-seg button:hover:not(.is-on) { background: rgba(255, 255, 255, 0.7); }
+.mcv .mcv-sendx .gp-seg button.is-on { background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 55%, #07120e 100%); color: #fff; box-shadow: 0 6px 12px -6px rgba(3, 20, 13, 0.7); }
+.mcv .mcv-sendx .mcv-set-a .gp-seg { width: 168px; flex: none; }
+/* buttons next to a row's name: the same height */
+.mcv .mcv-sendx .mcv-sigb { height: var(--ctl-h); border-radius: var(--ctl-r); padding: 0 14px 0 12px; }
+/* the mailboxes: the same rows as everything else */
+.mcv .mcv-sendx .mcv-box { min-height: 52px; border-radius: 14px; }
+.mcv .mcv-sendx .mcv-ctl-w.is-add { width: 100%; }
+/* text areas: the same well */
+.mcv .mcv-sendx .mcv-sig { border-radius: 14px; background: var(--ctl-bg); box-shadow: var(--c-well); padding: 12px 14px; font-size: 13.5px; }
+.mcv .mcv-sendx .mcv-sig:focus { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
+.mcv .mcv-sendx .mcv-nextr { margin: 8px 12px 12px; border-radius: 16px; }
+@media (max-width: 1500px) { .mcv .mcv-sendx { --ctl-w: 290px; } }
+.mcv .mcv-sendx .mcv-ctl-n input { text-align: center !important; padding: 0 !important; }

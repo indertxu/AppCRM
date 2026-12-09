@@ -231,6 +231,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns › Sending: one standard for every control (Base chat)
+- `MkGrow.css` (scoped `.mcv .mcv-sendx`): every select, number, segment and text area is the same well (40px, 12px corners, the same grey and inset, the same type), in one right-hand column of the same width (340px, 290 under 1500px) so edges line up row by row; segments = the well with a dark pill; numbers 72px centred; switches at the right end; the buttons beside a row's name 40px. App only.
+
 ### 2026-12-09 — Maya › Campaigns › Sending: no launch bar at the bottom (Base chat)
 - `MkCampaigns.tsx`: the dark bar under Sending (summary + Launch) removed — On / Off in the top line launches it; `MkGrow.css`: `.is-send2 .mcv-sendx` one row, the two cards take the whole height. App only.
 
