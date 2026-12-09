@@ -3,8 +3,13 @@ import { supabase } from "../../api/supabase";
 import { mapClientRole, sortRoles, type ClientRole } from "../clients/clientsTypes";
 export type { ClientRole };
 
-export interface BlueprintTask { id: string; name: string; percent: number; }
-export interface BlueprintPhase { id: string; name: string; percent: number; tasks: BlueprintTask[]; }
+/** Who does what on a task: Responsible, Accountable, Consulted, Informed (free text: roles or names). */
+export interface BlueprintRaci { r?: string; a?: string; c?: string; i?: string }
+/** A task of a phase. Since 2026-12-09 it can also say who does it (RACI), what it delivers, when it counts as done,
+ *  what it depends on (task codes, e.g. "F0.2, F0.3") and an indicative duration in days — all optional. */
+export interface BlueprintTask { id: string; name: string; percent: number; raci?: BlueprintRaci; deliverable?: string; done_when?: string; depends_on?: string; days?: number | null }
+/** A phase. `milestone` (e.g. "H1 · Diseño aprobado"), the phase's own `deliverable` and `optional` are optional too. */
+export interface BlueprintPhase { id: string; name: string; percent: number; tasks: BlueprintTask[]; milestone?: string; deliverable?: string; optional?: boolean }
 export interface Blueprint { id: string; name: string; projectTypeId: string; phases: BlueprintPhase[]; }
 export interface ProjectType { id: string; name: string; }
 

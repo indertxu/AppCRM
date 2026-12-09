@@ -10,7 +10,7 @@ import {
 } from "./catalogApi";
 import {
   loadBlueprintData, saveBlueprintData,
-  type Blueprint, type ProjectType, type ClientRole, type BlueprintPhase,
+  type Blueprint, type ProjectType, type ClientRole, type BlueprintPhase, type BlueprintTask,
 } from "./blueprintsApi";
 import Select from "../../framework/Select";
 import { ROLE_COLORS, roleColor } from "../clients/clientsTypes";
@@ -2168,6 +2168,9 @@ function BlueprintsTab({ onChanged }: { onChanged: () => void }) {
     setWtDirty(false);
   };
   const [openId, setOpenId] = useState<string | null>(null);
+  /** a task whose details (RACI, deliverable, done when, depends on, days) are open; a phase whose milestone is open */
+  const [openTask, setOpenTask] = useState<string | null>(null);
+  const [openPhaseX, setOpenPhaseX] = useState<string | null>(null);
   const [openRoleId, setOpenRoleId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -2219,6 +2222,7 @@ function BlueprintsTab({ onChanged }: { onChanged: () => void }) {
   const removePhase = (bpId: string, phId: string) => setBlueprints((b) => b.map((x) => x.id !== bpId ? x : { ...x, phases: x.phases.filter((p) => p.id !== phId) }));
   const addTask = (bpId: string, phId: string) => setBlueprints((b) => b.map((x) => x.id !== bpId ? x : { ...x, phases: x.phases.map((p) => p.id !== phId ? p : { ...p, tasks: [...p.tasks, { id: uid(), name: "", percent: 0 }] }) }));
   const patchTask = (bpId: string, phId: string, tId: string, name: string) => setBlueprints((b) => b.map((x) => x.id !== bpId ? x : { ...x, phases: x.phases.map((p) => p.id !== phId ? p : { ...p, tasks: p.tasks.map((t) => (t.id === tId ? { ...t, name } : t)) }) }));
+  const patchTaskX = (bpId: string, phId: string, tId: string, patch: Partial<BlueprintTask>) => setBlueprints((b) => b.map((x) => x.id !== bpId ? x : { ...x, phases: x.phases.map((p) => p.id !== phId ? p : { ...p, tasks: p.tasks.map((t) => (t.id === tId ? { ...t, ...patch } : t)) }) }));
   const removeTask = (bpId: string, phId: string, tId: string) => setBlueprints((b) => b.map((x) => x.id !== bpId ? x : { ...x, phases: x.phases.map((p) => p.id !== phId ? p : { ...p, tasks: p.tasks.filter((t) => t.id !== tId) }) }));
 
   return (
@@ -2369,14 +2373,47 @@ function BlueprintsTab({ onChanged }: { onChanged: () => void }) {
                       </div>
                       <button className="cl-remove" onClick={() => removePhase(bp.id, ph.id)} aria-label="Remove phase">×</button>
                     </div>
+                    {(ph.milestone || ph.deliverable || ph.optional || openPhaseX === ph.id) ? (
+                      <div className="cs-phase-x">
+                        <label><span>Milestone</span><input className="cl-input" placeholder="e.g. H1 · Design approved" value={ph.milestone ?? ""} onChange={(e) => patchPhase(bp.id, ph.id, { milestone: e.target.value })} /></label>
+                        <label><span>Phase deliverable</span><input className="cl-input" placeholder="What the whole phase hands over" value={ph.deliverable ?? ""} onChange={(e) => patchPhase(bp.id, ph.id, { deliverable: e.target.value })} /></label>
+                        <label className="cs-phase-opt"><input type="checkbox" checked={!!ph.optional} onChange={(e) => patchPhase(bp.id, ph.id, { optional: e.target.checked })} /><span>Optional</span></label>
+                      </div>
+                    ) : <button className="cs-x-link" onClick={() => setOpenPhaseX(ph.id)}>+ Milestone and deliverable</button>}
                     <div className="cs-tasks">
-                      {ph.tasks.map((t) => (
-                        <div className="cs-task" key={t.id}>
-                          <span className="cs-task-dot" />
-                          <input className="cl-input" placeholder="Task name" value={t.name} onChange={(e) => patchTask(bp.id, ph.id, t.id, e.target.value)} />
-                          <button className="cl-remove" onClick={() => removeTask(bp.id, ph.id, t.id)} aria-label="Remove task">×</button>
-                        </div>
-                      ))}
+                      {ph.tasks.map((t) => {
+                        const open = openTask === t.id;
+                        const filled = !!(t.deliverable || t.done_when || t.depends_on || t.days || t.raci?.r || t.raci?.a);
+                        return (
+                          <div className={`cs-task-w ${open ? "is-open" : ""}`} key={t.id}>
+                            <div className="cs-task">
+                              <span className="cs-task-dot" />
+                              <input className="cl-input" placeholder="Task name" value={t.name} onChange={(e) => patchTask(bp.id, ph.id, t.id, e.target.value)} />
+                              {!open && filled && (
+                                <span className="cs-task-sum" title={[t.raci?.r && `R: ${t.raci.r}`, t.deliverable && `Deliverable: ${t.deliverable}`, t.done_when && `Done when: ${t.done_when}`, t.depends_on && `Depends on: ${t.depends_on}`].filter(Boolean).join("\n")}>
+                                  {t.days ? <b>{t.days} d</b> : null}{t.depends_on ? <em>after {t.depends_on}</em> : null}
+                                </span>
+                              )}
+                              <button className={`cs-task-more ${filled ? "has" : ""}`} onClick={() => setOpenTask(open ? null : t.id)} aria-expanded={open} title="RACI, deliverable, done when, dependencies, duration">{open ? "Close" : "Details"}</button>
+                              <button className="cl-remove" onClick={() => removeTask(bp.id, ph.id, t.id)} aria-label="Remove task">×</button>
+                            </div>
+                            {open && (
+                              <div className="cs-task-x">
+                                <div className="cs-raci">
+                                  {(["r", "a", "c", "i"] as const).map((k) => (
+                                    <label key={k}><span title={{ r: "Responsible — does the work", a: "Accountable — signs it off", c: "Consulted — asked before", i: "Informed — told after" }[k]}>{k.toUpperCase()}</span>
+                                      <input className="cl-input" placeholder={{ r: "Responsible", a: "Accountable", c: "Consulted", i: "Informed" }[k]} value={t.raci?.[k] ?? ""} onChange={(e) => patchTaskX(bp.id, ph.id, t.id, { raci: { ...(t.raci ?? {}), [k]: e.target.value } })} /></label>
+                                  ))}
+                                </div>
+                                <label className="cs-tx-wide"><span>Deliverable</span><input className="cl-input" placeholder="What this task hands over" value={t.deliverable ?? ""} onChange={(e) => patchTaskX(bp.id, ph.id, t.id, { deliverable: e.target.value })} /></label>
+                                <label className="cs-tx-wide"><span>Done when</span><input className="cl-input" placeholder="The check that closes it" value={t.done_when ?? ""} onChange={(e) => patchTaskX(bp.id, ph.id, t.id, { done_when: e.target.value })} /></label>
+                                <label><span>Depends on</span><input className="cl-input" placeholder="e.g. F0.2, F0.3" value={t.depends_on ?? ""} onChange={(e) => patchTaskX(bp.id, ph.id, t.id, { depends_on: e.target.value })} /></label>
+                                <label><span>Days (indicative)</span><NumInput type="number" min="0" step="0.5" className="cl-input cat-nospin" value={t.days ?? ""} onChange={(e) => patchTaskX(bp.id, ph.id, t.id, { days: e.target.value === "" ? null : Math.max(0, Number(e.target.value) || 0) })} /></label>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                       <div className="cs-task-foot"><button className="cl-add" onClick={() => addTask(bp.id, ph.id)}>+ Add task</button></div>
                     </div>
                   </div>
