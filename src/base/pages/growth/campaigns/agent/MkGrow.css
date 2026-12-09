@@ -1584,3 +1584,6 @@
 .mcv-newbox-e { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 12px; background: #fdecea; color: #b3261e; font-size: 12.5px; }
 .mcv-newbox-e svg { width: 14px; height: 14px; flex: none; }
 .mcv-set.is-col:not(:last-child) { flex: none; }
+
+/* no launch bar under Sending (2026-12-09): On / Off up top launches it; the two cards take the whole height */
+.mg.gp.is-steps > .gp-card.is-send2 > .mcv-sendx { grid-template-rows: minmax(0, 1fr); }

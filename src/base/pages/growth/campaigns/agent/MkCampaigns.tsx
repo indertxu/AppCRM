@@ -1050,15 +1050,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 </SetRow>
               </div>
             </div>
-            {/* what happens, and the launch */}
-            <div className="mcv-launch">
-              <i>{isOn ? I.check : I.arrow}</i>
-              <span>
-                <b className="mcv-dots">{isOn ? <><span>On</span>{d.next_at && <span>{fmtSend(Date.parse(d.next_at))}</span>}</> : <span>Ready when you are</span>}</b>
-                <em className="mcv-dots"><span>{rhythmText(m)}</span><span>{hourText(m.hour)}</span><span>{`up to ${fmtN(d.max_per_send || 50)} a day`}</span><span>{fromText}</span></em>
-              </span>
-              {!isOn && <button type="button" className="gp-go is-lime" onClick={() => void flip()} disabled={!!busy}><span>{busy === "on" ? "Launching…" : "Launch"}</span><i>{I.arrow}</i></button>}
-            </div>
           </div>
         </section>
       )}

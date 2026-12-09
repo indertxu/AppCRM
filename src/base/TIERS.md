@@ -231,6 +231,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns › Sending: no launch bar at the bottom (Base chat)
+- `MkCampaigns.tsx`: the dark bar under Sending (summary + Launch) removed — On / Off in the top line launches it; `MkGrow.css`: `.is-send2 .mcv-sendx` one row, the two cards take the whole height. App only.
+
 ### 2026-12-09 — Maya › Campaigns: several sending mailboxes taking turns (custom SMTP added right there, a daily limit each) + no more shadows cut (Base chat, SQL 199)
 - SQL 199 `sql/199_base_mk_sender_today.sql` (APPLIED): `mk_sender_today(ids)` (service role) — sends queued / sent today (Madrid) per sending account, across all campaigns.
 - `marketing-hub` seqDue: `maya.senders` (connected account ids, "" = your Outlook) take turns, each at most `maya.sender_cap` a day (default 40, counted across campaigns); signed-out mailboxes are skipped; one campaign per mailbox per (e-mail, version) with `sender_account`; "Every mailbox reached its limit for today" when full. A campaign without `senders` sends as before (its one sender_account). Deploy.
