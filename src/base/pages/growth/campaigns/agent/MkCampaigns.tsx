@@ -15,7 +15,7 @@ import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, DAYS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, SEQ_WAITS, addPeriod, againText, roundDate, roundFrom, roundNow, takeCampWant,
+  seqStats, SEQ_WAITS, addPeriod, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqVar,
 } from "./grow";
 import "./MkGrow.css";
@@ -367,6 +367,12 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [reach, setReach] = useState<number | null>(null);
   const [people, setPeople] = useState<Sample[]>([]);
   const [who, setWho] = useState(0);
+  /** everyone in the lists (SQL 198), a page at a time, searchable; and the counts behind the number */
+  const [pq, setPq] = useState("");
+  const [all, setAll] = useState<ListPerson[]>([]);
+  const [allMore, setAllMore] = useState(false);
+  const [allBusy, setAllBusy] = useState(false);
+  const [cnt, setCnt] = useState<ListCounts | null>(null);
   const [about, setAbout] = useState<boolean | null>(null);
   /** your own booking page (SQL 195), for the demo goal: its link, or null when you have none yet */
   const [myBk, setMyBk] = useState<string | null | undefined>(undefined);
@@ -385,6 +391,18 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     if (!ids.length) { setReach(0); return; }
     void listsReach(ids).then(setReach); void listsSample(ids, 10).then(setPeople);
   }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allReq = useRef(0);
+  const loadAll = async (reset: boolean) => {
+    const n = ++allReq.current;
+    setAllBusy(true);
+    const r = await listsPeople(ids, pq, reset ? 0 : all.length);
+    if (n !== allReq.current) return;
+    setAllBusy(false);
+    if (r == null) { setAll(reset ? people.map((p) => ({ ...p, in_lists: 1 })) : all); setAllMore(false); return; }   // before SQL 198: the sample
+    setAll((cur) => (reset ? r : [...cur, ...r])); setAllMore(r.length >= 60);
+  };
+  useEffect(() => { const t = window.setTimeout(() => { setAll([]); void loadAll(true); }, pq ? 250 : 0); return () => window.clearTimeout(t); }, [ids.join(","), pq]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setCnt(null); if (ids.length) void listsCounts(ids).then(setCnt); }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setD((x) => ({ ...x, status: camp.status, next_at: camp.next_at, last_at: camp.last_at, last_error: camp.last_error, sent_count: camp.sent_count, only_since: camp.only_since, ai_due: camp.ai_due })); }, [camp.status, camp.next_at, camp.last_at, camp.last_error, camp.sent_count, camp.only_since, camp.ai_due]);
   const strip = (c: Camp) => JSON.stringify({ ...c, status: 0, next_at: 0, last_at: 0, last_error: 0, sent_count: 0, only_since: 0, updated_at: 0, emails: 0, schedule: 0, list_id: 0, ai_due: 0, maya: { ...c.maya, list_ids: 0 } });
   const dirty = strip(d) !== strip(camp);
@@ -637,23 +655,41 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   </div>
                 </div>
               )}
-              <div className="mcv-sec is-grow">
-                <span className="mcv-sh">{people.length ? "Some of them" : "Who it goes to"}</span>
-                {people.length ? (
-                  <div className="mcv-ppl">
-                    {people.map((p, k) => (
+              <div className="mcv-sec is-list">
+                <div className="mcv-lh">
+                  <span className="mcv-sh">{ids.length ? `Everyone who gets it · ${reach == null ? "…" : fmtN(reach)}` : "Who it goes to"}</span>
+                  {ids.length > 0 && <label className="mcv-lq">{I.search}<input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Search a name, e-mail or company" aria-label="Search people" /></label>}
+                </div>
+                {cnt && (cnt.entries > cnt.people || cnt.same_email > 0 || cnt.no_email > 0) && (
+                  <div className="mcv-dedup">
+                    {I.check}
+                    <span>
+                      {cnt.entries > cnt.people && <b>{`${fmtN(cnt.entries - cnt.people)} were in more than one list`}</b>}
+                      {cnt.same_email > 0 && <b>{`${fmtN(cnt.same_email)} e-mails on two contacts`}</b>}
+                      <em>each e-mail gets it once</em>
+                      {cnt.no_email > 0 && <em>{`${fmtN(cnt.no_email)} without an e-mail are left out`}</em>}
+                    </span>
+                  </div>
+                )}
+                {all.length ? (
+                  <div className="mcv-ppl" onScroll={(e) => { const el = e.currentTarget; if (allMore && !allBusy && el.scrollTop + el.clientHeight > el.scrollHeight - 240) void loadAll(false); }}>
+                    {all.map((p, k) => (
                       <div key={p.contact_id ?? k}>
-                        <i>{(p.first_name || "?").slice(0, 1).toUpperCase()}</i>
+                        <i>{(p.first_name || p.email || "?").slice(0, 1).toUpperCase()}</i>
                         <span><b>{[p.first_name, p.last_name].filter(Boolean).join(" ") || p.email}</b><em>{[p.job, p.company].filter(Boolean).join(" · ") || "—"}</em></span>
+                        {p.in_lists > 1 && <u title="In more than one of these lists — it goes once">{`${p.in_lists} lists`}</u>}
                         <small>{p.email}</small>
                       </div>
                     ))}
+                    {allBusy && <p className="mcv-more"><span className="mg-spin is-sm" /></p>}
                   </div>
+                ) : allBusy ? (
+                  <div className="mcv-none"><span className="mg-spin" /></div>
                 ) : (
                   <div className="mcv-none">
                     <span className="mcv-float" aria-hidden="true"><i /><i /><i /><b>{I.plus}</b></span>
-                    <b>{ids.length || m.plans.length ? "Nobody with an e-mail here yet" : "Choose who gets it"}</b>
-                    <em>{m.plans.length && !ids.length ? `${AGENT.name}'s searches fill their list as she finds people and you import them.` : ids.length ? "When people with an e-mail join these lists, they get it." : "Pick your lists or Maya's searches above — the people show here."}</em>
+                    <b>{pq.trim() ? "Nobody with that" : ids.length || m.plans.length ? "Nobody with an e-mail here yet" : "Choose who gets it"}</b>
+                    <em>{pq.trim() ? "Try another name, e-mail or company." : m.plans.length && !ids.length ? `${AGENT.name}'s searches fill their list as she finds people and you import them.` : ids.length ? "When people with an e-mail join these lists, they get it." : "Pick your lists or Maya's searches above — the people show here."}</em>
                   </div>
                 )}
               </div>

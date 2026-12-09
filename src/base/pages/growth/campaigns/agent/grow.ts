@@ -278,6 +278,16 @@ export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
 /** several lists at once (SQL 194): people with an e-mail, each counted once */
 export const listsSample = async (ids: string[], n = 3): Promise<Sample[]> => { if (!ids.length) return []; const { data, error } = await supabase.rpc("mk_lists_sample", { p_lists: ids, p_n: n }); return error ? [] : ((data ?? []) as Sample[]); };
+/** everyone in the lists, each e-mail once, a page at a time (SQL 198) — in_lists: in how many of these lists */
+export interface ListPerson extends Sample { in_lists: number }
+export const listsPeople = async (ids: string[], q: string, offset: number, limit = 60): Promise<ListPerson[] | null> => {
+  if (!ids.length) return [];
+  const { data, error } = await supabase.rpc("mk_lists_people", { p_lists: ids, p_q: q.trim() || null, p_limit: limit, p_offset: offset });
+  return error ? null : ((data ?? []) as ListPerson[]);
+};
+/** the counts behind "N people" (SQL 198): distinct e-mails, list entries, the same e-mail on two contacts, people without an e-mail */
+export interface ListCounts { people: number; entries: number; no_email: number; same_email: number }
+export const listsCounts = async (ids: string[]): Promise<ListCounts | null> => { if (!ids.length) return null; const { data, error } = await supabase.rpc("mk_lists_counts", { p_lists: ids }); return error ? null : (data as ListCounts); };
 export const listsReach = async (ids: string[]): Promise<number | null> => { if (!ids.length) return 0; const { data, error } = await supabase.rpc("mk_lists_reach", { p_lists: ids }); return error ? null : Number(data ?? 0); };
 
 const cEsc = (s: string) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

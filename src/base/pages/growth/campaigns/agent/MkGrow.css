@@ -1468,3 +1468,21 @@
 .mcv-two, .mcv-work { grid-template-rows: minmax(0, 1fr); }
 .mg.gp.is-steps.mcv > .gp-card { min-height: 0; }
 @media (max-width: 1400px) { .mcv-stepper em { display: none; } .mcv-name { flex-basis: 200px; } }
+/* who: everyone in the lists, scrolling inside its own box — the card stays still (SQL 198) */
+.is-bare .mcv-pane > .mcv-sec.is-list { flex: 1 1 0; min-height: 200px; }
+.mcv-sec.is-list > .mcv-ppl { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 2px 2px 6px; margin: -2px -2px 0; }
+.mcv-sec.is-list > .mcv-ppl::-webkit-scrollbar { display: none; }
+.mcv-sec.is-list > .mcv-ppl > div { flex: none; }
+.mcv-sec.is-list > .mcv-none { flex: 1 1 auto; min-height: 0; }
+.mcv-lh { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.mcv-lq { display: flex; align-items: center; gap: 8px; flex: 0 1 300px; min-width: 0; height: 36px; padding: 0 12px; border-radius: 12px; background: #f3f6f4; box-shadow: var(--c-well, inset 0 0 0 1px var(--g-ln)); color: var(--g-mute); }
+.mcv-lq:focus-within { background: #fff; box-shadow: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
+.mcv-lq svg { width: 14px; height: 14px; flex: none; }
+.mcv-lq input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font: 400 12.5px "Inter", system-ui, sans-serif; color: var(--g-ink); }
+.mcv-dedup { display: flex; align-items: center; gap: 10px; flex: none; padding: 9px 12px; border-radius: 14px; background: linear-gradient(150deg, #f6ffd4, #eefcc0); box-shadow: inset 0 0 0 1px rgba(150, 195, 10, 0.4); }
+.mcv-dedup > svg { width: 16px; height: 16px; flex: none; padding: 5px; border-radius: 50%; background: var(--c-ink, #0a1712); color: var(--c-lime, #d4f53c); stroke-width: 2.6; }
+.mcv-dedup > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; font-size: 12.5px; }
+.mcv-dedup b { font-weight: 700; color: #233006; }
+.mcv-dedup em { font-style: normal; color: #4b6000; }
+.mcv-ppl > div > u { flex: none; height: 22px; padding: 0 9px; border-radius: 999px; background: #f3fcd6; box-shadow: inset 0 0 0 1px rgba(150, 195, 10, 0.45); color: #3f5c08; font-size: 11px; font-weight: 700; line-height: 22px; text-decoration: none; }
+.mcv-more { display: flex; justify-content: center; margin: 0; padding: 10px 0; }
