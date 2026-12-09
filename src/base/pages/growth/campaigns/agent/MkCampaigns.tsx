@@ -904,7 +904,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       {/* ---------------- the e-mails Maya writes: the list, and the one you picked (read it with real people, change it, ask for changes) ---------------- */}
       {step === "mails" && (
         <section className="gp-card mcv-card is-bare is-mails" key="mails" style={stag(2)}>
-          <div className="mcv-work is-list">
+          <div className="mcv-work is-list is-inbox">
             <div className="mcv-pane mcv-mlist">
               <div className="mcv-ph"><i>{I.spark}</i><span><b>The e-mails</b><em>{isOn ? `${AGENT.name} writes each one when its time comes` : `${AGENT.name} starts writing when you launch`}</em></span></div>
               <div className="mcv-ml" role="tablist" aria-label="The e-mails">
@@ -1023,7 +1023,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   </span>
                 </div>
               ) : edit ? (
-                <div className="mcv-stage"><div className="mcv-comp mcv-sheet">
+                <div className="mcv-comp mcv-read is-edit">
                   <label className="mcv-cr"><span>Subject</span><input value={mail.subject} onChange={(e) => setMail({ subject: e.target.value })} maxLength={120} /></label>
                   {(mail.subjects ?? []).some((z) => z !== mail.subject) && <div className="mcv-alts">{(mail.subjects ?? []).filter((z) => z !== mail.subject).map((z) => <button key={z} type="button" onClick={() => setMail({ subject: z, subjects: [mail.subject, ...(mail.subjects ?? []).filter((y) => y !== z)] })} title="Use this subject">{z}</button>)}</div>}
                   <label className="mcv-cr"><span>Preview</span><input value={mail.preheader} onChange={(e) => setMail({ preheader: e.target.value })} maxLength={140} placeholder="The grey line after the subject" /></label>
@@ -1037,29 +1037,29 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                     </div>
                   )}
                   <label className="mcv-cr"><span>P.S.</span><input value={mail.ps ?? ""} onChange={(e) => setMail({ ps: e.target.value })} maxLength={300} placeholder="Optional — after the signature" /></label>
-                </div></div>
+                </div>
               ) : (
-                <div className="mcv-stage mcv-pv is-in">
-                  <div className="mcv-pv-who" role="tablist">
-                    {(people.length ? people.slice(0, 3) : [p0 as Sample]).map((pp, k) => (
-                      <button key={pp.contact_id ?? k} type="button" role="tab" aria-selected={who === k} className={who === k ? "is-on" : ""} onClick={() => setWho(k)} title={[pp.job, pp.company].filter(Boolean).join(" · ") || pp.email}>
-                        <i>{(pp.first_name || "?").slice(0, 1).toUpperCase()}</i><b>{[pp.first_name, pp.last_name].filter(Boolean).join(" ")}</b>
-                      </button>
-                    ))}
+                <div className="mcv-read">
+                  <div className="mcv-env2">
+                    <i className="mcv-av">{(fromName || "?").slice(0, 1).toUpperCase()}</i>
+                    <span className="mcv-from"><strong>{fromName}</strong><small>{senders.length ? boxOf(senders[0]).email : fromText}</small></span>
+                    <span className="mcv-to" role="tablist" aria-label="See it as">
+                      <small>Sent to</small>
+                      {(people.length ? people.slice(0, 3) : [p0 as Sample]).map((pp, k) => (
+                        <button key={pp.contact_id ?? k} type="button" role="tab" aria-selected={who === k} className={who === k ? "is-on" : ""} onClick={() => setWho(k)} title={[pp.job, pp.company, pp.email].filter(Boolean).join(" · ")}>
+                          {[pp.first_name, pp.last_name].filter(Boolean).join(" ") || pp.email}
+                        </button>
+                      ))}
+                    </span>
                     {needL.length > 0 && (
                       <span className="mcv-pv-langs" role="group" aria-label="Language">
                         {[d.lang, ...needL].map((L) => <button key={L} type="button" className={pvLang === L ? "is-on" : ""} onClick={() => setPvL(L)} title={L === d.lang ? "The original" : trs?.[L] && trs[L].src === srcKey(mail) ? "Translated by Maya" : "Made when you save"}>{L.toUpperCase()}</button>)}
                       </span>
                     )}
                   </div>
-                  <div className="mcv-mail mcv-sheet">
-                    <div className="mcv-env">
-                      <span className="mcv-env-r"><i>{(fromName || "?").slice(0, 1).toUpperCase()}</i><span><strong>{fromName}</strong><small>{senders.length ? boxOf(senders[0]).email : fromText}</small></span><em><small>To</small>{[p0.first_name, p0.last_name].filter(Boolean).join(" ") || p0.email}</em></span>
-                      <b>{shown ? campFill(capFirst(shown.subject), p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)" : "—"}</b>
-                      {shown?.preheader && <em className="mcv-env-p">{shown.preheader}</em>}
-                    </div>
-                    {shown ? <div className="mcv-html" dangerouslySetInnerHTML={{ __html: html }} /> : <div className="mcv-html is-none">{I.globe}<span>{`The ${pvLang.toUpperCase()} version is made when you save`}</span></div>}
-                  </div>
+                  <h3 className="mcv-subj">{shown ? campFill(capFirst(shown.subject), p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)" : "—"}</h3>
+                  {shown?.preheader && <p className="mcv-pre">{shown.preheader}</p>}
+                  {shown ? <div className="mcv-html" dangerouslySetInnerHTML={{ __html: html }} /> : <div className="mcv-html is-none">{I.globe}<span>{`The ${pvLang.toUpperCase()} version is made when you save`}</span></div>}
                 </div>
               )}
             </div>

@@ -1738,3 +1738,54 @@
 .mcv-sheet .mcv-html { padding: 20px 26px 28px; }
 .mcv .is-bare .mcv-det .mcv-stage.mcv-pv.is-in { padding: 14px 18px 0; border-radius: 20px; background: linear-gradient(180deg, #eef4f0, #e8f0eb); box-shadow: var(--c-well, inset 0 1px 3px rgba(7, 37, 25, 0.08)); }
 .mcv-env-r > em small { margin-right: 5px; font-size: 11px; color: var(--g-mute); }
+/* The e-mails, look 3 — inbox style (2026-12-09): one card; a narrow list of rows on the left (like Gmail / Outlook),
+   the e-mail filling the rest — a slim bar with the actions, then the e-mail full width; no stage, no empty margins */
+.mg.gp.is-steps > .gp-card.is-mails > .mcv-work.is-inbox { grid-template-columns: 330px minmax(0, 1fr); gap: 0; border-radius: 28px; background: #fff; box-shadow: var(--g-sh); overflow: hidden; }
+.mcv .is-bare .mcv-work.is-inbox > .mcv-pane, .mcv .is-bare .mcv-work.is-inbox > .mcv-ed { padding: 0; gap: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
+.mcv .is-bare .mcv-work.is-inbox > .mcv-mlist { background: linear-gradient(180deg, #f7faf8, #f2f7f4); box-shadow: inset -1px 0 0 var(--g-ln); }
+.is-inbox .mcv-mlist > .mcv-ph { position: sticky; top: 0; z-index: 2; height: 64px; padding: 0 18px; box-sizing: border-box; background: inherit; border-bottom: 1px solid var(--g-ln); }
+.is-inbox .mcv-mlist > .mcv-ph > i { width: 34px; height: 34px; border-radius: 11px; }
+.is-inbox .mcv-ml { gap: 0; padding: 0; margin: 0; }
+.mcv .is-inbox .mcv-mi { gap: 12px; padding: 13px 18px; border-bottom: 1px solid var(--g-ln); transition: background 0.15s; }
+.mcv .is-inbox .mcv-mi::before { display: none; }
+.mcv .is-inbox .mcv-mi > span, .mcv .is-inbox .mcv-mi.is-todo > span, .mcv .is-inbox .mcv-mi.is-on > span { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.mcv .is-inbox .mcv-mi:hover:not(.is-on) { background: rgba(255, 255, 255, 0.7); }
+.mcv .is-inbox .mcv-mi:hover:not(.is-on) > span { box-shadow: none; }
+.mcv .is-inbox .mcv-mi > i { width: 28px; height: 28px; box-shadow: inset 0 0 0 1.5px rgba(10, 111, 77, 0.18); background: #fff; }
+.mcv .is-inbox .mcv-mi.is-on { background: #fff; box-shadow: inset 3px 0 0 #0e211a; }
+.mcv .is-inbox .mcv-mi.is-on b { color: var(--g-ink); font-weight: 700; }
+.mcv .is-inbox .mcv-mi.is-on em { color: var(--g-mute); }
+.mcv .is-inbox .mcv-mi.is-on.is-wait em { color: #a8710a; }
+.mcv .is-inbox .mcv-mi.is-on > i { background: linear-gradient(150deg, #efffa6, var(--c-lime, #d4f53c) 55%, var(--c-lime2, #b9e02a)); color: #0a1712; box-shadow: none; }
+.mcv .is-inbox .mcv-mi.is-todo b { font-weight: 500; color: var(--g-ink2); }
+.mcv .is-inbox .mcv-ml-sep { margin: 0; padding: 14px 18px 8px; border-bottom: 1px solid var(--g-ln); }
+/* the slim bar */
+.is-inbox .mcv-det > .mcv-edh { flex: none; height: 64px; min-height: 0; padding: 0 16px 0 24px; box-sizing: border-box; border-bottom: 1px solid var(--g-ln); }
+.is-inbox .mcv-det .mcv-why { margin: 0; padding: 10px 28px 0; }
+.is-inbox .mcv-det > .gc-imp { margin: 12px 20px 0; }
+.is-inbox .mcv-det > .mcv-empty { margin: 16px 20px 20px; box-shadow: none; background: #f7faf8; }
+/* the e-mail, full width */
+.mcv-read { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.mcv-read::-webkit-scrollbar { display: none; }
+.mcv-env2 { display: flex; align-items: center; gap: 12px; flex: none; padding: 18px 28px 0; min-width: 0; }
+.mcv-av { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 50%; background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 55%, #07120e 100%); color: var(--c-lime, #d4f53c); font-style: normal; font-size: 14px; font-weight: 700; }
+.mcv-from { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: none; }
+.mcv-from strong { font-size: 13.5px; font-weight: 600; color: var(--g-ink); }
+.mcv-from small { font-size: 12px; color: var(--g-mute); }
+.mcv-to { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--g-ln); overflow-x: auto; scrollbar-width: none; }
+.mcv-to::-webkit-scrollbar { display: none; }
+.mcv-to > small { margin-right: 4px; font-size: 12px; color: var(--g-mute); }
+.mcv-to > button { height: 28px; flex: none; padding: 0 11px; border: 0; border-radius: 999px; background: none; font: 500 12.5px "Inter", system-ui, sans-serif; color: var(--g-ink2); cursor: pointer; transition: background 0.15s; }
+.mcv-to > button:hover { background: #f3f6f4; }
+.mcv-to > button.is-on { background: #f3f6f4; color: var(--g-ink); font-weight: 600; box-shadow: var(--c-well); }
+.mcv-env2 > .mcv-pv-langs { margin-left: auto; }
+.mcv-subj { flex: none; margin: 16px 28px 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; color: var(--g-ink); }
+.mcv-pre { flex: none; margin: 4px 28px 0; font-size: 13px; color: var(--g-mute); }
+.mcv-read > .mcv-html { flex: none; margin: 16px 28px 0; padding: 18px 0 28px; border-top: 1px solid var(--g-ln); font-size: 14.5px; }
+.mcv-read > .mcv-html.is-none { flex: 1 1 auto; }
+/* edit: the fields, full width, same place */
+.mcv .mcv-comp.mcv-read.is-edit { margin: 0; border-radius: 0; background: none; box-shadow: none; }
+.mcv-read.is-edit .mcv-cr { padding: 0 28px; }
+.mcv-read.is-edit .mcv-cr > span { width: 84px; }
+.mcv-read.is-edit .mcv-body { flex: 1 0 auto; padding: 16px 28px; font-size: 14.5px; }
+.mcv-read.is-edit .mcv-alts { padding-left: 124px; }
