@@ -15,7 +15,7 @@ import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, SEQ_WAITS, addPeriod, addSender, type SenderBox, againDays, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
+  seqStats, SEQ_WAITS, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againDays, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
@@ -51,7 +51,6 @@ const I = {
 };
 const GOAL_ICO: Record<CampGoal, ReactNode> = { demo: I.cal, buy: I.cart, reply: I.reply, form: I.form, content: I.doc, event: I.event };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
-const LANGS = [["es", "ES"], ["en", "EN"], ["pt", "PT"]] as const;
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "—");
 const rhythmText = (m: CampMaya) => (m.rhythm === "daily" ? "Every day" : m.rhythm === "weekdays" ? "Weekdays" : "Some days");
 const goalName = (g: CampGoal) => GOALS.find((x) => x.k === g)?.label ?? g;
@@ -491,6 +490,10 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [allMore, setAllMore] = useState(false);
   const [allBusy, setAllBusy] = useState(false);
   const [cnt, setCnt] = useState<ListCounts | null>(null);
+  /** the people's countries → the languages the campaign needs (SQL 200) */
+  const [ctry, setCtry] = useState<{ country: string; n: number }[]>([]);
+  const [trBusy, setTrBusy] = useState(false);
+  const [pvL, setPvL] = useState<string | null>(null);
   const [about, setAbout] = useState<boolean | null>(null);
   /** your own booking page (SQL 195), for the demo goal: its link, or null when you have none yet */
   const [myBk, setMyBk] = useState<string | null | undefined>(undefined);
@@ -521,6 +524,11 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   };
   useEffect(() => { const t = window.setTimeout(() => { setAll([]); void loadAll(true); }, pq ? 250 : 0); return () => window.clearTimeout(t); }, [ids.join(","), pq]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setCnt(null); if (ids.length) void listsCounts(ids).then(setCnt); }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setCtry([]); if (ids.length) void listsCountries(ids).then(setCtry); }, [ids.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const autoL = d.maya.auto_lang !== false;
+  /** people per language (unknown country → the campaign's language), most first */
+  const langN = useMemo(() => { const mp = new Map<string, number>(); for (const c of ctry) { const L = langOf(c.country) || d.lang; mp.set(L, (mp.get(L) ?? 0) + c.n); } return [...mp].sort((a, b) => b[1] - a[1]); }, [ctry, d.lang]);
+  const needL = autoL ? langN.map(([L]) => L).filter((L) => L !== d.lang) : [];
   useEffect(() => { setD((x) => ({ ...x, status: camp.status, next_at: camp.next_at, last_at: camp.last_at, last_error: camp.last_error, sent_count: camp.sent_count, only_since: camp.only_since, ai_due: camp.ai_due })); }, [camp.status, camp.next_at, camp.last_at, camp.last_error, camp.sent_count, camp.only_since, camp.ai_due]);
   const strip = (c: Camp) => JSON.stringify({ ...c, status: 0, next_at: 0, last_at: 0, last_error: 0, sent_count: 0, only_since: 0, updated_at: 0, emails: 0, schedule: 0, list_id: 0, ai_due: 0, maya: { ...c.maya, list_ids: 0 } });
   const dirty = strip(d) !== strip(camp);
@@ -574,6 +582,32 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     const clean = (ml: CampMail): CampMail => ({ ...ml, subject: capFirst(ml.subject.trim()), preheader: capFirst((ml.preheader ?? "").trim()), cta_url: campUrl(ml.cta_url) || link });
     const steps = mm.seq.steps.map((s) => ({ ...s, variants: s.variants.map((v) => { const ml = clean(v.mail); return { ...v, mail: ml, html: varOk(v) ? campHtml(ml, x.lang, sigOf(mm)) : undefined }; }) }));
     const rs = (mm.seq.rounds ?? []).map((r) => { if (!r.mail) return r; const ml = clean(r.mail); return { ...r, mail: ml, html: mailOk(ml) ? campHtml(ml, x.lang, sigOf(mm)) : undefined }; });
+    // each person in their own language: every e-mail translated into the languages the lists need (only what changed
+    // since its last translation goes to Maya); the HTML of every translation is made again (signature, links)
+    let trErr: string | null = null, trDone = 0;
+    const trOf = async (ml: CampMail, old: Record<string, CampTr> | undefined): Promise<Record<string, CampTr> | undefined> => {
+      if (!needL.length) return undefined;
+      const key = srcKey(ml), out: Record<string, CampTr> = {};
+      await Promise.all(needL.map(async (L) => {
+        const o = old?.[L];
+        let t: CampMail | null = o && o.src === key ? o.mail : null;
+        if (!t) {
+          const r = await campTranslate(ml, x.lang, L);
+          if (r.error || !r.paragraphs?.length) { trErr = r.error ?? "A translation didn't come back — it goes in the original language for now."; if (o) out[L] = { ...o, html: campHtml(o.mail, L, sigOf(mm)) }; return; }
+          t = { ...ml, subject: capFirst(String(r.subject ?? ml.subject)), subjects: r.subjects ?? [], preheader: String(r.preheader ?? ""), paragraphs: r.paragraphs, cta_label: String(r.cta_label ?? ml.cta_label), ps: String(r.ps ?? ""), why: undefined };
+          trDone++;
+        }
+        out[L] = { mail: t, src: key, html: campHtml(t, L, sigOf(mm)) };
+      }));
+      return out;
+    };
+    if (needL.length) {
+      setTrBusy(true);
+      for (const s of steps) for (const v of s.variants) if (v.html) v.tr = await trOf(v.mail, v.tr);
+      for (const r of rs) if (r.html && r.mail) r.tr = await trOf(r.mail, r.tr);
+      setTrBusy(false);
+    }
+    mm = { ...mm, langs: needL };
     const first = steps[0]?.variants.find((v) => v.html);
     const { mail: _old, ...rest } = mm;
     const due = roundDue({ ...mm, seq: { ...mm.seq, rounds: rs } }, mm.again_from || (x.status === "active" ? roundFrom(mm, x.created_at) : madridToday()), madridToday());
@@ -589,6 +623,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       updated_at: new Date().toISOString(),
     }).eq("id", camp.id);
     if (error) { setErr(error.message); return false; }
+    if (trErr) setErr(trErr); else if (trDone) w.toast(`${AGENT.name} translated ${trDone} ${trDone === 1 ? "e-mail" : "e-mails"} (${needL.map((L) => L.toUpperCase()).join(", ")})`);
     setD((y) => ({ ...y, list_id: listIds[0] ?? null, ...(aiDue ? { ai_due: aiDue } : {}), maya: { ...y.maya, list_ids: listIds, seq: { ...y.maya.seq, steps, rounds: rs } } }));
     await onChanged(); return true;
   };
@@ -654,8 +689,14 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     setSeq((x) => ({ ...x, steps: x.steps.map((s, i) => (i !== sel.s ? s : { ...s, variants: [{ id: "A", mail: blankMail(mainLink(m)), by: "you" }] })) }));
   };
 
-  const p0 = people[who] ?? { first_name: "Ana", last_name: "García", company: "Acme", job: "CFO", email: "ana@acme.com" };
-  const html = mail ? campFill(campHtml({ ...mail, cta_url: campUrl(mail.cta_url) || mainLink(m) }, d.lang, sigOf(m)), p0) : "";
+  const p0 = people[who] ?? { first_name: "Ana", last_name: "García", company: "Acme", job: "CFO", email: "ana@acme.com", country: "" };
+  /** the preview in the person's own language (or the one chosen above it): the translation when there is one */
+  const pvLang = pvL && (pvL === d.lang || needL.includes(pvL)) ? pvL : autoL ? (langOf(p0.country) && needL.includes(langOf(p0.country)) ? langOf(p0.country) : d.lang) : d.lang;
+  const trs = selR != null ? rd?.tr : cv?.tr;
+  const pvTr = pvLang !== d.lang && mail ? trs?.[pvLang] : undefined;
+  const pvMail = pvTr && pvTr.src === srcKey(mail!) ? pvTr.mail : null;
+  const shown = pvLang !== d.lang ? pvMail : mail;
+  const html = shown ? campFill(campHtml({ ...shown, cta_url: campUrl(mail!.cta_url) || mainLink(m) }, pvLang, sigOf(m)), p0) : "";
   const fromText = senders.length > 1 ? `${senders.length} mailboxes` : senders.length ? boxOf(senders[0]).email : "Choose a mailbox";
   const isOn = d.status === "active";
   const nWho = m.lists.length + m.plans.length;
@@ -677,7 +718,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
 
   const tools = (
     <div className="em-tools mg-tools gp-tools">
-      <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+      <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{trBusy ? "Translating…" : busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
       <button type="button" className="gp-newb" onClick={onNew} title="New campaign" aria-label="New campaign">{I.plus}</button>
     </div>
   );
@@ -943,15 +984,20 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                     <i>{(p.first_name || "?").slice(0, 1).toUpperCase()}</i><b>{[p.first_name, p.last_name].filter(Boolean).join(" ")}</b>
                   </button>
                 ))}
+                {needL.length > 0 && (
+                  <span className="mcv-pv-langs" role="group" aria-label="Language">
+                    {[d.lang, ...needL].map((L) => <button key={L} type="button" className={pvLang === L ? "is-on" : ""} onClick={() => setPvL(L)} title={L === d.lang ? "The original" : trs?.[L] && mail && trs[L].src === srcKey(mail) ? "Translated by Maya" : "Made when you save"}>{L.toUpperCase()}</button>)}
+                  </span>
+                )}
               </div>
               <div className="mcv-mail">
                 <div className="mcv-env">
                   <span><small>From</small>{senders.length ? boxOf(senders[0]).email : fromText}</span>
                   <span><small>To</small>{p0.email}</span>
-                  <b>{mail ? campFill(capFirst(mail.subject), p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)" : "—"}</b>
-                  {mail?.preheader && <em>{mail.preheader}</em>}
+                  <b>{shown ? campFill(capFirst(shown.subject), p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)" : "—"}</b>
+                  {shown?.preheader && <em>{shown.preheader}</em>}
                 </div>
-                {mail ? <div className="mcv-html" dangerouslySetInnerHTML={{ __html: html }} /> : <div className="mcv-html is-none">{I.mail}<span>The e-mail shows here, with their name</span></div>}
+                {shown ? <div className="mcv-html" dangerouslySetInnerHTML={{ __html: html }} /> : mail ? <div className="mcv-html is-none">{I.globe}<span>{`The ${pvLang.toUpperCase()} version is made when you save`}</span></div> : <div className="mcv-html is-none">{I.mail}<span>The e-mail shows here, with their name</span></div>}
               </div>
               {!people.length && <p className="mcv-hint">{ids.length ? "Nobody with a name and e-mail in these lists yet — shown with an example." : "Choose who gets it to see it with real people."}</p>}
             </div>
@@ -1037,9 +1083,17 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                     <em className="mcv-ctl-t">{senders.length > 1 ? `= ${fmtN(senders.length * (m.sender_cap ?? 40))} a day` : "a day"}</em>
                   </SetRow>
                 )}
-                <SetRow ico={I.globe} label="Language" hint="Of the e-mails">
-                  <div className="gp-seg mcv-seg is-sm">{LANGS.map(([k, l]) => <button key={k} type="button" className={d.lang === k ? "is-on" : ""} onClick={() => setD((x) => ({ ...x, lang: k }))}>{l}</button>)}</div>
+                <SetRow ico={I.globe} label="Each in their language" hint={autoL ? "From their country — Maya translates every e-mail" : "Off — everyone gets the same language"}>
+                  <button type="button" role="switch" aria-checked={autoL} className="mcv-sw" onClick={() => setM({ auto_lang: !autoL })} aria-label="Each in their language">{sw(autoL)}</button>
                 </SetRow>
+                <SetRow sub label={autoL ? `${AGENT.name} writes in` : "Everyone in"} hint={autoL ? (needL.length ? `and translates into ${needL.map((L) => L.toUpperCase()).join(", ")}` : "everyone in these lists speaks it") : undefined}>
+                  <span className="mcv-ctl-s"><Select value={d.lang} onChange={(v) => setD((x) => ({ ...x, lang: v }))} options={MAIL_LANGS.map(([k, l]) => ({ value: k, label: l }))} aria-label="Language" /></span>
+                </SetRow>
+                {autoL && langN.length > 0 && (
+                  <div className="mcv-langs">
+                    {langN.map(([L, n]) => <span key={L} className={L === d.lang ? "is-base" : ""} title={L === d.lang ? "The original" : "Translated"}><b>{L.toUpperCase()}</b><em>{`${fmtN(n)} people`}</em></span>)}
+                  </div>
+                )}
                 <SetRow ico={I.pen} label="Signature" hint={m.sig_mode === "html" ? "Yours, with its pictures and links" : "Under every e-mail"} col
                   aside={<div className="gp-seg mcv-seg is-unit2">{([["text", "Text"], ["html", "HTML"]] as const).map(([k, l]) => <button key={k} type="button" className={(m.sig_mode ?? "text") === k ? "is-on" : ""} onClick={() => setM({ sig_mode: k })}>{l}</button>)}</div>}>
                   {m.sig_mode === "html" ? <SigHtml value={m.sig_html ?? ""} onChange={(v) => setM({ sig_html: v })} toast={w.toast} />

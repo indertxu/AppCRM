@@ -1193,6 +1193,22 @@ function seqAdd(day: string, n: number, unit: string): string {
 const seqRoundDate = (m: any, from: string, n: number) => seqAdd(from, (n - 1) * Math.max(1, Number(m.again) || 1), m.again_unit === "weeks" || m.again_unit === "days" ? m.again_unit : "months");
 const seqRoundNow = (m: any, from: string, today: string) => { if (!(Number(m.again) > 0)) return 1; let n = 1; while (n < 400 && seqRoundDate(m, from, n + 1) <= today) n++; return n; };
 
+/* each person in their own language — the same table as the app's grow.ts langOf, and its srcKey hash */
+const MK_C_LANG: Record<string, string> = {};
+for (const [l, xs] of Object.entries({
+  es: "es,spain,espana,mx,mexico,ar,argentina,co,colombia,cl,chile,pe,peru,ve,venezuela,ec,ecuador,gt,guatemala,cu,cuba,bo,bolivia,do,dominican republic,republica dominicana,hn,honduras,py,paraguay,sv,el salvador,ni,nicaragua,cr,costa rica,pa,panama,uy,uruguay,pr,puerto rico,gq,equatorial guinea,guinea ecuatorial",
+  pt: "pt,portugal,br,brazil,brasil,ao,angola,mz,mozambique,mocambique,cv,cape verde,cabo verde,gw,guinea-bissau,guine-bissau,st,sao tome and principe,tl,timor-leste",
+  fr: "fr,france,be,belgium,belgique,lu,luxembourg,mc,monaco,ma,morocco,maroc,dz,algeria,algerie,tn,tunisia,tunisie,sn,senegal,ci,cote d'ivoire,ivory coast,cm,cameroon,cameroun",
+  de: "de,germany,deutschland,alemania,at,austria,osterreich,ch,switzerland,schweiz,suiza,li,liechtenstein",
+  it: "it,italy,italia,sm,san marino,va,vatican",
+})) for (const k of xs.split(",")) MK_C_LANG[k.trim()] = l;
+const mkLangOf = (c: unknown): string => { const k = String(c ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase(); return k ? MK_C_LANG[k] ?? "en" : ""; };
+const mkTrKey = (m: any): string => {
+  const t = JSON.stringify([m?.subject ?? "", m?.preheader ?? "", m?.paragraphs ?? [], m?.cta_label ?? "", m?.ps ?? ""]);
+  let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+
 async function seqDue(s: any, stats: any) {
   const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? seq.steps : [];
   const lists: string[] = Array.isArray(m.list_ids) && m.list_ids.length ? m.list_ids : s.list_id ? [s.list_id] : [];
@@ -1203,7 +1219,7 @@ async function seqDue(s: any, stats: any) {
   // the mailboxes it goes out from (SQL 199): several sending addresses take turns, each at most sender_cap a day
   // (across all campaigns), so no account gets burned; "" = the creator's own Outlook. One mailbox: as before.
   const pickd = Array.isArray(m.senders) && m.senders.length > 0;
-  let senders: string[] = [...new Set((pickd ? m.senders : [s.sender_account ?? ""]).map((v: unknown) => String(v ?? "")))];
+  let senders: string[] = [...new Set<string>((pickd ? m.senders : [s.sender_account ?? ""]).map((v: unknown) => String(v ?? "")))];
   const idsOf = (xs: string[]) => xs.filter((v) => /^[0-9a-f-]{36}$/i.test(v));
   const boxes: Record<string, string> = {};
   if (idsOf(senders).length) {
@@ -1252,6 +1268,24 @@ async function seqDue(s: any, stats: any) {
       last = (c as any).id; sent += list.length; left -= list.length; stats.started++;
     }
   };
+  // each person in their own language (SQL 200): one e-mail's people split by the language of their country; a version
+  // goes in a language only when its translation is current (made from this text), else in the campaign's language
+  const base = String(s.lang || "es"), byLang = m.auto_lang !== false;
+  const launchL = async (who: any[], o: any, x: { step: number; variant: string; name: string; tags: string[] }) => {
+    const groups = new Map<string, any[]>();
+    const tr = o?.tr && typeof o.tr === "object" ? o.tr : {};
+    const key = mkTrKey(o.mail);
+    const ok = (L: string) => L === base || (tr[L]?.html && tr[L]?.src === key);
+    if (byLang && Object.keys(tr).length) {
+      const cids = who.map((p) => p.contact_id).filter(Boolean), cmap: Record<string, string> = {};
+      for (let i = 0; i < cids.length; i += 400) { const { data } = await admin.from("contacts").select("id, country").in("id", cids.slice(i, i + 400)); for (const r of (data ?? []) as any[]) cmap[r.id] = r.country; }
+      for (const p of who) { let L = mkLangOf(cmap[p.contact_id]) || base; if (!ok(L)) L = base; if (!groups.has(L)) groups.set(L, []); groups.get(L)!.push(p); }
+    } else groups.set(base, who);
+    for (const [L, list] of groups) {
+      const t = L === base ? { subject: o.mail.subject, pre: o.mail.preheader || null, html: o.html } : { subject: tr[L].mail.subject, pre: tr[L].mail.preheader || null, html: tr[L].html };
+      await launch(list, { ...x, name: `${x.name}${groups.size > 1 ? ` · ${L.toUpperCase()}` : ""}`, subject: String(t.subject), pre: t.pre, html: String(t.html) });
+    }
+  };
   // the rounds: which one is open today, and when Maya drafts the next one
   const today = seqDay(), again = Number(m.again) > 0;
   const from = String(m.again_from || s.only_since || s.created_at || today).slice(0, 10);
@@ -1274,7 +1308,7 @@ async function seqDue(s: any, stats: any) {
     if (error) { note = `Who gets round ${rNow}: ${error.message}`; return; }
     const who = (ppl ?? []) as any[];
     if (!who.length) return;
-    await launch(who, { step: 0, variant: `R${rNow}`, name: `${s.name} · R${rNow} · ${recFmt(at)}`, subject: String(r.mail.subject), pre: r.mail.preheader || null, html: String(r.html), tags: ["maya", "sequence", "round"] });
+    await launchL(who, r, { step: 0, variant: `R${rNow}`, name: `${s.name} · R${rNow} · ${recFmt(at)}`, tags: ["maya", "sequence", "round"] });
   };
   for (let i = steps.length - 1; i >= 0 && left > 0; i--) {
     if (i === 0) { await roundSend().catch((e) => { note = `Round ${rNow}: ${errMsg(e)}`; }); if (left <= 0) break; }
@@ -1291,7 +1325,7 @@ async function seqDue(s: any, stats: any) {
     for (let g = 0; g < vars.length; g++) {
       const v = vars[g], who = groups[g];
       if (!who.length) continue;
-      await launch(who, { step: k, variant: String(v.id ?? "A"), name: `${s.name} · ${k}${vars.length > 1 ? String(v.id ?? "") : ""} · ${recFmt(at)}`, subject: String(v.mail.subject), pre: v.mail.preheader || null, html: String(v.html), tags: ["maya", "sequence"] });
+      await launchL(who, v, { step: k, variant: String(v.id ?? "A"), name: `${s.name} · ${k}${vars.length > 1 ? String(v.id ?? "") : ""} · ${recFmt(at)}`, tags: ["maya", "sequence"] });
     }
     // the last written e-mail went out and there is room for one more: Maya writes the next follow-up
     if (k === steps.length && seq.auto && steps.length < Math.min(6, Number(seq.max) || 4)) aiNeed = true;

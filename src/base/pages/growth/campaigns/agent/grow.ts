@@ -200,6 +200,8 @@ export interface CampMaya {
   sig_mode?: "text" | "html"; sig_html?: string;
   /** the mailboxes it goes out from, taking turns (connected account ids, "" = your Outlook); each at most sender_cap a day (SQL 199) */
   senders?: string[]; sender_cap?: number;
+  /** each person in their own language, from their country (default on); langs = the ones the lists need besides the campaign's */
+  auto_lang?: boolean; langs?: string[];
   /** the round's e-mail waits for your OK before it goes */
   round_ok?: boolean;
   rhythm: "daily" | "weekdays" | "weekly"; days: number[]; hour: number;
@@ -209,7 +211,9 @@ export interface CampMaya {
   seq: CampSeq;
 }
 /** one version of an e-mail of the sequence: the text, its HTML for the server, who wrote it, and how its A/B round ended */
-export interface SeqVar { id: string; mail: CampMail; html?: string; by?: "maya" | "you"; written_at?: string; retired?: string; winner_at?: string; result?: unknown }
+/** a translation of an e-mail (2026-12-09): src = srcKey of the original it was made from (outdated when they differ) */
+export interface CampTr { mail: CampMail; html?: string; src: string }
+export interface SeqVar { id: string; mail: CampMail; html?: string; by?: "maya" | "you"; written_at?: string; retired?: string; winner_at?: string; result?: unknown; tr?: Record<string, CampTr> }
 export interface SeqStep { id: string; wait_days: number; variants: SeqVar[] }
 export interface CampSeq {
   steps: SeqStep[];
@@ -224,7 +228,7 @@ export interface CampSeq {
   rounds?: SeqRound[];
 }
 /** the e-mail of a new round: written by Maya (draft_days before `at`) or by you; ok_at = your OK when the campaign asks for it */
-export interface SeqRound { n: number; at: string; mail?: CampMail; html?: string; by?: "maya" | "you"; written_at?: string; ok_at?: string | null }
+export interface SeqRound { n: number; at: string; mail?: CampMail; html?: string; by?: "maya" | "you"; written_at?: string; ok_at?: string | null; tr?: Record<string, CampTr> }
 /** dates as YYYY-MM-DD (Madrid, like every series) */
 const ymd = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 export const addPeriod = (day: string, n: number, unit: "weeks" | "months" | "days"): string => {
@@ -298,6 +302,36 @@ export const addSender = async (b: { email: string; password: string; name?: str
   const r = await fn<{ account?: SenderBox }>("marketing-hub", { action: "smtp_connect", email: b.email, password: b.password, name: b.name || null, host: b.host || null, port: b.port ?? 465, label: "Campaigns" });
   return r.error ? { error: r.error } : { account: r.account ?? null };
 };
+/* ---- each person in their own language (2026-12-09, SQL 200) — the same table as marketing-hub / ai-gateway ---- */
+export const MAIL_LANGS: [string, string][] = [["es", "Spanish"], ["en", "English"], ["pt", "Portuguese"], ["fr", "French"], ["de", "German"], ["it", "Italian"]];
+const C_LANG: Record<string, string> = {};
+const putL = (l: string, xs: string) => xs.split(",").forEach((k) => { C_LANG[k.trim()] = l; });
+putL("es", "es,spain,espana,mx,mexico,ar,argentina,co,colombia,cl,chile,pe,peru,ve,venezuela,ec,ecuador,gt,guatemala,cu,cuba,bo,bolivia,do,dominican republic,republica dominicana,hn,honduras,py,paraguay,sv,el salvador,ni,nicaragua,cr,costa rica,pa,panama,uy,uruguay,pr,puerto rico,gq,equatorial guinea,guinea ecuatorial");
+putL("pt", "pt,portugal,br,brazil,brasil,ao,angola,mz,mozambique,mocambique,cv,cape verde,cabo verde,gw,guinea-bissau,guine-bissau,st,sao tome and principe,tl,timor-leste");
+putL("fr", "fr,france,be,belgium,belgique,lu,luxembourg,mc,monaco,ma,morocco,maroc,dz,algeria,algerie,tn,tunisia,tunisie,sn,senegal,ci,cote d'ivoire,ivory coast,cm,cameroon,cameroun");
+putL("de", "de,germany,deutschland,alemania,at,austria,osterreich,ch,switzerland,schweiz,suiza,li,liechtenstein");
+putL("it", "it,italy,italia,sm,san marino,va,vatican");
+/** a person's language from their country (code or name, any case or accents); "" when unknown */
+export const langOf = (country: string | null | undefined): string => {
+  const k = String(country ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  return k ? C_LANG[k] ?? "en" : "";
+};
+/** what a translation was made from (the same hash on the server) */
+export const srcKey = (m: CampMail): string => {
+  const s = JSON.stringify([m.subject ?? "", m.preheader ?? "", m.paragraphs ?? [], m.cta_label ?? "", m.ps ?? ""]);
+  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+/** the countries of the people in these lists (each e-mail once) */
+export const listsCountries = async (ids: string[]): Promise<{ country: string; n: number }[]> => {
+  if (!ids.length) return [];
+  const { data, error } = await supabase.rpc("mk_lists_countries", { p_lists: ids });
+  return error ? [] : ((data ?? []) as { country: string; n: number }[]);
+};
+/** Maya translates an e-mail as a native writer of that language would write it (ai-gateway mk_campaign_translate) */
+export const campTranslate = (mail: CampMail, from: string, to: string) =>
+  fn<Partial<CampMail>>("ai-gateway", { action: "mk_campaign_translate", from, to, mail: { subject: mail.subject, subjects: mail.subjects ?? [], preheader: mail.preheader, paragraphs: mail.paragraphs, cta_label: mail.cta_label, ps: mail.ps ?? "" } });
+
 /** everyone in the lists, each e-mail once, a page at a time (SQL 198) — in_lists: in how many of these lists */
 export interface ListPerson extends Sample { in_lists: number }
 export const listsPeople = async (ids: string[], q: string, offset: number, limit = 60): Promise<ListPerson[] | null> => {

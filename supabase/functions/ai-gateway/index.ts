@@ -992,6 +992,47 @@ const MK_CAMP_TOOL = {
     required: ["subject", "paragraphs", "cta_label"],
   },
 };
+/* each person in their own language (Base 2026-12-09, SQL 200): an e-mail translated as a native writer of that language
+   would write it — the same parts, placeholders, links and list lines. The app asks for it when it saves; seq_prepare
+   for what Maya writes by herself (maya.langs). */
+const MK_LANG_NAME: Record<string, string> = { es: "Spanish", en: "English", pt: "Portuguese", fr: "French", de: "German", it: "Italian" };
+const MK_TR_TOOL = {
+  name: "email", description: "The translated e-mail, in the same parts.",
+  input_schema: { type: "object", properties: {
+    subject: { type: "string" }, subjects: { type: "array", items: { type: "string" }, maxItems: 3 }, preheader: { type: "string" },
+    paragraphs: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8 }, ps: { type: "string" }, cta_label: { type: "string" },
+  }, required: ["subject", "paragraphs"] },
+};
+async function mkCampaignTranslate(b: any, meter: Spend[]) {
+  const to = String(b?.to ?? ""), from = String(b?.from ?? "es");
+  if (!MK_LANG_NAME[to]) return { error: "That language isn't supported." };
+  const src = b?.mail ?? {};
+  const list = (v: unknown, n: number, m = 1200) => (Array.isArray(v) ? v : []).map((x) => rs(x, m)).filter(Boolean).slice(0, n);
+  // paragraphs keep their own lines (a list is "- " lines)
+  const paras = (v: unknown) => (Array.isArray(v) ? v : []).map((x) => String(x ?? "").split(/\n/).map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n").slice(0, 1200)).filter(Boolean).slice(0, 8);
+  const mail = { subject: rs(src.subject, 160), subjects: list(src.subjects, 3, 160), preheader: rs(src.preheader, 200), paragraphs: paras(src.paragraphs), ps: rs(src.ps, 300), cta_label: rs(src.cta_label, 80) };
+  if (!mail.subject || !mail.paragraphs.length) return { error: "Nothing to translate." };
+  const system = `You are a native ${MK_LANG_NAME[to]} B2B copywriter. Translate the e-mail from ${MK_LANG_NAME[from] ?? from} into ${MK_LANG_NAME[to]} so it reads as if it had been written in ${MK_LANG_NAME[to]} from the start: natural and idiomatic, the same tone, length and structure, the professional register a native would use for a first business e-mail. Keep exactly: placeholders like {{first_name}} or {{company}}, URLs, product and company names, numbers; one paragraph for each paragraph; a paragraph whose lines start with "- " stays a list with the same lines. Sentence case for the subject, a capital letter at the start of every sentence. Answer with one call to the "email" tool.`;
+  let messages: any[] = [{ role: "user", content: `The e-mail: ${JSON.stringify(mail)}` }];
+  const ask = () => claude(meter, { model: MK_MODEL, max_tokens: 2600, system: [{ type: "text", text: system }], tools: [MK_TR_TOOL], tool_choice: /haiku/i.test(MK_MODEL) ? { type: "tool", name: "email" } : { type: "auto" }, messages });
+  const pick = (o: any) => (o?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "email")?.input ?? null;
+  let out: any = await ask(); let got = pick(out);
+  if (!got) { messages = [...messages, { role: "assistant", content: out?.content ?? [] }, { role: "user", content: `Give the translation with one call to the "email" tool.` }]; out = await ask(); got = pick(out); }
+  if (!got || !Array.isArray(got.paragraphs) || !got.paragraphs.length) return { error: "Maya couldn't translate it this time — try again." };
+  const cap1 = (t: string) => t.replace(/^(\s*(?:[-•]\s*)?[¿¡"«(]*)(\p{Ll})/u, (_m, a: string, c: string) => a + c.toUpperCase());
+  return {
+    subject: cap1(rs(got.subject, 160)), subjects: list(got.subjects, 3, 160).map(cap1), preheader: rs(got.preheader, 200),
+    paragraphs: (got.paragraphs as unknown[]).map((v) => String(v ?? "").split(/\n/).map((l) => cap1(l.trim())).filter(Boolean).join("\n").slice(0, 1200)).filter(Boolean).slice(0, 8),
+    ps: rs(got.ps, 300), cta_label: cap1(rs(got.cta_label, 80)),
+  };
+}
+/** the same hash as the app's grow.ts srcKey: what a translation was made from */
+const trKey = (m: any): string => {
+  const s = JSON.stringify([m?.subject ?? "", m?.preheader ?? "", m?.paragraphs ?? [], m?.cta_label ?? "", m?.ps ?? ""]);
+  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+
 async function mkCampaignWrite(b: any, meter: Spend[]) {
   const a = b?.about ?? {};
   // several goals (2026-12-08): the first is the main one; each goal may have its link
@@ -1184,6 +1225,27 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
       rounds.sort((a, b) => Number(a.n) - Number(b.n));
       did.push(`round ${n}: new e-mail written`); told.push({ n, at });
     }
+  }
+  // 4 · each person in their own language: what has no current translation into the languages the lists need
+  const langs: string[] = (Array.isArray(m.langs) ? m.langs : []).filter((L: string) => MK_LANG_NAME[L] && L !== (s.lang || "es"));
+  if (m.auto_lang !== false && langs.length) {
+    const trIn = async (o: any) => {
+      if (!o?.mail || !o?.html) return false;
+      const key = trKey(o.mail); let ch = false;
+      o.tr = o.tr && typeof o.tr === "object" ? o.tr : {};
+      for (const L of langs) {
+        if (o.tr[L]?.src === key) continue;
+        const t = await mkCampaignTranslate({ mail: o.mail, from: s.lang || "es", to: L }, meter);
+        if ((t as any).error) continue;
+        const ml = { ...o.mail, ...(t as any), cta_url: o.mail.cta_url, why: undefined };
+        o.tr[L] = { mail: ml, src: key, html: campHtmlSrv(ml, L, sigSrv(m)) }; ch = true;
+      }
+      return ch;
+    };
+    let n = 0;
+    for (const st of steps) for (const v of (st.variants ?? []) as any[]) if (!v.retired && await trIn(v)) n++;
+    for (const r of rounds) if (await trIn(r)) n++;
+    if (n) did.push(`${n} e-mail${n === 1 ? "" : "s"} translated (${langs.join(", ")})`);
   }
   if (did.length) {
     const first = (steps[0]?.variants ?? []).find((v: any) => !v.retired && v.html);
@@ -1644,6 +1706,10 @@ Deno.serve(async (req) => {
     if (action === "mk_prospect_suggest") {
       feature = "marketing_prospect_suggest";
       return json(await mkProspectSuggest(b, meter));
+    }
+    if (action === "mk_campaign_translate") {
+      feature = "marketing_campaign_write";
+      return json(await mkCampaignTranslate(b, meter));
     }
     if (action === "mk_campaign_write") {
       feature = "marketing_campaign_write";
