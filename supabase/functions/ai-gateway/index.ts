@@ -1079,10 +1079,11 @@ const C_PS: Record<string, string> = { es: "P. D.:", en: "P.S.", pt: "P.S.", it:
 const cEsc = (x: string) => String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const campUrlSrv = (u: string) => { const t = String(u ?? "").trim(); return !t ? "" : /^(https?:|mailto:)/i.test(t) ? t : `https://${t}`; };
 /** the app's grow.ts campHtml — keep them equal */
-function campHtmlSrv(m: any, lang: string, signature: string): string {
+function campHtmlSrv(m: any, lang: string, signature: string | { text?: string; html?: string }): string {
+  const sg = typeof signature === "string" ? { text: signature } : signature;
   const p = (x: string, st = "margin:0 0 14px") => `<p style="${st}">${x}</p>`;
   const url = campUrlSrv(m.cta_url);
-  const sig = cEsc(signature).replace(/\n/g, "<br>");
+  const sig = sg.html?.trim() ? "" : cEsc(sg.text ?? "").replace(/\n/g, "<br>");
   const [uq, ul] = C_UNSUB[lang] ?? C_UNSUB.en;
   const block = (x: string): string => {
     const lines = x.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -1095,7 +1096,8 @@ function campHtmlSrv(m: any, lang: string, signature: string): string {
     p(C_GREET[lang] ?? C_GREET.en),
     ...(m.paragraphs ?? []).filter((x: string) => String(x).trim()).map(block),
     m.cta_label && url ? `<p style="margin:6px 0 22px"><a href="${cEsc(url)}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${cEsc(m.cta_label)}</a></p>` : "",
-    p(`${C_BYE[lang] ?? C_BYE.en}${sig ? `<br>${sig}` : ""}`),
+    p(`${C_BYE[lang] ?? C_BYE.en}${sig ? `<br>${sig}` : ""}`, sg.html?.trim() ? "margin:0 0 10px" : undefined),
+    sg.html?.trim() ? `<div style="margin:0 0 14px">${sg.html}</div>` : "",
     m.ps?.trim() ? p(`<b>${C_PS[lang] ?? C_PS.en}</b> ${cEsc(m.ps.trim())}`, "margin:16px 0 0;color:#3a4741") : "",
     p(`${cEsc(uq)} <a href="{{unsubscribe_url}}" style="color:#8a948f">${cEsc(ul)}</a>`, "margin:24px 0 0;font-size:12px;color:#8a948f"),
   ].join("")}</div>`;
@@ -1109,7 +1111,9 @@ function rdAdd(day: string, n: number, unit: string): string {
   const tm = mo - 1 + n, yy = y + Math.floor(tm / 12), mm = ((tm % 12) + 12) % 12;
   return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate())).padStart(2, "0")}`;
 }
-const rdDate = (m: any, from: string, n: number) => rdAdd(from, (n - 1) * Math.max(1, Number(m.again) || 1), m.again_unit === "weeks" ? "weeks" : "months");
+const rdDate = (m: any, from: string, n: number) => rdAdd(from, (n - 1) * Math.max(1, Number(m.again) || 1), m.again_unit === "weeks" || m.again_unit === "days" ? m.again_unit : "months");
+/** the campaign's signature for campHtmlSrv: its HTML (yours, with pictures) when chosen, else the text */
+const sigSrv = (m: any) => (m?.sig_mode === "html" && String(m?.sig_html ?? "").trim() ? { html: String(m.sig_html) } : String(m?.signature ?? ""));
 const rdNow = (m: any, from: string, today: string) => { if (!(Number(m.again) > 0)) return 1; let n = 1; while (n < 400 && rdDate(m, from, n + 1) <= today) n++; return n; };
 async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string[]> {
   const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? JSON.parse(JSON.stringify(seq.steps)) : [];
@@ -1128,7 +1132,7 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
   const { data: ls } = listIds.length ? await admin.from("marketing_lists").select("name").in("id", listIds) : { data: [] };
   const base = { goals: m.goals ?? ["demo"], links: m.links ?? {}, notes: m.notes ?? "", lang: s.lang || "es", company: (tn as any)?.name ?? "", about: ab ?? {}, audience: { name: ((ls ?? []) as any[]).map((l) => l.name).join(", ") } };
   const letter = (vs: any[]) => { const used = new Set(vs.map((v) => String(v.id))); for (let c = 65; c < 91; c++) { const L = String.fromCharCode(c); if (!used.has(L)) return L; } return `V${vs.length + 1}`; };
-  const fresh = (mail: any, id: string) => ({ id, mail, html: campHtmlSrv(mail, s.lang || "es", m.signature ?? ""), by: "maya", written_at: new Date().toISOString() });
+  const fresh = (mail: any, id: string) => ({ id, mail, html: campHtmlSrv(mail, s.lang || "es", sigSrv(m)), by: "maya", written_at: new Date().toISOString() });
   // 1 · A/B rounds
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i], vs: any[] = st.variants ?? [], act = vs.filter((v) => !v.retired && v.html);
@@ -1174,7 +1178,7 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
       const past = [...history(), ...rounds.filter((r) => Number(r.n) < n && r.mail).map((r) => { const x = stat(0, `R${r.n}`); return { round: r.n, subject: r.mail.subject, opening: r.mail.paragraphs?.[0], sent: x.sent, open_pct: pc(x.opened, x.sent), click_pct: pc(x.clicked, x.sent), reply_pct: pc(x.replied, x.sent) }; })];
       const w = await mkCampaignWrite({ ...base, sequence: { step: 1, previous: past }, round: n }, meter);
       if ((w as any).error || !(w as any).paragraphs?.length) continue;
-      const row = { n, at, mail: w, html: campHtmlSrv(w, s.lang || "es", m.signature ?? ""), by: "maya", written_at: new Date().toISOString(), ok_at: null };
+      const row = { n, at, mail: w, html: campHtmlSrv(w, s.lang || "es", sigSrv(m)), by: "maya", written_at: new Date().toISOString(), ok_at: null };
       const i = rounds.findIndex((r) => Number(r.n) === n);
       if (i >= 0) rounds[i] = row; else rounds.push(row);
       rounds.sort((a, b) => Number(a.n) - Number(b.n));

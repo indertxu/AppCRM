@@ -1190,7 +1190,7 @@ function seqAdd(day: string, n: number, unit: string): string {
   const tm = m - 1 + n, yy = y + Math.floor(tm / 12), mm = ((tm % 12) + 12) % 12;
   return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate())).padStart(2, "0")}`;
 }
-const seqRoundDate = (m: any, from: string, n: number) => seqAdd(from, (n - 1) * Math.max(1, Number(m.again) || 1), m.again_unit === "weeks" ? "weeks" : "months");
+const seqRoundDate = (m: any, from: string, n: number) => seqAdd(from, (n - 1) * Math.max(1, Number(m.again) || 1), m.again_unit === "weeks" || m.again_unit === "days" ? m.again_unit : "months");
 const seqRoundNow = (m: any, from: string, today: string) => { if (!(Number(m.again) > 0)) return 1; let n = 1; while (n < 400 && seqRoundDate(m, from, n + 1) <= today) n++; return n; };
 
 async function seqDue(s: any, stats: any) {

@@ -189,11 +189,15 @@ export interface CampMaya {
   start: "all" | "new";
   /** everyone again every N weeks / months (0 = never: each person goes through the e-mails once). A new round is a
    *  NEW e-mail (seq.rounds), drafted draft_days before its date from what the earlier ones taught (2026-12-08) */
-  again: number; again_unit?: "weeks" | "months";
+  again: number; again_unit?: "days" | "weeks" | "months";
   /** the first day of round 1 (set when the campaign is first switched on); round n opens (n-1) periods later */
   again_from?: string | null;
   /** Maya drafts the round's e-mail this many days before it goes, so you can read it */
   draft_days?: number;
+  /** how draft_days is shown: in days or in weeks */
+  draft_unit?: "days" | "weeks";
+  /** the signature as plain text (signature) or as HTML — yours, pasted, with pictures (sig_html, cleaned) */
+  sig_mode?: "text" | "html"; sig_html?: string;
   /** the round's e-mail waits for your OK before it goes */
   round_ok?: boolean;
   rhythm: "daily" | "weekdays" | "weekly"; days: number[]; hour: number;
@@ -228,11 +232,16 @@ export const addPeriod = (day: string, n: number, unit: "weeks" | "months" | "da
   return ymd(yy, mm, Math.min(d, new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate()));
 };
 /** round n's first day (round 1 = the start) */
-export const roundDate = (m: CampMaya, from: string, n: number) => addPeriod(from, (n - 1) * Math.max(1, m.again || 1), m.again_unit === "weeks" ? "weeks" : "months");
+export const againUnit = (m: CampMaya): "days" | "weeks" | "months" => (m.again_unit === "days" || m.again_unit === "weeks" ? m.again_unit : "months");
+export const roundDate = (m: CampMaya, from: string, n: number) => addPeriod(from, (n - 1) * Math.max(1, m.again || 1), againUnit(m));
+/** the period between rounds, in days (to keep the draft inside it) */
+export const againDays = (m: CampMaya) => Math.max(1, m.again || 1) * (againUnit(m) === "months" ? 30 : againUnit(m) === "weeks" ? 7 : 1);
 /** the round running on `today` (1 when "everyone again" is off) */
 export const roundNow = (m: CampMaya, from: string, today: string) => { if (!m.again) return 1; let n = 1; while (n < 400 && roundDate(m, from, n + 1) <= today) n++; return n; };
 export const roundFrom = (m: CampMaya, created?: string | null) => m.again_from || (created ?? "").slice(0, 10) || new Date().toISOString().slice(0, 10);
-export const againText = (m: CampMaya) => (!m.again ? "once each" : `again every ${m.again === 1 ? (m.again_unit === "weeks" ? "week" : "month") : `${m.again} ${m.again_unit === "weeks" ? "weeks" : "months"}`}`);
+export const againText = (m: CampMaya) => { const u = againUnit(m); return !m.again ? "once each" : `again every ${m.again === 1 ? u.slice(0, -1) : `${m.again} ${u}`}`; };
+/** the signature that goes under the e-mail: HTML when chosen, else the text */
+export const sigOf = (m: CampMaya) => (m.sig_mode === "html" && m.sig_html?.trim() ? { html: m.sig_html } : { text: m.signature });
 export const SEQ_WAITS = [2, 3, 4, 5, 7, 10, 14];
 export const blankSeq = (): CampSeq => ({ steps: [{ id: "s1", wait_days: 0, variants: [] }], auto: true, ab: false, max: 4 });
 /** how each e-mail / version did (SQL 196 mk_seq_stats) */
@@ -261,6 +270,8 @@ export const mayaOf = (x: any, signature = "", listId: string | null = null): Ca
   // before the sequence: its one e-mail is e-mail 1, version A
   if (!x?.seq) m.seq = { ...blankSeq(), steps: [{ id: "s1", wait_days: 0, variants: x?.mail ? [{ id: "A", mail: x.mail, by: "maya" }] : [] }] };
   if (!m.seq.steps.length) m.seq.steps = [{ id: "s1", wait_days: 0, variants: [] }];
+  // every day (2026-12-09): e-mail 1 to whoever is new and the follow-ups as they fall due — no days to choose
+  m.rhythm = "daily";
   return m;
 };
 /** the link of the button: the first goal that has one */
@@ -299,10 +310,11 @@ export const capFirst = (x: string) => String(x ?? "").replace(/^(\s*(?:[-•]\s
 export const campUrl = (u: string) => { const t = String(u ?? "").trim(); return !t ? "" : /^(https?:|mailto:)/i.test(t) ? t : `https://${t}`; };
 /** the e-mail around Maya's parts: greeting, paragraphs, one button, sign-off with the signature, unsubscribe line */
 const C_PS: Record<string, string> = { es: "P. D.:", en: "P.S.", pt: "P.S.", it: "P.S.", de: "PS:", fr: "P.-S. :" };
-export function campHtml(m: CampMail, lang: string, signature: string): string {
+export function campHtml(m: CampMail, lang: string, signature: string | { text?: string; html?: string }): string {
+  const sg = typeof signature === "string" ? { text: signature } : signature;
   const p = (x: string, st = "margin:0 0 14px") => `<p style="${st}">${x}</p>`;
   const url = campUrl(m.cta_url);
-  const sig = cEsc(signature).replace(/\n/g, "<br>");
+  const sig = sg.html?.trim() ? "" : cEsc(sg.text ?? "").replace(/\n/g, "<br>");
   const [uq, ul] = C_UNSUB[lang] ?? C_UNSUB.en;
   // a paragraph whose lines start with "- " is a list
   const block = (x: string): string => {
@@ -316,7 +328,8 @@ export function campHtml(m: CampMail, lang: string, signature: string): string {
     p(C_GREET[lang] ?? C_GREET.en),
     ...m.paragraphs.filter((x) => x.trim()).map(block),
     m.cta_label && url ? `<p style="margin:6px 0 22px"><a href="${cEsc(url)}" style="display:inline-block;background:#0f3d2e;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${cEsc(m.cta_label)}</a></p>` : "",
-    p(`${C_BYE[lang] ?? C_BYE.en}${sig ? `<br>${sig}` : ""}`),
+    p(`${C_BYE[lang] ?? C_BYE.en}${sig ? `<br>${sig}` : ""}`, sg.html?.trim() ? "margin:0 0 10px" : undefined),
+    sg.html?.trim() ? `<div style="margin:0 0 14px">${sg.html}</div>` : "",
     m.ps?.trim() ? p(`<b>${C_PS[lang] ?? C_PS.en}</b> ${cEsc(m.ps.trim())}`, "margin:16px 0 0;color:#3a4741") : "",
     p(`${cEsc(uq)} <a href="{{unsubscribe_url}}" style="color:#8a948f">${cEsc(ul)}</a>`, "margin:24px 0 0;font-size:12px;color:#8a948f"),
   ].join("")}</div>`;

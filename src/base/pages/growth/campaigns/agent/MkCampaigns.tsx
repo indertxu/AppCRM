@@ -14,10 +14,11 @@ import { NumInput } from "../../../../framework/NumInput";
 import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
-  aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, DAYS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, SEQ_WAITS, addPeriod, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
+  aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
+  seqStats, SEQ_WAITS, addPeriod, againDays, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqVar,
 } from "./grow";
+import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -51,7 +52,6 @@ const I = {
 const GOAL_ICO: Record<CampGoal, ReactNode> = { demo: I.cal, buy: I.cart, reply: I.reply, form: I.form, content: I.doc, event: I.event };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
 const LANGS = [["es", "ES"], ["en", "EN"], ["pt", "PT"]] as const;
-const RHYTHM = [["daily", "Every day"], ["weekdays", "Weekdays"], ["weekly", "Some days"]] as const;
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : "—");
 const rhythmText = (m: CampMaya) => (m.rhythm === "daily" ? "Every day" : m.rhythm === "weekdays" ? "Weekdays" : "Some days");
 const goalName = (g: CampGoal) => GOALS.find((x) => x.k === g)?.label ?? g;
@@ -336,12 +336,63 @@ function MultiPick({ value, options, onChange, placeholder, search = false, orde
 }
 
 /** one setting: an icon, what it is (and a line), and its control on the right — or under it (col); sub = part of the one above */
-function SetRow({ ico, label, hint, sub = false, col = false, children }: { ico?: ReactNode; label: string; hint?: string; sub?: boolean; col?: boolean; children: ReactNode }) {
+function SetRow({ ico, label, hint, sub = false, col = false, aside, children }: { ico?: ReactNode; label: string; hint?: string; sub?: boolean; col?: boolean; aside?: ReactNode; children: ReactNode }) {
   return (
     <div className={`mcv-set ${sub ? "is-sub" : ""} ${col ? "is-col" : ""}`}>
       {ico ? <i>{ico}</i> : <i aria-hidden="true" />}
       <span><b>{label}</b>{hint && <em>{hint}</em>}</span>
+      {aside && <div className="mcv-set-a">{aside}</div>}
       <div className="mcv-set-c">{children}</div>
+    </div>
+  );
+}
+
+/** a signature's pasted pictures (data:) to the public bucket form-assets (<company>/signatures/…), so Gmail & co. show them */
+async function sigUpload(html: string): Promise<string> {
+  const { data: t } = await supabase.rpc("current_tenant");
+  if (!t) return html;
+  let out = html;
+  const found = [...new Set([...html.matchAll(/src=["'](data:image\/(png|jpe?g|gif|webp);base64,[^"']+)["']/gi)].map((m) => m[1]))];
+  for (const uri of found) {
+    try {
+      const blob = await (await fetch(uri)).blob();
+      const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+      const path = `${t as string}/signatures/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await supabase.storage.from("form-assets").upload(path, blob, { cacheControl: "31536000", upsert: false, contentType: blob.type });
+      if (!error) out = out.split(uri).join(supabase.storage.from("form-assets").getPublicUrl(path).data.publicUrl);
+    } catch { /* it stays inline */ }
+  }
+  return out;
+}
+/** the HTML signature: start from one of yours (or paste / write one in Signatures), edit its HTML, add a picture; see it as it goes */
+function SigHtml({ value, onChange, toast }: { value: string; onChange: (v: string) => void; toast: (m: string) => void }) {
+  const mine = useSignatures();
+  const [manage, setManage] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const addPic = async (f: File) => {
+    setBusy(true);
+    const r = new FileReader();
+    const uri: string = await new Promise((ok) => { r.onload = () => ok(String(r.result)); r.readAsDataURL(f); });
+    const html = await sigUpload(`<img src="${uri}" alt="" style="max-width:220px;height:auto;display:block">`);
+    setBusy(false);
+    if (/src="data:/.test(html)) toast("The picture couldn't be uploaded — it stays inside the e-mail");
+    onChange(`${value.trim()}${value.trim() ? "\n" : ""}${html}`);
+  };
+  return (
+    <div className="mcv-sigh">
+      <div className="mcv-sigh-bar">
+        <span className="mcv-ctl-w"><Select size="sm" value="" placeholder={mine == null ? "Loading…" : mine.length ? "Use one of my signatures…" : "No saved signatures yet"} disabled={!mine?.length}
+          onChange={(id) => { const s = mine?.find((x) => x.id === id); if (s) onChange(cleanSignature(s.html)); }} options={(mine ?? []).map((s) => ({ value: s.id, label: s.name, hint: s.isDefault ? "default" : undefined }))} aria-label="Use one of my signatures" /></span>
+        <button type="button" className="mcv-sigb" onClick={() => file.current?.click()} disabled={busy} title="Add a picture (logo, photo)">{busy ? <span className="mg-spin is-sm" /> : I.plus}<span>Picture</span></button>
+        <button type="button" className="mcv-sigb" onClick={() => setManage(true)} title="Paste one from Outlook or Gmail, write one, or bring it from Outlook">{I.pen}<span>My signatures</span></button>
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void addPic(f); }} />
+      </div>
+      <div className="mcv-sigh-2">
+        <textarea className="mcv-sig is-code" value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} placeholder={'<p><b>Inder Andrés</b><br>Konsolidator</p>'} aria-label="Signature HTML" />
+        <div className="mcv-sigh-pv" dangerouslySetInnerHTML={{ __html: cleanSignature(value) || '<span style="color:#8a9a92">How it looks</span>' }} />
+      </div>
+      {manage && <SignatureManager onClose={() => setManage(false)} />}
     </div>
   );
 }
@@ -353,7 +404,6 @@ const mailOk = (x: CampMail | undefined | null) => !!x && !!x.subject?.trim() &&
 const blankMail = (url: string): CampMail => ({ subject: "", preheader: "", paragraphs: [""], cta_label: "", cta_url: url, ps: "" });
 const nextLetter = (vs: SeqVar[]) => { const used = new Set(vs.map((v) => v.id)); for (let c = 65; c < 91; c++) { const L = String.fromCharCode(c); if (!used.has(L)) return L; } return `V${vs.length + 1}`; };
 const fmtDay = (day: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${day}T12:00:00Z`));
-const DRAFT_DAYS = [1, 2, 3, 5, 7, 10, 14];
 /** when Maya has to draft a round's e-mail: now (its round is open or its draft day came) or on its draft day */
 function roundDue(m: CampMaya, from: string, today: string): string | null {
   if (!m.seq.auto || !m.again) return null;
@@ -460,15 +510,18 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   /** everything the server needs: the lists, the schedule, each version's and round's HTML, e-mail 1 as the series' e-mail */
   const save = async (): Promise<boolean> => {
     setErr(null);
-    const x = d, mm = x.maya;
+    const x = d;
+    let mm = { ...x.maya, rhythm: "daily" as const };
+    // the signature's pictures (pasted ones come as data:) go to the public bucket, so every mail app shows them
+    if (mm.sig_mode === "html") mm = { ...mm, sig_html: cleanSignature(/src=["']data:image/i.test(mm.sig_html ?? "") ? await sigUpload(mm.sig_html ?? "") : mm.sig_html ?? "") };
     const fromPlans: string[] = [];
     for (const p of plans.filter((p) => mm.plans.includes(p.id))) { const id = await planList(p); if (id) fromPlans.push(id); }
     const listIds = [...new Set([...mm.lists, ...fromPlans])];
     const sched = campSchedule(mm, madridToday()) as SeriesSchedule;
     const link = mainLink(mm);
     const clean = (ml: CampMail): CampMail => ({ ...ml, subject: capFirst(ml.subject.trim()), preheader: capFirst((ml.preheader ?? "").trim()), cta_url: campUrl(ml.cta_url) || link });
-    const steps = mm.seq.steps.map((s) => ({ ...s, variants: s.variants.map((v) => { const ml = clean(v.mail); return { ...v, mail: ml, html: varOk(v) ? campHtml(ml, x.lang, mm.signature) : undefined }; }) }));
-    const rs = (mm.seq.rounds ?? []).map((r) => { if (!r.mail) return r; const ml = clean(r.mail); return { ...r, mail: ml, html: mailOk(ml) ? campHtml(ml, x.lang, mm.signature) : undefined }; });
+    const steps = mm.seq.steps.map((s) => ({ ...s, variants: s.variants.map((v) => { const ml = clean(v.mail); return { ...v, mail: ml, html: varOk(v) ? campHtml(ml, x.lang, sigOf(mm)) : undefined }; }) }));
+    const rs = (mm.seq.rounds ?? []).map((r) => { if (!r.mail) return r; const ml = clean(r.mail); return { ...r, mail: ml, html: mailOk(ml) ? campHtml(ml, x.lang, sigOf(mm)) : undefined }; });
     const first = steps[0]?.variants.find((v) => v.html);
     const { mail: _old, ...rest } = mm;
     const due = roundDue({ ...mm, seq: { ...mm.seq, rounds: rs } }, mm.again_from || (x.status === "active" ? roundFrom(mm, x.created_at) : madridToday()), madridToday());
@@ -550,7 +603,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   };
 
   const p0 = people[who] ?? { first_name: "Ana", last_name: "García", company: "Acme", job: "CFO", email: "ana@acme.com" };
-  const html = mail ? campFill(campHtml({ ...mail, cta_url: campUrl(mail.cta_url) || mainLink(m) }, d.lang, m.signature), p0) : "";
+  const html = mail ? campFill(campHtml({ ...mail, cta_url: campUrl(mail.cta_url) || mainLink(m) }, d.lang, sigOf(m)), p0) : "";
   const acc = w.accounts.find((a) => a.id === d.sender_account);
   const fromText = acc?.email ?? (d.sender_account ? "—" : w.outlookMail ?? "Choose a mailbox");
   const isOn = d.status === "active";
@@ -861,20 +914,9 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
           <div className="mcv-sendx">
             {/* when it goes */}
             <div className="mcv-pane">
-              <div className="mcv-ph"><i>{I.cal}</i><span><b>When it goes</b><em>The new people and the follow-ups that are due, on these days</em></span></div>
+              <div className="mcv-ph"><i>{I.cal}</i><span><b>When it goes</b><em>Every day: e-mail 1 to whoever is new, and each follow-up when its time comes</em></span></div>
               <div className="mcv-sets is-fill">
-                <SetRow ico={I.cal} label="Days" hint={m.rhythm === "weekly" ? "The days you choose" : m.rhythm === "weekdays" ? "Monday to Friday" : "Every day of the week"}>
-                  <div className="gp-seg mcv-seg">{RHYTHM.map(([k, l]) => <button key={k} type="button" className={m.rhythm === k ? "is-on" : ""} onClick={() => setM({ rhythm: k })}>{l}</button>)}</div>
-                </SetRow>
-                {m.rhythm === "weekly" && (
-                  <SetRow sub label="Which days">
-                    <span className="gp-days" role="group" aria-label="Days">{DAYS.map((x) => {
-                      const on = m.days.includes(x.n);
-                      return <button key={x.n} type="button" className={on ? "is-on" : ""} aria-pressed={on} title={x.l} onClick={() => { const nx = on ? m.days.filter((n) => n !== x.n) : [...m.days, x.n].sort((a, b) => a - b); if (nx.length) setM({ days: nx }); }}>{x.s}</button>;
-                    })}</span>
-                  </SetRow>
-                )}
-                <SetRow ico={I.clock} label="Hour" hint="Madrid time">
+                <SetRow ico={I.clock} label="Hour" hint="Every day at this hour · Madrid time">
                   <span className="mcv-ctl-s"><Select value={String(m.hour)} onChange={(v) => setM({ hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} aria-label="Hour" /></span>
                 </SetRow>
                 <SetRow ico={I.gauge} label="At most a day" hint="Start low — a new mailbox ~50">
@@ -886,12 +928,22 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 {m.again > 0 && (
                   <>
                     <SetRow sub label="Every">
-                      <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={52} value={m.again || ""} onChange={(e) => setM({ again: Math.max(0, Math.min(52, Math.round(Number(e.target.value) || 0))) })} onBlur={() => setM({ again: Math.max(1, m.again || 1) })} aria-label="Every" /></span>
-                      <div className="gp-seg mcv-seg is-sm">{([["weeks", "weeks"], ["months", "months"]] as const).map(([k, l]) => <button key={k} type="button" className={(m.again_unit ?? "months") === k ? "is-on" : ""} onClick={() => setM({ again_unit: k })}>{l}</button>)}</div>
+                      <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={52} value={m.again || ""} onChange={(e) => setM({ again: Math.max(0, Math.min(52, Math.round(Number(e.target.value) || 0))) })} onBlur={() => { const n = Math.max(1, m.again || 1); setM({ again: n, draft_days: Math.min(m.draft_days ?? 3, Math.max(1, againDays({ ...m, again: n }) - 1)) }); }} aria-label="Every" /></span>
+                      <div className="gp-seg mcv-seg is-unit">{([["days", "days"], ["weeks", "weeks"], ["months", "months"]] as const).map(([k, l]) => <button key={k} type="button" className={againUnit(m) === k ? "is-on" : ""} onClick={() => setM({ again_unit: k, draft_days: Math.min(m.draft_days ?? 3, Math.max(1, againDays({ ...m, again_unit: k }) - 1)) })}>{l}</button>)}</div>
                     </SetRow>
                     <SetRow sub label={`${AGENT.name} writes it`} hint="From what the earlier e-mails taught">
-                      <span className="mcv-ctl-s"><Select size="sm" value={String(m.draft_days ?? 3)} onChange={(v) => setM({ draft_days: Number(v) })}
-                        options={DRAFT_DAYS.filter((n) => n < (m.again_unit === "weeks" ? 7 * m.again : 30 * m.again)).map((n) => ({ value: String(n), label: n === 1 ? "1 day before" : `${n} days before` }))} aria-label="Written before" /></span>
+                      {(() => {
+                        const wk = m.draft_unit === "weeks", per = wk ? 7 : 1, max = Math.max(1, againDays(m) - 1);
+                        const shown = Math.max(1, Math.round((m.draft_days ?? 3) / per));
+                        const put = (n: number, w = wk) => setM({ draft_days: Math.max(1, Math.min(max, Math.round(n) * (w ? 7 : 1))), draft_unit: w ? "weeks" : "days" });
+                        return (
+                          <>
+                            <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={wk ? 52 : 365} value={shown} onChange={(e) => put(Number(e.target.value) || 1)} aria-label="Written before" /></span>
+                            <div className="gp-seg mcv-seg is-unit2">{([["days", "days"], ["weeks", "weeks"]] as const).map(([k, l]) => <button key={k} type="button" className={(k === "weeks") === wk ? "is-on" : ""} onClick={() => put(shown, k === "weeks")}>{l}</button>)}</div>
+                            <em className="mcv-ctl-t">before</em>
+                          </>
+                        );
+                      })()}
                     </SetRow>
                     <SetRow sub label="Wait for my OK" hint="It doesn't go until you OK it">
                       <button type="button" role="switch" aria-checked={!!m.round_ok} className="mcv-sw" onClick={() => setM({ round_ok: !m.round_ok })} aria-label="Wait for my OK">{sw(!!m.round_ok)}</button>
@@ -918,8 +970,10 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 <SetRow ico={I.globe} label="Language" hint="Of the e-mails">
                   <div className="gp-seg mcv-seg is-sm">{LANGS.map(([k, l]) => <button key={k} type="button" className={d.lang === k ? "is-on" : ""} onClick={() => setD((x) => ({ ...x, lang: k }))}>{l}</button>)}</div>
                 </SetRow>
-                <SetRow ico={I.pen} label="Signature" hint="Under every e-mail" col>
-                  <textarea className="mcv-sig" value={m.signature} onChange={(e) => setM({ signature: e.target.value })} placeholder={"Inder\nKonsolidator"} aria-label="Signature" />
+                <SetRow ico={I.pen} label="Signature" hint={m.sig_mode === "html" ? "Yours, with its pictures and links" : "Under every e-mail"} col
+                  aside={<div className="gp-seg mcv-seg is-unit2">{([["text", "Text"], ["html", "HTML"]] as const).map(([k, l]) => <button key={k} type="button" className={(m.sig_mode ?? "text") === k ? "is-on" : ""} onClick={() => setM({ sig_mode: k })}>{l}</button>)}</div>}>
+                  {m.sig_mode === "html" ? <SigHtml value={m.sig_html ?? ""} onChange={(v) => setM({ sig_html: v })} toast={w.toast} />
+                    : <textarea className="mcv-sig" value={m.signature} onChange={(e) => setM({ signature: e.target.value })} placeholder={"Inder\nKonsolidator"} aria-label="Signature" />}
                 </SetRow>
               </div>
             </div>
