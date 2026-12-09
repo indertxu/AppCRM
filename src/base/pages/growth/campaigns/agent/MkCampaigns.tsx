@@ -867,11 +867,17 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
         <>
           {/* the step: one question, its answer, back / next */}
           <main className="mcv-main" key={step} style={stag(1)}>
-            <span className="mcv-eye">{`Step ${cur + 1} of 4`}</span>
-            <h1 className="mcv-q">{STEPS[cur].q}</h1>
-            <p className="mcv-qs">{STEPS[cur].qs}</p>
+            <header className="mcv-mh">
+              <i className="mcv-mico">{[GOAL_ICO[m.goals[0]] ?? I.cal, I.people, I.clock, I.mail][cur]}</i>
+              <span>
+                <span className="mcv-eye">{`Step ${cur + 1} of 4`}</span>
+                <h1 className="mcv-q">{STEPS[cur].q}</h1>
+                <p className="mcv-qs">{STEPS[cur].qs}</p>
+              </span>
+              <span className="mcv-prog" aria-hidden="true">{STEPS.map((x, k) => <s key={x.k} className={k === cur ? "is-on" : x.done ? "is-done" : ""} />)}</span>
+            </header>
             {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
-            <div className="mcv-body">
+            <div className="mcv-stepb">
               {step === "goal" && (
                 <>
                   <div className="mcv-goals" role="group" aria-label="Goals">
@@ -942,23 +948,12 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               {step === "when" && WHEN_ROWS}
               {step === "how" && HOW_ROWS}
             </div>
-            <footer className="mcv-mfoot">
-              {cur > 0 && <button type="button" className="mcv-prev" onClick={() => setStep(STEPS[cur - 1].k)}>Back</button>}
-              <span className="mcv-saved">{trBusy ? "Translating…" : busy === "save" ? "Saving…" : dirty ? "You can change it later" : "Saved"}</span>
-              {cur < 3 ? (
-                <button type="button" className="mcv-next" onClick={() => setStep(STEPS[cur + 1].k)}><span>{`Next: ${STEPS[cur + 1].label}`}</span><i>{I.arrow}</i></button>
-              ) : isOn ? (
-                <button type="button" className="mcv-next" onClick={() => setStep("mails")}><span>See the e-mails</span><i>{I.arrow}</i></button>
-              ) : (
-                <button type="button" className="mcv-next" onClick={() => void flip()} disabled={!!busy}><span>{busy === "write" ? `${AGENT.name} is writing…` : "Launch the campaign"}</span><i>{busy ? <span className="mg-spin is-sm" /> : I.arrow}</i></button>
-              )}
-            </footer>
           </main>
 
           {/* what you're building, live: how many, from where, who */}
           <aside className="mcv-sum" style={stag(2)}>
             <section className="mcv-sc">
-              <span className="mcv-sk">Gets it</span>
+              <span className="mcv-sk"><i>{I.people}</i>Gets it</span>
               <div className="mcv-sn"><b><CountUp value={reach} /></b><em>people</em></div>
               <span className="mcv-sx">{cnt && cnt.entries > cnt.people ? `${fmtN(cnt.entries - cnt.people)} were in more than one list · once each` : nWho ? "Each e-mail gets it once" : "Choose who gets it at step 2"}</span>
               {ctry.length > 0 && (
@@ -971,7 +966,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             </section>
             <section className="mcv-sc is-ppl">
               <div className="mcv-sph">
-                <span className="mcv-sk">Some of them</span>
+                <span className="mcv-sk"><i>{I.list}</i>Some of them</span>
                 {ids.length > 0 && <label className="mcv-lq">{I.search}<input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Search" aria-label="Search people" /></label>}
               </div>
               {all.length ? (
