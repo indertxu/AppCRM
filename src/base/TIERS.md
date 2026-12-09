@@ -231,6 +231,26 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 03:10 · Enterprise · Management › Incoming: a handoff with several services builds one project per service
+- files: src/components/pages/management/IncomingPanel.tsx/.css, src/components/pages/management/IncomingConvertModal.tsx/.css
+- the list shows one row per service ("Service 1 of 2"), each with its own Build project and Dismiss; the build modal takes only that service (its roles, days, price, discount, signing date, bill-to, its documents) and its own kick-off, and shows the handoff's other services and where they stand
+- per-service progress is kept in handoffs.package.built ({ index: project id | "dismissed" }); the handoff turns converted (last project) or dismissed once every service is settled. No SQL; handoffs with one service work as before
+- tags: PORT? (if Base has an incoming/handoff page)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-09 02:55 · Enterprise · Deals › Tracker › Won: the pop-ups' main button showed blank
+- files: src/components/pages/sales/trackings/HandoffModern.css
+- the --ho-* colour tokens were only set on .hc/.dct/.hx, so the small prompts (HxPrompt: "Deal won…", "Send to management?") and other pop-ups outside them got an empty button background with white text; the tokens now also live on body, and the prompt buttons keep one line
+- tags: PORT? (if Base uses HandoffModern.css / HxPrompt)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-09 02:45 · Enterprise · Products & services › Phase blueprints: new designer (blueprint list, timeline, phase cards, task inspector)
+- files: src/components/pages/settings/CatalogPage.tsx (Blueprints sub-tab now renders the designer; old inline editor + helpers removed), NEW src/components/pages/settings/BlueprintDesigner.tsx/.css
+- three columns: blueprint list (phases · tasks · days, weight check) · the blueprint (title, stats, linked services, a timeline sized by weight with milestones ◆ and optional phases striped, "Balance weights by days", phase cards with milestone / deliverable / optional, task rows with code, R, waits-for and days, Enter adds a task) · an inspector (RACI with role suggestions, delivers, done when, days, move to another phase, waits-for chips; overview of milestones and days per phase when nothing is selected)
+- same data shape (phase_blueprints.phases jsonb), still saved by the page's "Save changes"; no DB change
+- tags: PORT? (if Base has its own blueprint editor)
+- deploy: written to the Mac · user to commit
+
 ### 2026-12-09 02:10 · Enterprise · Phase blueprints: milestone + deliverable per phase, RACI / deliverable / done when / depends on / days per task · Atebiz's "Data Warehouse · Implantación"
 - files: src/components/pages/settings/blueprintsApi.ts (types), CatalogPage.tsx (blueprint editor), pages/clients/ClientsPage.css
 - A blueprint phase can now carry `milestone` (e.g. "H1 · Diseño aprobado"), its own `deliverable` and `optional`; a task can carry `raci {r,a,c,i}`, `deliverable`, `done_when`, `depends_on` (task codes) and `days` (indicative). All optional, stored inside phase_blueprints.phases (jsonb, no SQL); old blueprints are unchanged. Editor: "+ Milestone and deliverable" under a phase; "Details" on each task opens the five fields; a closed task shows its days and "after F0.2…".

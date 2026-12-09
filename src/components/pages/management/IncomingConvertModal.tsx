@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../api/supabase";
-import { markHandoffConverted, type Handoff } from "../sales/sales/salesApi";
+import { markHandoffConverted, dismissHandoff, type Handoff } from "../sales/sales/salesApi";
 import DatePicker from "../../framework/DatePicker";
 import Select from "../../framework/Select";
 import type { Phase, TeamMember, ClientRole, ProjectType, Blueprint, RoleLine } from "../clients/clientsTypes";
@@ -54,13 +54,48 @@ function NumField({ value, onChange, min = 0, step = 1, suffix }: {
   );
 }
 
-interface Props {
-  handoff: Handoff;
-  onClose: () => void;
-  onConverted: () => void;
+/* ---- One project per service -------------------------------------------
+ * A handoff can carry several services. Each one becomes its own project:
+ * what is done per service lives in handoff.package.built ({ index: project id
+ * | "dismissed" }); the handoff closes once every service is settled.
+ * ------------------------------------------------------------------------- */
+/** Positions (in handoff.services) of the services, products left out. */
+export const handoffSvcIdx = (h: Handoff): number[] =>
+  (h.services ?? []).map((s, i) => [s, i] as const).filter(([s]) => s.kind !== "product").map(([, i]) => i);
+/** What is already settled per service index. */
+export const builtOf = (h: Handoff): Record<string, string> => ((h.package as any)?.built ?? {}) as Record<string, string>;
+/**
+ * Settle one service of a handoff (a project id, or "dismissed"). When it was
+ * the last one, the handoff itself is closed: converted if any project came
+ * out of it, dismissed otherwise. Returns the handoff as it now is.
+ */
+export async function settleHandoffService(h: Handoff, idx: number, mark: string, clientId: string | null): Promise<Handoff> {
+  const { data } = await supabase.from("handoffs").select("package").eq("id", h.id).maybeSingle();
+  const pkgNow: any = (data as any)?.package ?? h.package ?? {};
+  const built = { ...(pkgNow?.built ?? {}), [String(idx)]: mark };
+  const pkgNext = { ...(pkgNow ?? {}), built };
+  const { error } = await supabase.from("handoffs").update({ package: pkgNext }).eq("id", h.id);
+  if (error) throw new Error(error.message);
+  const all = handoffSvcIdx(h);
+  let status = h.status;
+  if (all.every((i) => built[String(i)])) {
+    const projects = all.map((i) => built[String(i)]).filter((v) => v && v !== "dismissed");
+    if (projects.length && clientId) { await markHandoffConverted(h.id, clientId, projects[projects.length - 1]); status = "converted"; }
+    else { await dismissHandoff(h.id); status = "dismissed"; }
+  }
+  return { ...h, package: pkgNext, status };
 }
 
-export default function IncomingConvertModal({ handoff, onClose, onConverted }: Props) {
+interface Props {
+  handoff: Handoff;
+  /** Build the project for this one service (index in handoff.services); absent = the whole handoff. */
+  serviceIndex?: number | null;
+  onClose: () => void;
+  /** The handoff after the build: still pending when other services are left. */
+  onConverted: (next?: Handoff) => void;
+}
+
+export default function IncomingConvertModal({ handoff, serviceIndex = null, onClose, onConverted }: Props) {
   // Reference data (same sources as the Clients page)
   const [projectTypes, setProjectTypes] = useState<ProjectType[]>([]);
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
@@ -87,6 +122,14 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
 
   // --- What sales handed over that lands on the client ----------------------
   const pkg: HandoffPackage | null = (handoff as any).package?.v ? (handoff as any).package : null;
+  /** The package's service lines this build covers (only the one service when building per service). */
+  const pkgSvcs = (() => {
+    const all = pkg?.services ?? [];
+    if (serviceIndex == null || !handoff.services?.[serviceIndex]) return all;
+    const label = String(handoff.services[serviceIndex].label ?? "").trim().toLowerCase();
+    const m = all.filter((x) => String(x.name ?? "").trim().toLowerCase() === label);
+    return m.length ? m : [];
+  })();
   /** The client as it is now, to compare with what sales sent. */
   const [clientNow, setClientNow] = useState<any>(null);
   /** keep = leave the client as is · fill = only empty fields · update = overwrite with sales' data. */
@@ -98,7 +141,18 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
   const [sold, setSold] = useState<RoleLine[] | null>(null);
 
   // --- Sales breakdown (read-only) -----------------------------------------
-  const svcs = useMemo(() => (handoff.services ?? []).filter((s) => s.kind !== "product"), [handoff]);
+  const split = serviceIndex != null && !!handoff.services?.[serviceIndex];
+  const svcs = useMemo(() => split ? [handoff.services[serviceIndex!]] : (handoff.services ?? []).filter((s) => s.kind !== "product"), [handoff, split, serviceIndex]);
+  /** The other services of this handoff, with where each one stands. */
+  const siblings = useMemo(() => {
+    if (!split) return [];
+    const built = builtOf(handoff);
+    return handoffSvcIdx(handoff).filter((i) => i !== serviceIndex).map((i) => ({
+      label: handoff.services[i].label || "Service", state: built[String(i)] === "dismissed" ? "Dismissed" : built[String(i)] ? "Project built" : "Still to build",
+    }));
+  }, [handoff, split, serviceIndex]);
+  const svcPos = split ? handoffSvcIdx(handoff).indexOf(serviceIndex!) + 1 : 0;
+  const svcCount = split ? handoffSvcIdx(handoff).length : 0;
   const prods = useMemo(() => (handoff.services ?? []).filter((s) => s.kind === "product"), [handoff]);
   const soldDays = useMemo(() => svcs.reduce((s, x) => s + (Number(x.days) || 0), 0), [svcs]);
   const soldValue = useMemo(() => svcs.reduce((s, x) => s + (Number(x.price) || 0), 0), [svcs]);
@@ -162,7 +216,11 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
           const dest = d.dest ?? "skip";
           const folder = destFolder(dest);
           const dup = !!folder && ex.some((x) => x.folder.toLowerCase() === folder.toLowerCase() && x.name === d.name && (x.size == null || d.size == null || x.size === d.size));
-          dd[d.id] = dup ? "skip" : dest;
+          // Building one service: documents of the handoff's other services wait for theirs.
+          const otherSvc = serviceIndex != null && !!d.lineLabel
+            && String(d.lineLabel).trim().toLowerCase() !== String(handoff.services?.[serviceIndex]?.label ?? "").trim().toLowerCase()
+            && (handoff.services ?? []).some((x) => x.kind !== "product" && String(x.label ?? "").trim().toLowerCase() === String(d.lineLabel).trim().toLowerCase());
+          dd[d.id] = dup || otherSvc ? "skip" : dest;
         });
         setDocDest(dd);
       }
@@ -213,7 +271,7 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
       setLines(soldLines);
       setSold(soldLines);
       // The signing date comes from sales (per service in the handoff).
-      const signed = (pkg?.services ?? []).map((x) => x.signingDate).filter(Boolean).sort()[0];
+      const signed = pkgSvcs.map((x) => x.signingDate).filter(Boolean).sort()[0];
       if (signed) setSigning(signed);
       setReady(true);
     })();
@@ -306,8 +364,7 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
 
   /** Sales chose another company to invoice these services to (161_line_bill_to.sql): the project bills it, when they all agree. */
   const projectBillTo = (): Record<string, any> => {
-    const svcs = pkg?.services ?? [];
-    const ents = svcs.map((x) => x.billToEntity ?? null);
+    const ents = pkgSvcs.map((x) => x.billToEntity ?? null);
     const first = ents[0];
     if (!first || ents.some((e) => !e || e.company_id !== first.company_id)) return {};
     return {
@@ -357,9 +414,11 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
         if (copied.length) await Promise.resolve(supabase.from("tracking_files").update({ share_client: false }).in("id", copied)).catch(() => null);
       }
 
-      await markHandoffConverted(handoff.id, clientId, projectId).catch(() => {});
+      let next: Handoff | undefined;
+      if (split) next = await settleHandoffService(handoff, serviceIndex!, projectId, clientId).catch((e) => { problems.push(`Handoff: ${e.message}`); return undefined; });
+      else await markHandoffConverted(handoff.id, clientId, projectId).catch(() => {});
       if (problems.length) alert(`Project created. Some things could not be brought over:\n\n${problems.join("\n")}`);
-      onConverted();
+      onConverted(next);
     } finally { setSaving(false); }
   };
 
@@ -405,8 +464,8 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
           <div className="icm-head-id">
             <span className="icm-av">{(handoff.company_name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>
             <div className="icm-head-txt">
-              <span className="icm-eyebrow">Build project from a handoff</span>
-              <h2 className="icm-title">{handoff.company_name || "New project"}</h2>
+              <span className="icm-eyebrow">{split ? `Build project · service ${svcPos} of ${svcCount}` : "Build project from a handoff"}</span>
+              <h2 className="icm-title">{handoff.company_name || "New project"}{split && <small className="icm-title-svc">{svcs[0]?.label}</small>}</h2>
               <p className="icm-route">
                 <span>Sales</span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" /></svg>
@@ -478,6 +537,17 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
                 </li>
               ))}
             </ul>
+            {siblings.length > 0 && (
+              <div className="icm-siblings">
+                <span className="icm-sec-eyebrow">Also in this handoff</span>
+                <ul>
+                  {siblings.map((x, i) => (
+                    <li key={i}><b>{x.label}</b><em className={x.state === "Still to build" ? "is-todo" : ""}>{x.state}</em></li>
+                  ))}
+                </ul>
+                <small>Each service becomes its own project.</small>
+              </div>
+            )}
             {prods.length > 0 && (
               <div className="icm-sold-prods">
                 <span className="icm-sec-eyebrow">Sold with</span>
@@ -508,7 +578,7 @@ export default function IncomingConvertModal({ handoff, onClose, onConverted }: 
                   </div>
                   <div className={`icm-auto-cell ${signingDate ? "" : "is-needed"}`}>
                     <span>Signing date</span>
-                    {(pkg?.services ?? []).some((x) => x.signingDate) && signingDate ? (
+                    {pkgSvcs.some((x) => x.signingDate) && signingDate ? (
                       <>
                         <b>{new Date(`${signingDate}T12:00:00`).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</b>
                         <i>from sales</i>

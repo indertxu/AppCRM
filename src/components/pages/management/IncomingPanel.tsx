@@ -7,7 +7,7 @@ import { listHandoffs, dismissHandoff, type Handoff } from "../sales/sales/sales
 import { roleLinesOfRow } from "../clients/clientsTypes";
 import { ClientLogo } from "../clients/ClientWorkspace";
 import Select from "../../framework/Select";
-import IncomingConvertModal from "./IncomingConvertModal";
+import IncomingConvertModal, { handoffSvcIdx, builtOf, settleHandoffService } from "./IncomingConvertModal";
 import { HandoffInfo } from "../sales/trackings/HandoffConfirmServices";
 import "./IncomingPanel.css";
 
@@ -84,13 +84,20 @@ function IcIcon({ d, w = 2 }: { d: string; w?: number }) {
 }
 
 interface ClientRow { id: string; name: string; company_id: string | null }
+/**
+ * One row of the list: a service still to build. A handoff with several
+ * services shows one row per service (each becomes its own project, with its
+ * own days, price, kick-off and billing); one with a single service, or only
+ * a client, shows as one row for the whole handoff.
+ */
+interface Item { key: string; h: Handoff; idx: number | null; svcs: any[]; part: { n: number; of: number } | null }
 
 export default function IncomingPanel() {
   const [rows, setRows] = useState<Handoff[]>([]);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [convert, setConvert] = useState<Handoff | null>(null);
+  const [convert, setConvert] = useState<{ h: Handoff; idx: number | null } | null>(null);
   /** The handoff whose package is open, read-only. */
   const [info, setInfo] = useState<Handoff | null>(null);
   const [q, setQ] = useState("");
@@ -194,20 +201,35 @@ export default function IncomingPanel() {
     ?? clients.find((c) => h.company_name && c.name.toLowerCase() === h.company_name.toLowerCase())
     ?? null;
 
-  const dismiss = async (h: Handoff) => {
-    setBusy(h.id);
+  /** The handoff as it now is: dropped from the list once it is no longer pending. */
+  const putRow = (next: Handoff) => setRows((xs) => next.status === "pending" ? xs.map((x) => (x.id === next.id ? next : x)) : xs.filter((x) => x.id !== next.id));
+
+  const items = useMemo<Item[]>(() => rows.flatMap((h): Item[] => {
+    const idxs = handoffSvcIdx(h);
+    if (idxs.length <= 1) return [{ key: h.id, h, idx: null, svcs: idxs.map((i) => h.services[i]), part: null }];
+    const built = builtOf(h);
+    return idxs.map((i, k) => ({ key: `${h.id}:${i}`, h, idx: i, svcs: [h.services[i]], part: { n: k + 1, of: idxs.length } }))
+      .filter((it) => !built[String(it.idx)]);
+  }), [rows]);
+
+  const dismiss = async (it: Item) => {
+    setBusy(it.key);
     try {
-      await dismissHandoff(h.id);
-      setRows((xs) => xs.filter((x) => x.id !== h.id));
-    } finally { setBusy(null); }
+      if (it.idx == null) {
+        await dismissHandoff(it.h.id);
+        setRows((xs) => xs.filter((x) => x.id !== it.h.id));
+      } else {
+        putRow(await settleHandoffService(it.h, it.idx, "dismissed", existingClient(it.h)?.id ?? null));
+      }
+    } catch (e: any) { alert(`Could not dismiss: ${e?.message ?? e}`); } finally { setBusy(null); }
   };
 
   /** Totals across everything still waiting, split by service. */
   const stats = useMemo(() => {
     let value = 0, days = 0;
     const byType: Record<string, { count: number; days: number; value: number }> = {};
-    rows.forEach((h) => {
-      (h.services ?? []).filter((s: any) => s.kind !== "product").forEach((s: any) => {
+    items.forEach((it) => {
+      it.svcs.forEach((s: any) => {
         const v = Number(s.price) || 0;
         const d = Number(s.days) || 0;
         value += v; days += d;
@@ -217,13 +239,13 @@ export default function IncomingPanel() {
       });
     });
     return { value, days, byType: Object.entries(byType).sort((a, b) => b[1].value - a[1].value) };
-  }, [rows]);
+  }, [items]);
 
   // Per-handoff figures used by the filters/sort.
-  const hoValue = (h: Handoff) => (h.services ?? []).filter((s: any) => s.kind !== "product").reduce((s, x: any) => s + (Number(x.price) || 0), 0);
-  const hoDays = (h: Handoff) => (h.services ?? []).filter((s: any) => s.kind !== "product").reduce((s, x: any) => s + (Number(x.days) || 0), 0);
-  const hoClient = (h: Handoff) => h.company_name || "—";
-  const hoServices = (h: Handoff) => (h.services ?? []).filter((s: any) => s.kind !== "product").map((s: any) => s.label || "Service");
+  const hoValue = (it: Item) => it.svcs.reduce((s, x: any) => s + (Number(x.price) || 0), 0);
+  const hoDays = (it: Item) => it.svcs.reduce((s, x: any) => s + (Number(x.days) || 0), 0);
+  const hoClient = (it: Item) => it.h.company_name || "—";
+  const hoServices = (it: Item) => it.svcs.map((s: any) => s.label || "Service");
 
   const clientOptions = useMemo(() => {
     const set = new Set<string>();
@@ -232,18 +254,18 @@ export default function IncomingPanel() {
   }, [rows]);
   const serviceOptions = useMemo(() => {
     const set = new Set<string>();
-    rows.forEach((h) => hoServices(h).forEach((s) => set.add(s)));
+    items.forEach((it) => hoServices(it).forEach((s) => set.add(s)));
     return Array.from(set).sort().map((n) => ({ value: n, label: n }));
-  }, [rows]);
+  }, [items]);
 
   const norm = (s: string) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const shown = useMemo(() => {
     const needle = norm(q.trim());
-    const list = rows.filter((h) => {
-      if (fClient && h.company_name !== fClient) return false;
-      if (fService && !hoServices(h).includes(fService)) return false;
+    const list = items.filter((it) => {
+      if (fClient && it.h.company_name !== fClient) return false;
+      if (fService && !hoServices(it).includes(fService)) return false;
       if (needle) {
-        const hay = norm([hoClient(h), h.dest_pipeline_name ?? "", ...hoServices(h)].join(" "));
+        const hay = norm([hoClient(it), it.h.dest_pipeline_name ?? "", ...hoServices(it)].join(" "));
         if (!hay.includes(needle)) return false;
       }
       return true;
@@ -254,10 +276,10 @@ export default function IncomingPanel() {
       if (sort === "days") return hoDays(b) - hoDays(a);
       if (sort === "days_asc") return hoDays(a) - hoDays(b);
       if (sort === "client") return hoClient(a).localeCompare(hoClient(b));
-      return (b.created_at ?? "").localeCompare(a.created_at ?? "");
+      return (b.h.created_at ?? "").localeCompare(a.h.created_at ?? "") || (a.idx ?? 0) - (b.idx ?? 0);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, q, fClient, fService, sort]);
+  }, [items, q, fClient, fService, sort]);
 
   const anyFilter = !!(q || fClient || fService || sort !== "recent");
   const clearFilters = () => { setQ(""); setFClient(""); setFService(""); setSort("recent"); };
@@ -276,7 +298,7 @@ export default function IncomingPanel() {
   };
 
   /* ---------- presentation ---------- */
-  const newCount = rows.filter((h) => !existingClient(h)).length;
+  const newCount = items.filter((it) => !existingClient(it.h)).length;
   const mixMax = Math.max(1, ...stats.byType.map(([, s]) => s.value));
 
   if (loading) {
@@ -301,10 +323,10 @@ export default function IncomingPanel() {
                 <span className="ic-kpi-label">Incoming value</span>
               </span>
               <b className="ic-val is-xl"><IcCount value={stats.value} /><em>€</em></b>
-              <small className="ic-kpi-sub">across {rows.length} handoff{rows.length === 1 ? "" : "s"}</small>
+              <small className="ic-kpi-sub">across {items.length} project{items.length === 1 ? "" : "s"} to build</small>
               <span className="ic-split">
                 <span><i className="is-new" /><b>{newCount}</b> new client{newCount === 1 ? "" : "s"}</span>
-                <span><i className="is-existing" /><b>{rows.length - newCount}</b> existing</span>
+                <span><i className="is-existing" /><b>{items.length - newCount}</b> existing</span>
               </span>
             </div>
 
@@ -344,7 +366,7 @@ export default function IncomingPanel() {
       {/* ---------- light sheet ---------- */}
       <section className={`ic-sheet ${rows.length === 0 ? "is-only" : ""}`}>
         <header className="ic-sheet-h">
-          <h2>Incoming handoffs <span className="ic-count">{rows.length}</span></h2>
+          <h2>Incoming handoffs <span className="ic-count">{items.length}</span></h2>
           {rows.length > 0 && (
             <div className="ic-filters">
               <div className="ic-search">
@@ -397,10 +419,10 @@ export default function IncomingPanel() {
               <span className="ic-r">Value</span>
               <span />
             </div>
-            {shown.map((h, hi) => {
+            {shown.map((it, hi) => {
+              const h = it.h;
               const client = existingClient(h);
-              const all = h.services ?? [];
-              const svcs = all.filter((x: any) => x.kind !== "product");
+              const svcs = it.svcs;
               const total = svcs.reduce((s, x) => s + (Number(x.price) || 0), 0);
               const days = svcs.reduce((s, x) => s + (Number(x.days) || 0), 0);
               // Use the real per-line rate stored at handoff time. With one service
@@ -412,7 +434,7 @@ export default function IncomingPanel() {
               return (
                 <article
                   className={`ic-row ${blocked ? "is-locked" : client ? "is-existing" : "is-new"}`}
-                  key={h.id}
+                  key={it.key}
                   style={icVars({ "--i": Math.min(hi, 14) })}
                 >
                   <div className="ic-row-main ic-grid" data-spot="">
@@ -422,6 +444,7 @@ export default function IncomingPanel() {
                         <span className="ic-name">
                           <b>{h.company_name || "Unknown company"}</b>
                           <span className={`ic-tag ${client ? "is-existing" : "is-new"}`}>{client ? "Existing" : "New client"}</span>
+                          {it.part && <span className="ic-tag is-part" title="This handoff carries several services: each one becomes its own project">Service {it.part.n} of {it.part.of}</span>}
                         </span>
                         <span className="ic-route">
                           <span>Sales</span>
@@ -453,12 +476,12 @@ export default function IncomingPanel() {
                       <button type="button" className="ic-act is-info" onClick={() => setInfo(h)} title="Everything sales handed over" aria-label="Handoff info">
                         <IcIcon d={IC_ICON.info} w={2.1} />Info
                       </button>
-                      <button type="button" className="ic-act is-ghost" onClick={() => dismiss(h)} disabled={busy === h.id}>Dismiss</button>
+                      <button type="button" className="ic-act is-ghost" onClick={() => dismiss(it)} disabled={busy === it.key} title={it.part ? "Dismiss only this service" : undefined}>Dismiss</button>
                       <button
                         type="button"
                         className={`ic-act ${blocked ? "is-locked" : "is-go"}`}
-                        onClick={() => setConvert(h)}
-                        disabled={busy === h.id || !!blocked}
+                        onClick={() => setConvert({ h, idx: it.idx })}
+                        disabled={busy === it.key || !!blocked}
                         title={blocked ? "The previous project has to be finalised first" : undefined}
                       >
                         {blocked ? <><IcIcon d={IC_ICON.lock} w={2.2} />Locked</> : <>Build project<IcIcon d={IC_ICON.arrow} w={2.4} /></>}
@@ -507,10 +530,12 @@ export default function IncomingPanel() {
 
       {convert && (
         <IncomingConvertModal
-          handoff={convert}
+          handoff={convert.h}
+          serviceIndex={convert.idx}
           onClose={() => setConvert(null)}
-          onConverted={() => {
-            setRows((xs) => xs.filter((x) => x.id !== convert.id));
+          onConverted={(next) => {
+            if (next) putRow(next);
+            else setRows((xs) => xs.filter((x) => x.id !== convert.h.id));
             setConvert(null);
           }}
         />
