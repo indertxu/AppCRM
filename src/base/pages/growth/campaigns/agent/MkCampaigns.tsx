@@ -15,7 +15,7 @@ import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, SEQ_WAITS, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againDays, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
+  seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againDays, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqStep, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
@@ -46,6 +46,7 @@ const I = {
   globe: P(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.6 2.5 2.6 14.5 0 17M12 3.5c-2.6 2.5-2.6 14.5 0 17" /></>),
   pen: P(<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>),
   hand: P(<><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5M14 11.5V7a1.5 1.5 0 0 1 3 0v6.5c0 4-2.5 6.5-6 6.5-2.6 0-4.2-1.4-5.4-3.6L4 13.5a1.5 1.5 0 0 1 2.6-1.5L8 14" /></>),
+  chart: P(<path d="M4 20V11M10 20V5M16 20v-6M21 20H3" />),
   wand: P(<><path d="m4 20 11-11M13 7l2 2" /><path d="M18 3v3M16.5 4.5h3M20 10v2M19 11h2M8 3v2M7 4h2" /></>),
   ab: P(<><rect x="3" y="5" width="8" height="14" rx="2" /><rect x="13" y="5" width="8" height="14" rx="2" /><path d="M5.5 15l1.5-5 1.5 5M5.9 13.5h2.2M15.5 10h1.8a1.2 1.2 0 0 1 0 2.4h-1.8V10zm0 2.4h2.1a1.3 1.3 0 0 1 0 2.6h-2.1z" /></>),
 };
@@ -672,7 +673,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     if (kind === "improve") setImp(null);
     w.toast(kind === "improve" ? `${AGENT.name} improved it` : kind === "variant" ? `${AGENT.name} wrote another version — both go out, the best one stays` : `${AGENT.name} wrote it — read it with real names on the right`);
   };
-  const dropStep = (i: number) => { if (i === 0) return; setSeq((x) => ({ ...x, steps: x.steps.filter((_, j) => j !== i) })); setSel({ s: Math.max(0, i - 1), v: 0 }); };
   const dropVar = (i: number, j: number) => { setSeq((x) => ({ ...x, steps: x.steps.map((s, k) => (k !== i ? s : { ...s, variants: s.variants.filter((_, l) => l !== j) })) })); setSel({ s: i, v: 0 }); };
   const writeMine = () => {
     setEdit(true);
@@ -693,7 +693,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const fromText = senders.length > 1 ? `${senders.length} mailboxes` : senders.length ? boxOf(senders[0]).email : "Choose a mailbox";
   const isOn = d.status === "active";
   const nWho = m.lists.length + m.plans.length;
-  const written = seq.steps.filter((s) => s.variants.some(varOk)).length;
   /* the four steps you set (the e-mails are Maya's, after them) */
   const STEPS: { k: Step; n: number; label: string; sub: string; done: boolean; q: string; qs: string }[] = [
     { k: "goal", n: 1, label: "Goal", sub: m.goals.length ? `${goalName(m.goals[0])}${m.goals.length > 1 ? ` +${m.goals.length - 1}` : ""}` : "What they should do", done: m.goals.length > 0,
@@ -706,6 +705,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       q: "How does it go out?", qs: "The mailboxes it goes from, the language and how you sign." },
   ];
   const cur = STEPS.findIndex((x) => x.k === step);
+  /** e-mail 1 and the rounds written so far */
+  const nMails = (seq.steps[0]?.variants.some(varOk) ? 1 : 0) + rounds.filter((r) => mailOk(r.mail)).length;
   const toggleGoal = (g: CampGoal) => {
     const has = m.goals.includes(g);
     if (has && m.goals.length === 1) return;
@@ -736,12 +737,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const whoVal = [...m.plans.map((x) => `p:${x}`), ...m.lists.map((x) => `l:${x}`)];
 
   /* the e-mail on screen: its title, what it says about itself, and what you can do with it */
-  const title = selR != null ? `Round ${selR}` : `E-mail ${sel.s + 1}`;
-  const sub: ReactNode = selR != null && rd
-    ? <><span>{fmtDay(rd.at)}</span>{" · "}<span>For everyone who already got the earlier e-mails and didn't reply</span></>
-    : mail?.why || (sel.s === 0 ? "Everyone who comes in gets it first" : "To those who didn't reply");
   const canAB = selR == null && !!mail;
-  const canNext = seq.steps.length > 0 && seq.steps.length < Math.min(6, seq.max) && seq.steps[seq.steps.length - 1].variants.some(varOk);
 
   /* step 3 and step 4: the same standard rows as before, one step each */
   const WHEN_ROWS = (
@@ -835,7 +831,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   );
 
   return (
-    <div className={`mkx-page mg gp is-steps gc mcv is-a ${step === "mails" ? "is-mails" : ""}`} ref={pageRef}>
+    <div className={`mkx-page mg gp is-steps gc mcv is-a is-${step}`} ref={pageRef}>
       {w.bar && createPortal(tools, w.bar)}
       {/* the rail: the campaign, its four steps with what you chose, then Maya's e-mails and on / off */}
       <aside className="mcv-rail2" style={stag(0)}>
@@ -854,13 +850,13 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
           ))}
           <span className="mcv-rsep" aria-hidden="true" />
           <button type="button" className={`mcv-rs is-mails ${step === "mails" ? "is-on" : ""}`} onClick={() => setStep("mails")} aria-current={step === "mails" ? "page" : undefined}>
-            <i>{I.spark}</i><span><b>The e-mails</b><em>{written ? `${written} written · ${AGENT.name} writes the rest` : `${AGENT.name} writes them when you launch`}</em></span>
+            <i>{I.spark}</i><span><b>The e-mails</b><em>{nMails ? `${nMails} written` : `${AGENT.name} writes them when you launch`}</em></span>
           </button>
         </nav>
         <div className="mcv-rfoot">
           <button type="button" role="switch" aria-checked={isOn} className={`mcv-onoff ${isOn ? "is-on" : ""}`} onClick={() => void flip()} disabled={!!busy}>
             {sw(isOn)}
-            <span><b>{busy === "write" ? `${AGENT.name} is writing e-mail 1…` : isOn ? "On" : d.status === "paused" ? "Paused" : "Launch it"}</b><em>{isOn && d.next_at ? `Next send ${fmtSend(Date.parse(d.next_at))}` : `${AGENT.name} writes e-mail 1 when you launch`}</em></span>
+            <span><b>{busy === "write" ? `${AGENT.name} is writing e-mail 1…` : isOn ? "On" : d.status === "paused" ? "Paused" : "Launch it"}</b></span>
           </button>
         </div>
       </aside>
@@ -993,125 +989,65 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
 
       {/* ---------------- the e-mails Maya writes: the list, and the one you picked (read it with real people, change it, ask for changes) ---------------- */}
       {step === "mails" && (
-        <section className="gp-card mcv-card is-bare is-mails" key="mails" style={stag(1)}>
-          {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
-          <div className="mcv-work is-list is-inbox">
-            <div className="mcv-pane mcv-mlist">
-              <div className="mcv-ph"><i>{I.spark}</i><span><b>The e-mails</b><em>{isOn ? `${AGENT.name} writes each one when its time comes` : `${AGENT.name} starts writing when you launch`}</em></span></div>
-              <div className="mcv-ml" role="tablist" aria-label="The e-mails">
-                {(seq.steps.length ? seq.steps : [null]).map((s, i) => {
-                  const live = (s?.variants ?? []).filter((v) => !v.retired), ok = live.some(varOk), on = selR == null && sel.s === i;
-                  const rep = live.reduce((t, v) => { const z = statOf(i + 1, v.id); return { s: t.s + (z?.sent ?? 0), r: t.r + (z?.replied ?? 0) }; }, { s: 0, r: 0 });
-                  const when = i === 0 ? "Day 0" : `+${s?.wait_days ?? 0} days`;
-                  const state = !ok ? (i === 0 ? (isOn ? `${AGENT.name} writes it today` : `${AGENT.name} writes it when you launch`) : `${AGENT.name} writes it when its time comes`)
-                    : rep.s ? `${fmtN(rep.s)} sent · ${pctOf(rep.r, rep.s)} replied` : isOn ? "Going out" : "Ready";
-                  return (
-                    <button key={s?.id ?? "s0"} type="button" role="tab" aria-selected={on} className={`mcv-mi ${on ? "is-on" : ""} ${ok ? "" : "is-todo"}`} onClick={() => pickStep(i)}>
-                      <i>{i + 1}</i>
-                      <span><b>{ok ? capFirst(live[0].mail.subject) || "(no subject)" : `E-mail ${i + 1}`}</b><em className="mcv-dots">{[when, ...(rep.s && ok ? [`${fmtN(rep.s)} sent`, `${pctOf(rep.r, rep.s)} replied`] : [state])].filter(Boolean).map((t, k) => <span key={k}>{t}</span>)}</em></span>
-                    </button>
-                  );
-                })}
-                {canNext && (
-                  <button type="button" role="tab" aria-selected={isNext} className={`mcv-mi is-todo ${isNext ? "is-on" : ""}`} onClick={() => pickStep(seq.steps.length)}>
-                    <i>{seq.steps.length + 1}</i>
-                    <span><b>{`E-mail ${seq.steps.length + 1}`}</b><em className="mcv-dots"><span>{`+${SEQ_WAIT_OF(seq.steps.length)} days`}</span><span>{`${AGENT.name} writes it when the first people get e-mail ${seq.steps.length}`}</span></em></span>
-                  </button>
-                )}
-                {rounds.length > 0 && <span className="mcv-ml-sep">{I.loop}<span>Everyone again</span></span>}
-                {rounds.map((r) => {
-                  const on = selR === r.n, ok = mailOk(r.mail);
-                  return (
-                    <button key={r.n} type="button" role="tab" aria-selected={on} className={`mcv-mi is-round ${on ? "is-on" : ""} ${ok ? "" : "is-todo"} ${m.round_ok && ok && !r.ok_at ? "is-wait" : ""}`} onClick={() => pickRound(r.n)}>
-                      <i>{I.loop}</i>
-                      <span><b>{ok ? capFirst(r.mail!.subject) || "(no subject)" : `Round ${r.n}`}</b><em className="mcv-dots"><span>{`Round ${r.n}`}</span><span>{fmtDay(r.at)}</span><span>{roundState(r)}</span></em></span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* the one you picked */}
-            <div className="mcv-ed mcv-det">
-              <header className="mcv-edh">
-                <span className="mcv-edt">
-                  <b>{title}</b>
-                  {selR == null && sel.s === 0 && <span className="mcv-chip">{I.clock}<span>Day 0</span></span>}
-                  {selR != null && rd && <span className="mcv-chip">{I.cal}<span>{fmtDay(rd.at)}</span></span>}
-                  {selR == null && cs && sel.s > 0 && (
-                    <span className="mcv-wait"><Select size="sm" value={String(cs.wait_days)} onChange={(v) => setSeq((y) => ({ ...y, steps: y.steps.map((z, j) => (j === sel.s ? { ...z, wait_days: Number(v) } : z)) }))} options={SEQ_WAITS.map((n) => ({ value: String(n), label: `${n} days later` }))} aria-label="When it goes" /></span>
-                  )}
-                  {selR == null && cs && cs.variants.length > 1 && (
-                    <span className="mcv-vars">
-                      {cs.variants.map((v, j) => {
-                        const z = statOf(sel.s + 1, v.id);
-                        return (
-                          <button key={v.id} type="button" className={`${sel.v === j ? "is-on" : ""} ${v.retired ? "is-out" : ""} ${v.winner_at ? "is-win" : ""}`} onClick={() => setSel({ s: sel.s, v: j })}
-                            title={v.retired ? "Retired — another version did better" : v.winner_at ? "The best so far" : v.by === "you" ? "By you" : `By ${AGENT.name}`}>
-                            <b>{v.id}</b>{z?.sent ? <em>{pctOf(z.replied, z.sent)}</em> : null}
-                          </button>
-                        );
-                      })}
-                    </span>
-                  )}
-                  {selR != null && rd && m.round_ok && mailOk(rd.mail) && (
-                    <button type="button" className={`mcv-ok ${rd.ok_at ? "is-on" : ""}`} onClick={() => setRound(rd.n, { ok_at: rd.ok_at ? null : new Date().toISOString() })} title={rd.ok_at ? "Click to hold it back" : "It goes on its day once you give your OK"}>
-                      {I.check}<span>{rd.ok_at ? "OK given" : "Give my OK"}</span>
-                    </button>
-                  )}
+        <>
+          {/* the e-mails: e-mail 1 and each "everyone again" round on a line; the one you picked, to read or edit */}
+          <main className="mcv-main mcv-em" key="mails" style={stag(1)}>
+            <header className="mcv-mh">
+              <i className="mcv-mico">{I.spark}</i>
+              <h1 className="mcv-q">The e-mails</h1>
+              {selR == null && cs && cs.variants.length > 1 && (
+                <span className="mcv-vars">
+                  {cs.variants.map((v, j) => {
+                    const z = statOf(1, v.id);
+                    return (
+                      <button key={v.id} type="button" className={`${sel.v === j ? "is-on" : ""} ${v.retired ? "is-out" : ""} ${v.winner_at ? "is-win" : ""}`} onClick={() => setSel({ s: sel.s, v: j })}
+                        title={v.retired ? "Retired — another version did better" : v.winner_at ? "The best so far" : v.by === "you" ? "By you" : `By ${AGENT.name}`}>
+                        <b>{v.id}</b>{z?.sent ? <em>{pctOf(z.replied, z.sent)}</em> : null}
+                      </button>
+                    );
+                  })}
                 </span>
-                {ask ? (
-                  <span className="gc-ask">{I.spark}<span>{about === false ? `${AGENT.name} uses the AI — fill in About your company first for a better e-mail.` : `${AGENT.name} uses the AI to write it.`}</span>
-                    <button type="button" className="mg-btn is-ghost" onClick={() => setAsk(null)}>Cancel</button>
-                    <button type="button" className="gp-go is-lime mcv-wb" onClick={() => void write(ask)}><span>Write it</span><i>{I.spark}</i></button>
-                  </span>
-                ) : mail ? (
-                  <span className="mcv-acts">
-                    <span className="mcv-mode" role="group" aria-label="View">
-                      <button type="button" className={edit ? "" : "is-on"} onClick={() => setEdit(false)}>{I.mail}<span>Read</span></button>
-                      <button type="button" className={edit ? "is-on" : ""} onClick={() => setEdit(true)}>{I.pen}<span>Edit</span></button>
-                    </span>
-                    <button type="button" className={`mcv-tb is-lime ${imp != null ? "is-on" : ""}`} onClick={() => setImp(imp == null ? "" : null)} disabled={!!busy}>{busy === "improve" ? <span className="mg-spin is-sm" /> : I.wand}<span>{`Ask ${AGENT.name}`}</span></button>
-                    <span className="mcv-ibg">
-                    <button type="button" className="mcv-ib" onClick={() => setAsk("new")} disabled={!!busy} title={`Another angle — ${AGENT.name} writes it again`} aria-label="Another angle">{busy === "write" ? <span className="mg-spin is-sm" /> : I.loop}</button>
-                    {canAB && <button type="button" className="mcv-ib" onClick={() => setAsk("variant")} disabled={!!busy} title="Another version that goes out too — the best one stays (A/B)" aria-label="Another version">{I.ab}</button>}
-                    {selR == null && sel.s > 0 && cs && <button type="button" className="mcv-ib is-del" onClick={() => dropStep(sel.s)} title="Remove this e-mail" aria-label="Remove this e-mail">{I.trash}</button>}
-                    {selR == null && cv && cs && cs.variants.length > 1 && <button type="button" className="mcv-ib is-del" onClick={() => dropVar(sel.s, sel.v)} title="Remove this version" aria-label="Remove this version">{I.x}</button>}
-                    {selR != null && rd?.mail && !(statOf(0, `R${rd.n}`)?.sent) && <button type="button" className="mcv-ib is-del" onClick={() => dropRound(rd.n)} title={`Remove it — ${AGENT.name} drafts it again`} aria-label="Remove it">{I.trash}</button>}
-                    </span>
-                  </span>
-                ) : null}
-              </header>
-              {mail && <p className="mcv-why">{sub}</p>}
-              {mail && imp != null && (
-                <div className="gc-imp">
-                  <div className="gc-imp-r">
-                    <i>{I.spark}</i>
-                    <input autoFocus value={imp} onChange={(e) => setImp(e.target.value)} maxLength={600} aria-label="What should Maya change?"
-                      placeholder="What should Maya change? e.g. more direct, mention the 3-day close, a shorter subject"
-                      onKeyDown={(e) => { if (e.key === "Enter" && imp.trim() && busy !== "improve") void write("improve", imp.trim()); if (e.key === "Escape") setImp(null); }} />
-                    <button type="button" className="gp-go is-lime mcv-wb" onClick={() => void write("improve", imp.trim())} disabled={!imp.trim() || busy === "improve"}>
-                      <span>{busy === "improve" ? "Changing…" : "Change it"}</span><i>{busy === "improve" ? <span className="mg-spin is-sm" /> : I.spark}</i>
-                    </button>
-                  </div>
-                  <div className="gc-imp-s">
-                    {["More direct", "Shorter", "More personal", "A stronger subject", "Less salesy", "Add a concrete result"].map((t0) => <button key={t0} type="button" onClick={(e) => { const t = (e.currentTarget.textContent || t0).trim(); setImp((v) => (v?.trim() ? `${v.trim()}, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t)); }}>{t0}</button>)}
-                    <em>Uses the AI · keeps what you don't ask to change</em>
-                  </div>
-                </div>
               )}
+              {mail && (
+                <span className="mcv-mode" role="group" aria-label="View">
+                  <button type="button" className={edit ? "" : "is-on"} onClick={() => setEdit(false)}>{I.mail}<span>Read</span></button>
+                  <button type="button" className={edit ? "is-on" : ""} onClick={() => setEdit(true)}>{I.pen}<span>Edit</span></button>
+                </span>
+              )}
+            </header>
+            {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
+            <div className="mcv-tl" role="tablist" aria-label="The e-mails">
+              {(() => {
+                const live = (seq.steps[0]?.variants ?? []).filter((v) => !v.retired), ok = live.some(varOk), on = selR == null;
+                const st = live.reduce((t, v) => { const z = statOf(1, v.id); return { s: t.s + (z?.sent ?? 0), r: t.r + (z?.replied ?? 0) }; }, { s: 0, r: 0 });
+                return (
+                  <button type="button" role="tab" aria-selected={on} className={`mcv-tc ${on ? "is-on" : ""} ${ok ? "" : "is-todo"}`} onClick={() => pickStep(0)}>
+                    <small><i>{I.mail}</i>E-mail 1</small>
+                    <b>{ok ? capFirst(live[0].mail.subject) || "(no subject)" : `${AGENT.name} writes it when you launch`}</b>
+                    <em>{ok ? (st.s ? `${fmtN(st.s)} sent · ${pctOf(st.r, st.s)} replied` : isOn ? "Going out every day" : "Ready") : "Not written yet"}</em>
+                  </button>
+                );
+              })()}
+              {rounds.map((r) => {
+                const on = selR === r.n, ok = mailOk(r.mail);
+                return (
+                  <button key={r.n} type="button" role="tab" aria-selected={on} className={`mcv-tc ${on ? "is-on" : ""} ${ok ? "" : "is-todo"} ${m.round_ok && ok && !r.ok_at ? "is-wait" : ""}`} onClick={() => pickRound(r.n)}>
+                    <small><i>{I.loop}</i><span>{`Round ${r.n}`}</span><span>{fmtDay(r.at)}</span></small>
+                    <b>{ok ? capFirst(r.mail!.subject) || "(no subject)" : `${AGENT.name} writes it`}</b>
+                    <em>{roundState(r)}</em>
+                  </button>
+                );
+              })}
+              {!rounds.length && <span className="mcv-tc-none">{I.loop}<span>Turn on “Everyone again” in When it goes and the rounds show here</span></span>}
+            </div>
+            <div className="mcv-emb">
               {!mail ? (
                 <div className="mcv-empty">
                   <i>{selR != null ? I.loop : I.spark}</i>
-                  <b>{selR != null ? `${AGENT.name} writes round ${selR}` : `${AGENT.name} writes e-mail ${sel.s + 1}`}</b>
+                  <b>{selR != null ? `${AGENT.name} writes round ${selR}` : `${AGENT.name} writes e-mail 1`}</b>
                   <em>{selR != null && rd
                     ? `She drafts it ${fmtDay(addPeriod(rd.at, -(m.draft_days ?? 3), "days"))}, from what the earlier e-mails taught her, and lets you know so you can read it. It goes ${fmtDay(rd.at)} to everyone who got the earlier ones and didn't reply.`
-                    : sel.s === 0 ? (isOn ? "She's writing it — it shows here in a moment." : "She writes it when you launch, from your goal and who gets it. Then each next one when its time comes — they all show here to read, change or ask for changes.")
-                    : `She writes it when the first people get e-mail ${sel.s}, from how the earlier ones did — and it shows here.`}</em>
-                  <span className="mcv-empty-a">
-                    <button type="button" className="mg-btn is-ghost" onClick={writeMine}>Write it myself</button>
-                    <button type="button" className="mg-btn is-ghost" onClick={() => setAsk("write")} disabled={!!busy}>{busy === "write" ? "Writing…" : `${AGENT.name}, write it now`}</button>
-                  </span>
+                    : isOn ? "She's writing it — it shows here in a moment." : "She writes it when you launch, from your goal and who gets it."}</em>
                 </div>
               ) : edit ? (
                 <div className="mcv-comp mcv-read is-edit">
@@ -1130,7 +1066,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   <label className="mcv-cr"><span>P.S.</span><input value={mail.ps ?? ""} onChange={(e) => setMail({ ps: e.target.value })} maxLength={300} placeholder="Optional — after the signature" /></label>
                 </div>
               ) : (
-                <div className="mcv-read">
+                                <div className="mcv-read">
                   <div className="mcv-env2">
                     <i className="mcv-av">{(fromName || "?").slice(0, 1).toUpperCase()}</i>
                     <span className="mcv-from"><strong>{fromName}</strong><small>{senders.length ? boxOf(senders[0]).email : fromText}</small></span>
@@ -1154,8 +1090,67 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 </div>
               )}
             </div>
-          </div>
-        </section>
+          </main>
+
+          {/* beside it: how it's going, and Maya */}
+          <aside className="mcv-sum" style={stag(2)}>
+            <section className="mcv-sc">
+              {(() => {
+                const z = selR != null ? statOf(0, `R${selR}`) : (cs?.variants ?? []).filter((v) => !v.retired).reduce<SeqStat | undefined>((t, v) => { const y = statOf(1, v.id); if (!y) return t; return t ? { ...t, sent: t.sent + y.sent, opened: t.opened + y.opened, clicked: t.clicked + y.clicked, replied: t.replied + y.replied } : { ...y }; }, undefined);
+                const sent = z?.sent ?? 0;
+                return (
+                  <>
+                    <span className="mcv-sk"><i>{I.chart}</i>{selR != null ? `Round ${selR}` : "E-mail 1"}</span>
+                    {sent ? (
+                      <>
+                        <div className="mcv-sn"><b><CountUp value={sent} /></b><em>sent</em></div>
+                        <div className="mcv-bars is-wide">
+                          {([["Opened", z!.opened], ["Clicked", z!.clicked], ["Replied", z!.replied]] as const).map(([l, n]) => (
+                            <div key={l}><b>{l}</b><span><s style={{ width: `${Math.max(2, Math.round((100 * n) / sent))}%` }} /></span><em>{pctOf(n, sent)}</em></div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mcv-sx is-big">{selR != null && rd ? (mailOk(rd.mail) ? (m.round_ok && !rd.ok_at ? `Waiting for your OK — it goes ${fmtDay(rd.at)}` : `It goes ${fmtDay(rd.at)} to whoever didn't reply`) : `${AGENT.name} drafts it ${fmtDay(addPeriod(rd.at, -(m.draft_days ?? 3), "days"))}`) : isOn ? `Every day at ${hourText(m.hour)}, to whoever is new` : "Not sent yet — it goes when you launch"}</p>
+                    )}
+                    {mail?.why && <p className="mcv-why2"><i>{I.spark}</i><span>{mail.why}</span></p>}
+                  </>
+                );
+              })()}
+            </section>
+            <section className="mcv-sc is-ask">
+              <span className="mcv-sk"><i>{I.wand}</i>{`Ask ${AGENT.name}`}</span>
+              {ask ? (
+                <div className="mcv-askq">
+                  <p>{about === false ? `${AGENT.name} uses the AI — fill in About your company first for a better e-mail.` : `${AGENT.name} uses the AI to write it.`}</p>
+                  <span><button type="button" className="mg-btn is-ghost" onClick={() => setAsk(null)}>Cancel</button><button type="button" className="mcv-askgo" onClick={() => void write(ask)}>{I.spark}<span>Write it</span></button></span>
+                </div>
+              ) : mail ? (
+                <>
+                  <textarea className="mcv-askt" value={imp ?? ""} onChange={(e) => setImp(e.target.value)} maxLength={600} aria-label="What should Maya change?"
+                    placeholder="What should she change? e.g. more direct, mention the 3-day close, a shorter subject"
+                    onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && imp?.trim() && busy !== "improve") { e.preventDefault(); void write("improve", imp.trim()); } }} />
+                  <div className="mcv-askc">
+                    {["More direct", "Shorter", "More personal", "A stronger subject", "Less salesy", "Add a concrete result"].map((t0) => <button key={t0} type="button" onClick={(e) => { const t = (e.currentTarget.textContent || t0).trim(); setImp((v) => (v?.trim() ? `${v.trim()}, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t)); }}>{t0}</button>)}
+                  </div>
+                  <button type="button" className="mcv-askgo" onClick={() => void write("improve", (imp ?? "").trim())} disabled={!imp?.trim() || busy === "improve"}>{busy === "improve" ? <span className="mg-spin is-sm" /> : I.spark}<span>{busy === "improve" ? "Changing…" : "Change it"}</span></button>
+                  <div className="mcv-acts2">
+                    <button type="button" onClick={() => setAsk("new")} disabled={!!busy}>{busy === "write" ? <span className="mg-spin is-sm" /> : I.loop}<span>Another angle</span></button>
+                    {canAB && seq.ab && <button type="button" onClick={() => setAsk("variant")} disabled={!!busy}>{I.ab}<span>Another version (A/B)</span></button>}
+                    {selR != null && rd && m.round_ok && mailOk(rd.mail) && <button type="button" className={rd.ok_at ? "is-on" : ""} onClick={() => setRound(rd.n, { ok_at: rd.ok_at ? null : new Date().toISOString() })}>{I.check}<span>{rd.ok_at ? "OK given — click to hold it" : "Give my OK"}</span></button>}
+                    {selR == null && cv && cs && cs.variants.length > 1 && <button type="button" className="is-del" onClick={() => dropVar(sel.s, sel.v)}>{I.x}<span>Remove this version</span></button>}
+                    {selR != null && rd?.mail && !(statOf(0, `R${rd.n}`)?.sent) && <button type="button" className="is-del" onClick={() => dropRound(rd.n)}>{I.trash}<span>{`Remove it — ${AGENT.name} drafts it again`}</span></button>}
+                  </div>
+                </>
+              ) : (
+                <div className="mcv-acts2">
+                  <button type="button" className="is-go" onClick={() => setAsk("write")} disabled={!!busy}>{busy === "write" ? <span className="mg-spin is-sm" /> : I.spark}<span>{busy === "write" ? "Writing…" : `${AGENT.name}, write it now`}</span></button>
+                  <button type="button" onClick={writeMine}>{I.pen}<span>Write it myself</span></button>
+                </div>
+              )}
+            </section>
+          </aside>
+        </>
       )}
 
     </div>
