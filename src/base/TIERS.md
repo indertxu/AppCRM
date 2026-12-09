@@ -230,6 +230,9 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-09 — Maya › Campaigns › Who gets it: no "Where they come from" (the dropdown already shows it), no repeated count (Base chat)
+- `MkCampaigns.tsx`: the rows of chosen lists / searches under "Start with" removed (the chips in the dropdown are the same); the list's title is just "Everyone who gets it" (the number is in the card's header). `MkGrow.css`: `.mcv-srcs` removed. App only.
+
 ### 2026-12-09 — Maya › Campaigns › Who gets it: everyone in the lists (each e-mail once), scrolling in its own box; why the number is what it is (Base chat, SQL 198)
 - SQL 198 `sql/198_base_mk_lists_people.sql` (APPLIED; tested as Inder: 2 lists = 4,375 entries → 3,503 people = mk_lists_reach; pages of 200; search): `mk_lists_people(lists, q, limit ≤ 200, offset)` — everyone with an e-mail, each e-mail once (lower(trim(email)), the newest contact, as the sends), `in_lists`, by name, searchable; `mk_lists_counts(lists)` → { people, entries, no_email, same_email }. Both the caller's own company (current_tenant), authenticated.
 - `MkCampaigns.tsx` step 1 "Who gets it": "Everyone who gets it · N" with a search, the whole list loading 60 more as you scroll (only that box scrolls, the card stays still), a "2 lists" badge on people in more than one list, and a lime line: "N were in more than one list · N e-mails on two contacts · each e-mail gets it once · N without an e-mail are left out". `grow.ts`: listsPeople, listsCounts. `MkGrow.css`: `.mcv-sec.is-list`, `.mcv-lq`, `.mcv-dedup`. i18n 9 strings. App only.

@@ -1288,17 +1288,6 @@
 .mcv-ppl b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcv-ppl em { font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcv-ppl small { flex: 0 1 auto; min-width: 0; max-width: 45%; font-size: 12px; color: var(--g-ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mcv-srcs { display: flex; flex-direction: column; gap: 6px; }
-.mcv-srcs > div { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 6px 0 12px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln); }
-.mcv-srcs i { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 10px; background: var(--g-soft); color: #0a6f4d; }
-.mcv-srcs i svg { width: 15px; height: 15px; }
-.mcv-srcs span { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
-.mcv-srcs b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mcv-srcs em { font-style: normal; font-size: 11.5px; color: var(--g-mute); }
-.mcv-srcs small { flex: none; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--g-ink); }
-.mcv-srcs button { display: grid; place-items: center; width: 30px; height: 30px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--g-mute); cursor: pointer; }
-.mcv-srcs button:hover { background: #fdecea; color: #b3261e; }
-.mcv-srcs button svg { width: 13px; height: 13px; }
 .mcv-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1 1 auto; min-height: 160px; padding: 20px; border-radius: 18px; background: var(--g-soft); box-shadow: inset 0 0 0 1px var(--g-ln); text-align: center; }
 .mcv-none > i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: #fff; color: #0a6f4d; box-shadow: 0 10px 18px -12px rgba(7, 37, 25, 0.45); }
 .mcv-none > i svg { width: 20px; height: 20px; }
@@ -1401,9 +1390,6 @@
 .mcv .mcv-start button.is-on i { background: var(--c-ink); color: var(--c-lime); }
 
 /* sources and people: raised rows */
-.mcv .mcv-srcs > div { min-height: 54px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 40, 25, 0.05), 0 6px 14px -10px rgba(7, 37, 25, 0.45); }
-.mcv .mcv-srcs i { width: 34px; height: 34px; border-radius: 50%; background: var(--c-ink); color: var(--c-lime); }
-.mcv .mcv-srcs small { font-size: 15px; font-weight: 800; letter-spacing: -0.02em; }
 .mcv .mcv-ppl { gap: 6px; padding: 0; background: none; box-shadow: none; }
 .mcv .mcv-ppl > div { min-height: 56px; border: 0; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 40, 25, 0.05), 0 6px 14px -10px rgba(7, 37, 25, 0.4); animation: mcv-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 .mcv .mcv-ppl > div:nth-child(2) { animation-delay: 0.04s; } .mcv .mcv-ppl > div:nth-child(3) { animation-delay: 0.08s; } .mcv .mcv-ppl > div:nth-child(4) { animation-delay: 0.12s; }

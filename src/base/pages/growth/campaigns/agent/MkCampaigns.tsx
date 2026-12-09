@@ -641,23 +641,9 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   </button>
                 ))}
               </div>
-              {nWho > 0 && (
-                <div className="mcv-sec">
-                  <span className="mcv-sh">Where they come from</span>
-                  <div className="mcv-srcs">
-                    {[...plans.filter((p) => m.plans.includes(p.id)).map((p) => ({ k: `p:${p.id}`, ico: I.search, name: p.name, kind: `${AGENT.name}'s search`, n: p.imported })),
-                      ...w.lists.filter((l) => m.lists.includes(l.id)).map((l) => ({ k: `l:${l.id}`, ico: I.list, name: l.name, kind: l.kind === "dynamic" ? "Dynamic list" : "Your list", n: l.member_count ?? null }))].map((r) => (
-                      <div key={r.k}>
-                        <i>{r.ico}</i><span><b>{r.name}</b><em>{r.kind}</em></span><small>{r.n == null ? "—" : fmtN(r.n)}</small>
-                        <button type="button" aria-label={`Remove ${r.name}`} title="Remove" onClick={() => setM(r.k.startsWith("p:") ? { plans: m.plans.filter((x) => `p:${x}` !== r.k) } : { lists: m.lists.filter((x) => `l:${x}` !== r.k) })}>{I.x}</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
               <div className="mcv-sec is-list">
                 <div className="mcv-lh">
-                  <span className="mcv-sh">{ids.length ? `Everyone who gets it · ${reach == null ? "…" : fmtN(reach)}` : "Who it goes to"}</span>
+                  <span className="mcv-sh">{ids.length ? "Everyone who gets it" : "Who it goes to"}</span>
                   {ids.length > 0 && <label className="mcv-lq">{I.search}<input value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Search a name, e-mail or company" aria-label="Search people" /></label>}
                 </div>
                 {cnt && (cnt.entries > cnt.people || cnt.same_email > 0 || cnt.no_email > 0) && (
