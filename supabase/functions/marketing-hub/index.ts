@@ -1200,6 +1200,57 @@ async function seqDue(s: any, stats: any) {
   if (!lists.length) { await admin.from("mk_recurring").update({ last_error: "Nobody to send to: choose who gets it." }).eq("id", s.id); await recAdvance(s, at, null); return; }
   let left = Math.max(1, Math.min(2000, Number(s.max_per_send) || 50));
   let last: string | null = null, sent = 0, aiNeed = false, note: string | null = null, aiAt: string | null = null;
+  // the mailboxes it goes out from (SQL 199): several sending addresses take turns, each at most sender_cap a day
+  // (across all campaigns), so no account gets burned; "" = the creator's own Outlook. One mailbox: as before.
+  const pickd = Array.isArray(m.senders) && m.senders.length > 0;
+  let senders: string[] = [...new Set((pickd ? m.senders : [s.sender_account ?? ""]).map((v: unknown) => String(v ?? "")))];
+  const idsOf = (xs: string[]) => xs.filter((v) => /^[0-9a-f-]{36}$/i.test(v));
+  const boxes: Record<string, string> = {};
+  if (idsOf(senders).length) {
+    const { data: acs } = await admin.from("connected_accounts").select("id, email, status").in("id", idsOf(senders));
+    for (const a of (acs ?? []) as any[]) boxes[a.id] = a.status === "error" ? "" : a.email;
+    if (pickd) senders = senders.filter((v) => v === "" || !!boxes[v]);          // gone or signed out: skipped
+  }
+  const capEach = Math.max(1, Math.min(2000, Number(m.sender_cap) || 40));
+  const used: Record<string, number> = {};
+  if (pickd && idsOf(senders).length) { const { data: u } = await admin.rpc("mk_sender_today", { p_ids: idsOf(senders) }); for (const r of (u ?? []) as any[]) used[r.account] = Number(r.n) || 0; }
+  const room: Record<string, number> = Object.fromEntries(senders.map((v) => [v, pickd ? Math.max(0, capEach - (used[v] ?? 0)) : Number.MAX_SAFE_INTEGER]));
+  if (pickd) left = Math.min(left, senders.reduce((t, v) => t + room[v], 0));
+  if (!senders.length || left <= 0) {
+    await recAdvance(s, at, null);
+    await admin.from("mk_recurring").update({ last_error: !senders.length ? "None of the campaign's mailboxes can send: connect them again (Settings › Integrations)." : "Every mailbox reached its limit for today — it goes on tomorrow." }).eq("id", s.id);
+    return;
+  }
+  /** a day's e-mail to these people: one campaign per mailbox, the people shared out in turn while each has room */
+  const launch = async (who: any[], x: { step: number; variant: string; name: string; subject: string; pre: string | null; html: string; tags: string[] }) => {
+    const parts = new Map<string, any[]>();
+    let j = 0;
+    for (const p of who) {
+      let t = 0;
+      while (t < senders.length && room[senders[j % senders.length]] <= 0) { j++; t++; }
+      if (t >= senders.length) break;
+      const acc = senders[j % senders.length]; j++; room[acc]--;
+      if (!parts.has(acc)) parts.set(acc, []);
+      parts.get(acc)!.push(p);
+    }
+    for (const [acc, list] of parts) {
+      const own = acc === String(s.sender_account ?? "");
+      const { data: c, error: ce } = await admin.from("marketing_campaigns").insert({
+        tenant_id: s.tenant_id, created_by: s.created_by, status: "sending", started_at: new Date().toISOString(), scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
+        seq_step: x.step, seq_variant: x.variant, name: `${x.name}${parts.size > 1 && boxes[acc] ? ` · ${boxes[acc]}` : ""}`, list_id: lists[0],
+        subject: x.subject, preheader: x.pre, body_html: x.html,
+        sender_account: acc || null, from_mailbox: own ? s.from_address : null, reply_to: s.reply_to, track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false,
+        tags: x.tags, stats: { total: list.length, queued: list.length, sent: 0, failed: 0, skipped: 0 },
+      }).select("id").single();
+      if (ce || !c) { note = ce?.message ?? "The campaign couldn't be made."; continue; }
+      const rows = list.map((p) => ({
+        tenant_id: s.tenant_id, campaign_id: (c as any).id, contact_id: p.contact_id, email: p.email, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || null, status: "queued",
+        merge: { first_name: p.first_name, last_name: p.last_name, full_name: [p.first_name, p.last_name].filter(Boolean).join(" "), email: p.email, company: p.company, position: p.job, city: p.city },
+      }));
+      for (let q = 0; q < rows.length; q += 500) await admin.from("marketing_sends").insert(rows.slice(q, q + 500));
+      last = (c as any).id; sent += list.length; left -= list.length; stats.started++;
+    }
+  };
   // the rounds: which one is open today, and when Maya drafts the next one
   const today = seqDay(), again = Number(m.again) > 0;
   const from = String(m.again_from || s.only_since || s.created_at || today).slice(0, 10);
@@ -1222,20 +1273,7 @@ async function seqDue(s: any, stats: any) {
     if (error) { note = `Who gets round ${rNow}: ${error.message}`; return; }
     const who = (ppl ?? []) as any[];
     if (!who.length) return;
-    const { data: c, error: ce } = await admin.from("marketing_campaigns").insert({
-      tenant_id: s.tenant_id, created_by: s.created_by, status: "sending", started_at: new Date().toISOString(), scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
-      seq_step: 0, seq_variant: `R${rNow}`, name: `${s.name} · R${rNow} · ${recFmt(at)}`, list_id: lists[0],
-      subject: String(r.mail.subject), preheader: r.mail.preheader || null, body_html: String(r.html),
-      sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to, track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false,
-      tags: ["maya", "sequence", "round"], stats: { total: who.length, queued: who.length, sent: 0, failed: 0, skipped: 0 },
-    }).select("id").single();
-    if (ce || !c) { note = ce?.message ?? "The round's campaign couldn't be made."; return; }
-    const rows = who.map((p) => ({
-      tenant_id: s.tenant_id, campaign_id: (c as any).id, contact_id: p.contact_id, email: p.email, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || null, status: "queued",
-      merge: { first_name: p.first_name, last_name: p.last_name, full_name: [p.first_name, p.last_name].filter(Boolean).join(" "), email: p.email, company: p.company, position: p.job, city: p.city },
-    }));
-    for (let q = 0; q < rows.length; q += 500) await admin.from("marketing_sends").insert(rows.slice(q, q + 500));
-    last = (c as any).id; sent += who.length; left -= who.length; stats.started++;
+    await launch(who, { step: 0, variant: `R${rNow}`, name: `${s.name} · R${rNow} · ${recFmt(at)}`, subject: String(r.mail.subject), pre: r.mail.preheader || null, html: String(r.html), tags: ["maya", "sequence", "round"] });
   };
   for (let i = steps.length - 1; i >= 0 && left > 0; i--) {
     if (i === 0) { await roundSend().catch((e) => { note = `Round ${rNow}: ${errMsg(e)}`; }); if (left <= 0) break; }
@@ -1252,20 +1290,7 @@ async function seqDue(s: any, stats: any) {
     for (let g = 0; g < vars.length; g++) {
       const v = vars[g], who = groups[g];
       if (!who.length) continue;
-      const { data: c, error: ce } = await admin.from("marketing_campaigns").insert({
-        tenant_id: s.tenant_id, created_by: s.created_by, status: "sending", started_at: new Date().toISOString(), scheduled_at: s.next_at, server_send: true, recurring_id: s.id,
-        seq_step: k, seq_variant: String(v.id ?? "A"), name: `${s.name} · ${k}${vars.length > 1 ? String(v.id ?? "") : ""} · ${recFmt(at)}`, list_id: lists[0],
-        subject: String(v.mail.subject), preheader: v.mail.preheader || null, body_html: String(v.html),
-        sender_account: s.sender_account, from_mailbox: s.from_address, reply_to: s.reply_to, track_opens: s.track_opens !== false, track_clicks: s.track_clicks !== false,
-        tags: ["maya", "sequence"], stats: { total: who.length, queued: who.length, sent: 0, failed: 0, skipped: 0 },
-      }).select("id").single();
-      if (ce || !c) { await admin.from("mk_recurring").update({ last_error: ce?.message ?? "The campaign couldn't be made." }).eq("id", s.id); continue; }
-      const rows = who.map((p) => ({
-        tenant_id: s.tenant_id, campaign_id: (c as any).id, contact_id: p.contact_id, email: p.email, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || null, status: "queued",
-        merge: { first_name: p.first_name, last_name: p.last_name, full_name: [p.first_name, p.last_name].filter(Boolean).join(" "), email: p.email, company: p.company, position: p.job, city: p.city },
-      }));
-      for (let r = 0; r < rows.length; r += 500) await admin.from("marketing_sends").insert(rows.slice(r, r + 500));
-      last = (c as any).id; sent += who.length; left -= who.length; stats.started++;
+      await launch(who, { step: k, variant: String(v.id ?? "A"), name: `${s.name} · ${k}${vars.length > 1 ? String(v.id ?? "") : ""} · ${recFmt(at)}`, subject: String(v.mail.subject), pre: v.mail.preheader || null, html: String(v.html), tags: ["maya", "sequence"] });
     }
     // the last written e-mail went out and there is room for one more: Maya writes the next follow-up
     if (k === steps.length && seq.auto && steps.length < Math.min(6, Number(seq.max) || 4)) aiNeed = true;

@@ -15,7 +15,7 @@ import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, SEQ_WAITS, addPeriod, againDays, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
+  seqStats, SEQ_WAITS, addPeriod, addSender, type SenderBox, againDays, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
@@ -104,7 +104,7 @@ function notReady(c: Camp, w: GrowWorld): string | null {
   const first = (m.seq?.steps?.[0]?.variants ?? []).find((v) => !v.retired && v.mail?.subject?.trim() && v.mail.paragraphs.some((x) => x.trim()));
   if (!first) return "E-mail 1 isn't written yet — let Maya write it, or write it yourself.";
   if (m.goals.some((g) => g !== "reply") && !mainLink(m) && !campUrl(first.mail.cta_url)) return "Add the link of the main goal (where the button takes them).";
-  if (!c.sender_account && !w.outlookMail) return "Choose the mailbox it's sent from (connect one in Settings › Integrations).";
+  if (!(m.senders ? m.senders.length : c.sender_account || w.outlookMail)) return "Choose the mailbox it's sent from — or add a new one in Sending.";
   return null;
 }
 
@@ -335,6 +335,43 @@ function MultiPick({ value, options, onChange, placeholder, search = false, orde
   );
 }
 
+/** a new sending mailbox, right here: any SMTP address of yours — the password goes straight to the server and never comes back */
+const BOX_HOSTS: [string, string, string, number][] = [["ionos", "IONOS", "", 465], ["google", "Google Workspace", "smtp.gmail.com", 465], ["ms", "Microsoft 365", "smtp.office365.com", 587], ["zoho", "Zoho", "smtp.zoho.eu", 465], ["other", "Other", "", 465]];
+function NewBox({ onAdded }: { onAdded: (a: SenderBox) => void }) {
+  const [email, setEmail] = useState(""); const [pass, setPass] = useState(""); const [name, setName] = useState("");
+  const [srv, setSrv] = useState("ionos"); const [host, setHost] = useState(""); const [port, setPort] = useState("465");
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const ok = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()) && !!pass && (srv !== "other" || !!host.trim());
+  const go = async () => {
+    if (!ok || busy) return;
+    const h = BOX_HOSTS.find((x) => x[0] === srv)!;
+    setBusy(true); setErr(null);
+    const r = await addSender({ email: email.trim(), password: pass, name: name.trim() || undefined, host: srv === "other" ? host.trim() : h[2] || undefined, port: srv === "other" ? Number(port) || 465 : h[3] });
+    setBusy(false); setPass("");
+    if (r.error || !r.account) { setErr(r.error ?? "The server didn't accept the address and password."); return; }
+    onAdded(r.account);
+  };
+  return (
+    <form className="mcv-newbox" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+      <div className="mcv-newbox-h">{I.mail}<span><b>A sending mailbox of your own</b><em>A second domain or address just for campaigns — so your main account never gets burned</em></span></div>
+      <div className="gp-seg mcv-seg is-hosts">{BOX_HOSTS.map(([k, l]) => <button key={k} type="button" className={srv === k ? "is-on" : ""} onClick={() => { setSrv(k); setPort(String(BOX_HOSTS.find((x) => x[0] === k)![3])); }}>{l}</button>)}</div>
+      <div className="mcv-newbox-g">
+        <label><span>E-mail address</span><input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="hola@tu-otro-dominio.com" /></label>
+        <label><span>{srv === "google" || srv === "ms" ? "App password" : "Password"}</span><input type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="••••••••" /></label>
+        <label><span>Name they see <em>optional</em></span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Inder · Konsolidator" /></label>
+        {srv === "other" && <label><span>SMTP server</span><input value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.yourdomain.com" /></label>}
+        {srv === "other" && <label className="is-port"><span>Port</span><input inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} /></label>}
+      </div>
+      {(srv === "google" || srv === "ms") && <p className="mcv-newbox-n">{srv === "google" ? "Google Workspace: turn on 2-step verification and make an app password (Google Account › Security › App passwords)." : "Microsoft 365: SMTP AUTH must be on for the mailbox (admin centre › the user › Mail › Manage e-mail apps)."}</p>}
+      <div className="mcv-newbox-f">
+        <em>{I.check}The server signs in once to check it and keeps the password; Next never shows it again.</em>
+        <button type="submit" className="gp-go is-lime mcv-wb" disabled={!ok || busy}><span>{busy ? "Checking…" : "Connect it"}</span><i>{busy ? <span className="mg-spin is-sm" /> : I.arrow}</i></button>
+      </div>
+      {err && <p className="mcv-newbox-e">{I.warn}<span>{err}</span></p>}
+    </form>
+  );
+}
+
 /** one setting: an icon, what it is (and a line), and its control on the right — or under it (col); sub = part of the one above */
 function SetRow({ ico, label, hint, sub = false, col = false, aside, children }: { ico?: ReactNode; label: string; hint?: string; sub?: boolean; col?: boolean; aside?: ReactNode; children: ReactNode }) {
   return (
@@ -421,6 +458,21 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const m = d.maya, seq = m.seq;
   const setM = (p: Partial<CampMaya>) => setD((x) => ({ ...x, maya: { ...x.maya, ...p } }));
   const setSeq = (f: (s: CampSeq) => CampSeq) => setD((x) => ({ ...x, maya: { ...x.maya, seq: f(x.maya.seq) } }));
+  /** the mailboxes it goes out from: picked ones, else the campaign's one mailbox (or your Outlook) */
+  const senders: string[] = m.senders ?? (d.sender_account ? [d.sender_account] : w.outlookMail ? [""] : []);
+  const [extra, setExtra] = useState<SenderBox[]>([]);
+  const [newBox, setNewBox] = useState(false);
+  const boxOf = (id: string) => {
+    if (!id) return { email: w.outlookMail ?? "Your Outlook", kind: "Your Outlook", bad: false };
+    const a = w.accounts.find((x) => x.id === id);
+    if (a) return { email: a.email, kind: a.status === "error" ? "Sign in again in Settings › Integrations" : a.kind === "gmail" ? "Gmail" : a.kind === "ionos" ? "IONOS · SMTP" : "Outlook", bad: a.status === "error" };
+    const e = extra.find((x) => x.id === id);
+    return e ? { email: e.email, kind: `SMTP · ${e.settings?.host ?? ""}`, bad: false } : { email: "A mailbox you no longer have", kind: "Remove it", bad: true };
+  };
+  const boxOpts = [
+    ...(w.outlookMail && !senders.includes("") ? [{ value: "", label: w.outlookMail, hint: "Your Outlook" }] : []),
+    ...w.accounts.filter((a) => !senders.includes(a.id)).map((a) => ({ value: a.id, label: a.email, hint: a.status === "error" ? "Sign in again in Integrations" : a.kind === "gmail" ? "Gmail" : a.kind === "ionos" ? "IONOS" : "Outlook", disabled: a.status === "error" })),
+  ];
   const [step, setStep] = useState<Step>(camp.maya.seq.steps.some((s) => s.variants.some(varOk)) ? "mails" : "who");
   /** the e-mail and version on screen — or a new round's e-mail (r) */
   const [sel, setSel] = useState<{ s: number; v: number }>({ s: 0, v: 0 });
@@ -528,7 +580,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     const aiDue = due && (!x.ai_due || due < x.ai_due) ? due : undefined;
     const { error } = await supabase.from("mk_recurring").update({
       name: x.name.trim() || "Campaign", list_id: listIds[0] ?? null, maya: { ...rest, seq: { ...mm.seq, steps, rounds: rs }, list_ids: listIds }, lang: x.lang,
-      sender_account: x.sender_account, from_address: x.from_address?.trim() || null, reply_to: x.reply_to?.trim() || null,
+      sender_account: (mm.senders ? mm.senders.find(Boolean) ?? null : x.sender_account) || null, from_address: x.from_address?.trim() || null, reply_to: x.reply_to?.trim() || null,
       max_per_send: Math.max(1, Math.min(2000, Math.round(x.max_per_send || 50))), avoid_days: Math.max(0, Math.round(x.avoid_days ?? 2)),
       // e-mail 1 goes once per person: "everyone again" is a new e-mail per round now (seq.rounds), not e-mail 1 again
       series_avoid_days: 36500, schedule: sched, ...(aiDue ? { ai_due: aiDue } : {}),
@@ -604,14 +656,13 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
 
   const p0 = people[who] ?? { first_name: "Ana", last_name: "García", company: "Acme", job: "CFO", email: "ana@acme.com" };
   const html = mail ? campFill(campHtml({ ...mail, cta_url: campUrl(mail.cta_url) || mainLink(m) }, d.lang, sigOf(m)), p0) : "";
-  const acc = w.accounts.find((a) => a.id === d.sender_account);
-  const fromText = acc?.email ?? (d.sender_account ? "—" : w.outlookMail ?? "Choose a mailbox");
+  const fromText = senders.length > 1 ? `${senders.length} mailboxes` : senders.length ? boxOf(senders[0]).email : "Choose a mailbox";
   const isOn = d.status === "active";
   const nWho = m.lists.length + m.plans.length;
   const written = seq.steps.filter((s) => s.variants.some(varOk)).length;
   const STEPS: { k: Step; n: number; label: string; sub: string; done: boolean }[] = [
     { k: "who", n: 1, label: "Goal & who", sub: nWho ? `${goalName(m.goals[0])} · ${reach == null ? "…" : fmtN(reach)} people` : "what and to whom", done: nWho > 0 },
-    { k: "send", n: 2, label: "Sending", sub: `${rhythmText(m)} · ${hourText(m.hour)}`, done: !!(d.sender_account || w.outlookMail) },
+    { k: "send", n: 2, label: "Sending", sub: `${rhythmText(m)} · ${hourText(m.hour)}`, done: senders.length > 0 },
     { k: "mails", n: 3, label: "The e-mails", sub: written ? `${written} written${seq.auto ? ` · ${AGENT.name} writes up to ${seq.max}` : ""}` : "not written yet", done: written > 0 },
   ];
   /** a round's state, in a few words */
@@ -895,7 +946,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               </div>
               <div className="mcv-mail">
                 <div className="mcv-env">
-                  <span><small>From</small>{fromText}</span>
+                  <span><small>From</small>{senders.length ? boxOf(senders[0]).email : fromText}</span>
                   <span><small>To</small>{p0.email}</span>
                   <b>{mail ? campFill(capFirst(mail.subject), p0).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"') || "(no subject)" : "—"}</b>
                   {mail?.preheader && <em>{mail.preheader}</em>}
@@ -962,11 +1013,33 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             <div className="mcv-pane">
               <div className="mcv-ph"><i>{I.mail}</i><span><b>How it goes out</b><em>The mailbox, the language and how you sign</em></span></div>
               <div className="mcv-sets is-fill">
-                <SetRow ico={I.mail} label="From" hint={w.accounts.length || w.outlookMail ? "Replies come back to it" : "Connect one in Settings › Integrations"}>
-                  <span className="mcv-ctl-w"><Select value={d.sender_account ?? ""} onChange={(v) => setD((x) => ({ ...x, sender_account: v || null }))} placeholder="Choose a mailbox…"
-                    options={[...(w.outlookMail ? [{ value: "", label: w.outlookMail, hint: "Your Outlook" }] : []),
-                      ...w.accounts.map((a) => ({ value: a.id, label: a.email, hint: a.status === "error" ? "Sign in again in Integrations" : a.kind === "gmail" ? "Gmail" : a.kind === "ionos" ? "IONOS" : "Outlook", disabled: a.status === "error" }))]} /></span>
+                <SetRow ico={I.mail} label="Mailboxes" col
+                  hint={senders.length > 1 ? `${senders.length} take turns · at most ${m.sender_cap ?? 40} a day each` : senders.length ? "Replies come back to it — add more so none gets burned" : "Choose or add the mailboxes it goes out from"}
+                  aside={<button type="button" className="mcv-sigb" onClick={() => setNewBox((v) => !v)}>{newBox ? I.x : I.plus}<span>{newBox ? "Cancel" : "New mailbox"}</span></button>}>
+                  <div className="mcv-boxes">
+                    {newBox && <NewBox onAdded={(a) => { setExtra((xs) => [...xs, a]); setM({ senders: [...senders, a.id] }); setNewBox(false); w.toast(`${a.email} is ready to send`); }} />}
+                    {senders.map((id) => {
+                      const b = boxOf(id);
+                      return (
+                        <div key={id || "me"} className={`mcv-box ${b.bad ? "is-bad" : ""}`}>
+                          <i>{(b.email[0] ?? "?").toUpperCase()}</i>
+                          <span><b>{b.email}</b><em>{b.kind}</em></span>
+                          {senders.length > 1 && <small>{`${m.sender_cap ?? 40} a day`}</small>}
+                          <button type="button" aria-label={`Remove ${b.email}`} title="Remove" onClick={() => setM({ senders: senders.filter((v) => v !== id) })}>{I.x}</button>
+                        </div>
+                      );
+                    })}
+                    {boxOpts.length > 0 && (
+                      <span className="mcv-ctl-w is-add"><Select value="" placeholder={senders.length ? "Add another of your mailboxes…" : "Choose a mailbox…"} onChange={(v) => { if (!senders.includes(v)) setM({ senders: [...senders, v] }); }} options={boxOpts} aria-label="Add a mailbox" /></span>
+                    )}
+                  </div>
                 </SetRow>
+                {senders.length > 1 && (
+                  <SetRow sub label="Each mailbox, at most a day" hint="Low and steady keeps them healthy · ~30–50 for a new one">
+                    <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={2000} value={m.sender_cap ?? 40} onChange={(e) => setM({ sender_cap: Math.max(1, Math.min(2000, Math.round(Number(e.target.value) || 1))) })} aria-label="Each mailbox, at most a day" /></span>
+                    <em className="mcv-ctl-t">{`= ${fmtN(senders.length * (m.sender_cap ?? 40))} a day`}</em>
+                  </SetRow>
+                )}
                 <SetRow ico={I.globe} label="Language" hint="Of the e-mails">
                   <div className="gp-seg mcv-seg is-sm">{LANGS.map(([k, l]) => <button key={k} type="button" className={d.lang === k ? "is-on" : ""} onClick={() => setD((x) => ({ ...x, lang: k }))}>{l}</button>)}</div>
                 </SetRow>

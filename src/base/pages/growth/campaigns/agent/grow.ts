@@ -198,6 +198,8 @@ export interface CampMaya {
   draft_unit?: "days" | "weeks";
   /** the signature as plain text (signature) or as HTML — yours, pasted, with pictures (sig_html, cleaned) */
   sig_mode?: "text" | "html"; sig_html?: string;
+  /** the mailboxes it goes out from, taking turns (connected account ids, "" = your Outlook); each at most sender_cap a day (SQL 199) */
+  senders?: string[]; sender_cap?: number;
   /** the round's e-mail waits for your OK before it goes */
   round_ok?: boolean;
   rhythm: "daily" | "weekdays" | "weekly"; days: number[]; hour: number;
@@ -289,6 +291,13 @@ export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
 /** several lists at once (SQL 194): people with an e-mail, each counted once */
 export const listsSample = async (ids: string[], n = 3): Promise<Sample[]> => { if (!ids.length) return []; const { data, error } = await supabase.rpc("mk_lists_sample", { p_lists: ids, p_n: n }); return error ? [] : ((data ?? []) as Sample[]); };
+/** a sending mailbox of your own (any SMTP: IONOS, Google Workspace, Microsoft 365, Zoho, your domain) — the password goes
+ *  straight to the server (marketing-hub smtp_connect, kept in connected_account_tokens) and never comes back */
+export interface SenderBox { id: string; email: string; display_name: string | null; status: string; settings?: { host?: string; label?: string } | null }
+export const addSender = async (b: { email: string; password: string; name?: string; host?: string; port?: number }) => {
+  const r = await fn<{ account?: SenderBox }>("marketing-hub", { action: "smtp_connect", email: b.email, password: b.password, name: b.name || null, host: b.host || null, port: b.port ?? 465, label: "Campaigns" });
+  return r.error ? { error: r.error } : { account: r.account ?? null };
+};
 /** everyone in the lists, each e-mail once, a page at a time (SQL 198) — in_lists: in how many of these lists */
 export interface ListPerson extends Sample { in_lists: number }
 export const listsPeople = async (ids: string[], q: string, offset: number, limit = 60): Promise<ListPerson[] | null> => {
