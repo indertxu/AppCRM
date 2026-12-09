@@ -336,7 +336,7 @@ function MultiPick({ value, options, onChange, placeholder, search = false, orde
 
 /** a new sending mailbox, right here: any SMTP address of yours — the password goes straight to the server and never comes back */
 const BOX_HOSTS: [string, string, string, number][] = [["ionos", "IONOS", "", 465], ["google", "Google Workspace", "smtp.gmail.com", 465], ["ms", "Microsoft 365", "smtp.office365.com", 587], ["zoho", "Zoho", "smtp.zoho.eu", 465], ["other", "Other", "", 465]];
-function NewBox({ onAdded }: { onAdded: (a: SenderBox) => void }) {
+function NewBox({ onAdded, onCancel }: { onAdded: (a: SenderBox) => void; onCancel: () => void }) {
   const [email, setEmail] = useState(""); const [pass, setPass] = useState(""); const [name, setName] = useState("");
   const [srv, setSrv] = useState("ionos"); const [host, setHost] = useState(""); const [port, setPort] = useState("465");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -352,7 +352,8 @@ function NewBox({ onAdded }: { onAdded: (a: SenderBox) => void }) {
   };
   return (
     <form className="mcv-newbox" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-      <div className="mcv-newbox-h">{I.mail}<span><b>A sending mailbox of your own</b><em>A second domain or address just for campaigns — so your main account never gets burned</em></span></div>
+      <div className="mcv-newbox-h">{I.mail}<span><b>A sending mailbox of your own</b><em>A second domain or address just for campaigns — so your main account never gets burned</em></span>
+        <button type="button" className="mcv-x" onClick={onCancel} aria-label="Cancel" title="Cancel">{I.x}</button></div>
       <div className="gp-seg mcv-seg is-hosts">{BOX_HOSTS.map(([k, l]) => <button key={k} type="button" className={srv === k ? "is-on" : ""} onClick={() => { setSrv(k); setPort(String(BOX_HOSTS.find((x) => x[0] === k)![3])); }}>{l}</button>)}</div>
       <div className="mcv-newbox-g">
         <label><span>E-mail address</span><input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="hola@tu-otro-dominio.com" /></label>
@@ -461,6 +462,25 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const senders: string[] = m.senders ?? (d.sender_account ? [d.sender_account] : w.outlookMail ? [""] : []);
   const [extra, setExtra] = useState<SenderBox[]>([]);
   const [newBox, setNewBox] = useState(false);
+  /* the page never moves when you click or type: a click, a focus or a dropdown (which scrolls its option into view)
+     could scroll the hub, the app or the window around this page; whatever moved outside the page goes back at once */
+  const pageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const hold = () => {
+      const el = pageRef.current; if (!el) return;
+      const outs: [HTMLElement, number, number][] = [];
+      for (let p = el as HTMLElement | null; p; p = p.parentElement) outs.push([p, p.scrollTop, p.scrollLeft]);
+      const wy = window.scrollY, wx = window.scrollX;
+      const put = () => {
+        for (const [n, t, l] of outs) { if (n.scrollTop !== t) n.scrollTop = t; if (n.scrollLeft !== l) n.scrollLeft = l; }
+        if (window.scrollY !== wy || window.scrollX !== wx) window.scrollTo(wx, wy);
+      };
+      requestAnimationFrame(put); window.setTimeout(put, 60); window.setTimeout(put, 260);
+    };
+    const evs = ["mousedown", "focusin", "keydown", "click"] as const;
+    evs.forEach((e) => document.addEventListener(e, hold, true));
+    return () => evs.forEach((e) => document.removeEventListener(e, hold, true));
+  }, []);
   const boxOf = (id: string) => {
     if (!id) return { email: w.outlookMail ?? "Your Outlook", kind: "Your Outlook", bad: false };
     const a = w.accounts.find((x) => x.id === id);
@@ -739,7 +759,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const canAB = selR == null && !!mail;
 
   return (
-    <div className="mkx-page mg gp is-steps gc mcv">
+    <div className="mkx-page mg gp is-steps gc mcv" ref={pageRef}>
       {w.bar && createPortal(tools, w.bar)}
       {/* one line: back, the name, the three steps, on / off */}
       <header className="mcv-top" style={stag(0)}>
@@ -1056,49 +1076,47 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             <div className="mcv-pane">
               <div className="mcv-ph"><i>{I.mail}</i><span><b>How it goes out</b><em>The mailbox, the language and how you sign</em></span></div>
               <div className="mcv-sets is-fill">
-                <SetRow ico={I.mail} label="Mailboxes" col
-                  hint={senders.length > 1 ? `${senders.length} take turns · at most ${m.sender_cap ?? 40} a day each` : senders.length ? "Replies come back to it — add more to send more without burning any" : "Choose or add the mailboxes it goes out from"}
-                  aside={<button type="button" className="mcv-sigb" onClick={() => setNewBox((v) => !v)}>{newBox ? I.x : I.plus}<span>{newBox ? "Cancel" : "New mailbox"}</span></button>}>
-                  <div className="mcv-boxes">
-                    {newBox && <NewBox onAdded={(a) => { setExtra((xs) => [...xs, a]); setM({ senders: [...senders, a.id] }); setNewBox(false); w.toast(`${a.email} is ready to send`); }} />}
-                    {senders.map((id) => {
-                      const b = boxOf(id);
-                      return (
-                        <div key={id || "me"} className={`mcv-box ${b.bad ? "is-bad" : ""}`}>
-                          <i>{(b.email[0] ?? "?").toUpperCase()}</i>
-                          <span><b>{b.email}</b><em>{b.kind}</em></span>
-                          {senders.length > 1 && <small>{`${m.sender_cap ?? 40} a day`}</small>}
-                          <button type="button" aria-label={`Remove ${b.email}`} title="Remove" onClick={() => setM({ senders: senders.filter((v) => v !== id) })}>{I.x}</button>
-                        </div>
-                      );
-                    })}
-                    {boxOpts.length > 0 && (
-                      <span className="mcv-ctl-w is-add"><Select value="" placeholder={senders.length ? "Add another of your mailboxes…" : "Choose a mailbox…"} onChange={(v) => { if (!senders.includes(v)) setM({ senders: [...senders, v] }); }} options={boxOpts} aria-label="Add a mailbox" /></span>
-                    )}
-                  </div>
+                {/* the mailboxes: one row to add, one row each (they take turns), their daily limit */}
+                <SetRow ico={I.mail} label="Mailboxes" hint={senders.length > 1 ? `${senders.length} take turns` : senders.length ? "Replies come back to it" : "Where it goes out from"}>
+                  <span className="mcv-ctl-s"><Select value="" placeholder={senders.length ? "Add a mailbox…" : "Choose a mailbox…"} aria-label="Add a mailbox"
+                    onChange={(v) => { if (v === "__new") { setNewBox(true); return; } if (!senders.includes(v)) setM({ senders: [...senders, v] }); }}
+                    options={[{ value: "__new", label: "New sending mailbox…", hint: "SMTP" }, ...boxOpts]} /></span>
                 </SetRow>
+                {newBox && (
+                  <div className="mcv-block">
+                    <NewBox onAdded={(a) => { setExtra((xs) => [...xs, a]); setM({ senders: [...senders, a.id] }); setNewBox(false); w.toast(`${a.email} is ready to send`); }} onCancel={() => setNewBox(false)} />
+                  </div>
+                )}
+                {senders.map((id) => {
+                  const b = boxOf(id);
+                  return (
+                    <SetRow key={id || "me"} sub label={b.email} hint={b.kind}>
+                      <button type="button" className="mcv-x" aria-label={`Remove ${b.email}`} title="Remove" onClick={() => setM({ senders: senders.filter((v) => v !== id) })}>{I.x}</button>
+                    </SetRow>
+                  );
+                })}
                 {senders.length > 0 && (
-                  <SetRow sub label="Each mailbox, at most a day" hint="It sends to everyone it can, up to this">
-                    <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={2000} value={m.sender_cap ?? 40} onChange={(e) => setM({ sender_cap: Math.max(1, Math.min(2000, Math.round(Number(e.target.value) || 1))) })} aria-label="Each mailbox, at most a day" /></span>
-                    <em className="mcv-ctl-t">{senders.length > 1 ? `= ${fmtN(senders.length * (m.sender_cap ?? 40))} a day` : "a day"}</em>
+                  <SetRow sub label="Each mailbox, at most a day" hint={senders.length > 1 ? `${fmtN(senders.length * (m.sender_cap ?? 40))} a day in all — to everyone it can` : "It sends to everyone it can, up to this"}>
+                    <span className="mcv-ctl-n"><NumInput type="number" min={1} max={2000} value={m.sender_cap ?? 40} onChange={(e) => setM({ sender_cap: Math.max(1, Math.min(2000, Math.round(Number(e.target.value) || 1))) })} aria-label="Each mailbox, at most a day" /></span>
+                    <em className="mcv-ctl-t">a day</em>
                   </SetRow>
                 )}
+                {/* the language */}
                 <SetRow ico={I.globe} label="Each in their language" hint={autoL ? "From their country — Maya translates every e-mail" : "Off — everyone gets the same language"}>
                   <button type="button" role="switch" aria-checked={autoL} className="mcv-sw" onClick={() => setM({ auto_lang: !autoL })} aria-label="Each in their language">{sw(autoL)}</button>
                 </SetRow>
-                <SetRow sub label={autoL ? `${AGENT.name} writes in` : "Everyone in"} hint={autoL ? (needL.length ? `and translates into ${needL.map((L) => L.toUpperCase()).join(", ")}` : "everyone in these lists speaks it") : undefined}>
+                <SetRow sub label={autoL ? `${AGENT.name} writes in` : "Everyone in"}
+                  hint={autoL && langN.length ? langN.map(([L, n]) => `${L.toUpperCase()} ${fmtN(n)}`).join(" · ") : autoL ? "And translates into the others" : undefined}>
                   <span className="mcv-ctl-s"><Select value={d.lang} onChange={(v) => setD((x) => ({ ...x, lang: v }))} options={MAIL_LANGS.map(([k, l]) => ({ value: k, label: l }))} aria-label="Language" /></span>
                 </SetRow>
-                {autoL && langN.length > 0 && (
-                  <div className="mcv-langs">
-                    {langN.map(([L, n]) => <span key={L} className={L === d.lang ? "is-base" : ""} title={L === d.lang ? "The original" : "Translated"}><b>{L.toUpperCase()}</b><em>{`${fmtN(n)} people`}</em></span>)}
-                  </div>
-                )}
-                <SetRow ico={I.pen} label="Signature" hint={m.sig_mode === "html" ? "Yours, with its pictures and links" : "Under every e-mail"} col
-                  aside={<div className="gp-seg mcv-seg is-unit2">{([["text", "Text"], ["html", "HTML"]] as const).map(([k, l]) => <button key={k} type="button" className={(m.sig_mode ?? "text") === k ? "is-on" : ""} onClick={() => setM({ sig_mode: k })}>{l}</button>)}</div>}>
+                {/* the signature */}
+                <SetRow ico={I.pen} label="Signature" hint={m.sig_mode === "html" ? "Yours, with its pictures and links" : "Under every e-mail"}>
+                  <div className="gp-seg">{([["text", "Text"], ["html", "HTML"]] as const).map(([k, l]) => <button key={k} type="button" className={(m.sig_mode ?? "text") === k ? "is-on" : ""} onClick={() => setM({ sig_mode: k })}>{l}</button>)}</div>
+                </SetRow>
+                <div className="mcv-block is-grow">
                   {m.sig_mode === "html" ? <SigHtml value={m.sig_html ?? ""} onChange={(v) => setM({ sig_html: v })} toast={w.toast} />
                     : <textarea className="mcv-sig" value={m.signature} onChange={(e) => setM({ signature: e.target.value })} placeholder={"Inder\nKonsolidator"} aria-label="Signature" />}
-                </SetRow>
+                </div>
               </div>
             </div>
           </div>
