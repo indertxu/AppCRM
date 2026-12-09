@@ -877,7 +877,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               <span className="mcv-prog" aria-hidden="true">{STEPS.map((x, k) => <s key={x.k} className={k === cur ? "is-on" : x.done ? "is-done" : ""} />)}</span>
             </header>
             {(err || d.last_error) && <p className="gp-src-note is-slim gc-note">{I.warn}<span>{err ?? d.last_error}</span></p>}
-            <div className="mcv-stepb">
+            <div className={`mcv-stepb is-${step}`}>
               {step === "goal" && (
                 <>
                   <div className="mcv-goals" role="group" aria-label="Goals">
