@@ -1293,7 +1293,7 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 type MhTab = "agent" | "prospect" | "inbound" | "mcamp" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
 type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing";
-const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", overview: "overview", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", overview: "email", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
 /** What the AI of an automatic series knows of the CRM: the company, the exact values of the fields it can pick an
  *  audience on (as Base's brainEngine catalogOf), the lists, templates and senders. Saved on the series (mk_recurring.context). */
 function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList[], senders: string[]) {
@@ -1309,7 +1309,7 @@ function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList
     senders,
   };
 }
-const TOP_FIRST: Record<MhTop, MhTab> = { agent: "prospect", overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
+const TOP_FIRST: Record<MhTop, MhTab> = { agent: "prospect", overview: "overview", email: "overview", social: "social", ads: "ads", landing: "forms" };
 type EmView = "campaigns" | "templates";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
@@ -1583,6 +1583,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   /** what the drop-down beside the tabs offers in this section */
   const subs: { k: string; ico: React.ReactNode; label: string; hint: string; count?: number; on: boolean; pick: () => void }[] =
     top === "email" ? [
+      { k: "overview", ico: MhIco.grid, label: "Overview", hint: "Your e-mail at a glance: sends, opens, clicks, replies, lists — arrange its cards your way", on: tab === "overview", pick: () => go("overview") },
       { k: "campaigns", ico: MkIco.mail, label: "Campaigns", hint: "E-mails sent to a list, and how they did", count: campaigns.length || undefined, on: tab === "email" && emView === "campaigns", pick: () => { setEmView("campaigns"); go("email"); } },
       { k: "templates", ico: MhIco.tpl, label: "Templates", hint: "Saved e-mails to start campaigns and workflows from", on: tab === "email" && emView === "templates", pick: () => { setEmView("templates"); go("email"); } },
       { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
@@ -1610,14 +1611,13 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
         <MkTabs value={top} onChange={goTop}
           options={[
             { value: "agent", ico: <i className="mkh-agent-ico">{AGENT.initial}</i>, label: AGENT.name },
-            { value: "overview", ico: MhIco.grid, label: "Overview" },
             { value: "email", ico: MkIco.mail, label: "E-mail" },
             { value: "social", ico: MhIco.social, label: "Social" },
             { value: "ads", ico: ADS_ICO, label: "Ads" },
             { value: "landing", ico: MhIco.web, label: "Landing" },
           ]} />
         {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "agent" ? AGENT.name : top === "social" ? "Social" : "Landing"} />}
-        {top === "overview" && csOk && (
+        {tab === "overview" && csOk && (
           <button type="button" className={`mkh-wf mkh-cs ${cs ? "is-on" : ""}`} onClick={() => setCs(!cs)} aria-pressed={cs}
             title={cs ? "Back to the overview" : "Customer success: every client account — who looks after it, when we last spoke, health and renewals"}>
             {MhIco.heart}<span className="mkx-lbl">Customer success</span>
@@ -1767,9 +1767,9 @@ function MhModal({ title, sub, onClose, children, foot, wide = false, cls = "" }
 /* ═══════════════════════════ Overview ═══════════════════════════ */
 /* ═══════════════════════════ Overview: a board of cards each person arranges ═══════════════════════════ */
 type MoKey =
-  | "k.reach" | "k.sent" | "k.open" | "k.click" | "k.reply" | "k.bounce" | "k.unsub" | "k.views" | "k.engage" | "k.answers" | "k.planned" | "k.lists"
-  | "agenda" | "campaigns" | "funnel" | "trend" | "todo" | "ai" | "nets" | "posts" | "audiences" | "forms" | "drafts" | "week" | "quick" | "optouts";
-type MoGroup = "Figures" | "E-mail" | "Social" | "Audiences & forms" | "Plan & act";
+  | "k.reach" | "k.sent" | "k.open" | "k.click" | "k.reply" | "k.bounce" | "k.unsub" | "k.planned" | "k.lists"
+  | "agenda" | "campaigns" | "funnel" | "trend" | "todo" | "audiences" | "drafts" | "week" | "quick" | "optouts";
+type MoGroup = "Figures" | "E-mail" | "Audiences" | "Plan & act";
 interface MoDef { title: string; hint: string; group: MoGroup; tone: string; def: [number, number]; min: [number, number]; fig?: boolean; ico: () => React.ReactNode }
 const MO_TONE: Record<string, string> = { green: "#0c9a6a", blue: "#2f6fd6", violet: "#7c4fd8", amber: "#c27a12", rose: "#d14a6a", slate: "#4a6b5e", teal: "#0f8f8a", ink: "#0b241a" };
 const MO: Record<MoKey, MoDef> = {
@@ -1780,29 +1780,23 @@ const MO: Record<MoKey, MoDef> = {
   "k.reply": { title: "Replies", hint: "People who answered a campaign, last 90 days", group: "Figures", tone: "teal", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.reply },
   "k.bounce": { title: "Bounce rate", hint: "Addresses that didn't take the e-mail", group: "Figures", tone: "rose", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.bounce },
   "k.unsub": { title: "Opted out", hint: "Everyone who unsubscribed, and the last 30 days", group: "Figures", tone: "amber", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.x },
-  "k.views": { title: "Social views", hint: "Impressions of your published posts", group: "Figures", tone: "violet", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.social },
-  "k.engage": { title: "Engagement", hint: "Likes, comments and shares ÷ views", group: "Figures", tone: "violet", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.spark },
-  "k.answers": { title: "Form answers", hint: "Answers to all your forms", group: "Figures", tone: "amber", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.form },
-  "k.planned": { title: "Planned", hint: "Posts and e-mails in the next 14 days", group: "Figures", tone: "blue", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.cal },
+  "k.planned": { title: "Planned", hint: "E-mails going out in the next 14 days", group: "Figures", tone: "blue", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.cal },
   "k.lists": { title: "Audiences", hint: "Your lists and the people in them", group: "Figures", tone: "slate", def: [4, 4], min: [3, 3], fig: true, ico: () => MkIco.list },
-  agenda: { title: "Coming up", hint: "The next two weeks, day by day", group: "Plan & act", tone: "green", def: [8, 14], min: [6, 6], ico: () => MhIco.cal },
+  agenda: { title: "Coming up", hint: "Your e-mails in the next two weeks, day by day", group: "Plan & act", tone: "green", def: [8, 14], min: [6, 6], ico: () => MhIco.cal },
   campaigns: { title: "Last campaigns", hint: "Open and click rate of each send", group: "E-mail", tone: "green", def: [8, 8], min: [6, 5], ico: () => MkIco.mail },
   funnel: { title: "E-mail funnel", hint: "Delivered → opened → clicked → replied", group: "E-mail", tone: "teal", def: [8, 8], min: [5, 6], ico: () => MkIco.send },
   trend: { title: "Sends by week", hint: "Delivered and opened, the last 12 weeks", group: "E-mail", tone: "blue", def: [12, 7], min: [6, 5], ico: () => MkIco.mail },
-  todo: { title: "Needs you", hint: "Posts to publish, sends running, drafts", group: "Plan & act", tone: "amber", def: [7, 9], min: [5, 5], ico: () => MhIco.bell },
-  ai: { title: "Write with AI", hint: "An e-mail or a series of posts from one line", group: "Plan & act", tone: "violet", def: [7, 7], min: [5, 6], ico: () => MhIco.spark },
-  nets: { title: "Social, by network", hint: "Views, published and scheduled per network", group: "Social", tone: "violet", def: [8, 8], min: [5, 5], ico: () => MhIco.social },
-  posts: { title: "Best posts", hint: "Your published posts with the most views", group: "Social", tone: "rose", def: [8, 8], min: [5, 5], ico: () => MhIco.image },
-  audiences: { title: "Biggest audiences", hint: "Your lists by the people in them", group: "Audiences & forms", tone: "slate", def: [8, 8], min: [5, 5], ico: () => MkIco.people },
-  forms: { title: "Forms", hint: "Live forms, answers and the last one in", group: "Audiences & forms", tone: "amber", def: [8, 7], min: [5, 5], ico: () => MhIco.form },
-  drafts: { title: "Drafts", hint: "E-mails and posts you haven't finished", group: "Plan & act", tone: "slate", def: [8, 7], min: [5, 5], ico: () => MhIco.edit },
+  todo: { title: "Needs you", hint: "Sends running, going out soon, drafts", group: "Plan & act", tone: "amber", def: [7, 9], min: [5, 5], ico: () => MhIco.bell },
+  audiences: { title: "Biggest audiences", hint: "Your lists by the people in them", group: "Audiences", tone: "slate", def: [8, 8], min: [5, 5], ico: () => MkIco.people },
+  drafts: { title: "Drafts", hint: "E-mails you haven't finished", group: "Plan & act", tone: "slate", def: [8, 7], min: [5, 5], ico: () => MhIco.edit },
   week: { title: "This week", hint: "Seven days at a glance", group: "Plan & act", tone: "blue", def: [16, 5], min: [8, 4], ico: () => MhIco.cal },
-  quick: { title: "Quick actions", hint: "Start an e-mail, a post, a list or a form", group: "Plan & act", tone: "ink", def: [8, 7], min: [5, 5], ico: () => MkIco.plus },
-  optouts: { title: "Latest opt-outs", hint: "Who unsubscribed lately, and why", group: "Audiences & forms", tone: "rose", def: [8, 7], min: [5, 5], ico: () => MhIco.x },
+  quick: { title: "Quick actions", hint: "Start an e-mail, a list or a workflow", group: "Plan & act", tone: "ink", def: [8, 7], min: [5, 5], ico: () => MkIco.plus },
+  optouts: { title: "Latest opt-outs", hint: "Who unsubscribed lately, and why", group: "Audiences", tone: "rose", def: [8, 7], min: [5, 5], ico: () => MhIco.x },
 };
 const MO_KEYS = Object.keys(MO) as MoKey[];
-const MO_GROUPS: MoGroup[] = ["Figures", "E-mail", "Social", "Audiences & forms", "Plan & act"];
-const MO_PREF = "mkOverview";
+const MO_GROUPS: MoGroup[] = ["Figures", "E-mail", "Audiences", "Plan & act"];
+/** 2026-12-11: the overview is E-mail's own now (cards about e-mail only) — a new key, so everyone starts from its default */
+const MO_PREF = "mkOverviewEmail";
 /** The overview never scrolls: the board is this many rows, and the rows share the height of the screen. */
 const MO_ROWS = 18;
 const moFits = (items: BoardItem[]) => items.every((i) => i.y + i.h <= MO_ROWS);
@@ -1810,8 +1804,8 @@ interface MoBoard { v: 1; items: BoardItem[] }
 const moItem = (key: MoKey, x: number, y: number, w: number, h: number): BoardItem => ({ id: newId(), key, x, y, w, h });
 function moDefault(): MoBoard {
   return { v: 1, items: compactAll([
-    moItem("k.reach", 0, 0, 4, 4), moItem("k.sent", 4, 0, 4, 4), moItem("k.open", 8, 0, 4, 4), moItem("k.click", 12, 0, 4, 4), moItem("k.views", 16, 0, 4, 4), moItem("k.answers", 20, 0, 4, 4),
-    moItem("agenda", 0, 4, 8, 14), moItem("campaigns", 8, 4, 9, 7), moItem("funnel", 8, 11, 9, 7), moItem("todo", 17, 4, 7, 8), moItem("ai", 17, 12, 7, 6),
+    moItem("k.reach", 0, 0, 4, 4), moItem("k.sent", 4, 0, 4, 4), moItem("k.open", 8, 0, 4, 4), moItem("k.click", 12, 0, 4, 4), moItem("k.reply", 16, 0, 4, 4), moItem("k.bounce", 20, 0, 4, 4),
+    moItem("agenda", 0, 4, 8, 14), moItem("campaigns", 8, 4, 9, 7), moItem("funnel", 8, 11, 9, 7), moItem("todo", 17, 4, 7, 8), moItem("optouts", 17, 12, 7, 6),
   ]) };
 }
 function readMoBoard(v: any): MoBoard | null {
@@ -1876,7 +1870,6 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
   const t0 = today.getTime(), t14 = t0 + 14 * 864e5;
   type Item = { key: string; when: Date; kind: "post" | "email"; title: string; sub: string; nets: Net[]; status: string; due: boolean; open: () => void };
   const items: Item[] = [
-    ...x.posts.filter((p) => postWhen(p) && p.status !== "cancelled").map((p) => ({ key: p.id, when: new Date(postWhen(p)!), kind: "post" as const, title: p.title || p.body.slice(0, 60) || "Untitled post", sub: p.body.replace(/\s+/g, " ").slice(0, 90), nets: p.networks, status: p.status, due: isDue(p), open: () => x.openPost(p) })),
     ...x.campaigns.filter((c) => c.scheduled_at || c.started_at).map((c) => ({ key: c.id, when: new Date(c.status === "scheduled" ? c.scheduled_at! : c.started_at ?? c.scheduled_at!), kind: "email" as const, title: c.name, sub: mkLineText(c.subject), nets: [] as Net[], status: c.status, due: false, open: () => x.openCampaign(c.id) })),
   ];
   const agenda = items.filter((it) => it.when.getTime() >= t0 && it.when.getTime() < t14).sort((a, b) => a.when.getTime() - b.when.getTime());
@@ -1901,47 +1894,27 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
     const g = x.agg.by.get(c.id);
     if (w && g) { w.sent += g.sent; w.opened += g.opened; w.clicked += g.clicked; }
   });
-  // social
-  const pubs = x.posts.filter((p) => p.status === "published");
-  const postImp = (p: MkPost) => Object.values(p.results ?? {}).reduce((s, r) => s + (r.impressions ?? 0), 0);
-  const postReact = (p: MkPost) => Object.values(p.results ?? {}).reduce((s, r) => s + (r.likes ?? 0) + (r.comments ?? 0) + (r.shares ?? 0), 0);
-  const eng = pubs.reduce((a, p) => ({ imp: a.imp + postImp(p), react: a.react + postReact(p) }), { imp: 0, react: 0 });
-  const viewWeeks = weeks.map((w) => pubs.filter((p) => { const t = new Date(postWhen(p) ?? 0).getTime(); return t >= w.start && t < w.start + 7 * 864e5; }).reduce((s, p) => s + postImp(p), 0));
-  const perNet = NET_KEYS.map((n) => {
-    const ps = x.posts.filter((p) => p.networks.includes(n) && p.status !== "cancelled");
-    const imp = ps.reduce((s, p) => s + (p.results?.[n]?.impressions ?? 0), 0);
-    return { n, sched: ps.filter((p) => p.status === "scheduled").length, pub: ps.filter((p) => p.status === "published").length, imp };
-  }).filter((r) => r.sched + r.pub > 0);
-  const maxImp = Math.max(1, ...perNet.map((r) => r.imp));
-  const best = [...pubs].sort((a, b) => postImp(b) - postImp(a)).slice(0, 6);
   const reachable = useMemo(() => {
     const seen = new Set<string>();
     (x.w?.contacts ?? []).forEach((c: any) => { const e = String(c.email ?? "").trim().toLowerCase(); if (EMAIL_RE.test(e) && !c.marketing_opt_out && !x.optOut.has(e)) seen.add(e); });
     return seen.size;
   }, [x.w, x.optOut]);
-  const answers = x.forms.reduce((s, f) => s + (f.response_count || 0), 0);
-  const liveForms = x.forms.filter((f) => f.status === "live").length;
   const listSize = (l: MkList) => x.members.get(l.id)?.length || l.member_count || 0;
   const bigLists = [...x.lists].sort((a, b) => listSize(b) - listSize(a)).slice(0, 6);
   const inLists = x.lists.reduce((s, l) => s + listSize(l), 0);
   const unsub30 = x.unsubs.filter((u) => Date.now() - new Date(u.created_at).getTime() < 30 * 864e5).length;
   const drafts = [
     ...x.campaigns.filter((c) => c.status === "draft").map((c) => ({ key: `c${c.id}`, kind: "email" as const, title: c.name || "Untitled e-mail", when: c.updated_at, go: () => x.openCampaign(c.id) })),
-    ...x.posts.filter((p) => p.status === "draft" || p.status === "idea").map((p) => ({ key: `p${p.id}`, kind: "post" as const, title: p.title || p.body.slice(0, 60) || "Untitled post", when: p.updated_at, go: () => x.openPost(p), nets: p.networks })),
   ].sort((a, b) => String(b.when).localeCompare(String(a.when)));
   const week7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(t0 + i * 864e5); const k = dayKey(d); return { k, d, its: days.get(k) ?? [] }; });
 
   // what needs a hand now
   type Todo = { key: string; tone: string; ico: React.ReactNode; title: string; sub: string; act: string; go: () => void };
   const todos: Todo[] = [
-    ...x.posts.filter(isDue).slice(0, 3).map((p) => ({ key: `due${p.id}`, tone: "amber", ico: MhIco.bell, title: p.title || p.body.slice(0, 50) || "A post", sub: `Ready to publish · ${p.networks.map((n) => NETS[n].label).join(", ")}`, act: "Publish", go: () => x.publish(p) })),
     ...x.campaigns.filter((c) => c.status === "sending" || c.status === "paused").map((c) => ({ key: `run${c.id}`, tone: "green", ico: MkIco.send, title: c.name, sub: c.status === "paused" ? "Paused — waiting to go on" : "Sending now", act: "Open", go: () => x.openCampaign(c.id) })),
     ...x.campaigns.filter((c) => c.status === "scheduled" && c.scheduled_at && new Date(c.scheduled_at).getTime() < Date.now() + 7 * 864e5).map((c) => ({ key: `sch${c.id}`, tone: "violet", ico: MhIco.cal, title: c.name, sub: `Goes out ${fmtWhen(c.scheduled_at)}`, act: "Check", go: () => x.openCampaign(c.id) })),
-    ...x.forms.filter((f) => f.last_response_at && Date.now() - new Date(f.last_response_at).getTime() < 3 * 864e5).slice(0, 2).map((f) => ({ key: `fm${f.id}`, tone: "blue", ico: MhIco.form, title: f.name, sub: `New answers · ${fmtN(f.response_count)} in all`, act: "See", go: () => x.go("forms") })),
     ...x.campaigns.filter((c) => c.status === "draft").slice(0, 3).map((c) => ({ key: `dr${c.id}`, tone: "slate", ico: MhIco.edit, title: c.name, sub: `E-mail draft · edited ${fmtWhen(c.updated_at)}`, act: "Finish", go: () => x.openCampaign(c.id) })),
-    ...x.posts.filter((p) => p.status === "failed").slice(0, 2).map((p) => ({ key: `fl${p.id}`, tone: "red", ico: MhIco.bounce, title: p.title || "A post", sub: "Didn't publish", act: "Fix", go: () => x.openPost(p) })),
   ];
-  const [brief, setBrief] = useState("");
 
   /* ---- the board: saved with the person; while customizing, a draft ---- */
   const [board, setBoard] = useState<MoBoard | null>(null);
@@ -2058,10 +2031,7 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
       case "k.reply": return fig(k, fmtN(tot.replied), tot.sent ? `${fmtPct(tot.replied, tot.sent)} of delivered` : "No sends yet", () => x.go("email"));
       case "k.bounce": return fig(k, tot.sent ? fmtPct(tot.bounced, tot.sent) : "—", tot.sent ? `${fmtN(tot.bounced)} bounced · 90 days` : "No sends yet", () => x.go("email"), <MoRing v={rate(tot.bounced, tot.sent)} tone={tone(k)} />);
       case "k.unsub": return fig(k, fmtN(x.unsubs.length), `${fmtN(unsub30)} in the last 30 days`, () => x.go("audiences"));
-      case "k.views": return fig(k, fmtN(eng.imp), `${fmtN(eng.react)} reactions · ${pubs.length} post${pubs.length === 1 ? "" : "s"}`, () => x.go("social"), <MoSpark vals={viewWeeks} tone={tone(k)} />);
-      case "k.engage": return fig(k, eng.imp ? fmtPct(eng.react, eng.imp) : "—", eng.imp ? `${fmtN(eng.react)} likes, comments, shares` : "No views yet", () => x.go("social"), <MoRing v={Math.min(1, rate(eng.react, eng.imp) * 5)} tone={tone(k)} />);
-      case "k.answers": return fig(k, fmtN(answers), x.forms.length ? `${liveForms} live form${liveForms === 1 ? "" : "s"}` : "No forms yet", () => x.go("forms"));
-      case "k.planned": return fig(k, fmtN(agenda.length), agenda.length ? `${agenda.filter((a) => a.kind === "post").length} posts · ${agenda.filter((a) => a.kind === "email").length} e-mails` : "Nothing planned yet", () => x.go("calendar"));
+      case "k.planned": return fig(k, fmtN(agenda.length), agenda.length ? (agenda.length === 1 ? "1 e-mail goes out" : `${fmtN(agenda.length)} e-mails go out`) : "Nothing planned yet", () => x.go("calendar"));
       case "k.lists": return fig(k, fmtN(x.lists.length), `${fmtN(inLists)} people in them`, () => x.go("audiences"));
       case "agenda": return panel(k, agenda.length ? `${agenda.length} in the next two weeks` : "Nothing planned in the next two weeks", agenda.length ? (
         <div className="mo-agenda">
@@ -2069,7 +2039,7 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
             const dn = dayName(dk);
             return (
               <div key={dk} className="mo-day">
-                <span className="mo-day-h"><b>{dn.main}</b><em>{dn.sub}</em><button type="button" onClick={() => x.newPostAt(dk)} aria-label="Plan a post this day" title="Plan a post this day">{MkIco.plus}</button></span>
+                <span className="mo-day-h"><b>{dn.main}</b><em>{dn.sub}</em></span>
                 {its.map((it) => (
                   <button type="button" key={it.key} className={`mo-ev is-${it.kind} ${it.due ? "is-due" : ""}`} onClick={it.open}
                     style={{ ["--n" as string]: it.kind === "email" ? "#12b57f" : NETS[it.nets[0] ?? "linkedin"].color } as CSSProperties}>
@@ -2082,7 +2052,7 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
             );
           })}
         </div>
-      ) : empty("Your next two weeks are free.", <div className="mo-acts"><button type="button" className="mo-btn" onClick={() => x.newPostAt()}>{MkIco.plus}Post</button><button type="button" className="mo-btn" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.mail}E-mail</button></div>), { label: "Calendar", go: () => x.go("calendar") });
+      ) : empty("No e-mails planned in the next two weeks.", <div className="mo-acts"><button type="button" className="mo-btn" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.mail}New e-mail</button></div>), { label: "E-mail", go: () => x.go("email") });
       case "campaigns": return panel(k, "Open and click rate", lastSent.length ? (
         <div className="mo-camps">
           {lastSent.map((c) => {
@@ -2139,38 +2109,6 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
           ))}
         </div>
       ) : <div className="mo-empty is-done"><i>{MkIco.check}</i><p>Nothing waiting on you.</p></div>);
-      case "ai": return panel(k, "From one line to a draft", (
-        <div className="mo-ai">
-          <textarea value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="What do you want to tell people? e.g. Invite CFOs to a 30-minute demo of our new Power BI reports." />
-          <div className="mo-acts">
-            <button type="button" className="mo-btn" disabled={!brief.trim() || x.missing} onClick={() => x.openCampaign("new", brief.trim())}>{MkIco.mail}An e-mail</button>
-            <button type="button" className="mo-btn is-main" disabled={!brief.trim()} onClick={() => x.openAi(brief.trim())}>{MhIco.social}A series of posts</button>
-          </div>
-        </div>
-      ), undefined, "is-ai");
-      case "nets": return panel(k, `${x.posts.filter((p) => p.status === "scheduled").length} scheduled`, perNet.length ? (
-        <div className="mo-nets">
-          {perNet.map((r) => (
-            <div key={r.n} className="mo-net" style={{ ["--n" as string]: NETS[r.n].color } as CSSProperties}>
-              <NetBadge n={r.n} size="sm" />
-              <span className="mo-net-t"><b>{NETS[r.n].label}</b><em>{r.pub} out · {r.sched} next</em></span>
-              <span className="mo-net-bar"><i style={{ width: `${(r.imp / maxImp) * 100}%` }} /></span>
-              <b className="mo-net-v">{r.imp ? fmtN(r.imp) : "—"}</b>
-            </div>
-          ))}
-        </div>
-      ) : empty("No posts yet. Plan a few with AI or import them.", <button type="button" className="mo-btn" onClick={() => x.openAi()}>{MhIco.spark}Plan with AI</button>), { label: "Social", go: () => x.go("social") });
-      case "posts": return panel(k, pubs.length ? `${pubs.length} published` : "Nothing published yet", best.length ? (
-        <div className="mo-list">
-          {best.map((p, i) => (
-            <button type="button" key={p.id} className="mo-li" onClick={() => x.openPost(p)}>
-              <span className="mo-rank">{i + 1}</span>
-              <span className="mo-li-t"><b>{p.title || p.body.slice(0, 60)}</b><em>{fmtDay(postWhen(p))} · {p.networks.map((n) => NETS[n].label).join(", ")}</em></span>
-              <span className="mo-li-v"><b>{fmtN(postImp(p))}</b><em>{fmtN(postReact(p))} reactions</em></span>
-            </button>
-          ))}
-        </div>
-      ) : empty("When posts go out, the ones people saw most show here."), { label: "Social", go: () => x.go("social") });
       case "audiences": {
         const max = Math.max(1, ...bigLists.map(listSize));
         return panel(k, `${x.lists.length} list${x.lists.length === 1 ? "" : "s"} · ${fmtN(inLists)} people`, bigLists.length ? (
@@ -2185,17 +2123,6 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
           </div>
         ) : empty("Make a list of who to reach — by any field.", <button type="button" className="mo-btn" onClick={() => x.go("audiences")}>{MkIco.plus}New list</button>), { label: "Audiences", go: () => x.go("audiences") });
       }
-      case "forms": return panel(k, x.forms.length ? `${liveForms} live · ${fmtN(answers)} answers` : "No forms yet", x.forms.length ? (
-        <div className="mo-list">
-          {x.forms.slice(0, 6).map((f) => (
-            <button type="button" key={f.id} className="mo-li" onClick={() => x.go("forms")}>
-              <span className={`mo-dot is-${f.status === "live" ? "live" : "off"}`} />
-              <span className="mo-li-t"><b>{f.name}</b><em>{f.last_response_at ? `Last answer ${fmtWhen(f.last_response_at)}` : f.status === "live" ? "No answers yet" : "Not live"}</em></span>
-              <span className="mo-li-v"><b>{fmtN(f.response_count || 0)}</b><em>answers</em></span>
-            </button>
-          ))}
-        </div>
-      ) : empty("Questions that fill your contacts — share a link or put it in an e-mail.", <button type="button" className="mo-btn" onClick={() => x.go("forms")}>{MkIco.plus}New form</button>), { label: "Forms", go: () => x.go("forms") });
       case "drafts": return panel(k, drafts.length ? `${drafts.length} unfinished` : "Nothing half-done", drafts.length ? (
         <div className="mo-list">
           {drafts.slice(0, 8).map((d) => (
@@ -2210,20 +2137,19 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
       case "week": return panel(k, `${week7.reduce((s, d) => s + d.its.length, 0)} planned`, (
         <div className="mo-week">
           {week7.map((d, i) => (
-            <button type="button" key={d.k} className={`mo-wd ${i === 0 ? "is-today" : ""} ${d.its.length ? "has" : ""}`} onClick={() => (d.its[0] ? d.its[0].open() : x.newPostAt(d.k))}
-              title={d.its.length ? d.its.map((it) => `${hhmm(it.when.toISOString())} ${it.title}`).join("\n") : "Plan a post this day"}>
+            <button type="button" key={d.k} className={`mo-wd ${i === 0 ? "is-today" : ""} ${d.its.length ? "has" : ""}`} onClick={() => (d.its[0] ? d.its[0].open() : x.go("email"))}
+              title={d.its.length ? d.its.map((it) => `${hhmm(it.when.toISOString())} ${it.title}`).join("\n") : "No e-mails this day"}>
               <span className="mo-wd-h"><b>{i === 0 ? "Today" : d.d.toLocaleDateString("en-GB", { weekday: "short" })}</b><em>{d.d.getDate()}</em></span>
               <span className="mo-wd-dots">{d.its.slice(0, 4).map((it) => <i key={it.key} style={{ background: it.kind === "email" ? "#12b57f" : NETS[it.nets[0] ?? "linkedin"].color }} />)}{d.its.length > 4 && <small>+{d.its.length - 4}</small>}</span>
               <span className="mo-wd-n">{d.its.length ? `${d.its.length} planned` : "Free"}</span>
             </button>
           ))}
         </div>
-      ), { label: "Calendar", go: () => x.go("calendar") }, "is-week");
+      ), { label: "E-mail", go: () => x.go("email") }, "is-week");
       case "quick": return panel(k, "Start something new", (
         <div className="mo-quick">
           {([
-            [MkIco.mail, "E-mail", "green", () => x.openCampaign("new"), x.missing], [MhIco.social, "Post", "blue", () => x.newPostAt(), false], [MhIco.spark, "Plan with AI", "violet", () => x.openAi(), false],
-            [MkIco.list, "List", "slate", () => x.go("audiences"), false], [MhIco.form, "Form", "amber", () => x.go("forms"), false], [MhIco.upload, "Import posts", "teal", () => x.openImport(), false],
+            [MkIco.mail, "E-mail", "green", () => x.openCampaign("new"), x.missing], [MkIco.list, "List", "slate", () => x.go("audiences"), false], [MhIco.flow, "Workflow", "teal", () => x.go("workflows"), false],
           ] as [React.ReactNode, string, string, () => void, boolean][]).map(([ico, l, t, go, off]) => (
             <button type="button" key={l} className="mo-q" style={{ ["--c" as string]: MO_TONE[t] } as CSSProperties} onClick={go} disabled={off}><i>{ico}</i><span>{l}</span></button>
           ))}
@@ -2303,7 +2229,7 @@ function MoLibrary({ onBoard, onAdd, onRemove, onClose }: { onBoard: Set<string>
   const f = q.trim().toLowerCase();
   const list = MO_KEYS.filter((k) => (grp === "all" || MO[k].group === grp) && (kind === "all" || (kind === "figs" ? MO[k].fig : !MO[k].fig))
     && (!f || `${MO[k].title} ${MO[k].hint} ${MO[k].group}`.toLowerCase().includes(f)));
-  const color = (g: MoGroup) => MO_TONE[g === "Figures" ? "ink" : g === "E-mail" ? "green" : g === "Social" ? "violet" : g === "Audiences & forms" ? "amber" : "blue"];
+  const color = (g: MoGroup) => MO_TONE[g === "Figures" ? "ink" : g === "E-mail" ? "green" : g === "Audiences" ? "amber" : "blue"];
   return createPortal(
     <aside className="hb-lib mo-lib" role="dialog" aria-label="Add to your overview">
       <header className="hb-lib-h">
