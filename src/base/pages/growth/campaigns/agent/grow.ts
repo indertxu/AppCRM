@@ -294,7 +294,8 @@ export const campSchedule = (m: CampMaya, start: string) => ({
 export const campWrite = (b: { goals: CampGoal[]; links: Partial<Record<CampGoal, string>>; notes: string; lang: string; company: string; audience: { name: string; description?: string; sample?: { job: string; company: string; country: string }[] }; previous?: { subject: string; paragraphs: string[] } | null;
   /** improve the e-mail on screen: what the person asks, and the current e-mail */ improve?: string; current?: CampMail | null;
   /** an e-mail of the sequence: which one, and the earlier ones with their numbers */ sequence?: { step: number; previous?: unknown[] };
-  /** a new round's e-mail ("everyone again"): which round; sequence.previous has the earlier e-mails and how they did */ round?: number }) =>
+  /** a new round's e-mail ("everyone again"): which round; sequence.previous has the earlier e-mails and how they did */ round?: number;
+  /** the campaign it is for: its AI cost is counted on it (SQL 205) */ ref?: string }) =>
   fn<CampMail>("ai-gateway", { action: "mk_campaign_write", ...b });
 export interface Sample { contact_id: string; email: string; first_name: string; last_name: string; job: string; city: string; company: string; country: string }
 /** several lists at once (SQL 194): people with an e-mail, each counted once */
@@ -333,8 +334,8 @@ export const listsCountries = async (ids: string[]): Promise<{ country: string; 
   return error ? [] : ((data ?? []) as { country: string; n: number }[]);
 };
 /** Maya translates an e-mail as a native writer of that language would write it (ai-gateway mk_campaign_translate) */
-export const campTranslate = (mail: CampMail, from: string, to: string) =>
-  fn<Partial<CampMail>>("ai-gateway", { action: "mk_campaign_translate", from, to, mail: { subject: mail.subject, subjects: mail.subjects ?? [], preheader: mail.preheader, paragraphs: mail.paragraphs, cta_label: mail.cta_label, ps: mail.ps ?? "" } });
+export const campTranslate = (mail: CampMail, from: string, to: string, ref?: string) =>
+  fn<Partial<CampMail>>("ai-gateway", { action: "mk_campaign_translate", ref, from, to, mail: { subject: mail.subject, subjects: mail.subjects ?? [], preheader: mail.preheader, paragraphs: mail.paragraphs, cta_label: mail.cta_label, ps: mail.ps ?? "" } });
 
 /** everyone in the lists, each e-mail once, a page at a time (SQL 198) — in_lists: in how many of these lists */
 export interface ListPerson extends Sample { in_lists: number }
@@ -347,6 +348,18 @@ export interface CampPerson {
 export const campPeople = async (id: string): Promise<CampPerson[]> => {
   const { data, error } = await supabase.rpc("mk_campaign_people", { p_series: id });
   return error ? [] : ((data ?? []) as CampPerson[]);
+};
+/** a campaign's own AI calls: writing, translating, the sequence job (SQL 205 — counted from 2026-12-11 on) */
+export interface CampAi { at: string; eur: number; tokens: number; feature: string }
+export const campAi = async (id: string): Promise<CampAi[]> => {
+  const { data, error } = await supabase.rpc("mk_campaign_ai", { p_series: id });
+  return error ? [] : ((data ?? []) as CampAi[]).map((r) => ({ ...r, eur: Number(r.eur) || 0, tokens: Number(r.tokens) || 0 }));
+};
+/** where a campaign's people came from: each list / Maya search — in it now, written to, replied, demos (SQL 205) */
+export interface CampList { list_id: string; name: string; from_search: boolean; people: number; reached: number; replied: number; demos: number }
+export const campLists = async (id: string): Promise<CampList[]> => {
+  const { data, error } = await supabase.rpc("mk_campaign_lists", { p_series: id });
+  return error ? [] : ((data ?? []) as CampList[]);
 };
 export const listsPeople = async (ids: string[], q: string, offset: number, limit = 60): Promise<ListPerson[] | null> => {
   if (!ids.length) return [];

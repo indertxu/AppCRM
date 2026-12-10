@@ -15,7 +15,7 @@ import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, roundFrom, roundNow, takeCampWant,
+  seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, campAi, campLists, type CampAi, type CampList, roundFrom, roundNow, takeCampWant,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqStep, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
@@ -442,6 +442,18 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [pq2, setPq2] = useState("");
   const [fE, setFE] = useState(0);
   const [fI, setFI] = useState("");
+  /* the journey panel on the right of "Who got it": open or folded (kept per browser), what the AI cost, the lists */
+  const [jrOpen, setJrOpen] = useState(() => { try { return localStorage.getItem("mk.camp.journey") !== "0"; } catch { return true; } });
+  const [zk, setZk] = useState(0);
+  const [aiRows, setAiRows] = useState<CampAi[] | null>(null);
+  const [cLists, setCLists] = useState<CampList[] | null>(null);
+  useEffect(() => { if (step !== "people") return; let on = true; void Promise.all([campAi(camp.id), campLists(camp.id)]).then(([a, l]) => { if (on) { setAiRows(a); setCLists(l); } }); return () => { on = false; }; }, [step, camp.id]);
+  const foldJr = () => setJrOpen((o) => { try { localStorage.setItem("mk.camp.journey", o ? "0" : "1"); } catch { /* only this browser */ } return !o; });
+  /** a step of the journey: filter the list on the left to it (again: everyone) — the list zooms in on it */
+  const zoomTo = (e: number, v: string) => {
+    const same = fE === e && fI === v;
+    setFE(same ? 0 : e); setFI(same ? "" : v); setPf("all"); setPq2(""); setPSel(null); setZk((k) => k + 1);
+  };
   useEffect(() => { if (step !== "mails" && step !== "people") return; let on = true; void campPeople(camp.id).then((r) => { if (on) { setPpl(r); setPplOk(true); setOpenG((g) => g ?? (r[0] ? `${r[0].step}|${r[0].variant}` : null)); } }); return () => { on = false; }; }, [step, camp.id]);
   /** the e-mail and version on screen — or a new round's e-mail (r) */
   const [sel, setSel] = useState<{ s: number; v: number }>({ s: 0, v: 0 });
@@ -569,7 +581,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
         const o = old?.[L];
         let t: CampMail | null = o && o.src === key ? o.mail : null;
         if (!t) {
-          const r = await campTranslate(ml, x.lang, L);
+          const r = await campTranslate(ml, x.lang, L, camp.id);
           if (r.error || !r.paragraphs?.length) { trErr = r.error ?? "A translation didn't come back — it goes in the original language for now."; if (o) out[L] = { ...o, html: campHtml(o.mail, L, sigOf(mm)) }; return; }
           t = { ...ml, subject: capFirst(String(r.subject ?? ml.subject)), subjects: r.subjects ?? [], preheader: String(r.preheader ?? ""), paragraphs: r.paragraphs, cta_label: String(r.cta_label ?? ml.cta_label), ps: String(r.ps ?? ""), why: undefined };
           trDone++;
@@ -651,7 +663,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     return campWrite({
       goals: m.goals, links: Object.fromEntries(Object.entries(m.links).map(([kk, v]) => [kk, campUrl(v ?? "")])), notes: m.notes, lang: d.lang, company: w.me.company,
       audience: { name: names.join(", "), sample: people.map((p) => ({ job: p.job, company: p.company, country: p.country })) },
-      ...args,
+      ...args, ref: camp.id,
     } as Parameters<typeof campWrite>[0]);
   };
   const mailOf = (r: Awaited<ReturnType<typeof campWrite>>): CampMail => ({ subject: r.subject, subjects: r.subjects ?? [], preheader: r.preheader ?? "", paragraphs: r.paragraphs ?? [], cta_label: r.cta_label ?? "", cta_url: r.cta_url || mainLink(m), why: r.why, ps: r.ps ?? "" });
@@ -764,6 +776,39 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     }
     return [...mp.values()].sort((a, b) => a.step - b.step || b.it - a.it);
   }, [ppl, pf, pq2, fE, fI, seq.steps]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* the journey: each e-mail and its iterations — got it, replied, demos, what the AI cost — and the lists behind it.
+     An AI call goes to the iteration written closest to it (15 minutes either side); the rest is only in the total. */
+  const jy = useMemo(() => {
+    const at: { k: string; t: number }[] = [];
+    seq.steps.forEach((st, i) => st.variants.forEach((v) => { const t = v.written_at ? Date.parse(v.written_at) : NaN; if (Number.isFinite(t)) at.push({ k: `${i + 1}|${v.id}`, t }); }));
+    const cost = new Map<string, number>();
+    let total = 0;
+    for (const r of aiRows ?? []) {
+      total += r.eur;
+      const t = Date.parse(r.at);
+      let best: { k: string; t: number } | null = null;
+      for (const x of at) if (Math.abs(t - x.t) <= 15 * 60e3 && (!best || Math.abs(t - x.t) < Math.abs(t - best.t))) best = x;
+      if (best) cost.set(best.k, (cost.get(best.k) ?? 0) + r.eur);
+    }
+    const uniq = (rows: CampPerson[], f: (p: CampPerson) => unknown) => new Set(rows.filter(f).map((p) => (p.email || p.send_id).toLowerCase())).size;
+    const steps = seq.steps.map((st, i) => {
+      const e = i + 1, rows = ppl.filter((p) => p.step === e);
+      const its = st.variants.map((v, j) => {
+        const rr = rows.filter((p) => p.variant === v.id);
+        return { id: v.id, n: j + 1, live: !v.retired, subject: capFirst(v.mail?.subject ?? ""), sent: rr.length, rep: rr.filter((p) => p.replied_at).length, demo: rr.filter((p) => p.booked_at).length, eur: cost.get(`${e}|${v.id}`) ?? 0 };
+      });
+      return { e, wait: st.wait_days, sent: rows.length, rep: rows.filter((p) => p.replied_at).length, demo: rows.filter((p) => p.booked_at).length, eur: its.reduce((a, x) => a + x.eur, 0), its };
+    });
+    const atE = steps.reduce((a, x) => (x.sent ? x.e : a), 0);
+    return {
+      steps, atE, max: Math.max(seq.max || 0, seq.steps.length, 1), total, sent: ppl.length,
+      reached: uniq(ppl, () => true), rep: uniq(ppl, (p) => p.replied_at), demo: uniq(ppl, (p) => p.booked_at),
+      inLists: (cLists ?? []).reduce((a, l) => a + l.people, 0),
+    };
+  }, [seq.steps, seq.max, ppl, aiRows, cLists]);
+  const eurTxt = (n: number) => `€${n > 0 && n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
+  const wOf = (a: number, b: number) => `${b ? Math.max(a ? 3 : 0, Math.min(100, Math.round((100 * a) / b))) : 0}%`;
 
   /* step 3 and step 4: the same standard rows as before, one step each */
   const WHEN_ROWS = (
@@ -1166,7 +1211,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   ))}
                 </span>
               </div>
-              <div className="mcv-whl">
+              <div className={`mcv-whl ${zk ? "is-zoom" : ""}`} key={`z${zk}`}>
                 {!pplOk ? <div className="mcv-none"><span className="mg-spin" /></div> : !groups.length ? (
                   <div className="mcv-none"><b>Nobody yet</b><em>{isOn ? "The people show here as the e-mails go out." : "The people show here once you launch."}</em></div>
                 ) : groups.map((g) => {
@@ -1212,6 +1257,78 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               </div>
             </section>
           </main>
+          {/* the journey, on the right: folds away to a thin rail; a step filters the list on the left */}
+          <aside className={`mcv-jr ${jrOpen ? "is-open" : ""}`} style={stag(2)} aria-label="Campaign journey">
+            <button type="button" className="mcv-jr-tg" onClick={foldJr} aria-expanded={jrOpen} title={jrOpen ? "Fold the journey" : "Open the journey"}>{I.down}</button>
+            <div className="mcv-jr-mini" aria-hidden={jrOpen}>
+              <span>Journey</span>
+              {jy.steps.map((st) => (
+                <button key={st.e} type="button" tabIndex={jrOpen ? -1 : 0} className={`${st.sent ? "is-done" : ""} ${fE === st.e ? "is-on" : ""}`} disabled={!st.sent} onClick={() => zoomTo(st.e, "")} title={`E-mail ${st.e} · ${fmtN(st.sent)} sent`}>{st.e}</button>
+              ))}
+            </div>
+            <div className="mcv-jr-in" aria-hidden={!jrOpen}>
+              <header className="mcv-jr-hd">
+                <small>Campaign journey</small>
+                <b>{jy.atE ? `E-mail ${jy.atE} of ${jy.max}` : "Not sent yet"}</b>
+                <em>{jy.inLists ? `${fmtN(jy.reached)} of ${fmtN(jy.inLists)} people reached` : `${fmtN(jy.reached)} people reached`}</em>
+                <span className="mcv-jr-bar"><s style={{ width: wOf(jy.reached, jy.inLists || jy.reached) }} /></span>
+              </header>
+              <div className="mcv-jr-kp">
+                <div><b>{fmtN(jy.sent)}</b><em>E-mails sent</em></div>
+                <div className="is-rep"><b>{fmtN(jy.rep)}</b><em>{`Replied · ${pct(jy.rep, jy.reached)}`}</em></div>
+                <div className="is-demo"><b>{fmtN(jy.demo)}</b><em>Demos booked</em></div>
+                <div className="is-ai"><b>{aiRows === null ? "…" : aiRows.length ? eurTxt(jy.total) : "—"}</b><em>{aiRows?.length ? "AI so far" : "AI · counted from now on"}</em></div>
+              </div>
+              <div className="mcv-jr-body">
+                <section className="mcv-jr-sec">
+                  <h3>The e-mails</h3>
+                  <ol className="mcv-jr-tl">
+                    {jy.steps.map((st) => (
+                      <li key={st.e} className={`${st.sent ? "is-done" : ""} ${st.e === jy.atE ? "is-cur" : ""}`}>
+                        <button type="button" className={`mcv-jr-st ${fE === st.e && !fI ? "is-on" : ""}`} disabled={!st.sent} onClick={() => zoomTo(st.e, "")}>
+                          <i>{st.e}</i>
+                          <span><b>{`E-mail ${st.e}`}</b><em>{st.e === 1 ? "The first e-mail" : st.wait === 1 ? `1 day after e-mail ${st.e - 1}` : `${st.wait} days after e-mail ${st.e - 1}`}</em></span>
+                          <u><b>{fmtN(st.sent)}</b><em>got it</em></u>
+                        </button>
+                        {st.sent > 0 && <div className="mcv-jr-mx">
+                          <span className="is-rep">{I.reply}{`${fmtN(st.rep)} · ${pct(st.rep, st.sent)}`}</span>
+                          <span className="is-demo">{I.cal}{st.demo === 1 ? "1 demo" : `${fmtN(st.demo)} demos`}</span>
+                          {st.eur > 0 && <span className="is-ai">{I.spark}{eurTxt(st.eur)}</span>}
+                        </div>}
+                        <ul>
+                          {st.its.map((it) => (
+                            <li key={it.id}>
+                              <button type="button" className={`mcv-jr-it ${fE === st.e && fI === it.id ? "is-on" : ""} ${it.live ? "is-live" : ""}`} disabled={!it.sent} onClick={() => zoomTo(st.e, it.id)}>
+                                <span><b>{`Iteration ${it.n}`}{it.live && <small>now</small>}</b><em>{it.subject}</em></span>
+                                <span className="mcv-jr-nums">
+                                  <u title="Got it">{fmtN(it.sent)}</u>
+                                  {it.rep > 0 && <u className="is-rep" title="Replied">{I.reply}{fmtN(it.rep)}</u>}
+                                  {it.demo > 0 && <u className="is-demo" title="Demos">{I.cal}{fmtN(it.demo)}</u>}
+                                </span>
+                                <span className="mcv-jr-rate"><s style={{ width: wOf(it.rep, it.sent) }} /></span>
+                                <small className="mcv-jr-foot"><span>{it.sent ? `${pct(it.rep, it.sent)} replied` : "Not sent yet"}</span>{it.eur > 0 && <span className="is-ai">{`AI cost ${eurTxt(it.eur)}`}</span>}</small>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+                <section className="mcv-jr-sec">
+                  <h3>Where they came from</h3>
+                  {cLists === null ? <div className="mcv-none"><span className="mg-spin" /></div> : !cLists.length ? <p className="mcv-sx">No lists on this campaign.</p> : cLists.map((l) => (
+                    <div key={l.list_id} className="mcv-jr-ls">
+                      <i>{l.from_search ? I.search : I.list}</i>
+                      <span><b>{l.name}</b><em>{l.from_search ? `Maya search · ${fmtN(l.people)} people` : `List · ${fmtN(l.people)} people`}</em></span>
+                      <span className="mcv-jr-bar"><s style={{ width: wOf(l.reached, l.people) }} /></span>
+                      <small><b>{`${fmtN(l.reached)} people reached`}</b><span className="is-rep">{`${fmtN(l.replied)} replied`}</span><span className="is-demo">{l.demos === 1 ? "1 demo" : `${fmtN(l.demos)} demos`}</span></small>
+                    </div>
+                  ))}
+                </section>
+              </div>
+            </div>
+          </aside>
         </>
       )}
 

@@ -1294,7 +1294,7 @@ async function seqPrepare() {
     const meter: Spend[] = [];
     try { out.push({ id: s.id, did: await seqPrepareOne(admin, s, meter) }); }
     catch (e) { await admin.from("mk_recurring").update({ last_error: `Maya couldn't write the next e-mail: ${String((e as Error)?.message ?? e).slice(0, 200)}` }).eq("id", s.id); }
-    finally { if (meter.length && s.created_by) { try { await admin.from("platform_ai_usage").insert(meter.map((x) => ({ tenant_id: s.tenant_id, user_id: s.created_by, feature: "marketing_campaign_seq", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } } }
+    finally { if (meter.length && s.created_by) { try { await admin.from("platform_ai_usage").insert(meter.map((x) => ({ tenant_id: s.tenant_id, user_id: s.created_by, feature: "marketing_campaign_seq", model: x.model, input_tokens: x.input, output_tokens: x.output, ref_id: s.id }))); } catch { /* never block */ } } }
   }
   return { ok: true, out };
 }
@@ -1676,6 +1676,7 @@ Deno.serve(async (req) => {
   let feature = "other";
   let asUser: any = null;
   let uid = "";
+  let ref: string | null = null; // what the call was for (a campaign id), kept on its usage row (SQL 205)
   try {
     // the server's own jobs (pg_cron, header x-cs-cron): no user signed in
     const cron = req.headers.get("x-cs-cron");
@@ -1721,6 +1722,7 @@ Deno.serve(async (req) => {
     if (!u?.user) return json({ error: "Sign in first." }, 401);
     uid = u.user.id;
     const b = await req.json().catch(() => ({}));
+    if (typeof b?.ref === "string" && /^[0-9a-f-]{36}$/i.test(b.ref)) ref = b.ref;
     const action = String(b?.action ?? "status");
     const { data: plat } = await asUser.from("ai_platform").select("default_model").maybeSingle(); // superadmin only (RLS): null for others
     const model = Deno.env.get("AI_MODEL") || plat?.default_model || "claude-sonnet-5-5";
@@ -1798,7 +1800,7 @@ Deno.serve(async (req) => {
   } finally {
     if (asUser && uid && meter.length) {
       try {
-        await asUser.from("platform_ai_usage").insert(meter.map((m) => ({ user_id: uid, feature, model: m.model, input_tokens: m.input, output_tokens: m.output })));
+        await asUser.from("platform_ai_usage").insert(meter.map((m) => ({ user_id: uid, feature, model: m.model, input_tokens: m.input, output_tokens: m.output, ...(ref ? { ref_id: ref } : {}) })));
       } catch { /* never let metering break the answer */ }
     }
   }
