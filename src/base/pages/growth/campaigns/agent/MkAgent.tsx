@@ -11,18 +11,22 @@
        with her brief) or a fix (the page to go to) — measured ones always, hers when the AI is on;
      · you can ASK her anything (mk_agent "ask").
    The name lives in AGENT below — change it there.
+   BASE 2026-12-10 (v5): the page opens on HER CAMPAIGNS — each one going: who it goes to, the e-mail it's on (of up
+   to 8) and its iteration, the reply rate against her average, the demos (SQL 202 mk_maya_campaigns) — and on what her
+   AI cost this month (SQL 202 mk_ai_spend). Winners / flops and Who answers left (they live in E-mail).
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
 import { supabase } from "../../../../../components/api/supabase";
-import { analyze, historyForAi, flopScore, pct, pp, DOW, DOW_LONG, BANDS, type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type Insights } from "./brainEngine";
+import { analyze, historyForAi, pct, pp, DOW, DOW_LONG, BANDS, type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type Insights } from "./brainEngine";
 import { fmtSend, madridToday, scheduleText, type SeriesSchedule } from "../series/series";
 import type { SeriesRow } from "../series/MkSeries";
+import { mayaOf, setCampWant, fmtAgo, type CampMaya } from "./grow";
 import "./MkAgent.css";
 
 export const AGENT = { name: "Maya", role: "Your marketing team", initial: "M" };
 
 /* ---------- what Marketing gives her ---------- */
-export type AgentGo = "audiences" | "templates" | "workflows" | "forms" | "series" | "campaigns" | "prospect" | "inbound";
+export type AgentGo = "audiences" | "templates" | "workflows" | "forms" | "series" | "campaigns" | "prospect" | "inbound" | "mcamp";
 export interface AgentWorld {
   campaigns: (BCampaign & { recurring_id?: string | null; form_id?: string | null; scheduled_at?: string | null })[];
   agg: Map<string, BAgg>;
@@ -47,6 +51,12 @@ interface Item { title: string; detail: string; evidence?: string }
 interface Study { headline: string; wins: Item[]; flops: Item[]; watch: string[]; changes: { kind: string; text: string }[]; moves: Move[] }
 interface Note { id: string; version: number; body: Study; basis: { campaigns?: number; delivered?: number; last_at?: string | null }; created_at: string }
 interface Turn { q: string; a?: string; moves?: Move[]; err?: string }
+/** her campaigns (mk_recurring kind "maya") and how each is doing (SQL 202 mk_maya_campaigns) */
+interface MayaCamp { id: string; name: string; status: string; maya: CampMaya; next_at: string | null; last_at: string | null; last_error: string | null; created_at: string }
+interface CampStat { id: string; sent: number; people: number; opened: number; clicked: number; replied: number; demos: number; last_step: number; sent_30d: number; replied_30d: number; last_sent_at: string | null }
+/** what her AI cost this month (SQL 202 mk_ai_spend): all the company's AI and hers (features "marketing…") */
+interface AiSpend { enabled: boolean; limit_eur: number; month_eur: number; maya_eur: number; maya_calls: number; maya_tokens: number; by: { feature: string; eur: number; calls: number; tokens: number }[]; days: { d: string; eur: number }[] }
+interface PlanLite { id: string; name: string; status: string; list_id: string | null }
 interface SeriesLite { id: string; name: string; status: string; ai: boolean; brief: string | null; schedule: SeriesSchedule; next_at: string | null; sent_count: number; form: { on?: boolean; mode?: string } | null; last_error: string | null; list_id: string | null }
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -64,6 +74,10 @@ const I = {
   check: P(<path d="M5 12.5l4.5 4.5L19 7.5" />), eye: P(<><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>),
   trophy: P(<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8" />),
   chat: P(<path d="M4 5h16v11H9l-5 4z" />),
+  cal: P(<><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>),
+  coin: P(<><circle cx="12" cy="12" r="8.5" /><path d="M14.8 9.2a3.4 3.4 0 1 0 0 5.6M8.5 11h5M8.5 13.2h5" /></>),
+  list: P(<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />),
+  search: P(<><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>),
 };
 const fmtN = (n: number) => Math.round(n).toLocaleString("en-GB");
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
@@ -125,7 +139,7 @@ function measuredMoves(an: Analysis, ins: Insights | null, series: SeriesLite[],
 
 /* ================================================================== the page */
 /** the last reads, so coming back to Maya shows at once (and refreshes behind) */
-const MEM: { tpls?: BTpl[]; ins?: Insights | null; series?: SeriesLite[]; note?: Note | null; aiOn?: boolean | null; team?: { plans: number; on: number; found: number; imported: number; leads: number } | null } = {};
+const MEM: { camps?: MayaCamp[]; cst?: CampStat[]; ai?: AiSpend | null; plans?: PlanLite[]; tpls?: BTpl[]; ins?: Insights | null; series?: SeriesLite[]; note?: Note | null; aiOn?: boolean | null; team?: { plans: number; on: number; found: number; imported: number; leads: number } | null } = {};
 export default function MkAgent({ w }: { w: AgentWorld }) {
   const [tpls, setTpls] = useState<BTpl[]>(MEM.tpls ?? []);
   const [ins, setIns] = useState<Insights | null>(MEM.ins ?? null);
@@ -138,6 +152,10 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
   const [q, setQ] = useState("");
   const [thread, setThread] = useState<Turn[]>([]);
   const [allMoves, setAllMoves] = useState(false);
+  const [camps, setCamps] = useState<MayaCamp[] | null>(MEM.camps ?? null);
+  const [cst, setCst] = useState<CampStat[]>(MEM.cst ?? []);
+  const [ai, setAi] = useState<AiSpend | null>(MEM.ai ?? null);
+  const [planRows, setPlanRows] = useState<PlanLite[]>(MEM.plans ?? []);
   const [team, setTeam] = useState<{ plans: number; on: number; found: number; imported: number; leads: number } | null>(MEM.team ?? null);
   const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(DISMISS_KEY) ?? "[]"); } catch { return []; } });
   const hide = (k: string) => { const xs = [...hidden, k]; setHidden(xs); try { localStorage.setItem(DISMISS_KEY, JSON.stringify(xs.slice(-60))); } catch { /* private mode */ } };
@@ -147,15 +165,25 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
     // the light reads first — the page shows as soon as they're in
     Promise.all([
       supabase.from("mk_templates").select("id, name, subject, preheader, used_count").order("updated_at", { ascending: false }),
-      supabase.from("mk_recurring").select("id, name, status, ai, brief, schedule, next_at, sent_count, form, last_error, list_id").order("created_at", { ascending: false }),
+      supabase.from("mk_recurring").select("id, kind, name, status, ai, brief, schedule, next_at, sent_count, form, last_error, list_id").order("created_at", { ascending: false }),
       supabase.from("mk_brain_notes").select("id, version, body, basis, created_at").eq("kind", "agent").order("created_at", { ascending: false }).limit(1),
     ]).then(([t, s, n]: any[]) => {
       if (!live) return;
       MEM.tpls = (t.data ?? []) as BTpl[]; setTpls(MEM.tpls);
-      MEM.series = ((s.data ?? []) as any[]).filter((x) => x.status !== "ended" && x.status !== "done"); setSeries(MEM.series);
+      MEM.series = ((s.data ?? []) as any[]).filter((x) => x.kind !== "maya" && x.status !== "ended" && x.status !== "done"); setSeries(MEM.series);
       const nt: Note | null = ((n.data ?? []) as any[])[0] ?? null; MEM.note = nt; setNote(nt);
       setLoaded(true);
     }, () => live && setLoaded(true));
+    // her campaigns and how each goes (SQL 202), and what her AI cost this month
+    Promise.all([
+      Promise.resolve(supabase.from("mk_recurring").select("id, name, status, maya, next_at, last_at, last_error, created_at").eq("kind", "maya").order("created_at")).then((r: any) => (r?.error ? [] : (r?.data ?? [])) as any[], () => []),
+      Promise.resolve(supabase.rpc("mk_maya_campaigns")).then((r: any) => (r?.error ? [] : (r?.data ?? [])) as CampStat[], () => [] as CampStat[]),
+    ]).then(([cs, st]) => {
+      if (!live) return;
+      MEM.camps = cs.map((c) => ({ ...c, maya: mayaOf(c.maya) })) as MayaCamp[]; setCamps(MEM.camps);
+      MEM.cst = st; setCst(st);
+    });
+    Promise.resolve(supabase.rpc("mk_ai_spend", { p_days: 30 })).then((r: any) => { if (live) { MEM.ai = r?.error ? null : ((r?.data ?? null) as AiSpend | null); setAi(MEM.ai); } }, () => {});
     // the slow ones fill in after: the per-contact insights (a few seconds on big accounts) and whether the AI is on
     Promise.resolve(supabase.rpc("mk_insights")).then((r: any) => { if (live && !r?.error) { MEM.ins = r.data as Insights; setIns(MEM.ins); } }, () => {});
     Promise.resolve(supabase.functions.invoke("ai-gateway", { body: { action: "status" } })).then((st: any) => { if (live) { MEM.aiOn = !!st?.data?.allowance?.allowed && !!st?.data?.has_key; setAiOn(MEM.aiOn); } }, () => {});
@@ -163,11 +191,11 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
     const m0 = (() => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); })();
     const cnt = (b: any) => Promise.resolve(b).then((r: any) => r?.count ?? 0, () => 0);
     Promise.all([
-      Promise.resolve(supabase.from("mk_prospect_plans").select("status")).then((r: any) => (r?.data ?? []) as { status: string }[], () => []),
+      Promise.resolve(supabase.from("mk_prospect_plans").select("id, name, status, list_id")).then((r: any) => (r?.data ?? []) as PlanLite[], () => [] as PlanLite[]),
       cnt(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).gte("found_at", m0)),
       cnt(supabase.from("mk_prospects").select("id", { count: "exact", head: true }).gte("imported_at", m0)),
       cnt(supabase.from("mk_form_responses").select("id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString())),
-    ]).then(([plans, found, imported, leads]) => { if (live) { MEM.team = { plans: plans.length, on: plans.filter((p) => p.status === "active").length, found, imported, leads }; setTeam(MEM.team); } });
+    ]).then(([plans, found, imported, leads]) => { if (live) { MEM.plans = plans; setPlanRows(plans); MEM.team = { plans: plans.length, on: plans.filter((p) => p.status === "active").length, found, imported, leads }; setTeam(MEM.team); } });
     return () => { live = false; };
   }, []);
 
@@ -179,9 +207,7 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
   const lift = (d: { dOpen: number; dClick: number; dReply: number }) => d.dOpen + 3 * d.dClick + 6 * d.dReply;
   const goodD = an.drivers.filter((d) => lift(d) > 0.01).sort((a, b) => lift(b) - lift(a)).slice(0, 4);
   const badD = an.drivers.filter((d) => lift(d) < -0.01).sort((a, b) => lift(a) - lift(b)).slice(0, 4);
-  const answers = w.forms.reduce((s, f) => s + (f.response_count || 0), 0);
   const seriesCamps = w.campaigns.filter((c) => c.recurring_id);
-  const seriesAnswers = (() => { const ids = new Set(seriesCamps.map((c) => c.form_id).filter(Boolean)); return w.forms.filter((f) => ids.has(f.id)).reduce((s, f) => s + (f.response_count || 0), 0); })();
   const active = series.filter((s) => s.status === "active");
   const nextSend = active.map((s) => (s.next_at ? Date.parse(s.next_at) : NaN)).filter(Number.isFinite).sort((a, b) => a - b)[0];
 
@@ -248,19 +274,9 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
 
   if (!loaded) return <div className="mkx-page ma mv"><div className="ma-wait"><Avatar busy /><span>{AGENT.name} is reading your marketing…</span></div></div>;
 
-  const winners = [...an.cms].sort((a, b) => b.idx - a.idx).slice(0, 3);
-  const flops = [...an.cms].sort((a, b) => flopScore(a) - flopScore(b)).slice(0, 3);
   const heads = study?.headline || (an.ok
     ? `I measured ${an.cms.length} campaigns and ${fmtN(delivered)} e-mails: ${pct(an.avg.open, 0)} open, ${pct(an.avg.reply)} reply.${an.best ? ` Your best moment is ${DOW_LONG[an.best.dow]} ${BANDS[an.best.band].label}.` : ""}`
     : "There isn't much sent yet to learn from — let's start a series and I'll learn as it goes.");
-  /* the last 12 weeks, from the campaigns' own numbers */
-  const WEEK = 7 * 864e5, now = Date.now();
-  const weeks = Array.from({ length: 12 }, (_, k) => {
-    const to = now - (11 - k) * WEEK, from = to - WEEK;
-    let sent = 0, opened = 0, replied = 0;
-    w.campaigns.forEach((c) => { const t = c.started_at ? Date.parse(c.started_at) : NaN; if (!(t >= from && t < to)) return; const g = w.agg.get(c.id); if (g) { sent += g.sent; opened += g.opened; replied += g.replied; } });
-    return { sent, open: sent ? opened / sent : 0 };
-  });
   /* month by month (up to 12), for the big chart */
   const months = (() => {
     const by = new Map<string, { deliv: number; opened: number; replied: number }>();
@@ -272,10 +288,22 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
   const learnedFlops = [...(study?.flops?.length ? study.flops : badD.map((d) => ({ title: d.label, detail: `${pp(d.dOpen)} opens, ${pp(d.dReply)} replies`, evidence: `${d.n} campaigns · ${fmtN(d.people)} e-mails` }))), ...(study?.watch ?? []).map((x) => ({ title: "Watch", detail: x }))].slice(0, 3);
   const top = moves[0], rest = moves.slice(1, allMoves ? 6 : 3);
 
+  /* ---- her campaigns: the ones going (sending first, then paused), their numbers, and the totals ---- */
+  const statOf = new Map(cst.map((x) => [x.id, x]));
+  const going = (camps ?? []).filter((c) => c.status === "active" || c.status === "paused")
+    .sort((a, b) => (a.status === b.status ? String(statOf.get(b.id)?.last_sent_at ?? "").localeCompare(String(statOf.get(a.id)?.last_sent_at ?? "")) : a.status === "active" ? -1 : 1));
+  const nOn = going.filter((c) => c.status === "active").length, nPaused = going.length - nOn;
+  const nDraft = (camps ?? []).filter((c) => c.status === "draft").length;
+  const tot = cst.reduce((t, x) => ({ sent: t.sent + x.sent, people: t.people + x.people, opened: t.opened + x.opened, replied: t.replied + x.replied, demos: t.demos + x.demos, sent30: t.sent30 + x.sent_30d, replied30: t.replied30 + x.replied_30d }), { sent: 0, people: 0, opened: 0, replied: 0, demos: 0, sent30: 0, replied30: 0 });
+  const replyRate = tot.people ? tot.replied / tot.people : 0;
+  const ai30 = (ai?.days ?? []).reduce((t, x) => t + (Number(x.eur) || 0), 0);
+  const listName = (id: string) => w.lists.find((l) => l.id === id);
+  const openCamp = (id: string) => { setCampWant(id); w.go("mcamp"); };
+
   return (
     <div className="mkx-page ma mv" onMouseMove={tilt}>
 
-      {/* ── 1 · the green band: Maya and your four numbers ── */}
+      {/* ── 1 · the green band: Maya, and how her campaigns go ── */}
       <section className="mv-hero" style={stag(0)}>
         <i className="mv-glow" aria-hidden="true" /><i className="mv-glow is-2" aria-hidden="true" />
         <div className="mv-me">
@@ -297,10 +325,10 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
           {(aiOn === false || err) && <p className="mv-off">{I.warn}<span>{err ?? "My AI is off for your company (Superadmin › AI)."}</span></p>}
         </div>
         <div className="mv-tiles">
-          <Tile i={1} label="E-mails delivered" value={delivered} fmt={fmtN} foot={`${an.cms.length} campaigns`}><Bars xs={weeks.map((x) => x.sent)} /></Tile>
-          <Tile i={2} label="Open rate" value={an.avg.open} fmt={(v) => pct(v)} foot={`click ${pct(an.avg.click)}`}><Ring v={an.avg.open} /></Tile>
-          <Tile i={3} label="Reply rate" value={an.avg.reply} fmt={(v) => pct(v)} foot="per delivered e-mail"><Ring v={Math.min(1, an.avg.reply * 8)} small /></Tile>
-          <Tile i={4} label="Form answers" value={answers} fmt={fmtN} foot={seriesAnswers ? `${fmtN(seriesAnswers)} from series` : `${w.forms.length} forms`} lime><span className="mv-tile-ico">{I.form}</span></Tile>
+          <Tile i={1} label="Campaigns sending" value={nOn} fmt={fmtN} foot={nPaused ? `${nPaused} paused · ${fmtN(tot.people)} people` : `${fmtN(tot.people)} people reached`}><span className="mv-tile-ico">{I.mail}</span></Tile>
+          <Tile i={2} label="Reply rate" value={replyRate} fmt={(v) => pct(v)} foot={`${fmtN(tot.replied)} of ${fmtN(tot.people)} people`}><Ring v={Math.min(1, replyRate * 4)} /></Tile>
+          <Tile i={3} label="Demos booked" value={tot.demos} fmt={fmtN} foot={tot.people ? `${pct(tot.demos / tot.people)} of the people` : "on your booking page"} lime><span className="mv-tile-ico">{I.cal}</span></Tile>
+          <Tile i={4} label="My AI this month" value={ai?.maya_eur ?? 0} fmt={eur} foot={ai ? (ai.limit_eur ? `of ${eur(ai.limit_eur)} for your company` : `${fmtN(ai.maya_calls)} calls`) : "…"}><Bars xs={(ai?.days ?? []).slice(-14).map((x) => Number(x.eur) || 0)} /></Tile>
         </div>
       </section>
 
@@ -323,12 +351,46 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
         </section>
       )}
 
-      {/* ── 2 · how it goes (chart) | what to do next ── */}
-      <div className="mv-row mv-r2">
-        <section className="mv-card mv-chart" style={stag(2)}>
-          <Chart months={months} avg={an.avg} />
+      {/* ── 2 · her campaigns (who they go to, which e-mail and iteration, how they do) | what her AI costs ── */}
+      <div className="mv-row mv-rc">
+        <section className="mv-card mv-camps" style={stag(2)}>
+          <header className="mv-h">
+            <b>My campaigns</b>
+            {nOn > 0 && <span className="mv-tag is-live"><i />{`${nOn} sending`}</span>}
+            {nPaused > 0 && <span className="mv-tag">{`${nPaused} paused`}</span>}
+            <span className="mv-grow" />
+            {going.length > 0 && <span className="mv-avg">{`Average reply ${pct(replyRate)}`}</span>}
+            <button type="button" className="mv-round" onClick={() => w.go("mcamp")} aria-label="Campaigns" title="Campaigns">{I.up}</button>
+          </header>
+          {camps == null ? <p className="mv-empty">…</p> : going.length ? (
+            <div className="mv-cps">
+              <div className="mv-cp-h" aria-hidden="true"><span>Campaign · who it goes to</span><span>Where it is</span><span>Replies</span><span>Demos</span></div>
+              {going.map((c, i) => <CampRow key={c.id} i={i} c={c} st={statOf.get(c.id)} avg={replyRate} lists={c.maya.lists.map((id) => listName(id)).filter(Boolean) as BList[]} plans={planRows.filter((p) => c.maya.plans?.includes(p.id))} onOpen={() => openCamp(c.id)} />)}
+            </div>
+          ) : (
+            <div className="mv-none">
+              <span className="mv-lime-ico">{I.mail}</span>
+              <b>{nDraft ? "No campaign is sending yet" : "No campaigns yet"}</b>
+              <em>{nDraft === 1 ? "1 draft is waiting — launch it and I write and send each e-mail." : nDraft ? `${nDraft} drafts are waiting — launch one and I write and send each e-mail.` : "Give me a goal and who to write to — I write each e-mail, send it and learn from the replies."}</em>
+              <button type="button" className="mv-go" onClick={() => w.go("mcamp")}><span>{nDraft ? "See the campaigns" : "Start a campaign"}</span><i>{I.up}</i></button>
+            </div>
+          )}
+          {going.length > 0 && (
+            <div className="mv-cp-sum">
+              <span><b><Count v={tot.sent30} /></b><em>e-mails · last 30 days</em></span>
+              <span><b><Count v={tot.replied30} /></b><em>replies · last 30 days</em></span>
+              <span><b>{pct(tot.sent ? tot.opened / tot.sent : 0, 0)}</b><em>opened</em></span>
+              <span><b><Count v={tot.sent} /></b><em>e-mails since they started</em></span>
+            </div>
+          )}
+          {going.length > 0 && nDraft > 0 && <button type="button" className="mv-cp-more" onClick={() => w.go("mcamp")}>{I.mail}<span>{nDraft === 1 ? "1 draft not launched" : `${nDraft} drafts not launched`}</span>{I.arrow}</button>}
         </section>
-        <section className="mv-card mv-next" style={stag(3)}>
+        <AiCard ai={ai} replies30={tot.replied30} ai30={ai30} />
+      </div>
+
+      {/* ── 3 · what to do next | what she runs | best moment ── */}
+      <div className="mv-row mv-r3">
+        <section className="mv-card mv-next" style={stag(4)}>
           <header className="mv-h"><b>Next moves</b>
             {moves.length > 3 && <button type="button" className="mv-pill" onClick={() => setAllMoves((x) => !x)}>{allMoves ? "Fewer" : `+${moves.length - 3}`}</button>}
             <span className="mv-grow" />
@@ -351,33 +413,25 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
             ))}
           </div>
         </section>
-      </div>
-
-      {/* ── 3 · what she runs | best moment | who answers ── */}
-      <div className="mv-row mv-r3">
-        <section className="mv-card mv-team" style={stag(4)}>
-          <header className="mv-h"><b>What I'm doing for you</b><span className="mv-grow" /><button type="button" className="mv-round" onClick={() => w.go("series")} aria-label="Automatic series">{I.up}</button></header>
-          <button type="button" className="mv-run is-dark" onClick={() => w.go("series")}>
-            <i>{I.loop}</i><span><b>Automatic series</b><em>{active.length ? (Number.isFinite(nextSend) ? `next ${fmtSend(nextSend)}` : "on") : "none on"}</em></span><strong><Count v={active.length} /></strong>
-          </button>
+        <section className="mv-card mv-team" style={stag(5)}>
+          <header className="mv-h"><b>What I'm doing for you</b></header>
           <button type="button" className="mv-run is-lime" onClick={() => w.go("prospect")}>
             <i>{I.people}</i><span><b>Find people</b><em>{team ? (team.on ? `${fmtN(team.imported)} imported this month` : team.plans ? "Set up · not on" : "Not set up yet") : "…"}</em></span><strong><Count v={team?.found ?? 0} /></strong>
+          </button>
+          <button type="button" className="mv-run is-dark" onClick={() => w.go("series")}>
+            <i>{I.loop}</i><span><b>Automatic series</b><em>{active.length ? (Number.isFinite(nextSend) ? `next ${fmtSend(nextSend)}` : "on") : "none on"}</em></span><strong><Count v={active.length} /></strong>
           </button>
           <button type="button" className="mv-run" onClick={() => w.go("inbound")}>
             <i>{I.form}</i><span><b>Inbound leads</b><em>last 30 days</em></span><strong><Count v={team?.leads ?? 0} /></strong>
           </button>
         </section>
-        <section className="mv-card" style={stag(5)}>
+        <section className="mv-card" style={stag(6)}>
           <header className="mv-h"><b>Best moment</b><span className="mv-grow" />{an.best && <span className="mv-tag is-dark">{`${DOW[an.best.dow]} ${BANDS[an.best.band].label} · ${pct(an.best.open, 0)}`}</span>}</header>
           <Heat an={an} />
         </section>
-        <section className="mv-card" style={stag(6)}>
-          <header className="mv-h"><b>Who answers</b><span className="mv-grow" /><span className="mv-tag">{`avg ${pct(an.avg.open, 0)}`}</span></header>
-          <Who an={an} />
-        </section>
       </div>
 
-      {/* ── 4 · what she learned | winners and flops ── */}
+      {/* ── 4 · what she learned | how all your e-mails go ── */}
       <div className="mv-row mv-r4">
         <section className="mv-card mv-learn" style={stag(7)}>
           <header className="mv-h"><b>What I've learned</b><span className="mv-grow" /><span className="mv-tag">{study ? `v${note!.version}` : "measured"}</span></header>
@@ -386,17 +440,96 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
             <Learned items={learnedFlops} tone="bad" title="Not working" empty="Nothing clearly hurting your e-mails." />
           </div>
         </section>
-        <section className="mv-card mv-wf" style={stag(8)}>
-          <header className="mv-h"><b>Winners and flops</b><span className="mv-grow" /><span className="mv-tag">100 = avg</span></header>
-          {an.cms.length ? (
-            <div className="mv-wf-2">
-              <div>{winners.map((m, i) => <Camp key={m.c.id} i={i} win idx={m.idx} name={m.c.name} sub={`${pct(m.open, 0)} open · ${pct(m.reply)} reply`} onClick={() => w.openCampaign(m.c.id)} />)}</div>
-              <div>{flops.map((m, i) => <Camp key={m.c.id} i={i} idx={m.idx} name={m.c.name} sub={m.flags.find((f) => f.tone === "bad")?.label ?? `${pct(m.open, 0)} open`} onClick={() => w.openCampaign(m.c.id)} />)}</div>
-            </div>
-          ) : <p className="mv-empty">No campaigns sent yet.</p>}
+        <section className="mv-card mv-chart" style={stag(8)}>
+          <Chart months={months} avg={an.avg} />
         </section>
       </div>
     </div>
+  );
+}
+
+/* ---------- her campaigns ---------- */
+const eur = (v: number) => { const x = Number(v) || 0; return `€${x >= 100 ? fmtN(x) : x.toFixed(2)}`; };
+/** one campaign: who it goes to, the e-mail it's on (of up to 8) and its iteration, the reply rate against the average, the demos */
+function CampRow({ i, c, st, avg, lists, plans, onOpen }: { i: number; c: MayaCamp; st?: CampStat; avg: number; lists: BList[]; plans: PlanLite[]; onOpen: () => void }) {
+  const seq = c.maya.seq;
+  const max = Math.max(1, Math.min(8, Math.max(seq?.max || 1, seq?.steps.length || 1)));
+  const at = Math.min(max, st?.last_step ?? 0);
+  const step = at ? seq?.steps[at - 1] : seq?.steps[0];
+  const vs = step?.variants ?? [];
+  const liveK = (() => { for (let k = vs.length - 1; k >= 0; k--) if (!vs[k].retired) return k; return vs.length - 1; })();
+  const rate = st?.people ? st.replied / st.people : 0;
+  const on = c.status === "active";
+  const who = [...plans.map((p) => ({ k: `p${p.id}`, name: p.name, maya: true, n: null as number | null })), ...lists.map((l) => ({ k: `l${l.id}`, name: l.name, maya: false, n: l.member_count ?? null }))];
+  return (
+    <button type="button" className={`mv-cp ${on ? "is-on" : "is-paused"}`} style={stag(i)} onClick={onOpen} title={c.last_error ?? undefined}>
+      <span className="mv-cp-n">
+        <span className="mv-cp-t"><i className="mv-cp-dot" /><b>{c.name}</b>{!on && <em className="mv-cp-st">Paused</em>}{c.last_error && <em className="mv-cp-st is-warn">{I.warn}Needs a look</em>}</span>
+        <span className="mv-cp-who">
+          {who.slice(0, 3).map((x) => <span key={x.k} className={x.maya ? "is-maya" : ""}>{x.maya ? I.search : I.list}<b>{x.name}</b>{x.n != null && <em>{fmtN(x.n)}</em>}</span>)}
+          {who.length > 3 && <span className="is-more"><b>{`+${who.length - 3}`}</b></span>}
+          {!who.length && <span className="is-none"><b>No list yet</b></span>}
+        </span>
+      </span>
+      <span className="mv-cp-seq">
+        <span className="mv-cp-l"><b>{at ? `E-mail ${at}` : "E-mail 1"}</b><em>{at ? `of ${max}` : "not sent yet"}</em>{vs.length > 0 && <u>{`Iteration ${liveK + 1}`}</u>}</span>
+        <span className="mv-track" aria-hidden="true">{Array.from({ length: max }, (_, k) => <i key={k} className={k + 1 < at ? "is-done" : k + 1 === at ? "is-at" : ""} style={stag(k)} />)}</span>
+        <em className="mv-cp-sub">{st?.last_sent_at ? `last sent ${fmtAgo(st.last_sent_at)} · ${fmtN(st.sent)} e-mails` : on ? "starts with the next send" : "—"}</em>
+      </span>
+      <span className="mv-cp-r">
+        <b className={rate >= avg && rate > 0 ? "is-up" : ""}>{pct(rate)}</b>
+        <span className="mv-cp-bar"><s style={{ ["--w" as string]: `${Math.min(100, rate * 400)}%` } as CSSProperties} />{avg > 0 && <i style={{ left: `${Math.min(100, avg * 400)}%` }} />}</span>
+        <em>{`${fmtN(st?.replied ?? 0)} of ${fmtN(st?.people ?? 0)} people`}</em>
+      </span>
+      <span className={`mv-cp-d ${st?.demos ? "is-some" : ""}`}><b>{fmtN(st?.demos ?? 0)}</b><em>{st?.demos === 1 ? "demo" : "demos"}</em></span>
+      <s className="mv-cp-go">{I.up}</s>
+    </button>
+  );
+}
+/** what her AI cost this month: hers against the company's limit, the last 30 days, what it went on */
+const AI_WHAT: [RegExp, string][] = [[/prospect_web/, "Finding companies"], [/prospect/, "Who to find"], [/campaign|marketing_write/, "Writing e-mails"], [/autopilot/, "Automatic series"], [/agent|brain/, "Studies and answers"]];
+function AiCard({ ai, replies30, ai30 }: { ai: AiSpend | null; replies30: number; ai30: number }) {
+  const groups = (() => {
+    const m = new Map<string, { eur: number; calls: number }>();
+    (ai?.by ?? []).forEach((x) => { const k = AI_WHAT.find(([re]) => re.test(x.feature))?.[1] ?? "Other"; const g = m.get(k) ?? { eur: 0, calls: 0 }; g.eur += Number(x.eur) || 0; g.calls += Number(x.calls) || 0; m.set(k, g); });
+    return [...m.entries()].map(([k, v]) => ({ k, ...v })).sort((a, b) => b.eur - a.eur);
+  })();
+  const top = Math.max(0.0001, ...groups.map((g) => g.eur));
+  const lim = ai?.limit_eur ?? 0, mine = ai?.maya_eur ?? 0, rest = Math.max(0, (ai?.month_eur ?? 0) - mine);
+  const toks = ai?.maya_tokens ?? 0;
+  return (
+    <section className="mv-card mv-ai" style={stag(3)}>
+      <i className="mv-ai-glow" aria-hidden="true" />
+      <header className="mv-h"><span className="mv-ai-ico">{I.coin}</span><b>My AI this month</b><span className="mv-grow" />{ai && <span className={`mv-tag ${ai.enabled ? "is-on" : ""}`}>{ai.enabled ? "On" : "Off"}</span>}</header>
+      {!ai ? <p className="mv-empty">…</p> : (
+        <>
+          <div className="mv-ai-big"><b><Count v={mine} fmt={eur} /></b>{lim > 0 && <em>{`of ${eur(lim)}`}</em>}</div>
+          {lim > 0 && (
+            <div className="mv-ai-meter" title={`${AGENT.name}: ${eur(mine)} · the rest of your AI: ${eur(rest)} · limit ${eur(lim)}`}>
+              <s className="is-me" style={{ width: `${Math.min(100, (mine / lim) * 100)}%` }} />
+              <s className="is-rest" style={{ width: `${Math.min(100 - Math.min(100, (mine / lim) * 100), (rest / lim) * 100)}%` }} />
+            </div>
+          )}
+          <div className="mv-ai-leg">
+            <span><i className="is-me" />{AGENT.name}</span>
+            {rest > 0 && <span><i className="is-rest" />{`Rest · ${eur(rest)}`}</span>}
+            {lim > 0 && <span className="mv-grow" />}
+            {lim > 0 && <span>{`${eur(Math.max(0, lim - mine - rest))} left`}</span>}
+          </div>
+          <div className="mv-ai-days"><Bars xs={(ai.days ?? []).map((x) => Number(x.eur) || 0)} /></div>
+          <div className="mv-ai-by">
+            {groups.length ? groups.map((g, k) => (
+              <div key={g.k} style={stag(k)}><span><b>{g.k}</b><em>{`${fmtN(g.calls)} ${g.calls === 1 ? "call" : "calls"}`}</em></span><u><s style={{ ["--w" as string]: `${(g.eur / top) * 100}%` } as CSSProperties} /></u><strong>{eur(g.eur)}</strong></div>
+            )) : <p className="mv-empty">No AI used this month yet.</p>}
+          </div>
+          <footer className="mv-ai-f">
+            <span><b>{toks >= 1e6 ? `${(toks / 1e6).toFixed(1)}M` : toks >= 1e3 ? `${Math.round(toks / 1e3)}k` : fmtN(toks)}</b>tokens</span>
+            <span><b>{fmtN(ai.maya_calls)}</b>calls</span>
+            <span title="My AI of the last 30 days for each reply of the last 30 days"><b>{replies30 ? eur(ai30 / replies30) : "—"}</b>per reply</span>
+          </footer>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -515,13 +648,6 @@ function Learned({ items, tone, title, empty }: { items: { title: string; detail
     </div>
   );
 }
-function Camp({ i, win, idx, name, sub, onClick }: { i: number; win?: boolean; idx: number; name: string; sub: string; onClick: () => void }) {
-  return (
-    <button type="button" className={`mv-camp ${win ? "is-win" : "is-flop"}`} style={stag(i)} onClick={onClick}>
-      <i>{idx}</i><span><b>{name}</b><em>{sub}</em></span><s>{win ? I.up : I.down}</s>
-    </button>
-  );
-}
 function Avatar({ busy }: { busy?: boolean }) {
   return (
     <span className={`ma-ava ${busy ? "is-busy" : ""}`} aria-hidden="true">
@@ -551,22 +677,6 @@ function Heat({ an }: { an: Analysis }) {
             const best = an.best && an.best.dow === d && an.best.band === b;
             return <i key={b} className={`${ok ? "" : "is-none"} ${best ? "is-best" : ""}`} style={{ ["--k" as string]: k.toFixed(2), ["--d" as string]: d + b } as CSSProperties} title={ok ? `${DOW_LONG[d]} ${BANDS[b].label}: ${pct(g!.open, 0)} open · ${fmtN(g!.n)} e-mails` : "Too few e-mails"}>{best ? I.check : null}</i>;
           })}
-        </div>
-      ))}
-    </div>
-  );
-}
-function Who({ an }: { an: Analysis }) {
-  const rows = (an.segments.position ?? []).filter((x) => x.n >= 120).sort((a, b) => (b.open + 4 * b.reply) - (a.open + 4 * a.reply)).slice(0, 5);
-  if (!rows.length) return <p className="mv-empty">Fill in your contacts' roles to see who answers.</p>;
-  const max = Math.max(...rows.map((r) => r.open), an.avg.open, 0.01);
-  return (
-    <div className="mv-who">
-      {rows.map((r, i) => (
-        <div key={r.k} className="mv-who-r" style={stag(i)} title={`${fmtN(r.n)} e-mails · ${pct(r.reply)} reply`}>
-          <i>{r.k.slice(0, 1).toUpperCase()}</i>
-          <span><b>{r.k}</b><u><s style={{ ["--w" as string]: `${(r.open / max) * 100}%` } as CSSProperties} /><s className="is-avg" style={{ left: `${(an.avg.open / max) * 100}%` }} /></u></span>
-          <strong className={r.open >= an.avg.open ? "is-up" : ""}>{pct(r.open, 0)}</strong>
         </div>
       ))}
     </div>
