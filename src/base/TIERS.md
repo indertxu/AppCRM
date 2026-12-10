@@ -231,6 +231,8 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+- **2026-12-10 · Base · Campaigns: rounder controls.** Fields 16px corners (link 18, signature 20, the open list 20), the chevron and link chips round, segment pills 13px, the rail switch card 20px, the sequence flow 20/14. MkGrow.css.
+
 - **2026-12-10 · Base · Campaigns: controls v2.** Every field on the campaign pages (selects, numbers, link, search, signature) is now the same white field: 42px, 12px corners, a hairline and a soft lift, a green ring on focus; the select chevron sits in a small lime chip (dark when open) and its list is rounder with a lime chosen row. Segments (Text/HTML, days/weeks/months, Read/Edit, filters, languages) are a light track with a raised white pill instead of the dark pill. Switches are dark green with a lime knob and a check. The rail switch is a light card: status dot (lime on, amber paused) + word on the left, switch on the right. CSS only, scoped to `.mcv` (the dropdown list via `body:has(.mcv)`); MkGrow.css.
 
 - 2026-12-10 · Base chat · App only. Campaigns: the iterations of an e-mail are a dropdown next to the e-mail one (newest first, "· now" on the live one, sent · replied as the hint). Who got it takes the whole width (no right panel): search, an e-mail filter (All the e-mails / E-mail N · sent) and an iteration filter (All its iterations / Iteration N), the Everyone / Replied / Demos segment; clicking a person opens their timeline and reply right under their row. Files: MkCampaigns.tsx, MkGrow.css; i18n +6.
