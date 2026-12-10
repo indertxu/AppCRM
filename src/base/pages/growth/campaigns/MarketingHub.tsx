@@ -1309,7 +1309,7 @@ function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList
     senders,
   };
 }
-const TOP_FIRST: Record<MhTop, MhTab> = { agent: "agent", overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
+const TOP_FIRST: Record<MhTop, MhTab> = { agent: "prospect", overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
 type EmView = "campaigns" | "templates";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
@@ -1500,6 +1500,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   const runner = useCampaignRunner({ campaigns, eng, w, lists, members, optOut, me, onChange: reloadMk });
   const due = posts.filter(isDue);
   const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setAdsEdit(false); setCs(false); };
+  // 2026-12-11: Maya has no overview page of her own any more — she starts at Find people, then Campaigns (old links / remembered tabs land there)
+  useLayoutEffect(() => { if (tab === "agent") setTabRaw("prospect"); }, [tab]);
   const newPostAt = (d?: string) => setPost(blankPost(d ? atISO(d, "09:00") : null));
   // opened from the Calendar's marketing view (pages/calendar/CalendarMarketing.tsx): a campaign, a post, a new post on a day
   // or a new e-mail campaign — and back to the calendar once it's closed
@@ -1586,7 +1588,6 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
       { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
       { k: "workflows", ico: MhIco.flow, label: "Workflows", hint: "Steps that start by themselves after an e-mail, a post or a form", count: flowsOn || undefined, on: tab === "workflows", pick: () => go("workflows") },
     ] : top === "agent" ? [
-      { k: "agent", ico: <i className="mkh-agent-ico">{AGENT.initial}</i>, label: AGENT.name, hint: "Your marketing team: what works, what to do next — ask her anything", on: tab === "agent", pick: () => go("agent") },
       { k: "prospect", ico: MkIco.people, label: "Find people", hint: "New people to write to: companies that fit, the right roles there, credits only for the best", on: tab === "prospect", pick: () => go("prospect") },
       { k: "mcamp", ico: MkIco.mail, label: "Campaigns", hint: "E-mails Maya writes and sends by herself: you give the goal and who, she does the rest", on: tab === "mcamp", pick: () => go("mcamp") },
       { k: "inbound", ico: MhIco.form, label: "Inbound leads", hint: "Everyone who answers a form: routed, welcomed, scored — and where they come from", on: tab === "inbound", pick: () => go("inbound") },
