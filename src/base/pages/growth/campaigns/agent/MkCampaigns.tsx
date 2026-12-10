@@ -368,7 +368,7 @@ function SigHtml({ value, onChange, toast }: { value: string; onChange: (v: stri
 }
 
 /* ================================================================== one campaign, in three steps */
-type Step = "goal" | "who" | "when" | "how" | "mails";
+type Step = "goal" | "who" | "when" | "how" | "mails" | "people";
 /** what each goal leads to, under its name on the goal's tile */
 const GOAL_HINT: Record<CampGoal, string> = { demo: "A button to your booking page", buy: "To the product or pricing page", reply: "No button — a question at the end", form: "A button to a form", content: "A guide, a case or a video", event: "A button to the sign-up page" };
 /** the days a new follow-up waits after the one before */
@@ -439,7 +439,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [openG, setOpenG] = useState<string | null>(null);
   const [pf, setPf] = useState<"all" | "replied" | "demo">("all");
   const [pSel, setPSel] = useState<CampPerson | null>(null);
-  useEffect(() => { if (step !== "mails") return; let on = true; void campPeople(camp.id).then((r) => { if (on) { setPpl(r); setPplOk(true); setOpenG((g) => g ?? (r[0] ? `${r[0].step}|${r[0].variant}` : null)); } }); return () => { on = false; }; }, [step, camp.id]);
+  const [pq2, setPq2] = useState("");
+  useEffect(() => { if (step !== "mails" && step !== "people") return; let on = true; void campPeople(camp.id).then((r) => { if (on) { setPpl(r); setPplOk(true); setOpenG((g) => g ?? (r[0] ? `${r[0].step}|${r[0].variant}` : null)); } }); return () => { on = false; }; }, [step, camp.id]);
   /** the e-mail and version on screen — or a new round's e-mail (r) */
   const [sel, setSel] = useState<{ s: number; v: number }>({ s: 0, v: 0 });
   const [selR, setSelR] = useState<number | null>(null);
@@ -751,13 +752,14 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     for (const p of ppl) {
       if (pf === "replied" && !p.replied_at) continue;
       if (pf === "demo" && !p.booked_at) continue;
+      if (pq2.trim() && !`${p.name} ${p.email} ${p.company} ${p.job}`.toLowerCase().includes(pq2.trim().toLowerCase())) continue;
       const key = `${p.step}|${p.variant}`;
       let g = mp.get(key);
       if (!g) { const v = seq.steps[p.step - 1]?.variants.find((x) => x.id === p.variant); g = { key, step: p.step, variant: p.variant, it: itOf(p.step, p.variant), subject: v ? capFirst(v.mail.subject) : "", rows: [], rep: 0, demo: 0 }; mp.set(key, g); }
       g.rows.push(p); if (p.replied_at) g.rep++; if (p.booked_at) g.demo++;
     }
     return [...mp.values()].sort((a, b) => a.step - b.step || b.it - a.it);
-  }, [ppl, pf, seq.steps]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ppl, pf, pq2, seq.steps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* step 3 and step 4: the same standard rows as before, one step each */
   const WHEN_ROWS = (
@@ -853,6 +855,9 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
           <button type="button" className={`mcv-rs is-mails ${step === "mails" ? "is-on" : ""}`} onClick={() => setStep("mails")} aria-current={step === "mails" ? "page" : undefined}>
             <i>{I.spark}</i><span><b>The e-mails</b><em>{nMails ? `${nMails} ${nMails === 1 ? "e-mail" : "e-mails"} · ${nIts} ${nIts === 1 ? "iteration" : "iterations"}` : `${AGENT.name} writes them when you launch`}</em></span>
           </button>
+          <button type="button" className={`mcv-rs is-mails ${step === "people" ? "is-on" : ""}`} onClick={() => setStep("people")} aria-current={step === "people" ? "page" : undefined}>
+            <i>{I.people}</i><span><b>Who got it</b><em>{(d.sent_count ?? 0) > 0 ? `${fmtN(d.sent_count)} sent` : "Nobody yet"}</em></span>
+          </button>
         </nav>
         <div className="mcv-rfoot">
           <button type="button" role="switch" aria-checked={isOn} className={`mcv-onoff ${isOn ? "is-on" : ""}`} onClick={() => void flip()} disabled={!!busy}>
@@ -862,7 +867,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
         </div>
       </aside>
 
-      {step !== "mails" && (
+      {cur >= 0 && (
         <>
           {/* the step: one question, its answer, back / next */}
           <main className="mcv-main" key={step} style={stag(1)}>
@@ -1075,68 +1080,11 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               )}
             </div>
 
-            {/* who got it: by e-mail and iteration, with the replies and the demos booked */}
-            <section className="mcv-who2">
-              <div className="mcv-whh">
-                <b>Who got it</b>
-                <div className="gp-seg mcv-seg" role="group" aria-label="Show">
-                  {([["all", "Everyone", ppl.length], ["replied", "Replied", ppl.filter((p) => p.replied_at).length], ["demo", "Demos", ppl.filter((p) => p.booked_at).length]] as const).map(([k, l, n]) => (
-                    <button key={k} type="button" className={pf === k ? "is-on" : ""} onClick={() => setPf(k)}><span>{l}</span><em>{fmtN(n)}</em></button>
-                  ))}
-                </div>
-              </div>
-              <div className="mcv-whl">
-                {!pplOk ? <div className="mcv-none"><span className="mg-spin" /></div> : !groups.length ? (
-                  <div className="mcv-none"><b>Nobody yet</b><em>{isOn ? "The people show here as the e-mails go out." : "The people show here once you launch."}</em></div>
-                ) : groups.map((g) => {
-                  const open = openG === g.key || pf !== "all";
-                  return (
-                    <div key={g.key} className={`mcv-wg ${open ? "is-open" : ""} ${g.step === sel.s + 1 && g.variant === cv?.id ? "is-cur" : ""}`}>
-                      <button type="button" className="mcv-wgh" onClick={() => setOpenG(open && pf === "all" ? null : g.key)} aria-expanded={open}>
-                        <i>{g.step}</i>
-                        <span><b>{`E-mail ${g.step} · Iteration ${g.it}`}</b><em>{g.subject}</em></span>
-                        <small>{`${fmtN(g.rows.length)} · ${fmtN(g.rep)} replied${g.demo ? ` · ${fmtN(g.demo)} demos` : ""}`}</small>
-                        <s>{I.down}</s>
-                      </button>
-                      {open && g.rows.map((p) => (
-                        <button key={p.send_id} type="button" className={`mcv-wp ${pSel?.send_id === p.send_id ? "is-on" : ""}`} onClick={() => setPSel(pSel?.send_id === p.send_id ? null : p)}>
-                          <i>{(p.name || p.email || "?").slice(0, 1).toUpperCase()}</i>
-                          <span><b>{p.name || p.email}</b><em>{[p.job, p.company].filter(Boolean).join(" · ") || p.email}</em></span>
-                          <small>{dayOf(p.sent_at)}</small>
-                          <span className="mcv-flags">
-                            {p.opened_at && <u title="Opened">{I.eye}</u>}
-                            {p.clicked_at && <u title="Clicked">{I.link}</u>}
-                            {p.replied_at && <u className="is-rep">{I.reply}<span>Replied</span></u>}
-                            {p.booked_at && <u className="is-demo">{I.cal}<span>Demo</span></u>}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
           </main>
 
           {/* beside it: this iteration's numbers, or the person you picked; and Maya */}
           <aside className="mcv-sum" style={stag(2)}>
-            {pSel ? (
-              <section className="mcv-sc is-person">
-                <div className="mcv-pph">
-                  <i>{(pSel.name || pSel.email).slice(0, 1).toUpperCase()}</i>
-                  <span><b>{pSel.name || pSel.email}</b><em>{[pSel.job, pSel.company].filter(Boolean).join(" · ")}</em><small>{pSel.email}</small></span>
-                  <button type="button" className="mcv-x" onClick={() => setPSel(null)} aria-label="Close">{I.x}</button>
-                </div>
-                <ol className="mcv-ptl">
-                  <li><b>{`E-mail ${pSel.step} · Iteration ${itOf(pSel.step, pSel.variant)}`}</b><em>{`Sent ${dayOf(pSel.sent_at)}`}</em></li>
-                  {pSel.opened_at && <li><b>Opened</b><em>{dayOf(pSel.opened_at)}</em></li>}
-                  {pSel.clicked_at && <li><b>Clicked the button</b><em>{dayOf(pSel.clicked_at)}</em></li>}
-                  {pSel.replied_at && <li className="is-rep"><b>Replied</b><em>{dayOf(pSel.replied_at)}</em></li>}
-                  {pSel.booked_at && <li className="is-demo"><b>Booked a demo</b><em>{pSel.booked_for ? `Meeting on ${fmtSend(Date.parse(pSel.booked_for))}` : dayOf(pSel.booked_at)}</em></li>}
-                </ol>
-                {pSel.reply ? <blockquote className="mcv-reply"><small>Their reply</small>{pSel.reply}</blockquote> : pSel.replied_at ? <p className="mcv-sx">The reply is in your inbox.</p> : null}
-              </section>
-            ) : (
+            {(
               <section className="mcv-sc">
                 {(() => {
                   const z = cv ? statOf(sel.s + 1, cv.id) : undefined, sent = z?.sent ?? 0;
@@ -1193,6 +1141,101 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 </div>
               )}
             </section>
+          </aside>
+        </>
+      )}
+      {step === "people" && (
+        <>
+          {/* who got each e-mail × iteration: the replies and the demos booked, apart from the e-mails */}
+          <main className="mcv-main mcv-em" key="people" style={stag(1)}>
+            <header className="mcv-mh">
+              <i className="mcv-mico">{I.people}</i>
+              <h1 className="mcv-q">Who got it</h1>
+            </header>
+            {/* who got it: by e-mail and iteration, with the replies and the demos booked */}
+            <section className="mcv-who2 is-full">
+              <div className="mcv-whh">
+                <label className="mcv-lq">{I.search}<input value={pq2} onChange={(e) => setPq2(e.target.value)} placeholder="Search" aria-label="Search people" /></label>
+                <span className="mcv-mode mcv-pf" role="group" aria-label="Show">
+                  {([["all", "Everyone", ppl.length], ["replied", "Replied", ppl.filter((p) => p.replied_at).length], ["demo", "Demos", ppl.filter((p) => p.booked_at).length]] as const).map(([k, l, n]) => (
+                    <button key={k} type="button" className={pf === k ? "is-on" : ""} onClick={() => setPf(k)}><span>{l}</span><em>{fmtN(n)}</em></button>
+                  ))}
+                </span>
+              </div>
+              <div className="mcv-whl">
+                {!pplOk ? <div className="mcv-none"><span className="mg-spin" /></div> : !groups.length ? (
+                  <div className="mcv-none"><b>Nobody yet</b><em>{isOn ? "The people show here as the e-mails go out." : "The people show here once you launch."}</em></div>
+                ) : groups.map((g) => {
+                  const open = openG === g.key || pf !== "all" || !!pq2.trim();
+                  return (
+                    <div key={g.key} className={`mcv-wg ${open ? "is-open" : ""} ${g.step === sel.s + 1 && g.variant === cv?.id ? "is-cur" : ""}`}>
+                      <button type="button" className="mcv-wgh" onClick={() => setOpenG(open && pf === "all" ? null : g.key)} aria-expanded={open}>
+                        <i>{g.step}</i>
+                        <span><b>{`E-mail ${g.step} · Iteration ${g.it}`}</b><em>{g.subject}</em></span>
+                        <small><span>{`${fmtN(g.rows.length)} sent`}</span>{g.rep > 0 && <span className="is-rep">{`${fmtN(g.rep)} replied`}</span>}{g.demo > 0 && <span className="is-demo">{g.demo === 1 ? "1 demo" : `${fmtN(g.demo)} demos`}</span>}</small>
+                        <s>{I.down}</s>
+                      </button>
+                      {open && g.rows.map((p) => (
+                        <button key={p.send_id} type="button" className={`mcv-wp ${pSel?.send_id === p.send_id ? "is-on" : ""}`} onClick={() => setPSel(pSel?.send_id === p.send_id ? null : p)}>
+                          <i>{(p.name || p.email || "?").slice(0, 1).toUpperCase()}</i>
+                          <span><b>{p.name || p.email}</b><em>{[p.job, p.company].filter(Boolean).join(" · ") || p.email}</em></span>
+                          <small>{dayOf(p.sent_at)}</small>
+                          <span className="mcv-flags">
+                            {p.opened_at && <u title="Opened">{I.eye}</u>}
+                            {p.clicked_at && <u title="Clicked">{I.link}</u>}
+                            {p.replied_at && <u className="is-rep">{I.reply}<span>Replied</span></u>}
+                            {p.booked_at && <u className="is-demo">{I.cal}<span>Demo</span></u>}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </main>
+          <aside className="mcv-sum" style={stag(2)}>
+            {pSel ? (
+              <section className="mcv-sc is-person">
+                <div className="mcv-pph">
+                  <i>{(pSel.name || pSel.email).slice(0, 1).toUpperCase()}</i>
+                  <span><b>{pSel.name || pSel.email}</b><em>{[pSel.job, pSel.company].filter(Boolean).join(" · ")}</em><small>{pSel.email}</small></span>
+                  <button type="button" className="mcv-x" onClick={() => setPSel(null)} aria-label="Close">{I.x}</button>
+                </div>
+                <ol className="mcv-ptl">
+                  <li><b>{`E-mail ${pSel.step} · Iteration ${itOf(pSel.step, pSel.variant)}`}</b><em>{`Sent ${dayOf(pSel.sent_at)}`}</em></li>
+                  {pSel.opened_at && <li><b>Opened</b><em>{dayOf(pSel.opened_at)}</em></li>}
+                  {pSel.clicked_at && <li><b>Clicked the button</b><em>{dayOf(pSel.clicked_at)}</em></li>}
+                  {pSel.replied_at && <li className="is-rep"><b>Replied</b><em>{dayOf(pSel.replied_at)}</em></li>}
+                  {pSel.booked_at && <li className="is-demo"><b>Booked a demo</b><em>{pSel.booked_for ? `Meeting on ${fmtSend(Date.parse(pSel.booked_for))}` : dayOf(pSel.booked_at)}</em></li>}
+                </ol>
+                {pSel.reply ? <blockquote className="mcv-reply"><small>Their reply</small>{pSel.reply}</blockquote> : pSel.replied_at ? <p className="mcv-sx">The reply is in your inbox.</p> : null}
+              </section>
+            ) : (
+              <section className="mcv-sc">
+                <span className="mcv-sk"><i>{I.chart}</i>All the e-mails</span>
+                <div className="mcv-sn"><b><CountUp value={ppl.length} /></b><em>sent</em></div>
+                <div className="mcv-bars is-wide">
+                  {([["Replied", ppl.filter((p) => p.replied_at).length], ["Demos", ppl.filter((p) => p.booked_at).length]] as const).map(([l, n]) => (
+                    <div key={l}><b>{l}</b><span><s style={{ width: `${Math.max(2, Math.round((100 * n) / Math.max(1, ppl.length)))}%` }} /></span><em>{fmtN(n)}</em></div>
+                  ))}
+                </div>
+                <div className="mcv-pe">
+                  {seq.steps.map((s, i) => {
+                    const rows = ppl.filter((p) => p.step === i + 1);
+                    if (!rows.length) return null;
+                    const r = rows.filter((p) => p.replied_at).length, dm = rows.filter((p) => p.booked_at).length;
+                    return (
+                      <button key={s.id} type="button" onClick={() => { const v = [...s.variants].reverse().find((y) => rows.some((p) => p.variant === y.id)); if (v) setOpenG(`${i + 1}|${v.id}`); }}>
+                        <i>{i + 1}</i><span><b>{`E-mail ${i + 1}`}</b><em>{`${s.variants.length} ${s.variants.length === 1 ? "iteration" : "iterations"}`}</em></span>
+                        <small><span>{fmtN(rows.length)}</span><span className="is-rep">{pctOf(r, rows.length)}</span><span className="is-demo">{dm}</span></small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mcv-sx">Pick someone to see their reply or their demo.</p>
+              </section>
+            )}
           </aside>
         </>
       )}
