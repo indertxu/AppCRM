@@ -1189,19 +1189,35 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
       did.push(`e-mail ${i + 1}: version ${xs[0].v.id} won`);
     }
     const live = vs.filter((v) => !v.retired && v.html);
+    // a new iteration (2026-12-10): one version only, it has gone to enough people and is a week old — Maya writes a
+    // better one from how it did (and the earlier iterations), and it replaces it for whoever gets this e-mail next
+    if (!seq.ab && live.length === 1 && vs.length < 26) {
+      const x0 = stat(i + 1, String(live[0].id)), age = Date.now() - Date.parse(live[0].written_at || s.created_at || new Date().toISOString());
+      if ((x0.sent >= 40 || (x0.sent >= 15 && age > 21 * 864e5)) && age > 7 * 864e5) {
+        const w = await mkCampaignWrite({ ...base, sequence: { step: i + 1, previous: history() }, challenger: vs.map((v) => card(i + 1, v)) }, meter);
+        if (!(w as any).error && (w as any).paragraphs?.length) {
+          const id = letter(vs);
+          live[0].retired = new Date().toISOString(); live[0].result = card(i + 1, live[0]);
+          vs.push(fresh(w, id)); st.variants = vs; did.push(`e-mail ${i + 1}: iteration ${vs.length} written`);
+        }
+        continue;
+      }
+    }
     if (seq.ab && live.length === 1 && vs.length < 8 && stat(i + 1, String(live[0].id)).sent >= 30) {
       const w = await mkCampaignWrite({ ...base, sequence: { step: i + 1 }, challenger: vs.map((v) => card(i + 1, v)) }, meter);
       if (!(w as any).error && (w as any).paragraphs?.length) { const id = letter(vs); vs.push(fresh(w, id)); st.variants = vs; did.push(`e-mail ${i + 1}: new version ${id}`); }
     }
   }
   // 2 · the next follow-up
-  const lastI = steps.length - 1, max = 1;   // warm campaigns (2026-12-10): no follow-ups — one e-mail, then "everyone again" rounds
+  // e-mail 2, 3… up to 8 (2026-12-10): only with an "everyone again" period — it's the wait before each next e-mail
+  const gapDays = Number(m.again) > 0 ? Math.max(1, Number(m.again)) * (m.again_unit === "days" ? 1 : m.again_unit === "weeks" ? 7 : 30) : 0;
+  const lastI = steps.length - 1, max = gapDays ? 8 : 1;
   const lastLive = (steps[lastI]?.variants ?? []).filter((v: any) => !v.retired && v.html);
   const lastSent = lastLive.reduce((n: number, v: any) => n + stat(lastI + 1, String(v.id)).sent, 0);
   if (steps.length < max && lastLive.length && lastSent > 0) {
     const w = await mkCampaignWrite({ ...base, sequence: { step: steps.length + 1, previous: history() } }, meter);
     if (!(w as any).error && (w as any).paragraphs?.length) {
-      steps.push({ id: `s${Date.now().toString(36)}`, wait_days: SEQ_WAIT[steps.length] ?? 7, variants: [fresh(w, "A")] });
+      steps.push({ id: `s${Date.now().toString(36)}`, wait_days: gapDays, variants: [fresh(w, "A")] });
       did.push(`e-mail ${steps.length} written`);
     }
   }
@@ -1209,7 +1225,7 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
   //     opens) — a NEW e-mail from what the earlier ones taught; you're told, so you can read it (and give your OK)
   const rounds: any[] = Array.isArray(seq.rounds) ? JSON.parse(JSON.stringify(seq.rounds)) : [];
   const told: { n: number; at: string }[] = [];
-  if (Number(m.again) > 0) {
+  if (Number(m.again) > 0 && m.rounds_by_date === true) {   // 2026-12-10: off — e-mail 2, 3… per person instead
     const today = rdDay(), from = String(m.again_from || s.only_since || s.created_at || today).slice(0, 10);
     const cur = rdNow(m, from, today);
     for (const n of [cur, cur + 1]) {

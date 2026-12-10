@@ -1210,7 +1210,10 @@ const mkTrKey = (m: any): string => {
 };
 
 async function seqDue(s: any, stats: any) {
-  const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = (Array.isArray(seq.steps) ? seq.steps : []).slice(0, 1);   // warm campaigns (2026-12-10): only e-mail 1, no follow-ups — then the rounds
+  const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? seq.steps : [];
+  // 2026-12-10: e-mail 2, 3… (up to 8) go to each person who didn't reply, one "everyone again" period after the one
+  // before (no period: only e-mail 1); Maya rewrites each e-mail as she learns (its iterations: the versions)
+  const gapDays = Number(m.again) > 0 ? Math.max(1, Number(m.again)) * (m.again_unit === "days" ? 1 : m.again_unit === "weeks" ? 7 : 30) : 0;
   const lists: string[] = Array.isArray(m.list_ids) && m.list_ids.length ? m.list_ids : s.list_id ? [s.list_id] : [];
   const at = Date.parse(s.next_at) || Date.now();
   if (!lists.length) { await admin.from("mk_recurring").update({ last_error: "Nobody to send to: choose who gets it." }).eq("id", s.id); await recAdvance(s, at, null); return; }
@@ -1287,7 +1290,7 @@ async function seqDue(s: any, stats: any) {
     }
   };
   // the rounds: which one is open today, and when Maya drafts the next one
-  const today = seqDay(), again = Number(m.again) > 0;
+  const today = seqDay(), again = false as boolean;   // 2026-12-10: no rounds by date any more — e-mail 2, 3… per person (gapDays)
   const from = String(m.again_from || s.only_since || s.created_at || today).slice(0, 10);
   const rounds: any[] = Array.isArray(seq.rounds) ? seq.rounds : [];
   const rNow = again ? seqRoundNow(m, from, today) : 1;
@@ -1313,9 +1316,10 @@ async function seqDue(s: any, stats: any) {
   for (let i = steps.length - 1; i >= 0 && left > 0; i--) {
     if (i === 0) { await roundSend().catch((e) => { note = `Round ${rNow}: ${errMsg(e)}`; }); if (left <= 0) break; }
     const k = i + 1, st = steps[i] ?? {};
+    if (k > 1 && !gapDays) continue;
     const vars = (Array.isArray(st.variants) ? st.variants : []).filter((v: any) => !v.retired && v.html && v.mail?.subject);
     if (!vars.length) { if (k > 1 && seq.auto) aiNeed = true; continue; }
-    const { data: ppl, error } = await admin.rpc("mk_seq_recipients", { p_series: s.id, p_step: k, p_wait_days: k === 1 ? 0 : Math.max(0, Number(st.wait_days) || 3), p_max: left });
+    const { data: ppl, error } = await admin.rpc("mk_seq_recipients", { p_series: s.id, p_step: k, p_wait_days: k === 1 ? 0 : gapDays, p_max: left });
     if (error) { await admin.from("mk_recurring").update({ last_error: `Who gets e-mail ${k}: ${error.message}` }).eq("id", s.id); continue; }
     const people = (ppl ?? []) as any[];
     if (!people.length) continue;
@@ -1328,7 +1332,9 @@ async function seqDue(s: any, stats: any) {
       await launchL(who, v, { step: k, variant: String(v.id ?? "A"), name: `${s.name} · ${k}${vars.length > 1 ? String(v.id ?? "") : ""} · ${recFmt(at)}`, tags: ["maya", "sequence"] });
     }
     // the last written e-mail went out and there is room for one more: Maya writes the next follow-up
-    if (vars.length > 1 && seq.auto) aiNeed = true;   // an A/B round to judge
+    // the last e-mail went out and there's room for one more: Maya writes the next one (from how these did)
+    if (k === steps.length && seq.auto && gapDays && steps.length < 8) aiNeed = true;
+    if (seq.auto) aiNeed = true;   // an A/B round to judge, or a new iteration to write when it has taught enough
   }
   await recAdvance(s, at, last);
   const due = aiNeed ? new Date().toISOString() : aiAt && (!s.ai_due || aiAt < s.ai_due) ? aiAt : null;

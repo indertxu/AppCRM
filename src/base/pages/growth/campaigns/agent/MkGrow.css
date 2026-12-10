@@ -2052,3 +2052,81 @@
 .mcv-mh > .mcv-vars, .mcv-mh > .mcv-mode { flex: none; flex-direction: row; }
 .mcv-mh > span.mcv-vars, .mcv-mh > span.mcv-mode { flex: none; flex-direction: row; align-items: center; }
 .mcv-tl { margin: -6px -6px 4px; padding: 6px 6px 20px; }
+/* The e-mails, v3 (2026-12-10): a selector of e-mails, the iterations of the one picked (each version Maya wrote as
+   she learned), the e-mail, and below it who got each e-mail × iteration — replies and demos flagged */
+.mcv-esel { flex: 0 0 300px; }
+.mcv-esel .sel-btn, .mcv-esel button { height: 44px; border-radius: 14px; }
+.mcv-mh > span.mcv-esel { display: block; flex: 0 0 300px; }
+.mcv-mh > span.mcv-its { display: flex; flex: 1 1 auto; flex-direction: row; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: -4px 0; }
+.mcv-its::-webkit-scrollbar { display: none; }
+.mcv-its button { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: #f3f6f4; font: inherit; color: var(--g-ink2); cursor: pointer; transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.mcv-its button b { font-size: 12.5px; font-weight: 700; }
+.mcv-its button em { font-style: normal; font-size: 11.5px; color: var(--g-mute); }
+.mcv-its button.is-live { background: #fff; box-shadow: inset 0 0 0 1.5px rgba(150, 190, 0, 0.8); }
+.mcv-its button.is-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c-lime2, #b9e02a); box-shadow: 0 0 0 3px rgba(212, 245, 60, 0.35); }
+.mcv-its button:hover:not(.is-on) { background: #e9f1ec; }
+.mcv-its button.is-on { background: radial-gradient(130% 170% at 100% 0%, #1f4434 0%, #0e211a 50%, #07120e 100%); color: #fff; box-shadow: 0 10px 18px -12px rgba(4, 32, 22, 0.85); }
+.mcv-its button.is-on em { color: var(--c-lime, #d4f53c); }
+.mcv-mode button:disabled { opacity: 0.4; cursor: default; }
+/* the e-mail and who got it share the column */
+.mcv-em .mcv-emb { flex: 1 1 0; min-height: 220px; }
+.mcv-who2 { display: flex; flex-direction: column; flex: 1 1 0; min-height: 200px; margin-top: 14px; border-radius: 20px; background: #fff; box-shadow: inset 0 0 0 1px var(--g-ln), 0 18px 36px -30px rgba(7, 37, 25, 0.5); overflow: hidden; }
+.mcv-whh { display: flex; align-items: center; gap: 12px; flex: none; height: 54px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--g-ln); }
+.mcv-whh > b { font-size: 14.5px; font-weight: 700; color: var(--g-ink); }
+.mcv-whh .gp-seg { margin-left: auto; }
+.mcv-whh .gp-seg button { display: inline-flex; align-items: center; gap: 6px; }
+.mcv-whh .gp-seg button em { font-style: normal; font-size: 11.5px; opacity: 0.7; }
+.mcv-whl { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.mcv-whl::-webkit-scrollbar { display: none; }
+.mcv-whl > .mcv-none { height: 100%; }
+.mcv-wg { border-bottom: 1px solid var(--g-ln); }
+.mcv-wgh { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 18px 11px 16px; border: 0; background: #fafcfb; font: inherit; color: var(--g-ink); text-align: left; cursor: pointer; transition: background 0.15s; }
+.mcv-wgh:hover { background: #f1f6f3; }
+.mcv-wgh > i { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 8px; background: #0e211a; color: var(--c-lime, #d4f53c); font-style: normal; font-size: 12px; font-weight: 800; }
+.mcv-wgh > span { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.mcv-wgh b { font-size: 13px; font-weight: 700; }
+.mcv-wgh em { font-style: normal; font-size: 12px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-wgh > small { flex: none; font-size: 12px; font-weight: 600; color: var(--g-ink2); }
+.mcv-wgh > s { display: grid; place-items: center; width: 22px; color: var(--g-mute); transition: transform 0.2s; }
+.mcv-wgh > s svg { width: 14px; height: 14px; }
+.mcv-wg.is-open .mcv-wgh > s { transform: rotate(180deg); }
+.mcv-wg.is-cur .mcv-wgh { background: #f4fbe0; box-shadow: inset 3px 0 0 var(--c-lime2, #b9e02a); }
+.mcv-wp { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 18px 9px 22px; border: 0; border-top: 1px solid #f0f4f2; background: #fff; font: inherit; color: var(--g-ink); text-align: left; cursor: pointer; transition: background 0.15s; }
+.mcv-wp:hover { background: #f6faf8; }
+.mcv-wp.is-on { background: #eef7f2; box-shadow: inset 3px 0 0 #0e211a; }
+.mcv-wp > i { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; background: linear-gradient(150deg, #efffa6, var(--c-lime, #d4f53c) 55%, var(--c-lime2, #b9e02a)); color: #0a1712; font-style: normal; font-size: 12px; font-weight: 700; }
+.mcv-wp > span:not(.mcv-flags) { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.mcv-wp b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-wp em { font-style: normal; font-size: 12px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv-wp > small { flex: none; width: 74px; font-size: 12px; color: var(--g-mute); text-align: right; }
+.mcv-flags { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex: none; width: 190px; }
+.mcv-flags u { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border-radius: 8px; background: #f1f5f3; color: var(--g-mute); text-decoration: none; font-size: 11.5px; font-weight: 700; }
+.mcv-flags u svg { width: 13px; height: 13px; }
+.mcv-flags u.is-rep { padding: 0 9px 0 7px; background: #e2f5ea; color: #0a6a4a; }
+.mcv-flags u.is-demo { padding: 0 9px 0 7px; background: linear-gradient(150deg, #efffa6, var(--c-lime, #d4f53c) 55%, var(--c-lime2, #b9e02a)); color: #0a1712; }
+/* the person picked: what happened, their reply */
+.mcv-sc.is-person { gap: 14px; }
+.mcv-pph { display: flex; align-items: flex-start; gap: 12px; }
+.mcv-pph > i { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 50%; background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 55%, #07120e 100%); color: var(--c-lime, #d4f53c); font-style: normal; font-size: 15px; font-weight: 700; }
+.mcv-pph > span { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.mcv-pph b { font-size: 15px; font-weight: 700; }
+.mcv-pph em { font-style: normal; font-size: 12.5px; color: var(--g-ink2); }
+.mcv-pph small { font-size: 12px; color: var(--g-mute); overflow: hidden; text-overflow: ellipsis; }
+.mcv-ptl { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0 0 0 4px; list-style: none; }
+.mcv-ptl li { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 7px 0 7px 20px; font-size: 13px; }
+.mcv-ptl li::before { content: ""; position: absolute; left: 0; top: 12px; width: 9px; height: 9px; border-radius: 50%; background: #cfe0d6; }
+.mcv-ptl li:not(:last-child)::after { content: ""; position: absolute; left: 4px; top: 21px; bottom: -12px; width: 1px; background: #dbe8e0; }
+.mcv-ptl li b { font-weight: 600; }
+.mcv-ptl li em { font-style: normal; color: var(--g-mute); }
+.mcv-ptl li.is-rep::before { background: #12a374; }
+.mcv-ptl li.is-demo::before { background: var(--c-lime2, #b9e02a); box-shadow: 0 0 0 3px rgba(212, 245, 60, 0.35); }
+.mcv-reply { margin: 0; padding: 14px 16px; border-radius: 16px; background: #f3f8f5; box-shadow: inset 3px 0 0 #12a374; font-size: 13.5px; line-height: 1.55; color: var(--g-ink); white-space: pre-line; }
+.mcv-reply small { display: block; margin-bottom: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #0a6a4a; }
+/* step 3: how it goes for each person */
+.mcv-flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 16px 4px; padding: 12px 14px; border-radius: 16px; background: #f4fbe0; box-shadow: inset 0 0 0 1px rgba(150, 190, 0, 0.35); }
+.mcv-flow > span { display: flex; flex-direction: column; gap: 1px; padding: 6px 12px; border-radius: 12px; background: #fff; box-shadow: 0 4px 10px -8px rgba(7, 37, 25, 0.5); }
+.mcv-flow > span + span::before { content: ""; }
+.mcv-flow b { font-size: 12.5px; font-weight: 700; color: var(--g-ink); }
+.mcv-flow em { font-style: normal; font-size: 11.5px; color: #5a7a00; }
+.mcv-flow > span.is-more { background: none; box-shadow: none; }
+.mcv-flow > span.is-more em { color: var(--g-mute); }

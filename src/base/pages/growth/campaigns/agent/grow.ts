@@ -278,8 +278,9 @@ export const mayaOf = (x: any, signature = "", listId: string | null = null): Ca
   if (!m.seq.steps.length) m.seq.steps = [{ id: "s1", wait_days: 0, variants: [] }];
   // every day (2026-12-09): e-mail 1 to whoever is new and the follow-ups as they fall due — no days to choose
   m.rhythm = "daily";
-  // warm campaigns (2026-12-10): one e-mail, no follow-ups — then "everyone again" rounds to whoever didn't reply
-  m.seq = { ...m.seq, max: 1, steps: m.seq.steps.slice(0, 1) };
+  // 2026-12-10: e-mail 1, then — with an "again" period — e-mail 2, 3… up to 8 to whoever didn't reply, each one
+  // period after the one before; Maya rewrites each e-mail as she learns (every version is an iteration)
+  m.seq = { ...m.seq, max: m.again > 0 ? 8 : 1 };
   return m;
 };
 /** the link of the button: the first goal that has one */
@@ -336,6 +337,16 @@ export const campTranslate = (mail: CampMail, from: string, to: string) =>
 
 /** everyone in the lists, each e-mail once, a page at a time (SQL 198) — in_lists: in how many of these lists */
 export interface ListPerson extends Sample { in_lists: number }
+/** who got each e-mail × iteration of a campaign and what came of it (SQL 201) */
+export interface CampPerson {
+  step: number; variant: string; send_id: string; contact_id: string | null; email: string; name: string; job: string; company: string;
+  sent_at: string; opened_at: string | null; clicked_at: string | null; replied_at: string | null; reply: string | null;
+  booked_at: string | null; booked_for: string | null; booking_status: string | null;
+}
+export const campPeople = async (id: string): Promise<CampPerson[]> => {
+  const { data, error } = await supabase.rpc("mk_campaign_people", { p_series: id });
+  return error ? [] : ((data ?? []) as CampPerson[]);
+};
 export const listsPeople = async (ids: string[], q: string, offset: number, limit = 60): Promise<ListPerson[] | null> => {
   if (!ids.length) return [];
   const { data, error } = await supabase.rpc("mk_lists_people", { p_lists: ids, p_q: q.trim() || null, p_limit: limit, p_offset: offset });
