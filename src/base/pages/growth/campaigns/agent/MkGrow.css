@@ -2152,3 +2152,15 @@
 .mcv-pe small > span { padding: 2px 7px; border-radius: 999px; background: #fff; color: var(--g-ink2); }
 .mcv-pe small > span.is-rep { background: #e2f5ea; color: #0a6a4a; }
 .mcv-pe small > span.is-demo { background: linear-gradient(150deg, #efffa6, var(--c-lime, #d4f53c) 55%, var(--c-lime2, #b9e02a)); color: #0a1712; }
+/* 2026-12-10: the iterations as a dropdown; Who got it full width with e-mail / iteration filters and the person inline */
+.mcv-mh > span.mcv-esel.is-it { flex: 0 0 280px; }
+.mg.gp.is-steps.mcv.is-a.is-people { grid-template-columns: 290px minmax(0, 1fr); }
+@media (max-width: 1500px) { .mg.gp.is-steps.mcv.is-a.is-people { grid-template-columns: 260px minmax(0, 1fr); } }
+.mcv-whh { gap: 8px; }
+.mcv-whh > .mcv-lq { flex: 1 1 220px; max-width: 320px; margin-right: 0; }
+.mcv-fsel { flex: 0 0 210px; }
+.mcv-fsel button { height: 40px; border-radius: 12px; }
+.mcv-whh > .mcv-pf { margin-left: auto; }
+.mcv-wpd { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: start; padding: 14px 22px 18px 64px; background: #f6faf8; border-top: 1px solid #e6efea; box-shadow: inset 3px 0 0 #0e211a; }
+.mcv-wpd > .mcv-sx { margin: 6px 0 0; }
+.mcv-ptl.is-row li { padding-top: 5px; padding-bottom: 5px; }

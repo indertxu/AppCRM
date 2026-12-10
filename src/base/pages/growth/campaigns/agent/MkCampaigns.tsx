@@ -6,7 +6,7 @@
    Each campaign is a series (mk_recurring, kind "maya") with one e-mail that repeats; the server sends each date to
    the people of its lists this campaign hasn't e-mailed yet (or not in N months) — the app needn't be open.
    ===================================================================== */
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -440,6 +440,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [pf, setPf] = useState<"all" | "replied" | "demo">("all");
   const [pSel, setPSel] = useState<CampPerson | null>(null);
   const [pq2, setPq2] = useState("");
+  const [fE, setFE] = useState(0);
+  const [fI, setFI] = useState("");
   useEffect(() => { if (step !== "mails" && step !== "people") return; let on = true; void campPeople(camp.id).then((r) => { if (on) { setPpl(r); setPplOk(true); setOpenG((g) => g ?? (r[0] ? `${r[0].step}|${r[0].variant}` : null)); } }); return () => { on = false; }; }, [step, camp.id]);
   /** the e-mail and version on screen — or a new round's e-mail (r) */
   const [sel, setSel] = useState<{ s: number; v: number }>({ s: 0, v: 0 });
@@ -752,6 +754,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     for (const p of ppl) {
       if (pf === "replied" && !p.replied_at) continue;
       if (pf === "demo" && !p.booked_at) continue;
+      if (fE && p.step !== fE) continue;
+      if (fI && p.variant !== fI) continue;
       if (pq2.trim() && !`${p.name} ${p.email} ${p.company} ${p.job}`.toLowerCase().includes(pq2.trim().toLowerCase())) continue;
       const key = `${p.step}|${p.variant}`;
       let g = mp.get(key);
@@ -759,7 +763,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       g.rows.push(p); if (p.replied_at) g.rep++; if (p.booked_at) g.demo++;
     }
     return [...mp.values()].sort((a, b) => a.step - b.step || b.it - a.it);
-  }, [ppl, pf, pq2, seq.steps]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ppl, pf, pq2, fE, fI, seq.steps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* step 3 and step 4: the same standard rows as before, one step each */
   const WHEN_ROWS = (
@@ -1011,16 +1015,12 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   ]} />
               </span>
               {cs && cs.variants.length > 0 && (
-                <span className="mcv-its" role="tablist" aria-label="Iterations">
-                  {cs.variants.map((v, j) => {
-                    const z = statOf(sel.s + 1, v.id), live = !v.retired;
-                    return (
-                      <button key={v.id} type="button" role="tab" aria-selected={sel.v === j} className={`${sel.v === j ? "is-on" : ""} ${live ? "is-live" : ""}`} onClick={() => { setSel({ s: sel.s, v: j }); setEdit(false); setOpenG(`${sel.s + 1}|${v.id}`); }}
-                        title={live ? "Going out now" : `Used until ${dayOf(v.retired)}`}>
-                        <b>{`It. ${j + 1}`}</b><em>{z?.sent ? pctOf(z.replied, z.sent) : live ? "now" : "—"}</em>
-                      </button>
-                    );
-                  })}
+                <span className="mcv-esel is-it">
+                  <Select value={String(sel.v)} aria-label="Iteration" onChange={(v) => { const j = Number(v); setSel({ s: sel.s, v: j }); setEdit(false); const y = cs.variants[j]; if (y) setOpenG(`${sel.s + 1}|${y.id}`); }}
+                    options={cs.variants.map((v, j) => {
+                      const z = statOf(sel.s + 1, v.id);
+                      return { value: String(j), label: `Iteration ${j + 1}${v.retired ? "" : " · now"}`, hint: z?.sent ? `${fmtN(z.sent)} sent · ${pctOf(z.replied, z.sent)} replied` : v.retired ? "" : "Going out now" };
+                    }).reverse()} />
                 </span>
               )}
               {mail && (
@@ -1156,6 +1156,10 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             <section className="mcv-who2 is-full">
               <div className="mcv-whh">
                 <label className="mcv-lq">{I.search}<input value={pq2} onChange={(e) => setPq2(e.target.value)} placeholder="Search" aria-label="Search people" /></label>
+                <span className="mcv-fsel"><Select value={String(fE)} aria-label="E-mail" onChange={(v) => { setFE(Number(v)); setFI(""); }}
+                  options={[{ value: "0", label: "All the e-mails" }, ...seq.steps.map((s, i) => ({ value: String(i + 1), label: `E-mail ${i + 1}`, hint: `${fmtN(ppl.filter((p) => p.step === i + 1).length)} sent` })).filter((o) => o.hint !== "0 sent")]} /></span>
+                <span className="mcv-fsel"><Select value={fI} aria-label="Iteration" onChange={(v) => setFI(v)} disabled={!fE}
+                  options={[{ value: "", label: fE ? "All its iterations" : "Pick an e-mail first" }, ...(fE ? (seq.steps[fE - 1]?.variants ?? []).map((v, j) => ({ value: v.id, label: `Iteration ${j + 1}${v.retired ? "" : " · now"}`, hint: `${fmtN(ppl.filter((p) => p.step === fE && p.variant === v.id).length)} sent` })) : [])]} /></span>
                 <span className="mcv-mode mcv-pf" role="group" aria-label="Show">
                   {([["all", "Everyone", ppl.length], ["replied", "Replied", ppl.filter((p) => p.replied_at).length], ["demo", "Demos", ppl.filter((p) => p.booked_at).length]] as const).map(([k, l, n]) => (
                     <button key={k} type="button" className={pf === k ? "is-on" : ""} onClick={() => setPf(k)}><span>{l}</span><em>{fmtN(n)}</em></button>
@@ -1166,7 +1170,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 {!pplOk ? <div className="mcv-none"><span className="mg-spin" /></div> : !groups.length ? (
                   <div className="mcv-none"><b>Nobody yet</b><em>{isOn ? "The people show here as the e-mails go out." : "The people show here once you launch."}</em></div>
                 ) : groups.map((g) => {
-                  const open = openG === g.key || pf !== "all" || !!pq2.trim();
+                  const open = openG === g.key || pf !== "all" || !!pq2.trim() || !!fE;
                   return (
                     <div key={g.key} className={`mcv-wg ${open ? "is-open" : ""} ${g.step === sel.s + 1 && g.variant === cv?.id ? "is-cur" : ""}`}>
                       <button type="button" className="mcv-wgh" onClick={() => setOpenG(open && pf === "all" ? null : g.key)} aria-expanded={open}>
@@ -1176,7 +1180,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                         <s>{I.down}</s>
                       </button>
                       {open && g.rows.map((p) => (
-                        <button key={p.send_id} type="button" className={`mcv-wp ${pSel?.send_id === p.send_id ? "is-on" : ""}`} onClick={() => setPSel(pSel?.send_id === p.send_id ? null : p)}>
+                        <Fragment key={p.send_id}>
+                        <button type="button" className={`mcv-wp ${pSel?.send_id === p.send_id ? "is-on" : ""}`} onClick={() => setPSel(pSel?.send_id === p.send_id ? null : p)}>
                           <i>{(p.name || p.email || "?").slice(0, 1).toUpperCase()}</i>
                           <span><b>{p.name || p.email}</b><em>{[p.job, p.company].filter(Boolean).join(" · ") || p.email}</em></span>
                           <small>{dayOf(p.sent_at)}</small>
@@ -1187,6 +1192,19 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                             {p.booked_at && <u className="is-demo">{I.cal}<span>Demo</span></u>}
                           </span>
                         </button>
+                        {pSel?.send_id === p.send_id && (
+                          <div className="mcv-wpd">
+                            <ol className="mcv-ptl is-row">
+                              <li><b>{`Sent ${dayOf(p.sent_at)}`}</b><em>{p.email}</em></li>
+                              {p.opened_at && <li><b>Opened</b><em>{dayOf(p.opened_at)}</em></li>}
+                              {p.clicked_at && <li><b>Clicked the button</b><em>{dayOf(p.clicked_at)}</em></li>}
+                              {p.replied_at && <li className="is-rep"><b>Replied</b><em>{dayOf(p.replied_at)}</em></li>}
+                              {p.booked_at && <li className="is-demo"><b>Booked a demo</b><em>{p.booked_for ? `Meeting on ${fmtSend(Date.parse(p.booked_for))}` : dayOf(p.booked_at)}</em></li>}
+                            </ol>
+                            {p.reply ? <blockquote className="mcv-reply"><small>Their reply</small>{p.reply}</blockquote> : p.replied_at ? <p className="mcv-sx">The reply is in your inbox.</p> : !p.opened_at ? <p className="mcv-sx">Not opened yet.</p> : null}
+                          </div>
+                        )}
+                        </Fragment>
                       ))}
                     </div>
                   );
@@ -1194,49 +1212,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               </div>
             </section>
           </main>
-          <aside className="mcv-sum" style={stag(2)}>
-            {pSel ? (
-              <section className="mcv-sc is-person">
-                <div className="mcv-pph">
-                  <i>{(pSel.name || pSel.email).slice(0, 1).toUpperCase()}</i>
-                  <span><b>{pSel.name || pSel.email}</b><em>{[pSel.job, pSel.company].filter(Boolean).join(" · ")}</em><small>{pSel.email}</small></span>
-                  <button type="button" className="mcv-x" onClick={() => setPSel(null)} aria-label="Close">{I.x}</button>
-                </div>
-                <ol className="mcv-ptl">
-                  <li><b>{`E-mail ${pSel.step} · Iteration ${itOf(pSel.step, pSel.variant)}`}</b><em>{`Sent ${dayOf(pSel.sent_at)}`}</em></li>
-                  {pSel.opened_at && <li><b>Opened</b><em>{dayOf(pSel.opened_at)}</em></li>}
-                  {pSel.clicked_at && <li><b>Clicked the button</b><em>{dayOf(pSel.clicked_at)}</em></li>}
-                  {pSel.replied_at && <li className="is-rep"><b>Replied</b><em>{dayOf(pSel.replied_at)}</em></li>}
-                  {pSel.booked_at && <li className="is-demo"><b>Booked a demo</b><em>{pSel.booked_for ? `Meeting on ${fmtSend(Date.parse(pSel.booked_for))}` : dayOf(pSel.booked_at)}</em></li>}
-                </ol>
-                {pSel.reply ? <blockquote className="mcv-reply"><small>Their reply</small>{pSel.reply}</blockquote> : pSel.replied_at ? <p className="mcv-sx">The reply is in your inbox.</p> : null}
-              </section>
-            ) : (
-              <section className="mcv-sc">
-                <span className="mcv-sk"><i>{I.chart}</i>All the e-mails</span>
-                <div className="mcv-sn"><b><CountUp value={ppl.length} /></b><em>sent</em></div>
-                <div className="mcv-bars is-wide">
-                  {([["Replied", ppl.filter((p) => p.replied_at).length], ["Demos", ppl.filter((p) => p.booked_at).length]] as const).map(([l, n]) => (
-                    <div key={l}><b>{l}</b><span><s style={{ width: `${Math.max(2, Math.round((100 * n) / Math.max(1, ppl.length)))}%` }} /></span><em>{fmtN(n)}</em></div>
-                  ))}
-                </div>
-                <div className="mcv-pe">
-                  {seq.steps.map((s, i) => {
-                    const rows = ppl.filter((p) => p.step === i + 1);
-                    if (!rows.length) return null;
-                    const r = rows.filter((p) => p.replied_at).length, dm = rows.filter((p) => p.booked_at).length;
-                    return (
-                      <button key={s.id} type="button" onClick={() => { const v = [...s.variants].reverse().find((y) => rows.some((p) => p.variant === y.id)); if (v) setOpenG(`${i + 1}|${v.id}`); }}>
-                        <i>{i + 1}</i><span><b>{`E-mail ${i + 1}`}</b><em>{`${s.variants.length} ${s.variants.length === 1 ? "iteration" : "iterations"}`}</em></span>
-                        <small><span>{fmtN(rows.length)}</span><span className="is-rep">{pctOf(r, rows.length)}</span><span className="is-demo">{dm}</span></small>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="mcv-sx">Pick someone to see their reply or their demo.</p>
-              </section>
-            )}
-          </aside>
         </>
       )}
 
