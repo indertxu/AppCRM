@@ -1157,7 +1157,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               <div className="mcv-whh">
                 <label className="mcv-lq">{I.search}<input value={pq2} onChange={(e) => setPq2(e.target.value)} placeholder="Search" aria-label="Search people" /></label>
                 <span className="mcv-fsel"><Select value={String(fE)} aria-label="E-mail" onChange={(v) => { setFE(Number(v)); setFI(""); }}
-                  options={[{ value: "0", label: "All the e-mails" }, ...seq.steps.map((s, i) => ({ value: String(i + 1), label: `E-mail ${i + 1}`, hint: `${fmtN(ppl.filter((p) => p.step === i + 1).length)} sent` })).filter((o) => o.hint !== "0 sent")]} /></span>
+                  options={[{ value: "0", label: "All the e-mails" }, ...seq.steps.map((_s, i) => ({ value: String(i + 1), label: `E-mail ${i + 1}`, hint: `${fmtN(ppl.filter((p) => p.step === i + 1).length)} sent` })).filter((o) => o.hint !== "0 sent")]} /></span>
                 <span className="mcv-fsel"><Select value={fI} aria-label="Iteration" onChange={(v) => setFI(v)} disabled={!fE}
                   options={[{ value: "", label: fE ? "All its iterations" : "Pick an e-mail first" }, ...(fE ? (seq.steps[fE - 1]?.variants ?? []).map((v, j) => ({ value: v.id, label: `Iteration ${j + 1}${v.retired ? "" : " · now"}`, hint: `${fmtN(ppl.filter((p) => p.step === fE && p.variant === v.id).length)} sent` })) : [])]} /></span>
                 <span className="mcv-mode mcv-pf" role="group" aria-label="Show">
