@@ -35,19 +35,20 @@
 /* the sheet: scrolls, the rest stays */
 .lb-sheet { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 4px 28px; margin: 0 -4px; scrollbar-width: thin; animation: lb-in 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
 .lb-head, .lb-row { display: grid; grid-template-columns: minmax(220px, 1.6fr) minmax(170px, 1.1fr) minmax(130px, 0.9fr) 110px 170px; align-items: center; column-gap: 16px; }
-.lb-head { position: sticky; top: 0; z-index: 2; padding: 10px 20px 8px; background: #f1f3f2; font-size: 12.5px; font-weight: 600; color: var(--lb-mute); }
+.lb-head { position: sticky; top: 0; z-index: 2; padding: 10px 16px 8px 20px; background: #f1f3f2; font-size: 12.5px; font-weight: 600; color: var(--lb-mute); }
 .lb-head .is-r { text-align: right; }
 .lb-list { display: flex; flex-direction: column; gap: 8px; }
 .lb-row { min-height: 66px; padding: 10px 16px 10px 20px; border-radius: 20px; background: #fff; box-shadow: var(--lb-row); transition: box-shadow 0.2s, transform 0.2s; animation: lb-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: calc(var(--i, 0) * 25ms); }
 .lb-row:hover { transform: translateY(-1px); box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 22px 40px -22px rgba(16, 26, 21, 0.32), 0 0 0 2px var(--lb-lime); }
-.lb-row.is-late { box-shadow: var(--lb-row), inset 3px 0 0 #e2553f; }
+/* late: said by the soft red chip in "When", not by a coloured edge */
+.lb-row.is-late { box-shadow: var(--lb-row); }
 .lb-row.is-paid, .lb-row.is-skipped { opacity: 0.72; }
 .lb-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .lb-av { flex: none; width: 38px !important; height: 38px !important; border-radius: 50% !important; }
 .lb-who > span, .lb-per, .lb-when { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .lb-who b, .lb-per b, .lb-when b { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lb-who small, .lb-per small, .lb-when small { font-size: 12px; color: var(--lb-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-when b.is-late { color: #c2410c; }
+.lb-when b.is-late { align-self: center; max-width: 100%; box-sizing: border-box; margin: -2px 0 1px; padding: 2px 9px; border-radius: 999px; background: #fdebe5; color: #c2410c; font-size: 12.5px; font-weight: 700; }
 .lb-row.is-sent .lb-when small { color: #2a5fc0; font-weight: 600; }
 .lb-row.is-paid .lb-when small { color: #0a6a4a; font-weight: 600; }
 .lb-amt { text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -62,7 +63,9 @@
 .lb-ibtn:hover { background: #111815; color: var(--lb-lime); }
 .lb-row.is-ren { grid-template-columns: minmax(220px, 1.6fr) minmax(130px, 0.9fr) minmax(150px, 1fr) 110px minmax(160px, 1fr); }
 .lb-head.is-ren { grid-template-columns: minmax(220px, 1.6fr) minmax(130px, 0.9fr) minmax(150px, 1fr) 110px minmax(160px, 1fr); }
-.lb-row.is-soon { box-shadow: var(--lb-row), inset 3px 0 0 #e3a148; }
+/* renewing soon: an amber chip on "in N days", no coloured edge */
+.lb-row.is-soon { box-shadow: var(--lb-row); }
+.lb-row.is-soon > .lb-per:nth-child(2) small { align-self: center; margin-top: 2px; padding: 1px 8px; border-radius: 999px; background: #fdf1dc; color: #a8610f; font-weight: 650; }
 .lb-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 60px 20px; border-radius: 26px; background: #fff; box-shadow: var(--lb-row); text-align: center; color: #0a6a4a; }
 .lb-empty b { font-size: 15px; color: var(--lb-ink); }
 .lb-empty span { font-size: 13px; color: var(--lb-mute); }
@@ -122,3 +125,8 @@
 .lb-av { position: relative; }
 .lb-av .co-logo-ini { display: grid; place-items: center; width: 100%; height: 100%; }
 .lb-av img { position: absolute; inset: 0; }
+
+/* Period and When (Renews, How, Next invoice on Renewals) sit in the middle of their columns, under their titles */
+.lb-head > span:nth-child(2), .lb-head > span:nth-child(3), .lb-head.is-ren > span:nth-child(5) { text-align: center; }
+.lb-row > :is(.lb-per, .lb-when):nth-child(2), .lb-row > :is(.lb-per, .lb-when):nth-child(3), .lb-row.is-ren > .lb-per:nth-child(5) { align-items: center; text-align: center; }
+.lb-row > :is(.lb-per, .lb-when) > :is(b, small) { max-width: 100%; }

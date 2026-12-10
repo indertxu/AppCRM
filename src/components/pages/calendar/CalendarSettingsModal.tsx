@@ -29,7 +29,7 @@ export interface WorkTypeDef {
 
 const uid = () => crypto.randomUUID();
 
-const SWATCHES = ["#12b57f", "#0a6f4d", "#3aa6a0", "#5b8def", "#b06fd0", "#e08b3e", "#d64545", "#6b7f8f"];
+const SWATCHES = ["#17b26a", "#0e9384", "#0ba5ec", "#2e90fa", "#7a5af8", "#dd2590", "#f79009", "#ef6820"];
 
 export interface CapConsultant { userId: string; name: string; }
 export interface CapValue {

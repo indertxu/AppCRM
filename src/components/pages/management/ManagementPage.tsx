@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, MouseEvent as ReactMouseEvent, DragEvent as ReactDragEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, MouseEvent as ReactMouseEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { PageCover, PageLoader } from "../../framework/AppLayout";
@@ -13,7 +13,6 @@ import {
 import CalendarSettingsModal, { type WorkTypeDef, type Targets, type CapValue } from "../calendar/CalendarSettingsModal";
 import UserTargetModal, { type UserTarget } from "./UserTargetModal";
 import DatePicker from "../../framework/DatePicker";
-import Select from "../../framework/Select";
 import BacklogPanel from "./BacklogPanel";
 import SavedDaysModal from "./SavedDaysModal";
 import BonusPanel from "./BonusPanel";
@@ -26,11 +25,13 @@ import HandoffAlertsSettings from "./HandoffAlertsSettings";
 import { useMgmtAccess, type Level } from "./mgmtAccess";
 import { useInactiveIds } from "../../framework/peopleStatus";
 import { ClientLogo } from "../clients/ClientWorkspace";
+import { Menu, FolderArt, FileArt, Ic, type MenuItem } from "../clients/ClientExplorer";
 import "./ManagementPage.css";
 import "./MgmtModern.css";
-import { useNavSection, useDepartments, usePageAccess } from "../../framework/pageAccess";
+import "./MgmtRelief.css";
+import MgPeriodPicker, { useSegSlider } from "./MgPeriodPicker";
+import { useNavSection, useDepartments, usePageAccess, type Department } from "../../framework/pageAccess";
 import { useHomeLink } from "../../framework/homeLink";
-import { NumInput } from "../../framework/NumInput";
 
 import { PicOr } from "../../framework/avatars";
 const MONTHS_FULL = [
@@ -278,121 +279,103 @@ function TmIcon({ d, w = 2 }: { d: string; w?: number }) {
   );
 }
 
-const TM_ARC = "M16 70 A54 54 0 0 1 124 70";
-
-/** Team headline strip: a small arc with the % of goal, the figure beside it; a click swaps to the planned vs realized bar. */
-function TeamKpi({
-  index, label, unit, icon, done, planned, goal, projPct, fmt, breakdown, onToggle,
-}: {
-  index: number; label: string; unit: string; icon: string;
-  done: number; planned: number; goal: number; projPct: number;
-  fmt: (n: number) => string; breakdown: boolean; onToggle: () => void;
+/* ---------- Team headline v3: one raised strip cut into four; each part is a button ---------- */
+type TsPerson = { name: string; tone: TmTone; rate: number };
+const tsFirst = (n: string) => n.split(" ")[0] || n;
+/**
+ * Days delivered · Value · On target · Avg day rate in one strip, two lines each.
+ * A click on a part swaps its figure for its detail: the delivered / planned split
+ * against the goal, who is below / met / high, each consultant's day rate.
+ */
+function TeamStrip({ days, money, fmtD, fmtM, people, tones, targeted, rate, daysPer, each }: {
+  days: { done: number; planned: number; goal: number; proj: number };
+  money: { done: number; planned: number; goal: number; proj: number };
+  fmtD: (n: number) => string; fmtM: (n: number) => string;
+  people: TsPerson[]; tones: Record<TmTone, number>; targeted: number;
+  rate: number; daysPer: number; each: number;
 }) {
-  const gid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const armed = useTmArmed(380 + index * 120);
-  const pctRaw = goal > 0 ? (done / goal) * 100 : 0;
-  const over = pctRaw > 100;
-  const fill = Math.min(1, pctRaw / 100);
-  const overFill = over ? Math.min(1, (pctRaw - 100) / 100) : 0;
-  const projFill = goal > 0 ? Math.min(1, (done + planned) / goal) : 0;
-  const on = (f: number) => (armed ? f : 0);
-  // Gap longer than the path so an empty arc never paints a round cap at either end.
-  const dash = (f: number) => `${(on(f) * 100).toFixed(2)} 101`;
-  const zero = (f: number) => (on(f) <= 0.0005 ? " is-zero" : "");
-  const sp = unit === "€" ? " " : "";
-  const u = `${sp}${unit}`;
-
-  const barScale = Math.max(done + planned, goal, 1);
-  const doneW = Math.min(100, (done / barScale) * 100);
-  const planW = Math.min(100 - doneW, (planned / barScale) * 100);
-  const goalAt = goal > 0 ? Math.min(97, Math.max(3, (goal / barScale) * 100)) : 0;
-
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const armed = useTmArmed(300);
+  const flip = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  const metric = (key: string, tone: "pine" | "lime", label: string, unit: string, m: typeof days, fmt: (n: number) => string) => {
+    const sp = unit === "\u20ac" ? " " : "";
+    const pct = m.goal > 0 ? (m.done / m.goal) * 100 : 0;
+    const scale = Math.max(m.done + m.planned, m.goal, 0.0001);
+    const doneW = Math.min(100, (m.done / scale) * 100);
+    const planW = Math.min(100 - doneW, (m.planned / scale) * 100);
+    const goalAt = m.goal > 0 ? Math.min(99, (m.goal / scale) * 100) : -1;
+    const isOpen = !!open[key];
+    return (
+      <button type="button" className={`mts-cell is-${tone} ${isOpen ? "is-open" : ""}`} onClick={() => flip(key)} aria-pressed={isOpen}
+        title={isOpen ? "Show the figure" : "Show delivered and planned against the goal"}>
+        <span className="mts-top"><span className="mts-label">{label}</span>
+          <span className={`mts-pill ${pct >= 100 ? "is-over" : ""}`}>{m.goal > 0 ? `${Math.round(pct)}% of goal` : "No goal set"}</span></span>
+        {!isOpen ? (
+          <span className="mts-main">
+            <b className="mts-fig"><TmCount value={m.done} format={fmt} /><em>{sp}{unit}</em></b>
+            {m.goal > 0 && <span className="mts-of">of {fmt(m.goal)}{sp}{unit}</span>}
+            <span className="mts-groove"><i className="mts-done" style={{ width: `${armed ? Math.min(100, pct) : 0}%` }} /></span>
+          </span>
+        ) : (
+          <span className="mts-detail">
+            <span className="mts-groove is-wide">
+              <i className="mts-done" style={{ width: `${doneW}%` }} />
+              <i className="mts-plan" style={{ left: `${doneW}%`, width: `${planW}%` }} />
+              {goalAt >= 0 && <i className="mts-goal" style={{ left: `${goalAt}%` }} />}
+            </span>
+            <span className="mts-legend">
+              <span><b>{fmt(m.done)}{sp}{unit}</b><span className="mts-w"> delivered</span></span>
+              <span className="is-plan"><b>+{fmt(m.planned)}{sp}{unit}</b> planned</span>
+              {m.goal > 0 && <span className="is-end"><b>{Math.round(m.proj)}%</b> with planned</span>}
+            </span>
+          </span>
+        )}
+      </button>
+    );
+  };
+  const below = people.filter((p) => p.tone === "red"), met = people.filter((p) => p.tone === "green"), high = people.filter((p) => p.tone === "purple");
+  const names = (xs: TsPerson[]) => (xs.length ? xs.map((p) => tsFirst(p.name)).join(", ") : "nobody");
+  const rates = people.filter((p) => p.rate > 0).sort((a, b) => b.rate - a.rate);
+  const okCount = tones.green + tones.purple;
   return (
-    <button
-      type="button"
-      className={`tm-kpi ${over ? "is-over" : ""} ${breakdown ? "is-breakdown" : ""}`}
-      data-spot="tilt"
-      style={tmVars({ "--i": index })}
-      onClick={onToggle}
-      aria-pressed={breakdown}
-      title={breakdown ? "Show the total" : "Show planned and realized"}
-    >
-      <span className="tm-kpi-swap"><TmIcon d={TM_ICON.swap} w={2.2} /><span>{breakdown ? "Show total" : "Show planned"}</span></span>
+    <div className="mts">
+      {metric("days", "pine", "Days delivered", "d", days, fmtD)}
+      {metric("money", "lime", "Value", "\u20ac", money, fmtM)}
 
-      <span className="tm-gauge">
-        <span className="tm-arc" aria-hidden={breakdown}>
-          <span className="tm-dial">
-            <svg viewBox="0 0 140 80" aria-hidden="true">
-              <defs>
-                <linearGradient id={`f${gid}`} x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#1fb98a" />
-                  <stop offset="100%" stopColor="#c9f2dd" />
-                </linearGradient>
-                <linearGradient id={`o${gid}`} x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#e0a43c" />
-                  <stop offset="100%" stopColor="#fbe2b0" />
-                </linearGradient>
-              </defs>
-              <path className="tm-arc-bg" d={TM_ARC} pathLength={100} />
-              <path className={`tm-arc-proj${zero(projFill)}`} d={TM_ARC} pathLength={100} style={{ strokeDasharray: dash(projFill) }} />
-              <path className={`tm-arc-fill${zero(fill)}`} d={TM_ARC} pathLength={100} stroke={`url(#f${gid})`} style={{ strokeDasharray: dash(fill) }} />
-              {over && <path className="tm-arc-over" d={TM_ARC} pathLength={100} stroke={`url(#o${gid})`} style={{ strokeDasharray: dash(overFill) }} />}
-              {goal > 0 && (
-                <g className="tm-arc-tip" style={{ transform: `rotate(${on(over ? overFill : fill) * 180}deg)` }}>
-                  <circle cx="16" cy="70" r="5" />
-                </g>
-              )}
-            </svg>
-            <span className="tm-dial-pct"><TmCount value={pctRaw} format={(n) => Math.round(n).toLocaleString()} /><em>%</em></span>
+      <button type="button" className={`mts-cell is-white ${open.target ? "is-open" : ""}`} onClick={() => flip("target")} aria-pressed={!!open.target} title={open.target ? "Show the count" : "Show who is where"}>
+        <span className="mts-top"><span className="mts-label">On target</span>
+          {targeted > 0 && <span className={`mts-pill ${tones.red ? "is-red" : "is-green"}`}>{tones.red ? `${tones.red} below` : "All on target"}</span>}</span>
+        {!open.target ? (
+          <span className="mts-main">
+            <b className="mts-fig"><TmCount value={okCount} format={(n) => Math.round(n).toLocaleString()} /><em> / {targeted || people.length}</em></b>
+            <span className="mts-beads">
+              {people.slice(0, 6).map((p, i) => <i key={i} className={`tone-${p.tone}`} title={`${p.name} · ${TM_STATUS[p.tone]}`}>{tmInitials(p.name)}</i>)}
+              {people.length > 6 && <i className="is-more">+{people.length - 6}</i>}
+            </span>
           </span>
-          <span className="tm-kpi-main">
-            <span className="tm-kpi-label"><span className="tm-kpi-ico"><TmIcon d={icon} /></span>{label}</span>
-            <b className="tm-kpi-val"><TmCount value={done} format={fmt} /><em>{unit}</em></b>
-            <small className="tm-kpi-goal">
-              {goal > 0 ? `of ${fmt(goal)}${u} goal` : "No goal set"}
-              {over && <span className="tm-over"><i />Over goal</span>}
-            </small>
+        ) : (
+          <span className="mts-who">
+            <span><b className="tone-red">Below</b> {names(below)}</span>
+            <span><b className="tone-green">Met</b> {names(met)} <b className="tone-purple">High</b> {names(high)}</span>
           </span>
-        </span>
+        )}
+      </button>
 
-        <span className="tm-bar" aria-hidden={!breakdown}>
-          <span className="tm-kpi-label"><span className="tm-kpi-ico"><TmIcon d={icon} /></span>{label}, planned and realized</span>
-          <span className="tm-bar-track">
-            <span className="tm-bar-done" style={{ width: `${breakdown ? doneW : 0}%` }} />
-            <span className="tm-bar-plan" style={{ left: `${doneW}%`, width: `${breakdown ? planW : 0}%` }} />
-            {goal > 0 && (
-              <span className={`tm-bar-goal ${goalAt > 72 ? "is-end" : ""}`} style={{ left: `${goalAt}%` }}>
-                <span>Goal {fmt(goal)}{u}</span>
-              </span>
-            )}
+      <button type="button" className={`mts-cell is-white ${open.rate ? "is-open" : ""}`} onClick={() => flip("rate")} aria-pressed={!!open.rate} title={open.rate ? "Show the team's rate" : "Show each consultant's rate"}>
+        <span className="mts-top"><span className="mts-label">Avg day rate</span><span className="mts-note">{(+daysPer.toFixed(1)).toLocaleString()}d per consultant</span></span>
+        {!open.rate ? (
+          <span className="mts-main">
+            <b className="mts-fig"><TmCount value={rate} format={(n) => Math.round(n).toLocaleString()} /><em> {"\u20ac"}/day</em></b>
+            <span className="mts-each"><b>{Math.round(each).toLocaleString()} {"\u20ac"}</b> each</span>
           </span>
-          <span className="tm-bar-legend">
-            <span><i className="is-done" />{fmt(done)}{u} realized</span>
-            <span><i className="is-plan" />+{fmt(planned)}{u} planned</span>
-            <b>{fmt(done + planned)}{u} in total</b>
+        ) : (
+          <span className="mts-rates">
+            {rates.length ? rates.slice(0, 2).map((p, i) => (
+              <span key={i}><span>{p.name}</span><b className={p.rate >= rate ? "is-up" : ""}>{Math.round(p.rate).toLocaleString()} {"\u20ac"}/day</b></span>
+            )) : <span><span>No days delivered yet</span></span>}
           </span>
-        </span>
-      </span>
-
-      <span className="tm-kpi-facts">
-        <span><i className="is-done" />Realized<b>{fmt(done)}{u}</b></span>
-        <span><i className="is-plan" />Planned<b>+{fmt(planned)}{u}</b></span>
-        <span><i className="is-proj" />With planned<b>{goal > 0 ? `${Math.round(projPct)}%` : "–"}</b></span>
-      </span>
-    </button>
-  );
-}
-
-/** A compact headline card on the Team band: label, one figure and a footer of facts. */
-function TeamStat({ index, icon, label, value, unit, fmt, children }: {
-  index: number; icon: string; label: string; value: number; unit?: string;
-  fmt: (n: number) => string; children?: ReactNode;
-}) {
-  return (
-    <div className="tm-kpi tm-stat" data-spot="tilt" style={tmVars({ "--i": index })}>
-      <span className="tm-kpi-label"><span className="tm-kpi-ico"><TmIcon d={icon} /></span>{label}</span>
-      <b className="tm-kpi-val"><TmCount value={value} format={fmt} />{unit && <em>{unit}</em>}</b>
-      {children}
+        )}
+      </button>
     </div>
   );
 }
@@ -404,67 +387,6 @@ const TM_STATUS: Record<TmTone, string> = {
   none: "No targets", red: "Below minimum", green: "Minimum met", purple: "High tier",
 };
 
-/** A metric filter chip in the Team header: opens a menu with a real/planned/both
- *  basis selector and a min–max range. */
-function MetricChip({
-  label, unit, active, isOpen, onToggle, basis, setBasis, min, setMin, max, setMax, onClear,
-  sortDir, onSort,
-}: {
-  label: string; unit: string; active: boolean; isOpen: boolean; onToggle: () => void;
-  basis: "done" | "planned" | "both"; setBasis: (b: "done" | "planned" | "both") => void;
-  min: string; setMin: (v: string) => void; max: string; setMax: (v: string) => void; onClear: () => void;
-  sortDir: "desc" | "asc" | null; onSort: (dir: "desc" | "asc" | null) => void;
-}) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!isOpen) return;
-    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onToggle(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onToggle(); };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
-  }, [isOpen, onToggle]);
-  const basisLabel = basis === "done" ? "real" : basis === "planned" ? "planned" : "real + planned";
-  const rangeSummary = active ? `${min || "0"}–${max || "∞"}${unit ? unit : ""} ` : "";
-  const sortArrow = sortDir === "desc" ? "↓" : sortDir === "asc" ? "↑" : "";
-  const summary = `${rangeSummary}${basisLabel}`;
-  const chipActive = active || !!sortDir;
-  return (
-    <span className={`tm-chip ${isOpen ? "is-open" : ""} ${chipActive ? "is-active" : ""}`} ref={ref}>
-      <button type="button" className="tm-chip-btn" onClick={onToggle} aria-expanded={isOpen}>
-        <b>{label}</b>
-        {sortArrow && <span className="tm-chip-arrow">{sortArrow}</span>}
-        <span className="tm-chip-sum">{summary}</span>
-        {chipActive && <i className="tm-chip-dot" aria-hidden="true" />}
-        <svg className="tm-chip-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-      </button>
-      {isOpen && (
-        <div className="tm-chip-menu">
-          <label className="tm-chip-lbl">Sort</label>
-          <div className="tm-chip-sort">
-            <button className={sortDir === "desc" ? "is-on" : ""} onClick={() => onSort(sortDir === "desc" ? null : "desc")}>Highest first ↓</button>
-            <button className={sortDir === "asc" ? "is-on" : ""} onClick={() => onSort(sortDir === "asc" ? null : "asc")}>Lowest first ↑</button>
-          </div>
-          <label className="tm-chip-lbl">Based on</label>
-          <div className="tm-chip-seg">
-            {(["done", "planned", "both"] as const).map((b) => (
-              <button key={b} className={basis === b ? "is-on" : ""} onClick={() => setBasis(b)}>
-                {b === "done" ? "Real" : b === "planned" ? "Planned" : "Both"}
-              </button>
-            ))}
-          </div>
-          <label className="tm-chip-lbl">Range ({unit || "€"})</label>
-          <div className="tm-chip-range">
-            <NumInput type="number" min="0" value={min} onChange={(e) => setMin(e.target.value)} placeholder="Min" />
-            <span>–</span>
-            <NumInput type="number" min="0" value={max} onChange={(e) => setMax(e.target.value)} placeholder="Max" />
-          </div>
-          {chipActive && <button className="tm-chip-clear" onClick={onClear}>Clear</button>}
-        </div>
-      )}
-    </span>
-  );
-}
 
 /** One target bar on a consultant card: fill, min and high ticks, and the share of the minimum. */
 function TeamMetric({
@@ -712,20 +634,16 @@ export default function ManagementPage({ only }: { only?: "billing" } = {}) {
   const [searchHi, setSearchHi] = useState(0); // highlighted suggestion index
   // Team metric filters (chips next to the search): range + real/planned/both.
   type MetricBasis = "done" | "planned" | "both";
-  const [fDaysBasis, setFDaysBasis] = useState<MetricBasis>("done");
-  const [fDaysMin, setFDaysMin] = useState("");
-  const [fDaysMax, setFDaysMax] = useState("");
-  const [fAmtBasis, setFAmtBasis] = useState<MetricBasis>("done");
-  const [fAmtMin, setFAmtMin] = useState("");
-  const [fAmtMax, setFAmtMax] = useState("");
-  const [teamChip, setTeamChip] = useState<"days" | "amount" | null>(null);
+  // The Days / Amount filter chips were taken out of the Team header: the list
+  // counts realized figures, unfiltered, in its own order.
+  const fDaysBasis = "done" as MetricBasis, fDaysMin = "" as string, fDaysMax = "" as string;
+  const fAmtBasis = "done" as MetricBasis, fAmtMin = "" as string, fAmtMax = "" as string;
   // Sort the list by a metric, high→low or low→high. null = default order.
   type TeamSort = { key: "days" | "amount"; dir: "desc" | "asc" } | null;
-  const [teamSort, setTeamSort] = useState<TeamSort>(null);
+  const teamSort = null as TeamSort;
   const [projOpen, setProjOpen] = useState<string | null>(null); // "userId|projectKey"
   // Which of the top KPI gauges (by key: "days" / "money") is showing the
   // planned+realized breakdown instead of its single headline figure.
-  const [kpiBreakdown, setKpiBreakdown] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<"team" | "backlog" | "billing" | "bonus" | "incoming" | "department">(isBilling ? "billing" : "team");
   /** Billing page: invoices, or the workflows that send them (workflows · blueprints · issuing companies). */
   const [billView, setBillView] = useState<BillView>("invoices");
@@ -751,6 +669,12 @@ export default function ManagementPage({ only }: { only?: "billing" } = {}) {
   /* ---- access control (Security settings, stored in mgmt_access) ---- */
   const access = useMgmtAccess();
   const myDeptKey = usePageAccess().department;
+  // Department tab: which department's directory is open (picked in the header)
+  const deptList = useDepartments();
+  const deptSpaces = useMemo(() => { const d = deptList ?? []; return access.isAdmin ? d : d.filter((x) => x.key === myDeptKey); }, [deptList, access.isAdmin, myDeptKey]);
+  const [deptSpace, setDeptSpace] = useState<string | null>(() => { try { return localStorage.getItem("dd-space"); } catch { return null; } });
+  const deptNow = deptSpaces.find((d) => d.key === deptSpace) ?? deptSpaces.find((d) => d.key === myDeptKey) ?? deptSpaces[0] ?? null;
+  const pickDept = (k: string) => { setDeptSpace(k); try { localStorage.setItem("dd-space", k); } catch { /* storage blocked */ } };
   const lv = (a: Parameters<typeof access.level>[0]): Level => access.level(a);
   const lvTeam = lv("team"), lvBacklog = lv("backlog"), lvBilling = lv("billing"), lvBonus = lv("bonus");
   const TAB_DEFS = [
@@ -1426,8 +1350,6 @@ if (noCount(e.line)) return;
     }
     return out;
   }, [rows, searchQuery, fDaysBasis, fDaysMin, fDaysMax, fAmtBasis, fAmtMin, fAmtMax, teamSort]);
-  const daysFilterActive = !!(fDaysMin || fDaysMax);
-  const amtFilterActive = !!(fAmtMin || fAmtMax);
   const searchSuggestions = useMemo(() => {
     const q = searchNorm(searchQuery.trim());
     if (!q) return [];
@@ -1525,11 +1447,14 @@ const totalDaysPlanned = rows.reduce((s, r) => s + r.daysPlanned, 0);
   const teamDayGoal = rows.reduce((s, r) => s + goalsFor(r.userId).days, 0);
 const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
   /** How many consultants sit below their minimum, meet it or reach the high tier. */
-  const teamTones = rows.reduce((acc, r) => {
+  /** Where a consultant stands overall: below if any target is missed, high if all are high. */
+  const rowTone = (r: Row): TmTone => {
     const g = goalsFor(r.userId);
     const set = [tmTone(g.days, g.daysHigh, r.daysDone), tmTone(g.money, g.moneyHigh, r.amountDone)].filter((t) => t !== "none");
-    const o: TmTone = set.length === 0 ? "none" : set.includes("red") ? "red" : set.every((t) => t === "purple") ? "purple" : "green";
-    acc[o] += 1;
+    return set.length === 0 ? "none" : set.includes("red") ? "red" : set.every((t) => t === "purple") ? "purple" : "green";
+  };
+  const teamTones = rows.reduce((acc, r) => {
+    acc[rowTone(r)] += 1;
     return acc;
   }, { none: 0, red: 0, green: 0, purple: 0 } as Record<TmTone, number>);
   const teamTargeted = teamTones.red + teamTones.green + teamTones.purple;
@@ -1554,6 +1479,12 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
     }
     setScope("custom");
   };
+
+  // the two segmented controls in the header: their sliders sit on the active button, measured
+  const tabsegRef = useRef<HTMLDivElement>(null);
+  const segRef = useRef<HTMLDivElement>(null);
+  useSegSlider(tabsegRef, `${tab}|${visibleTabs.map((t) => t.key).join(",")}`);
+  useSegSlider(segRef, `${scope}|${tab}`);
 
   const step = (d: 1 | -1) =>
     setAnchor((a) =>
@@ -1824,7 +1755,7 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
         <div className="mg-bar-left">
           <button className="mg-home" onClick={() => navigate("/home")} aria-label="Back to home">‹</button>
           <h1 className="mg-title">{isBilling ? "Billing" : "Management"}</h1>
-          {!isBilling && <div className="mg-tabseg" data-tab={tab}>
+          {!isBilling && <div className="mg-tabseg" data-tab={tab} ref={tabsegRef}>
             <span className="mg-tabseg-slider" style={{ transform: `translateX(${Math.max(0, visibleTabs.findIndex((t) => t.key === tab)) * 84}px)` }} />
             {visibleTabs.map((t) => (
               <button key={t.key} className={tab === t.key ? "is-on" : ""}
@@ -1840,7 +1771,7 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
 
         <div className="mg-nav">
           {tab !== "billing" && tab !== "backlog" && tab !== "bonus" && tab !== "department" && (
-          <div className="mg-seg" data-scope={scope}>
+          <div className="mg-seg" data-scope={scope} ref={segRef}>
             <span className="mg-seg-slider" />
             {(
               <>
@@ -1853,6 +1784,8 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
             )}
           </div>
           )}
+
+          {tab === "department" && <DeptPick spaces={deptSpaces} value={deptNow?.key ?? null} onPick={pickDept} />}
 
           {tab === "backlog" && (
             <div className="mg-asof">
@@ -1886,7 +1819,7 @@ const teamMoneyGoal = rows.reduce((s, r) => s + goalsFor(r.userId).money, 0);
           ) : (
             <>
               {scope !== "all" && <button className="mg-btn" onClick={() => step(-1)} aria-label="Previous">‹</button>}
-              <span className="mg-period">{label}</span>
+              <MgPeriodPicker scope={scope} anchor={anchor} label={label} onPick={(d) => setAnchor(d)} />
               {scope !== "all" && <button className="mg-btn" onClick={() => step(1)} aria-label="Next">›</button>}
             </>
           ))}
@@ -1975,55 +1908,15 @@ minPerMonth: targets.minPerMonth,
         {/* Two headline cards on the dark band, same as before: realized
             against goal in an arc, planned vs realized on click. */}
         <section className="tm-hero">
-          <div className="tm-kpis">
-            {([
-              {
-                key: "days", label: "Days delivered", unit: "d", icon: TM_ICON.days,
-                done: totalDays, planned: totalDaysPlanned, goal: teamDayGoal, projPct: dayProjPct,
-                fmt: (n: number) => (+n.toFixed(n < 100 ? 2 : 0)).toLocaleString(),
-              },
-              {
-                key: "money", label: "Value", unit: "\u20ac", icon: TM_ICON.money,
-                done: totalDone, planned: totalPlanned, goal: teamMoneyGoal, projPct: moneyProjPct,
-                fmt: (n: number) => Math.round(n).toLocaleString(),
-              },
-            ]).map((c, ci) => (
-              <TeamKpi
-                key={c.key}
-                index={ci}
-                label={c.label}
-                unit={c.unit}
-                icon={c.icon}
-                done={c.done}
-                planned={c.planned}
-                goal={c.goal}
-                projPct={c.projPct}
-                fmt={c.fmt}
-                breakdown={!!kpiBreakdown[c.key]}
-                onToggle={() => setKpiBreakdown((prev) => ({ ...prev, [c.key]: !prev[c.key] }))}
-              />
-            ))}
-            <TeamStat index={2} icon={TM_ICON.team} label="On target" value={teamTones.green + teamTones.purple}
-              unit={`/ ${teamTargeted || rows.length}`} fmt={(n) => Math.round(n).toLocaleString()}>
-              <span className="tm-stat-bar" aria-hidden="true">
-                {(["red", "green", "purple"] as const).map((t) => (
-                  <i key={t} className={`tone-${t}`} style={{ flexGrow: teamTones[t] }} />
-                ))}
-              </span>
-              <span className="tm-stat-facts">
-                <span className="tone-red"><i />{teamTones.red} below</span>
-                <span className="tone-green"><i />{teamTones.green} met</span>
-                <span className="tone-purple"><i />{teamTones.purple} high</span>
-              </span>
-            </TeamStat>
-            <TeamStat index={3} icon={TM_ICON.rate} label="Avg day rate" value={totalDays > 0 ? totalDone / totalDays : 0}
-              unit="€/day" fmt={(n) => Math.round(n).toLocaleString()}>
-              <span className="tm-stat-facts is-plain">
-                <span><b>{rows.length ? (+(totalDays / rows.length).toFixed(1)).toLocaleString() : 0}d</b>per consultant</span>
-                <span><b>{rows.length ? Math.round(totalDone / rows.length).toLocaleString() : 0} €</b>each</span>
-              </span>
-            </TeamStat>
-          </div>
+          <TeamStrip
+            days={{ done: totalDays, planned: totalDaysPlanned, goal: teamDayGoal, proj: dayProjPct }}
+            money={{ done: totalDone, planned: totalPlanned, goal: teamMoneyGoal, proj: moneyProjPct }}
+            fmtD={(n: number) => (+n.toFixed(n < 100 ? 2 : 0)).toLocaleString()}
+            fmtM={(n: number) => Math.round(n).toLocaleString()}
+            people={rows.map((r) => ({ name: r.name, tone: rowTone(r), rate: r.daysDone > 0 ? r.amountDone / r.daysDone : 0 }))}
+            tones={teamTones} targeted={teamTargeted}
+            rate={totalDays > 0 ? totalDone / totalDays : 0}
+            daysPer={rows.length ? totalDays / rows.length : 0} each={rows.length ? totalDone / rows.length : 0} />
         </section>
 
         <section className="tm-sheet">
@@ -2079,26 +1972,6 @@ minPerMonth: targets.minPerMonth,
                 <svg className="tm-title-search" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
               </button>
             )}
-            <span className="tm-chips">
-              <MetricChip
-                label="Days" unit="d"
-                active={daysFilterActive} isOpen={teamChip === "days"} onToggle={() => setTeamChip(teamChip === "days" ? null : "days")}
-                basis={fDaysBasis} setBasis={setFDaysBasis}
-                min={fDaysMin} setMin={setFDaysMin} max={fDaysMax} setMax={setFDaysMax}
-                onClear={() => { setFDaysMin(""); setFDaysMax(""); if (teamSort?.key === "days") setTeamSort(null); }}
-                sortDir={teamSort?.key === "days" ? teamSort.dir : null}
-                onSort={(dir) => setTeamSort(dir ? { key: "days", dir } : null)}
-              />
-              <MetricChip
-                label="Amount" unit=""
-                active={amtFilterActive} isOpen={teamChip === "amount"} onToggle={() => setTeamChip(teamChip === "amount" ? null : "amount")}
-                basis={fAmtBasis} setBasis={setFAmtBasis}
-                min={fAmtMin} setMin={setFAmtMin} max={fAmtMax} setMax={setFAmtMax}
-                onClear={() => { setFAmtMin(""); setFAmtMax(""); if (teamSort?.key === "amount") setTeamSort(null); }}
-                sortDir={teamSort?.key === "amount" ? teamSort.dir : null}
-                onSort={(dir) => setTeamSort(dir ? { key: "amount", dir } : null)}
-              />
-            </span>
             <span className="tm-legend" aria-label="Status colours">
               <span className="tone-red"><i />Below minimum</span>
               <span className="tone-green"><i />Minimum met</span>
@@ -2400,7 +2273,7 @@ minPerMonth: targets.minPerMonth,
           legacy={{ general: genBonus, perPerson: capacity, lag: bonusLag }}
         />
       ) : tab === "department" ? (
-        <DeptDrive people={people} myId={access.userId} myDept={myDeptKey} isAdmin={access.isAdmin} />
+        <DeptDrive key={deptNow?.key ?? "none"} people={people} myId={access.userId} dept={deptNow} noSpace={deptList !== null && deptSpaces.length === 0} />
       ) : (
         <IncomingPanel />
       )}
@@ -2419,19 +2292,10 @@ interface DdItem {
   storage_path: string | null; mime: string | null; size_bytes: number | null; url: string | null; body: string | null; tags: string[];
   created_by: string | null; updated_by: string | null; created_at: string; updated_at: string;
 }
-interface DdPin { id: string; folder_id: string | null; item_id: string | null; sort: number }
-type DdRef = { t: "folder" | "item"; id: string };
 const DD_BUCKET = "dept-files";
 const DD_MISSING = /relation|does not exist|schema cache|Could not find the table/i;
-const DD_COLORS = ["#12b57f", "#3c8fd6", "#8b5cf6", "#e0a13c", "#e0798c", "#0ea5a4", "#64748b", "#d64545"];
 const ddNorm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const ddSize = (b: number | null) => (!b ? "" : b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
-const ddWhen = (iso: string) => {
-  const d = new Date(iso); const diff = (Date.now() - d.getTime()) / 864e5;
-  if (diff < 1 && d.getDate() === new Date().getDate()) return `Today ${d.toTimeString().slice(0, 5)}`;
-  if (diff < 2) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
-};
 /** What a file is, as a short label and a colour. */
 function ddKind(it: Pick<DdItem, "kind" | "name" | "mime">): { label: string; color: string } {
   if (it.kind === "link") return { label: "LINK", color: "#3c8fd6" };
@@ -2448,7 +2312,6 @@ function ddKind(it: Pick<DdItem, "kind" | "name" | "mime">): { label: string; co
   return { label: ext ? ext.slice(0, 4).toUpperCase() : "FILE", color: "#64748b" };
 }
 const isImg = (it: DdItem) => ddKind(it).label === "IMG";
-const isPdf = (it: DdItem) => ddKind(it).label === "PDF";
 
 const DdIco = {
   folder: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.1c.7 0 1.3.3 1.8.8L12.6 6H18.5A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z" /></svg>,
@@ -2472,168 +2335,594 @@ const DdIco = {
   clock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>,
 };
 
-/** Highlights the words of the search in a text. */
-function DdMark({ text, words }: { text: string; words: string[] }) {
-  if (!words.length || !text) return <>{text}</>;
-  const n = ddNorm(text);
-  const hits: [number, number][] = [];
-  words.forEach((w) => { let i = n.indexOf(w); while (w && i >= 0) { hits.push([i, i + w.length]); i = n.indexOf(w, i + w.length); } });
-  if (!hits.length) return <>{text}</>;
-  hits.sort((a, b) => a[0] - b[0]);
-  const merged: [number, number][] = [];
-  hits.forEach((h) => { const l = merged[merged.length - 1]; if (l && h[0] <= l[1]) l[1] = Math.max(l[1], h[1]); else merged.push([...h]); });
-  const out: ReactNode[] = []; let at = 0;
-  merged.forEach(([a, b], i) => { if (a > at) out.push(text.slice(at, a)); out.push(<mark key={i}>{text.slice(a, b)}</mark>); at = b; });
-  if (at < text.length) out.push(text.slice(at));
-  return <>{out}</>;
+/* The department's directory works like a client's (Clients › Folders): a tree on the left,
+   the open folder as cards or a list, real app logos, pick several (click · ⌘/Ctrl · Shift ·
+   drag a box), drag onto a folder, cut / copy / paste / duplicate, rename in place, right-click
+   menus everywhere, back / forward / up, search, drop files from the computer. Links, notes and
+   tables live next to the files. Same look as the client explorer (its xpl- styles). */
+type DxKey = string;                       // "d:<folder id>" or "f:<item id>"
+const dxD = (id: string) => `d:${id}`;
+const dxF = (id: string) => `f:${id}`;
+const dxIsD = (k: DxKey) => k.startsWith("d:");
+const dxId = (k: DxKey) => k.slice(2);
+type DxSort = "name" | "kind" | "size" | "date";
+type DxRow = { key: DxKey; kind: "folder"; f: DdFolder } | { key: DxKey; kind: "item"; f: DdItem };
+const DX_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const DX_MOD = DX_MAC ? "⌘" : "Ctrl+";
+const DX_ICO = {
+  link: "M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1",
+  note: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
+  table: "M3 4h18v16H3zM3 9.5h18M3 15h18M9 4v16",
+  plus: "M12 5v14M5 12h14",
+};
+const dxRead = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
+const dxWrite = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
+const dxSafe = (n: string) => n.replace(/[^\w.\-]+/g, "_");
+const dxDate = (iso?: string | null) => {
+  if (!iso) return "—";
+  const d = new Date(iso), now = new Date();
+  if (d.toDateString() === now.toDateString()) return `Today, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+};
+const DX_WORDS: Record<string, string> = { MSG: "E-mail", EML: "E-mail", PDF: "PDF document", DOC: "Word document", XLS: "Spreadsheet", CSV: "CSV table", PPT: "Presentation", IMG: "Image", VID: "Video", ZIP: "Archive", TXT: "Text", LINK: "Link", NOTE: "Note", TABLE: "Table" };
+const dxWord = (it: DdItem) => { const l = ddKind(it).label; return DX_WORDS[l] ?? `${l} file`; };
+/** A file shows its real app logo; links, notes and tables a labelled page. */
+function DxArt({ it, thumb, size }: { it: DdItem; thumb?: string; size: number }) {
+  if (it.kind === "file") return <FileArt f={{ name: it.name, mime: it.mime }} thumb={thumb} size={size} />;
+  const tone = it.kind === "link" ? "sky" : it.kind === "note" ? "orange" : "green";
+  const label = it.kind === "link" ? "LINK" : it.kind === "note" ? "NOTE" : "TABLE";
+  return (
+    <span className={`xpl-doc is-${tone} dx-doc`} style={{ width: size * 0.78, height: size } as CSSProperties}>
+      <svg viewBox="0 0 44 56" aria-hidden="true">
+        <path className="xpl-doc-page" d="M6 2h22l14 14v34a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z" />
+        <path className="xpl-doc-fold" d="M28 2v10a4 4 0 0 0 4 4h10z" />
+      </svg>
+      <i className="dx-doc-ico"><Ic d={DX_ICO[it.kind]} s={Math.max(10, Math.round(size * 0.3))} /></i>
+      <b>{label}</b>
+    </span>
+  );
 }
 
-function FolderGlyph({ c, size = 18 }: { c: string | null; size?: number }) {
-  return <i className="dd-fg" style={{ ["--c" as string]: c || "#12b57f", width: size, height: size } as CSSProperties}>{DdIco.folder}</i>;
-}
-function KindBadge({ it }: { it: DdItem }) {
-  const k = ddKind(it);
-  return <i className="dd-kb" style={{ ["--c" as string]: k.color } as CSSProperties}>{it.kind === "link" ? DdIco.link : it.kind === "note" ? DdIco.note : it.kind === "table" ? DdIco.table : k.label}</i>;
-}
-
-function DeptDrive({ people, myId, myDept, isAdmin }: { people: Record<string, string>; myId: string | null; myDept: string | null; isAdmin: boolean }) {
-  const deptList = useDepartments();
-  const depts = deptList ?? [];
-  const spaces = isAdmin ? depts : depts.filter((d) => d.key === myDept);
-  const noSpace = deptList !== null && spaces.length === 0;
-  const [space, setSpace] = useState<string | null>(null);
+/** Many departments: one raised pill (colour dot · name · chevron) that opens a list. */
+function DeptMenu({ spaces, value, onPick }: { spaces: Department[]; value: string | null; onPick: (k: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const cur = spaces.find((d) => d.key === value) ?? spaces[0];
   useEffect(() => {
-    if (space && spaces.some((d) => d.key === space)) return;
-    let saved: string | null = null;
-    try { saved = localStorage.getItem("dd-space"); } catch { /* storage blocked */ }
-    const pick = spaces.find((d) => d.key === saved) ?? spaces.find((d) => d.key === myDept) ?? spaces[0];
-    if (pick) setSpace(pick.key);
-  }, [spaces.map((d) => d.key).join(","), myDept]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dept = depts.find((d) => d.key === space) ?? null;
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+  }, [open]);
+  return (
+    <div className={`mg-dm ${open ? "is-open" : ""}`} ref={wrap}>
+      <button type="button" className="mg-dm-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} style={{ ["--dc" as string]: cur?.color ?? "#12b57f" } as CSSProperties}>
+        <i className="mg-dm-dot" />
+        <span>{cur?.name ?? "Department"}</span>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="mg-dm-pop" role="listbox" aria-label="Department">
+          <div className="mg-dm-list">
+            {spaces.map((d) => (
+              <button key={d.key} type="button" role="option" aria-selected={d.key === cur?.key} className={d.key === cur?.key ? "is-on" : ""}
+                onClick={() => { onPick(d.key); setOpen(false); }} style={{ ["--dc" as string]: d.color } as CSSProperties}>
+                <i className="mg-dm-dot" /><span>{d.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
+/** The department picker in Management's header (Department tab). */
+function DeptPick({ spaces, value, onPick }: { spaces: Department[]; value: string | null; onPick: (k: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useSegSlider(ref, `${value}|${spaces.map((d) => d.key).join(",")}`);
+  if (!spaces.length) return null;
+  if (spaces.length > 5) return <DeptMenu spaces={spaces} value={value} onPick={onPick} />;
+  return (
+    <div className="mg-seg mg-dseg" ref={ref} role="tablist" aria-label="Department">
+      <span className="mg-seg-slider" />
+      {spaces.map((d) => (
+        <button key={d.key} role="tab" aria-selected={d.key === value} className={d.key === value ? "is-on" : ""} onClick={() => onPick(d.key)} style={{ ["--dc" as string]: d.color } as CSSProperties}>
+          <i className="mg-dseg-dot" />{d.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DeptDrive({ people, myId, dept, noSpace }: { people: Record<string, string>; myId: string | null; dept: Department | null; noSpace: boolean }) {
+  const space = dept?.key ?? null;
+  const deptName = dept?.name ?? "Department";
   const [folders, setFolders] = useState<DdFolder[]>([]);
   const [items, setItems] = useState<DdItem[]>([]);
-  const [pins, setPins] = useState<DdPin[]>([]);
   const [tenant, setTenant] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [cwd, setCwd] = useState<string | null>(null);
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const [view, setView] = useState<"grid" | "list">(() => { try { return (localStorage.getItem("dd-view") as "grid" | "list") || "grid"; } catch { return "grid"; } });
-  const [sort, setSort] = useState<"name" | "recent" | "size">("name");
-  const [q, setQ] = useState("");
-  const [hi, setHi] = useState(0);
-  const [sel, setSel] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ ref: DdRef | null; x: number; y: number } | null>(null);   // ref null: the folder you're in
-  const [newOpen, setNewOpen] = useState(false);
-  const [dlg, setDlg] = useState<null | { k: "folder"; parent: string | null } | { k: "link"; item?: DdItem } | { k: "note"; item?: DdItem } | { k: "table"; item: DdItem } | { k: "rename"; ref: DdRef } | { k: "move"; ref: DdRef } | { k: "delete"; ref: DdRef }>(null);
-  const [drag, setDrag] = useState<DdRef | null>(null);
-  const [dropOn, setDropOn] = useState<string | null>(null);   // folder id, or "root"
-  const [osDrag, setOsDrag] = useState(false);
-  const [ups, setUps] = useState<{ name: string; done: boolean; err?: string }[]>([]);
+  const [cwd, setCwdRaw] = useState<string | null>(null);
+  const [hist, setHist] = useState<{ back: (string | null)[]; fwd: (string | null)[] }>({ back: [], fwd: [] });
+  const [view, setViewRaw] = useState<"grid" | "list">(() => dxRead<"grid" | "list">("dx.view", "grid"));
+  const [sort, setSortRaw] = useState<{ k: DxSort; asc: boolean }>(() => dxRead("dx.sort", { k: "name" as DxSort, asc: true }));
+  const [sel, setSel] = useState<Set<DxKey>>(() => new Set());
+  const anchor = useRef<DxKey | null>(null);
+  const [renaming, setRenaming] = useState<DxKey | null>(null);
+  const [treeRen, setTreeRen] = useState<string | null>(null);   // a folder being renamed in the tree
+  const [clip, setClip] = useState<{ mode: "cut" | "copy"; keys: DxKey[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [ask, setAsk] = useState<DxKey[] | null>(null);
+  const [dlg, setDlg] = useState<null | { k: "link"; item?: DdItem } | { k: "note"; item?: DdItem } | { k: "table"; item: DdItem }>(null);
+  const [drag, setDrag] = useState<DxKey[] | null>(null);
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  const [osOver, setOsOver] = useState(false);
+  const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [busy, setBusy] = useState<{ n: number; done: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const searchRef = useRef<HTMLInputElement | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [openTree, setOpenTree] = useState<Set<string>>(() => new Set(dxRead<string[]>("dx.tree", [])));
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const rootRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const uploadTo = useRef<string | null>(null);
 
-  useEffect(() => { try { localStorage.setItem("dd-view", view); } catch { /* storage blocked */ } }, [view]);
-  useEffect(() => { if (space) { try { localStorage.setItem("dd-space", space); } catch { /* storage blocked */ } } }, [space]);
-  useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(null), 2600); return () => window.clearTimeout(t); }, [toast]);
+  const setView = (v: "grid" | "list") => { setViewRaw(v); dxWrite("dx.view", v); };
+  const setSort = (k: DxSort) => setSortRaw((s) => { const n = { k, asc: s.k === k ? !s.asc : true }; dxWrite("dx.sort", n); return n; });
+  const flash = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? null : t)), 3200); }, []);
+  const fail = (e: { message: string } | null | undefined) => { if (e) setErr(DD_MISSING.test(e.message) ? "Run 65_department_drive.sql in Supabase first." : e.message); };
+
   useEffect(() => {
     if (!myId) return;
     void supabase.from("profiles").select("tenant_id").eq("id", myId).maybeSingle().then(({ data }: any) => setTenant(data?.tenant_id ?? null));
   }, [myId]);
 
+  /* ---------- load ---------- */
   const load = useCallback(async () => {
     if (!space) return;
-    const [f, i, p] = await Promise.all([
+    const [f, i] = await Promise.all([
       supabase.from("dept_folders").select("*").eq("dept_key", space).order("sort").order("name").range(0, 9999),
       supabase.from("dept_items").select("*").eq("dept_key", space).order("created_at", { ascending: false }).range(0, 19999),
-      supabase.from("dept_pins").select("id, folder_id, item_id, sort").eq("dept_key", space).eq("user_id", myId ?? "").order("sort").order("created_at"),
     ]);
-    const miss = [f, i].some((r: any) => r.error && DD_MISSING.test(r.error.message));
-    setMissing(miss);
+    setMissing([f, i].some((r: any) => r.error && DD_MISSING.test(r.error.message)));
     setFolders(((f as any).data ?? []) as DdFolder[]);
     setItems((((i as any).data ?? []) as DdItem[]).map((x) => ({ ...x, tags: x.tags ?? [] })));
-    setPins(((p as any).error ? [] : (p as any).data ?? []) as DdPin[]);
     setReady(true);
-  }, [space, myId]);
-  useEffect(() => { setReady(false); setCwd(null); setSel(null); setQ(""); void load(); }, [load]);
+  }, [space]);
+  useEffect(() => { setReady(false); setCwdRaw(null); setHist({ back: [], fwd: [] }); setSel(new Set()); setQ(""); setClip(null); setErr(null); void load(); }, [load]);
 
-  /* ---------- tree helpers ---------- */
+  /* ---------- the shape of the directory ---------- */
   const byId = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
   const kids = useMemo(() => {
     const m = new Map<string | null, DdFolder[]>();
-    folders.forEach((f) => { const a = m.get(f.parent_id) ?? []; a.push(f); m.set(f.parent_id, a); });
-    m.forEach((a) => a.sort((x, y) => x.sort - y.sort || x.name.localeCompare(y.name, undefined, { numeric: true })));
+    folders.forEach((f) => { const k = f.parent_id ?? null; (m.get(k) ?? m.set(k, []).get(k)!).push(f); });
+    m.forEach((xs) => xs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })));
     return m;
   }, [folders]);
+  const itemsIn = useMemo(() => {
+    const m = new Map<string | null, DdItem[]>();
+    items.forEach((f) => { const k = f.folder_id ?? null; (m.get(k) ?? m.set(k, []).get(k)!).push(f); });
+    return m;
+  }, [items]);
   const pathOf = useCallback((id: string | null): DdFolder[] => {
-    const out: DdFolder[] = []; let cur = id ? byId.get(id) : undefined; let guard = 0;
-    while (cur && guard++ < 64) { out.unshift(cur); cur = cur.parent_id ? byId.get(cur.parent_id) : undefined; }
+    const out: DdFolder[] = []; let cur = id; let guard = 0;
+    while (cur && guard++ < 64) { const f = byId.get(cur); if (!f) break; out.unshift(f); cur = f.parent_id; }
     return out;
   }, [byId]);
-  const descendants = useCallback((id: string): Set<string> => {
-    const out = new Set<string>([id]); const stack = [id];
-    while (stack.length) { const c = stack.pop()!; (kids.get(c) ?? []).forEach((k) => { if (!out.has(k.id)) { out.add(k.id); stack.push(k.id); } }); }
-    return out;
+  const subtree = useCallback((id: string): Set<string> => {
+    const s = new Set([id]); const walk = (p: string) => (kids.get(p) ?? []).forEach((c) => { s.add(c.id); walk(c.id); }); walk(id); return s;
   }, [kids]);
-  const counts = useMemo(() => {
-    const m = new Map<string, { f: number; i: number }>();
-    folders.forEach((f) => m.set(f.id, { f: (kids.get(f.id) ?? []).length, i: 0 }));
-    items.forEach((it) => { if (it.folder_id) { const c = m.get(it.folder_id); if (c) c.i++; } });
-    return m;
-  }, [folders, items, kids]);
-  // open the path to the current folder in the tree
-  useEffect(() => { if (cwd) setOpen((o) => { const n = new Set(o); pathOf(cwd).forEach((f) => n.add(f.id)); return n; }); }, [cwd, pathOf]);
+  const countIn = useCallback((id: string) => (kids.get(id)?.length ?? 0) + (itemsIn.get(id)?.length ?? 0), [kids, itemsIn]);
+  const deepSize = useCallback((id: string) => { const s = subtree(id); return items.filter((f) => f.folder_id && s.has(f.folder_id)).reduce((t, f) => t + (f.size_bytes ?? 0), 0); }, [subtree, items]);
+  useEffect(() => { if (ready && cwd && !byId.has(cwd)) setCwdRaw(null); }, [ready, cwd, byId]);
 
-  const here = useMemo(() => {
-    const fs = (kids.get(cwd) ?? []).slice();
-    const is = items.filter((i) => (i.folder_id ?? null) === cwd);
-    const cmp = (a: DdItem, b: DdItem) => sort === "recent" ? b.updated_at.localeCompare(a.updated_at) : sort === "size" ? (b.size_bytes ?? 0) - (a.size_bytes ?? 0) : a.name.localeCompare(b.name, undefined, { numeric: true });
-    if (sort === "recent") fs.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-    return { folders: fs, items: is.sort(cmp) };
-  }, [kids, items, cwd, sort]);
-
-  /* ---------- search: every folder, file, link and note, as you type ---------- */
+  /* ---------- what's shown (the search looks at names, notes, links, tables, tags and who added things) ---------- */
   const words = useMemo(() => ddNorm(q).split(/\s+/).filter(Boolean), [q]);
-  const results = useMemo(() => {
-    if (!words.length) return [] as { ref: DdRef; score: number; name: string; path: string; snippet: string; f?: DdFolder; it?: DdItem }[];
-    const pathStr = (fid: string | null) => pathOf(fid).map((p) => p.name).join(" / ");
-    const scoreOf = (name: string, extra: string, path: string) => {
-      const n = ddNorm(name), e = ddNorm(extra), p = ddNorm(path);
-      let s = 0;
-      for (const w of words) {
-        if (n === w) s += 120;
-        else if (n.startsWith(w)) s += 80;
-        else if (new RegExp(`(^|[\\s_\\-.()/])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(n)) s += 60;
-        else if (n.includes(w)) s += 40;
-        else if (e.includes(w)) s += 15;
-        else if (p.includes(w)) s += 8;
-        else return 0;
-      }
-      return s;
+  const searching = words.length > 0;
+  const rows: DxRow[] = useMemo(() => {
+    const hit = (txt: string) => { const n = ddNorm(txt); return words.every((w) => n.includes(w)); };
+    const fo = searching ? folders.filter((f) => hit(f.name)) : kids.get(cwd) ?? [];
+    const fi = searching
+      ? items.filter((it) => hit([it.name, it.kind === "table" ? dtSearchText(it.body) : it.body ?? "", it.url ?? "", (it.tags ?? []).join(" "), people[it.created_by ?? ""] ?? ""].join(" ")))
+      : itemsIn.get(cwd) ?? [];
+    const dir = sort.asc ? 1 : -1;
+    const cmpName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    const fs = [...fo].sort((a, b) => (sort.k === "date" ? String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) : sort.k === "size" ? countIn(a.id) - countIn(b.id) : cmpName(a.name, b.name)) * dir || cmpName(a.name, b.name));
+    const ff = [...fi].sort((a, b) => (sort.k === "date" ? a.updated_at.localeCompare(b.updated_at) : sort.k === "size" ? (a.size_bytes ?? 0) - (b.size_bytes ?? 0)
+      : sort.k === "kind" ? dxWord(a).localeCompare(dxWord(b)) : cmpName(a.name, b.name)) * dir || cmpName(a.name, b.name));
+    return [...fs.map((f) => ({ key: dxD(f.id), kind: "folder" as const, f })), ...ff.map((f) => ({ key: dxF(f.id), kind: "item" as const, f }))];
+  }, [words, searching, folders, items, kids, itemsIn, cwd, sort, countIn, people]);
+  const rowKeys = useMemo(() => rows.map((r) => r.key), [rows]);
+  useEffect(() => { setSel((s) => { const n = new Set([...s].filter((k) => rowKeys.includes(k))); return n.size === s.size ? s : n; }); }, [rowKeys]);
+
+  /* ---------- image previews ---------- */
+  useEffect(() => {
+    const need = rows.filter((r) => r.kind === "item" && r.f.kind === "file" && r.f.storage_path && isImg(r.f) && !/\.heic$/i.test(r.f.name) && !thumbs[r.f.id]).map((r) => r.f as DdItem).slice(0, 60);
+    if (!need.length) return;
+    let off = false;
+    supabase.storage.from(DD_BUCKET).createSignedUrls(need.map((f) => f.storage_path!), 3600).then(({ data }: any) => {
+      if (off || !data) return;
+      const m: Record<string, string> = {};
+      data.forEach((d: any, i: number) => { if (d?.signedUrl) m[need[i].id] = d.signedUrl; });
+      setThumbs((t) => ({ ...t, ...m }));
+    }).catch(() => {});
+    return () => { off = true; };
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ---------- moving around ---------- */
+  const go = (id: string | null, push = true) => {
+    if (id === cwd && !searching) return;
+    if (push) setHist((h) => ({ back: [...h.back, cwd].slice(-50), fwd: [] }));
+    setCwdRaw(id); setSel(new Set()); anchor.current = null; setRenaming(null); setQ("");
+    if (id) setOpenTree((t) => { const n = new Set(t); pathOf(id).forEach((f) => n.add(f.id)); return n; });
+    rootRef.current?.focus({ preventScroll: true });
+  };
+  const back = () => setHist((h) => { if (!h.back.length) return h; const to = h.back[h.back.length - 1]; setCwdRaw(to); setSel(new Set()); return { back: h.back.slice(0, -1), fwd: [cwd, ...h.fwd] }; });
+  const fwd = () => setHist((h) => { if (!h.fwd.length) return h; const to = h.fwd[0]; setCwdRaw(to); setSel(new Set()); return { back: [...h.back, cwd], fwd: h.fwd.slice(1) }; });
+  const up = () => { if (cwd) go(byId.get(cwd)?.parent_id ?? null); };
+  const toggleTree = (id: string) => setOpenTree((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); dxWrite("dx.tree", [...n]); return n; });
+
+  /* ---------- the work ---------- */
+  const uniqueName = (parent: string | null, base: string) => {
+    const taken = new Set((kids.get(parent) ?? []).map((f) => f.name.toLowerCase()));
+    if (!taken.has(base.toLowerCase())) return base;
+    for (let i = 2; i < 999; i++) { const n = `${base} ${i}`; if (!taken.has(n.toLowerCase())) return n; }
+    return `${base} ${Date.now()}`;
+  };
+  const newFolder = async (parent: string | null = cwd) => {
+    if (!space) return;
+    const name = uniqueName(parent, "New folder");
+    const { data, error } = await supabase.from("dept_folders").insert({ dept_key: space, parent_id: parent, name, sort: kids.get(parent)?.length ?? 0 }).select("*").single();
+    if (error || !data) { fail(error ?? { message: "The folder couldn't be made." }); return; }
+    setFolders((xs) => [...xs, data as DdFolder]);
+    if (parent !== cwd) go(parent);
+    window.setTimeout(() => { setSel(new Set([dxD((data as DdFolder).id)])); setRenaming(dxD((data as DdFolder).id)); }, 0);
+  };
+  const rename = async (key: DxKey, raw: string) => {
+    setRenaming(null);
+    const name = raw.replace(/\s+/g, " ").trim();
+    if (!name) return;
+    const now = new Date().toISOString();
+    if (dxIsD(key)) {
+      const f = byId.get(dxId(key)); if (!f || f.name === name) return;
+      setFolders((xs) => xs.map((x) => (x.id === f.id ? { ...x, name, updated_at: now } : x)));
+      const { error } = await supabase.from("dept_folders").update({ name, updated_at: now }).eq("id", f.id);
+      fail(error);
+    } else {
+      const f = items.find((x) => x.id === dxId(key)); if (!f || f.name === name) return;
+      setItems((xs) => xs.map((x) => (x.id === f.id ? { ...x, name, updated_at: now } : x)));
+      const { error } = await supabase.from("dept_items").update({ name, updated_at: now, updated_by: myId }).eq("id", f.id);
+      fail(error);
+    }
+    rootRef.current?.focus({ preventScroll: true });
+  };
+  /** Only the outermost of what's picked (a folder takes everything inside it along). */
+  const outer = (keys: DxKey[]): DxKey[] => {
+    const dIds = keys.filter(dxIsD).map(dxId);
+    const inside = (folderId: string | null) => { let c = folderId; let g = 0; while (c && g++ < 64) { if (dIds.includes(c)) return true; c = byId.get(c)?.parent_id ?? null; } return false; };
+    return keys.filter((k) => (dxIsD(k) ? !inside(byId.get(dxId(k))?.parent_id ?? null) : !inside(items.find((f) => f.id === dxId(k))?.folder_id ?? null)));
+  };
+  const canInto = (keys: DxKey[], target: string | null) => !keys.some((k) => dxIsD(k) && target !== null && subtree(dxId(k)).has(target));
+  const moveTo = async (keys: DxKey[], target: string | null) => {
+    const ks = outer(keys);
+    if (!canInto(ks, target)) { flash("A folder can't go inside itself"); return; }
+    const dIds = ks.filter(dxIsD).map(dxId).filter((id) => (byId.get(id)?.parent_id ?? null) !== target);
+    const fIds = ks.filter((k) => !dxIsD(k)).map(dxId).filter((id) => (items.find((f) => f.id === id)?.folder_id ?? null) !== target);
+    if (!dIds.length && !fIds.length) return;
+    const now = new Date().toISOString();
+    setFolders((xs) => xs.map((f) => (dIds.includes(f.id) ? { ...f, parent_id: target } : f)));
+    setItems((xs) => xs.map((f) => (fIds.includes(f.id) ? { ...f, folder_id: target } : f)));
+    const [a, b] = await Promise.all([
+      dIds.length ? supabase.from("dept_folders").update({ parent_id: target, updated_at: now }).in("id", dIds) : Promise.resolve({ error: null }),
+      fIds.length ? supabase.from("dept_items").update({ folder_id: target, updated_at: now, updated_by: myId }).in("id", fIds) : Promise.resolve({ error: null }),
+    ]);
+    const e = (a as any).error ?? (b as any).error;
+    if (e) { fail(e); return; }
+    const n = dIds.length + fIds.length;
+    flash(`${n} item${n === 1 ? "" : "s"} moved to ${target ? `“${byId.get(target)?.name}”` : deptName}`);
+  };
+  const copyItem = async (f: DdItem, target: string | null, asCopy = false): Promise<DdItem | null> => {
+    if (!space) return null;
+    const name = asCopy ? (f.kind === "file" ? f.name.replace(/(\.[^.]+)?$/, (m) => ` copy${m}`) : `${f.name} copy`) : f.name;
+    let path: string | null = null;
+    if (f.kind === "file" && f.storage_path) {
+      if (!tenant) return null;
+      path = `${tenant}/${space}/${crypto.randomUUID()}_${dxSafe(name)}`;
+      const cp = await supabase.storage.from(DD_BUCKET).copy(f.storage_path, path);
+      if (cp.error) { setErr(`${f.name}: ${cp.error.message}`); return null; }
+    }
+    const { data, error } = await supabase.from("dept_items").insert({ dept_key: space, folder_id: target, kind: f.kind, name, storage_path: path, mime: f.mime, size_bytes: f.size_bytes, url: f.url, body: f.body, tags: f.tags ?? [], updated_by: myId }).select("*").single();
+    if (error || !data) { setErr(`${f.name}: ${error?.message}`); if (path) await supabase.storage.from(DD_BUCKET).remove([path]); return null; }
+    return { ...(data as DdItem), tags: (data as DdItem).tags ?? [] };
+  };
+  const copyTo = async (keys: DxKey[], target: string | null) => {
+    if (!space) return;
+    const ks = outer(keys);
+    if (!canInto(ks, target)) { flash("A folder can't be copied inside itself"); return; }
+    const total = ks.reduce((t, k) => t + (dxIsD(k) ? items.filter((f) => f.folder_id && subtree(dxId(k)).has(f.folder_id)).length + 1 : 1), 0);
+    setBusy({ n: total, done: 0 });
+    const newF: DdFolder[] = [], newI: DdItem[] = [];
+    const tick = () => setBusy((b) => (b ? { ...b, done: b.done + 1 } : b));
+    const copyFolder = async (src: DdFolder, parent: string | null, name: string) => {
+      const { data, error } = await supabase.from("dept_folders").insert({ dept_key: space, parent_id: parent, name, color: src.color, sort: src.sort }).select("*").single();
+      tick();
+      if (error || !data) { fail(error ?? { message: "Copy stopped." }); return; }
+      newF.push(data as DdFolder);
+      for (const f of itemsIn.get(src.id) ?? []) { const c = await copyItem(f, (data as DdFolder).id); tick(); if (c) newI.push(c); }
+      for (const c of kids.get(src.id) ?? []) await copyFolder(c, (data as DdFolder).id, c.name);
     };
-    const out: { ref: DdRef; score: number; name: string; path: string; snippet: string; f?: DdFolder; it?: DdItem }[] = [];
-    folders.forEach((f) => { const path = pathStr(f.parent_id); const s = scoreOf(f.name, "", path); if (s) out.push({ ref: { t: "folder", id: f.id }, score: s + 5, name: f.name, path, snippet: "", f }); });
-    items.forEach((it) => {
-      const path = pathStr(it.folder_id);
-      const extra = [it.kind === "table" ? dtSearchText(it.body) : it.body ?? "", it.url ?? "", (it.tags ?? []).join(" "), people[it.created_by ?? ""] ?? ""].join(" ");
-      const s = scoreOf(it.name, extra, path);
-      if (!s) return;
-      let snippet = "";
-      const body = it.kind === "table" ? dtSearchText(it.body) : it.body ?? it.url ?? "";
-      if (body) { const nb = ddNorm(body); const at = Math.max(0, ...words.map((w) => nb.indexOf(w))); snippet = (at > 40 ? "…" : "") + body.slice(Math.max(0, at - 40), at + 90).replace(/\s+/g, " "); }
-      out.push({ ref: { t: "item", id: it.id }, score: s + (Date.parse(it.updated_at) / 1e13), name: it.name, path, snippet, it });
-    });
-    return out.sort((a, b) => b.score - a.score).slice(0, 60);
-  }, [words, folders, items, pathOf, people]);
-  useEffect(() => setHi(0), [q]);
-  // "/" jumps to the search
+    for (const k of ks) {
+      if (dxIsD(k)) {
+        const src = byId.get(dxId(k)); if (!src) continue;
+        const same = (src.parent_id ?? null) === target;
+        await copyFolder(src, target, same ? uniqueName(target, `${src.name} copy`) : uniqueName(target, src.name));
+      } else {
+        const src = items.find((f) => f.id === dxId(k)); if (!src) continue;
+        const c = await copyItem(src, target, (src.folder_id ?? null) === target); tick(); if (c) newI.push(c);
+      }
+    }
+    setFolders((xs) => [...xs, ...newF]); setItems((xs) => [...newI, ...xs]);
+    setBusy(null);
+    flash(`${ks.length} item${ks.length === 1 ? "" : "s"} copied to ${target ? `“${byId.get(target)?.name}”` : deptName}`);
+  };
+  const paste = async (target: string | null = cwd) => {
+    if (!clip) return;
+    if (clip.mode === "cut") { await moveTo(clip.keys, target); setClip(null); }
+    else await copyTo(clip.keys, target);
+  };
+  const remove = async (keys: DxKey[]) => {
+    setAsk(null);
+    const ks = outer(keys);
+    const dIds = ks.filter(dxIsD).map(dxId);
+    const all = new Set<string>(); dIds.forEach((id) => subtree(id).forEach((x) => all.add(x)));
+    const fIds = new Set(ks.filter((k) => !dxIsD(k)).map(dxId));
+    const gone = items.filter((f) => fIds.has(f.id) || (f.folder_id && all.has(f.folder_id)));
+    setFolders((xs) => xs.filter((f) => !all.has(f.id)));
+    setItems((xs) => xs.filter((f) => !gone.some((g) => g.id === f.id)));
+    setSel(new Set());
+    if (cwd && all.has(cwd)) setCwdRaw(null);
+    const paths = gone.map((f) => f.storage_path).filter(Boolean) as string[];
+    for (let i = 0; i < paths.length; i += 100) await supabase.storage.from(DD_BUCKET).remove(paths.slice(i, i + 100));
+    if (fIds.size) { const { error } = await supabase.from("dept_items").delete().in("id", [...fIds]); fail(error); }
+    if (dIds.length) { const { error } = await supabase.from("dept_folders").delete().in("id", dIds); fail(error); }
+    flash(`${ks.length} item${ks.length === 1 ? "" : "s"} deleted`);
+  };
+  const upload = async (list: FileList | File[], target: string | null = cwd) => {
+    const arr = Array.from(list).filter((f) => f.size > 0 || f.type);
+    if (!arr.length || !space) return;
+    if (!tenant) { setErr("Still loading — try again in a moment."); return; }
+    setErr(null); setBusy({ n: arr.length, done: 0 });
+    const made: DdItem[] = [];
+    await Promise.all(arr.map(async (f) => {
+      const path = `${tenant}/${space}/${crypto.randomUUID()}_${dxSafe(f.name)}`;
+      const upr = await supabase.storage.from(DD_BUCKET).upload(path, f, { contentType: f.type || undefined });
+      if (upr.error) {
+        setErr(`${f.name}: ${/bucket|not found/i.test(upr.error.message) ? "run 65_department_drive.sql (storage bucket missing)" : upr.error.message}`);
+        setBusy((b) => (b ? { ...b, done: b.done + 1 } : b)); return;
+      }
+      const { data, error } = await supabase.from("dept_items").insert({ dept_key: space, folder_id: target, kind: "file", name: f.name, storage_path: path, mime: f.type || null, size_bytes: f.size }).select("*").single();
+      if (error || !data) { setErr(`${f.name}: ${error?.message}`); await supabase.storage.from(DD_BUCKET).remove([path]); }
+      else made.push({ ...(data as DdItem), tags: [] });
+      setBusy((b) => (b ? { ...b, done: b.done + 1 } : b));
+    }));
+    setItems((xs) => [...made, ...xs]);
+    setBusy(null);
+    if (made.length) { flash(`${made.length} file${made.length === 1 ? "" : "s"} uploaded${target !== cwd ? ` to “${target ? byId.get(target)?.name : deptName}”` : ""}`); if (target === cwd) setSel(new Set(made.map((f) => dxF(f.id)))); }
+    if (inputRef.current) inputRef.current.value = "";
+  };
+  const openItem = async (it: DdItem, download = false) => {
+    if (it.kind === "link") { if (it.url) window.open(/^https?:\/\//i.test(it.url) ? it.url : `https://${it.url}`, "_blank", "noopener"); return; }
+    if (it.kind === "note") { setDlg({ k: "note", item: it }); return; }
+    if (it.kind === "table") { setDlg({ k: "table", item: it }); return; }
+    if (!it.storage_path) return;
+    const { data, error } = await supabase.storage.from(DD_BUCKET).createSignedUrl(it.storage_path, 300, download ? { download: it.name } : undefined);
+    if (error || !data?.signedUrl) { fail(error ?? { message: "The file couldn't be opened." }); return; }
+    window.open(data.signedUrl, "_blank", "noopener");
+  };
+  const openKey = (k: DxKey) => {
+    if (dxIsD(k)) go(dxId(k));
+    else { const f = items.find((x) => x.id === dxId(k)); if (f) void openItem(f); }
+  };
+  const createTable = async (target: string | null = cwd) => {
+    if (!space) return;
+    const row = { dept_key: space, folder_id: target, kind: "table", name: DT_PRESETS.blank.name, body: JSON.stringify({ v: 1, cols: DT_PRESETS.blank.cols, rows: [] }), updated_by: myId, updated_at: new Date().toISOString() };
+    const { data, error } = await supabase.from("dept_items").insert(row).select("*").single();
+    if (error) { fail(/check|kind/i.test(error.message) ? { message: "Run 70_dept_tables.sql in Supabase to add tables." } : error); return; }
+    const now = new Date().toISOString(); const d0 = data as DdItem; const it = { ...d0, created_at: d0.created_at ?? now, updated_at: d0.updated_at ?? now, tags: [] };
+    setItems((xs) => [it, ...xs]); setSel(new Set([dxF(it.id)])); setDlg({ k: "table", item: it });
+  };
+  const newTarget = useRef<string | null>(null);
+  const saveLinkOrNote = async (kind: "link" | "note", v: { name: string; url?: string; body?: string }, item?: DdItem) => {
+    const row: Record<string, unknown> = { name: v.name.trim() || (kind === "link" ? (v.url ?? "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0] : "Untitled note"), url: kind === "link" ? v.url?.trim() || null : null, body: v.body ?? null, updated_at: new Date().toISOString(), updated_by: myId };
+    if (item) {
+      const { error } = await supabase.from("dept_items").update(row).eq("id", item.id);
+      if (error) { fail(error); return false; }
+      setItems((xs) => xs.map((x) => (x.id === item.id ? { ...x, ...(row as Partial<DdItem>) } : x)));
+    } else {
+      const { data, error } = await supabase.from("dept_items").insert({ ...row, dept_key: space, folder_id: newTarget.current, kind }).select("*").single();
+      if (error) { fail(error); return false; }
+      setItems((xs) => [{ ...(data as DdItem), tags: [] }, ...xs]);
+      if (newTarget.current === cwd) setSel(new Set([dxF((data as DdItem).id)]));
+    }
+    return true;
+  };
+  const newLink = (target: string | null = cwd) => { newTarget.current = target; setDlg({ k: "link" }); };
+  const newNote = (target: string | null = cwd) => { newTarget.current = target; setDlg({ k: "note" }); };
+  const askUpload = (target: string | null = cwd) => { uploadTo.current = target; inputRef.current?.click(); };
+
+  /* ---------- picking ---------- */
+  const pickDown = (e: ReactMouseEvent, k: DxKey) => {
+    if (e.button !== 0) return;
+    rootRef.current?.focus({ preventScroll: true });
+    if (e.shiftKey && anchor.current && rowKeys.includes(anchor.current)) {
+      const a = rowKeys.indexOf(anchor.current), b = rowKeys.indexOf(k);
+      const range = rowKeys.slice(Math.min(a, b), Math.max(a, b) + 1);
+      setSel((s) => (e.metaKey || e.ctrlKey ? new Set([...s, ...range]) : new Set(range)));
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) { setSel((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; }); anchor.current = k; return; }
+    if (!sel.has(k)) setSel(new Set([k]));
+    anchor.current = k;
+  };
+  const pickClick = (e: ReactMouseEvent, k: DxKey) => {
+    if (e.shiftKey || e.metaKey || e.ctrlKey || drag) return;
+    if (sel.size > 1) setSel(new Set([k]));
+  };
+  const picked = (k?: DxKey) => (k && !sel.has(k) ? [k] : [...sel]);
+
+  /* ---------- the box (drag on the empty space) ---------- */
+  const boxBase = useRef<Set<DxKey>>(new Set());
+  const startBox = (e: ReactMouseEvent) => {
+    if (e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-key], .xpl-head, .xpl-ren, button, input")) return;
+    const area = areaRef.current; if (!area) return;
+    rootRef.current?.focus({ preventScroll: true });
+    const r = area.getBoundingClientRect();
+    const x = e.clientX - r.left + area.scrollLeft, y = e.clientY - r.top + area.scrollTop;
+    boxBase.current = e.shiftKey || e.metaKey || e.ctrlKey ? new Set(sel) : new Set();
+    if (!boxBase.current.size) setSel(new Set());
+    setBox({ x0: x, y0: y, x1: x, y1: y });
+    e.preventDefault();
+  };
+  useEffect(() => {
+    if (!box) return;
+    const move = (e: MouseEvent) => {
+      const area = areaRef.current; if (!area) return;
+      const r = area.getBoundingClientRect();
+      const x1 = e.clientX - r.left + area.scrollLeft, y1 = e.clientY - r.top + area.scrollTop;
+      setBox((b) => (b ? { ...b, x1, y1 } : b));
+      const L = Math.min(box.x0, x1), R = Math.max(box.x0, x1), T = Math.min(box.y0, y1), B = Math.max(box.y0, y1);
+      if (R - L < 4 && B - T < 4) return;
+      const hit = new Set(boxBase.current);
+      area.querySelectorAll<HTMLElement>("[data-key]").forEach((el) => {
+        const er = el.getBoundingClientRect();
+        const ex = er.left - r.left + area.scrollLeft, ey = er.top - r.top + area.scrollTop;
+        if (ex < R && ex + er.width > L && ey < B && ey + er.height > T) hit.add(el.dataset.key!);
+      });
+      setSel(hit);
+      if (e.clientY > r.bottom - 24) area.scrollTop += 14; else if (e.clientY < r.top + 24) area.scrollTop -= 14;
+    };
+    const upH = () => setBox(null);
+    document.addEventListener("mousemove", move); document.addEventListener("mouseup", upH);
+    return () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", upH); };
+  }, [box?.x0, box?.y0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ---------- drag & drop ---------- */
+  const DT = "application/x-dept-explorer";
+  const dragStart = (e: ReactDragEvent, k: DxKey) => {
+    const ks = outer(picked(k));
+    if (!sel.has(k)) setSel(new Set([k]));
+    setDrag(ks);
+    e.dataTransfer.effectAllowed = "copyMove";
+    e.dataTransfer.setData(DT, ks.join(","));
+    const g = document.createElement("div");
+    g.className = "xpl-ghost";
+    const first = rows.find((r) => r.key === ks[0]);
+    const nm = first ? first.f.name : "Items";
+    g.innerHTML = `<i class="${dxIsD(ks[0]) ? "is-d" : ""}"></i><b></b>${ks.length > 1 ? `<em>${ks.length}</em>` : ""}`;
+    (g.querySelector("b") as HTMLElement).textContent = ks.length > 1 ? `${nm} + ${ks.length - 1} more` : nm;
+    document.body.appendChild(g);
+    e.dataTransfer.setDragImage(g, 20, 20);
+    window.setTimeout(() => g.remove(), 0);
+  };
+  const dragEnd = () => { setDrag(null); setDropOn(null); };
+  const isOs = (e: ReactDragEvent) => Array.from(e.dataTransfer.types).includes("Files") && !Array.from(e.dataTransfer.types).includes(DT);
+  const dropProps = (target: string | null, tag: string) => ({
+    onDragOver: (e: ReactDragEvent) => {
+      if (drag) { if (!canInto(drag, target)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = e.altKey ? "copy" : "move"; }
+      else if (isOs(e)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "copy"; }
+      else return;
+      if (dropOn !== tag) setDropOn(tag);
+    },
+    onDragLeave: (e: ReactDragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node) && dropOn === tag) setDropOn(null); },
+    onDrop: (e: ReactDragEvent) => {
+      e.preventDefault(); e.stopPropagation(); setDropOn(null); setOsOver(false);
+      if (drag) { const ks = drag; setDrag(null); if (e.altKey) void copyTo(ks, target); else void moveTo(ks, target); }
+      else if (e.dataTransfer.files?.length) void upload(e.dataTransfer.files, target);
+    },
+  });
+
+  /* ---------- menus ---------- */
+  const tidy = (xs: MenuItem[]) => xs.filter((x, i, a) => x !== "sep" || (i > 0 && a[i - 1] !== "sep" && i < a.length - 1));
+  const newItems = (target: string | null): MenuItem[] => [
+    { label: "New folder", icon: "plusf", keys: `${DX_MAC ? "⇧⌘" : "Ctrl+Shift+"}N`, run: () => void newFolder(target) },
+    { label: "Upload files", icon: "upload", run: () => askUpload(target) },
+    { label: "New link", icon: DX_ICO.link, run: () => newLink(target) },
+    { label: "New note", icon: DX_ICO.note, run: () => newNote(target) },
+    { label: "New table", icon: DX_ICO.table, run: () => void createTable(target) },
+  ];
+  const itemMenu = (k: DxKey, at: { x: number; y: number }) => {
+    if (!sel.has(k)) { setSel(new Set([k])); anchor.current = k; }
+    const ks = picked(k);
+    const one = ks.length === 1 ? ks[0] : null;
+    const oneFolder = one && dxIsD(one) ? byId.get(dxId(one)) : null;
+    const oneItem = one && !dxIsD(one) ? items.find((f) => f.id === dxId(one)) : null;
+    const n = ks.length;
+    const files = ks.filter((x) => !dxIsD(x)).map((x) => items.find((y) => y.id === dxId(x))).filter((f): f is DdItem => !!f && f.kind === "file");
+    const list: MenuItem[] = [
+      ...(oneFolder ? [{ label: "Open", icon: "into", keys: "↵", run: () => go(oneFolder.id) } as MenuItem] : []),
+      ...(oneItem ? [{ label: oneItem.kind === "link" ? "Open link" : oneItem.kind === "table" ? "Open table" : oneItem.kind === "note" ? "Open note" : "Open", icon: "open", keys: "↵", run: () => void openItem(oneItem) } as MenuItem] : []),
+      ...(oneItem?.kind === "file" ? [{ label: "Download", icon: "download", run: () => void openItem(oneItem, true) } as MenuItem] : []),
+      ...(oneItem?.kind === "link" ? [{ label: "Edit link", icon: "rename", run: () => setDlg({ k: "link", item: oneItem }) } as MenuItem] : []),
+      ...(!one && files.length === n ? [{ label: `Download ${n} files`, icon: "download", run: () => files.forEach((f) => void openItem(f, true)) } as MenuItem] : []),
+      ...(searching && one ? [{ label: "Show where it is", icon: "into", run: () => { const parent = dxIsD(one) ? byId.get(dxId(one))?.parent_id ?? null : items.find((f) => f.id === dxId(one))?.folder_id ?? null; go(parent); window.setTimeout(() => setSel(new Set([one])), 0); } } as MenuItem] : []),
+      "sep",
+      ...(one ? [{ label: "Rename", icon: "rename", keys: "F2", run: () => setRenaming(one) } as MenuItem] : []),
+      ...(oneFolder ? [{ label: "New folder inside", icon: "plusf", run: () => void newFolder(oneFolder.id) } as MenuItem, { label: "Upload files here", icon: "upload", run: () => askUpload(oneFolder.id) } as MenuItem] : []),
+      "sep",
+      { label: n > 1 ? `Cut ${n} items` : "Cut", icon: "cut", keys: `${DX_MOD}X`, run: () => { setClip({ mode: "cut", keys: outer(ks) }); flash(`${n} item${n === 1 ? "" : "s"} cut — paste them where they go (${DX_MOD}V)`); } },
+      { label: n > 1 ? `Copy ${n} items` : "Copy", icon: "copy", keys: `${DX_MOD}C`, run: () => { setClip({ mode: "copy", keys: outer(ks) }); flash(`${n} item${n === 1 ? "" : "s"} copied — paste with ${DX_MOD}V`); } },
+      ...(oneFolder && clip ? [{ label: `Paste into “${oneFolder.name}”`, icon: "paste", run: () => void paste(oneFolder.id) } as MenuItem] : []),
+      { label: "Duplicate", icon: "dup", keys: `${DX_MOD}D`, run: () => void copyTo(ks, cwd) },
+      "sep",
+      { label: n > 1 ? `Delete ${n} items` : "Delete", icon: "trash", keys: "⌫", danger: true, run: () => setAsk(ks) },
+    ];
+    setMenu({ ...at, items: tidy(list) });
+  };
+  /** Right-click on a folder in the tree: the folder's own actions (rename right there). */
+  const treeMenu = (f: DdFolder, at: { x: number; y: number }) => {
+    const k = dxD(f.id);
+    const list: MenuItem[] = [
+      { label: "Open", icon: "into", run: () => go(f.id) },
+      "sep",
+      { label: "Rename", icon: "rename", keys: "F2", run: () => setTreeRen(f.id) },
+      { label: "New folder inside", icon: "plusf", run: () => void newFolder(f.id) },
+      { label: "Upload files here", icon: "upload", run: () => askUpload(f.id) },
+      "sep",
+      { label: "Cut", icon: "cut", keys: `${DX_MOD}X`, run: () => { setClip({ mode: "cut", keys: [k] }); flash(`“${f.name}” cut — paste it where it goes (${DX_MOD}V)`); } },
+      { label: "Copy", icon: "copy", keys: `${DX_MOD}C`, run: () => { setClip({ mode: "copy", keys: [k] }); flash(`“${f.name}” copied — paste with ${DX_MOD}V`); } },
+      ...(clip ? [{ label: `Paste into “${f.name}”`, icon: "paste", run: () => void paste(f.id) } as MenuItem] : []),
+      { label: "Duplicate", icon: "dup", run: () => void copyTo([k], f.parent_id ?? null) },
+      "sep",
+      { label: "Delete", icon: "trash", danger: true, run: () => setAsk([k]) },
+    ];
+    setMenu({ ...at, items: list });
+  };
+  const bgMenu = (at: { x: number; y: number }, target: string | null = cwd) => {
+    setSel(new Set());
+    const list: MenuItem[] = [
+      ...newItems(target),
+      { label: clip ? `Paste ${clip.keys.length} item${clip.keys.length === 1 ? "" : "s"}` : "Paste", icon: "paste", keys: `${DX_MOD}V`, disabled: !clip, run: () => void paste(target) },
+      "sep",
+      { label: "Select all", icon: "all", keys: `${DX_MOD}A`, disabled: !rows.length, run: () => setSel(new Set(rowKeys)) },
+      { label: view === "grid" ? "View as list" : "View as cards", icon: view === "grid" ? "list" : "grid", run: () => setView(view === "grid" ? "list" : "grid") },
+      "sep",
+      ...(["name", "kind", "date", "size"] as DxSort[]).map((k) => ({ label: `Sort by ${k === "date" ? "last changed" : k}${sort.k === k ? (sort.asc ? "  ↑" : "  ↓") : ""}`, icon: "sort", run: () => setSort(k) }) as MenuItem),
+      ...(target ? ["sep" as const, { label: "Go up a level", icon: "up", keys: `${DX_MOD}↑`, run: () => up() } as MenuItem] : []),
+    ];
+    setMenu({ ...at, items: tidy(list) });
+  };
+
+  /* ---------- keys ---------- */
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      // "/" (Ctrl/⌘K is the app-wide search)
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !(e.target as HTMLElement)?.isContentEditable) {
         e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select();
       }
@@ -2641,561 +2930,274 @@ function DeptDrive({ people, myId, myDept, isAdmin }: { people: Record<string, s
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, []);
-
-  /* ---------- actions ---------- */
-  const say = (e: { message: string } | null | undefined, ok?: string) => { if (e) setToast(DD_MISSING.test(e.message) ? "Run 65_department_drive.sql in Supabase first." : e.message); else if (ok) setToast(ok); };
-  const goFolder = (id: string | null) => { setCwd(id); setSel(null); setQ(""); };
-  const openItem = async (it: DdItem, download = false) => {
-    if (it.kind === "link") { if (it.url) window.open(/^https?:\/\//i.test(it.url) ? it.url : `https://${it.url}`, "_blank", "noopener"); return; }
-    if (it.kind === "note") { setDlg({ k: "note", item: it }); return; }
-    if (it.kind === "table") { setDlg({ k: "table", item: it }); return; }
-    if (!it.storage_path) return;
-    const { data, error } = await supabase.storage.from(DD_BUCKET).createSignedUrl(it.storage_path, 300, download ? { download: it.name } : undefined);
-    if (error || !data?.signedUrl) { say(error ?? { message: "Couldn't open the file." }); return; }
-    window.open(data.signedUrl, "_blank", "noopener");
+  const colsNow = () => {
+    const g = areaRef.current?.querySelector<HTMLElement>(".xpl-grid");
+    if (!g) return 1;
+    return Math.max(1, getComputedStyle(g).gridTemplateColumns.split(" ").filter(Boolean).length);
   };
-  const pick = (r: { ref: DdRef; it?: DdItem }) => {
-    if (r.ref.t === "folder") goFolder(r.ref.id);
-    else if (r.it) { setCwd(r.it.folder_id); setQ(""); setSel(r.it.id); if (r.it.kind !== "file") void openItem(r.it); }
+  const onKey = (e: ReactKeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea") || menu || ask || dlg) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const k = e.key;
+    const cur = anchor.current && rowKeys.includes(anchor.current) ? anchor.current : [...sel][0];
+    const step = (by: number) => {
+      if (!rowKeys.length) return;
+      const i = cur ? rowKeys.indexOf(cur) : -1;
+      const j = Math.max(0, Math.min(rowKeys.length - 1, i < 0 ? 0 : i + by));
+      const nk = rowKeys[j];
+      if (e.shiftKey && anchor.current) {
+        const a = rowKeys.indexOf(anchor.current);
+        setSel(new Set(rowKeys.slice(Math.min(a, j), Math.max(a, j) + 1)));
+      } else { setSel(new Set([nk])); anchor.current = nk; }
+      areaRef.current?.querySelector(`[data-key="${nk}"]`)?.scrollIntoView({ block: "nearest" });
+    };
+    if (mod && k.toLowerCase() === "a") { e.preventDefault(); setSel(new Set(rowKeys)); }
+    else if (mod && k.toLowerCase() === "c" && sel.size) { e.preventDefault(); setClip({ mode: "copy", keys: outer([...sel]) }); flash(`${sel.size} item${sel.size === 1 ? "" : "s"} copied`); }
+    else if (mod && k.toLowerCase() === "x" && sel.size) { e.preventDefault(); setClip({ mode: "cut", keys: outer([...sel]) }); flash(`${sel.size} item${sel.size === 1 ? "" : "s"} cut`); }
+    else if (mod && k.toLowerCase() === "v" && clip) { e.preventDefault(); void paste(sel.size === 1 && dxIsD([...sel][0]) && e.shiftKey ? dxId([...sel][0]) : cwd); }
+    else if (mod && k.toLowerCase() === "d" && sel.size) { e.preventDefault(); void copyTo([...sel], cwd); }
+    else if (mod && e.shiftKey && k.toLowerCase() === "n") { e.preventDefault(); void newFolder(cwd); }
+    else if (mod && k === "ArrowUp") { e.preventDefault(); up(); }
+    else if (mod && k === "ArrowDown" && cur) { e.preventDefault(); openKey(cur); }
+    else if (mod && k === "[") { e.preventDefault(); back(); }
+    else if (mod && k === "]") { e.preventDefault(); fwd(); }
+    else if (k === "Enter" && sel.size === 1) { e.preventDefault(); openKey([...sel][0]); }
+    else if (k === "F2" && sel.size === 1) { e.preventDefault(); setRenaming([...sel][0]); }
+    else if ((k === "Delete" || k === "Backspace") && sel.size) { e.preventDefault(); setAsk([...sel]); }
+    else if (k === "Escape") { if (sel.size) setSel(new Set()); else if (clip) setClip(null); }
+    else if (k === "ArrowRight") { e.preventDefault(); step(1); }
+    else if (k === "ArrowLeft") { e.preventDefault(); step(-1); }
+    else if (k === "ArrowDown") { e.preventDefault(); step(view === "grid" ? colsNow() : 1); }
+    else if (k === "ArrowUp") { e.preventDefault(); step(view === "grid" ? -colsNow() : -1); }
   };
-  const createFolder = async (name: string, parent: string | null, color: string) => {
-    const row = { dept_key: space, parent_id: parent, name: name.trim(), color, sort: (kids.get(parent) ?? []).length };
-    const { data, error } = await supabase.from("dept_folders").insert(row).select("*").single();
-    if (error) { say(error); return false; }
-    setFolders((f) => [...f, data as DdFolder]);
-    if (parent) setOpen((o) => new Set(o).add(parent));
-    return true;
-  };
-  const rename = async (ref: DdRef, name: string) => {
-    const clean = name.trim(); if (!clean) return;
-    const tbl = ref.t === "folder" ? "dept_folders" : "dept_items";
-    const { error } = await supabase.from(tbl).update({ name: clean, updated_at: new Date().toISOString() }).eq("id", ref.id);
-    if (error) { say(error); return; }
-    if (ref.t === "folder") setFolders((f) => f.map((x) => (x.id === ref.id ? { ...x, name: clean } : x)));
-    else setItems((xs) => xs.map((x) => (x.id === ref.id ? { ...x, name: clean } : x)));
-  };
-  const recolor = async (id: string, color: string) => {
-    setFolders((f) => f.map((x) => (x.id === id ? { ...x, color } : x)));
-    const { error } = await supabase.from("dept_folders").update({ color }).eq("id", id);
-    if (error) say(error);
-  };
-  const move = async (ref: DdRef, to: string | null) => {
-    if (ref.t === "folder") {
-      if (ref.id === to || (to && descendants(ref.id).has(to))) { setToast("A folder can't go inside itself."); return; }
-      const f = byId.get(ref.id); if (!f || f.parent_id === to) return;
-      setFolders((xs) => xs.map((x) => (x.id === ref.id ? { ...x, parent_id: to } : x)));
-      const { error } = await supabase.from("dept_folders").update({ parent_id: to, updated_at: new Date().toISOString() }).eq("id", ref.id);
-      say(error, `Moved to ${to ? byId.get(to)?.name : dept?.name ?? "the top"}`);
-    } else {
-      const it = items.find((x) => x.id === ref.id); if (!it || (it.folder_id ?? null) === to) return;
-      setItems((xs) => xs.map((x) => (x.id === ref.id ? { ...x, folder_id: to } : x)));
-      const { error } = await supabase.from("dept_items").update({ folder_id: to, updated_at: new Date().toISOString(), updated_by: myId }).eq("id", ref.id);
-      say(error, `Moved to ${to ? byId.get(to)?.name : dept?.name ?? "the top"}`);
-    }
-  };
-  const remove = async (ref: DdRef) => {
-    if (ref.t === "folder") {
-      const ids = descendants(ref.id);
-      const paths = items.filter((i) => i.folder_id && ids.has(i.folder_id) && i.storage_path).map((i) => i.storage_path!) ;
-      for (let k = 0; k < paths.length; k += 100) await supabase.storage.from(DD_BUCKET).remove(paths.slice(k, k + 100));
-      const { error } = await supabase.from("dept_folders").delete().eq("id", ref.id);
-      if (error) { say(error); return; }
-      setFolders((f) => f.filter((x) => !ids.has(x.id)));
-      setItems((xs) => xs.filter((x) => !(x.folder_id && ids.has(x.folder_id))));
-      if (cwd && ids.has(cwd)) setCwd(byId.get(ref.id)?.parent_id ?? null);
-    } else {
-      const it = items.find((x) => x.id === ref.id);
-      if (it?.storage_path) await supabase.storage.from(DD_BUCKET).remove([it.storage_path]);
-      const { error } = await supabase.from("dept_items").delete().eq("id", ref.id);
-      if (error) { say(error); return; }
-      setItems((xs) => xs.filter((x) => x.id !== ref.id));
-      if (sel === ref.id) setSel(null);
-    }
-    setPins((p) => p.filter((x) => (ref.t === "folder" ? x.folder_id !== ref.id : x.item_id !== ref.id)));
-    setToast("Deleted");
-  };
-  const pinOf = (ref: DdRef) => pins.find((p) => (ref.t === "folder" ? p.folder_id === ref.id : p.item_id === ref.id));
-  const togglePin = async (ref: DdRef) => {
-    const cur = pinOf(ref);
-    if (cur) {
-      setPins((p) => p.filter((x) => x.id !== cur.id));
-      const { error } = await supabase.from("dept_pins").delete().eq("id", cur.id);
-      if (error) say(error);
-      return;
-    }
-    const row = { dept_key: space, folder_id: ref.t === "folder" ? ref.id : null, item_id: ref.t === "item" ? ref.id : null, sort: pins.length };
-    const { data, error } = await supabase.from("dept_pins").insert(row).select("id, folder_id, item_id, sort").single();
-    if (error) { say(error); return; }
-    setPins((p) => [...p, data as DdPin]);
-    setToast("Pinned");
-  };
-  const upload = async (list: File[], folder: string | null) => {
-    if (!list.length || !space) return;
-    if (!tenant) { setToast("Still loading — try again in a moment."); return; }
-    setUps(list.map((f) => ({ name: f.name, done: false })));
-    for (let k = 0; k < list.length; k++) {
-      const f = list[k];
-      const path = `${tenant}/${space}/${crypto.randomUUID()}_${f.name.replace(/[^\w.\-]+/g, "_")}`;
-      const up = await supabase.storage.from(DD_BUCKET).upload(path, f, { contentType: f.type || undefined });
-      if (up.error) {
-        const msg = /bucket|not found/i.test(up.error.message) ? "Run 65_department_drive.sql (storage bucket missing)" : up.error.message;
-        setUps((u) => u.map((x, j) => (j === k ? { ...x, done: true, err: msg } : x))); continue;
-      }
-      const { data, error } = await supabase.from("dept_items").insert({ dept_key: space, folder_id: folder, kind: "file", name: f.name, storage_path: path, mime: f.type || null, size_bytes: f.size }).select("*").single();
-      if (error) { await supabase.storage.from(DD_BUCKET).remove([path]); setUps((u) => u.map((x, j) => (j === k ? { ...x, done: true, err: error.message } : x))); continue; }
-      setItems((xs) => [{ ...(data as DdItem), tags: [] }, ...xs]);
-      setUps((u) => u.map((x, j) => (j === k ? { ...x, done: true } : x)));
-    }
-    window.setTimeout(() => setUps((u) => (u.every((x) => x.done && !x.err) ? [] : u)), 1800);
-  };
-  const createTable = async () => {
-    const row = { dept_key: space, folder_id: cwd, kind: "table", name: DT_PRESETS.blank.name, body: JSON.stringify({ v: 1, cols: DT_PRESETS.blank.cols, rows: [] }), updated_by: myId, updated_at: new Date().toISOString() };
-    const { data, error } = await supabase.from("dept_items").insert(row).select("*").single();
-    if (error) { say(/check|kind/i.test(error.message) ? { message: "Run 70_dept_tables.sql in Supabase to add tables." } : error); return; }
-    const now = new Date().toISOString(); const d0 = data as DdItem; const it = { ...d0, created_at: d0.created_at ?? now, updated_at: d0.updated_at ?? now, tags: [] };
-    setItems((xs) => [it, ...xs]); setSel(it.id); setDlg({ k: "table", item: it });
-  };
-  const saveLinkOrNote = async (kind: "link" | "note", v: { name: string; url?: string; body?: string }, item?: DdItem) => {
-    const row: Record<string, unknown> = { name: v.name.trim() || (kind === "link" ? (v.url ?? "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0] : "Untitled note"), url: kind === "link" ? v.url?.trim() || null : null, body: v.body ?? null, updated_at: new Date().toISOString(), updated_by: myId };
-    if (item) {
-      const { error } = await supabase.from("dept_items").update(row).eq("id", item.id);
-      if (error) { say(error); return false; }
-      setItems((xs) => xs.map((x) => (x.id === item.id ? { ...x, ...(row as Partial<DdItem>) } : x)));
-    } else {
-      const { data, error } = await supabase.from("dept_items").insert({ ...row, dept_key: space, folder_id: cwd, kind }).select("*").single();
-      if (error) { say(error); return false; }
-      setItems((xs) => [{ ...(data as DdItem), tags: [] }, ...xs]);
-    }
-    return true;
-  };
-
-  /* ---------- drag & drop: files from the computer, and moving things around ---------- */
-  const onDragOverTarget = (e: ReactDragEvent<HTMLElement>, target: string) => {
-    const hasFiles = Array.from(e.dataTransfer.types).includes("Files");
-    if (!drag && !hasFiles) return;
-    if (drag && drag.t === "folder" && target !== "root" && (drag.id === target || descendants(drag.id).has(target))) return;
-    e.preventDefault(); e.stopPropagation();
-    e.dataTransfer.dropEffect = drag ? "move" : "copy";
-    setDropOn(target);
-  };
-  const onDropTarget = (e: ReactDragEvent<HTMLElement>, target: string) => {
-    e.preventDefault(); e.stopPropagation();
-    const to = target === "root" ? null : target;
-    setDropOn(null); setOsDrag(false);
-    if (drag) { const d = drag; setDrag(null); void move(d, to); return; }
-    const fs = Array.from(e.dataTransfer.files ?? []);
-    if (fs.length) void upload(fs, to);
-  };
-  const dragProps = (ref: DdRef) => ({
-    draggable: true,
-    onDragStart: (e: ReactDragEvent<HTMLElement>) => { setDrag(ref); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ref.id); },
-    onDragEnd: () => { setDrag(null); setDropOn(null); },
-  });
 
   /* ---------- pieces ---------- */
-  const openMenu = (e: ReactMouseEvent, ref: DdRef | null) => { e.preventDefault(); e.stopPropagation(); setMenu({ ref, x: Math.min(e.clientX, window.innerWidth - 250), y: Math.min(e.clientY, window.innerHeight - (ref ? 300 : 330)) }); };
-  // like a file browser: F2 renames, Delete removes, Backspace goes up a level
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (dlg || menu) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.closest("input, textarea, select, [contenteditable=true]"))) return;
-      if (e.key === "F2" && sel) { e.preventDefault(); setDlg({ k: "rename", ref: { t: "item", id: sel } }); }
-      else if ((e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) && sel) { e.preventDefault(); setDlg({ k: "delete", ref: { t: "item", id: sel } }); }
-      else if (e.key === "Backspace" && !sel && cwd) { e.preventDefault(); goFolder(byId.get(cwd)?.parent_id ?? null); }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+  const cutSet = useMemo(() => new Set(clip?.mode === "cut" ? clip.keys : []), [clip]);
+  const renameBox = (k: DxKey, value: string, file: boolean) => (
+    <input className="xpl-ren" autoFocus defaultValue={value} spellCheck={false}
+      onFocus={(e) => { const v = e.target.value; const dot = file ? v.lastIndexOf(".") : -1; e.target.setSelectionRange(0, dot > 0 ? dot : v.length); }}
+      onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") void rename(k, (e.target as HTMLInputElement).value); if (e.key === "Escape") { setRenaming(null); rootRef.current?.focus({ preventScroll: true }); } }}
+      onBlur={(e) => void rename(k, e.target.value)} />
+  );
+  const placeName = (r: DxRow) => {
+    const parent = r.kind === "folder" ? r.f.parent_id : r.f.folder_id;
+    const p = pathOf(parent ?? null);
+    return p.length ? p.map((x) => x.name).join(" › ") : deptName;
+  };
+  const itemTitle = (r: DxRow) => {
+    if (r.kind !== "item") return undefined;
+    if (r.f.kind === "link") return r.f.url ?? undefined;
+    if (r.f.kind === "note") return (r.f.body ?? "").slice(0, 300) || undefined;
+    return undefined;
+  };
+  const itemProps = (r: DxRow) => ({
+    "data-key": r.key,
+    className: `${sel.has(r.key) ? "is-sel" : ""} ${cutSet.has(r.key) ? "is-cut" : ""} ${dropOn === r.key ? "is-drop" : ""} ${drag?.includes(r.key) ? "is-drag" : ""}`,
+    draggable: renaming !== r.key,
+    onMouseDown: (e: ReactMouseEvent) => pickDown(e, r.key),
+    onClick: (e: ReactMouseEvent) => pickClick(e, r.key),
+    onDoubleClick: () => openKey(r.key),
+    onContextMenu: (e: ReactMouseEvent) => { e.preventDefault(); e.stopPropagation(); itemMenu(r.key, { x: e.clientX, y: e.clientY }); },
+    onDragStart: (e: ReactDragEvent) => dragStart(e, r.key),
+    onDragEnd: dragEnd,
+    ...(r.kind === "folder" ? dropProps(r.f.id, r.key) : {}),
+    title: itemTitle(r),
+  });
+  const metaOf = (it: DdItem) => it.kind === "file" ? [ddSize(it.size_bytes), dxDate(it.updated_at)].filter(Boolean).join(" · ")
+    : it.kind === "link" ? (it.url ?? "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0] || "Link"
+    : it.kind === "table" ? `${dtParse(it.body).rows.length} rows · ${dxDate(it.updated_at)}` : `Note · ${dxDate(it.updated_at)}`;
+
+  const tree = (parent: string | null, depth: number): ReactNode => (kids.get(parent) ?? []).map((f) => {
+    const hasKids = (kids.get(f.id)?.length ?? 0) > 0;
+    const open = openTree.has(f.id);
+    const tag = `tree:${f.id}`;
+    return (
+      <div key={f.id} className="xpl-tn">
+        <div className={`xpl-tr ${cwd === f.id && !searching ? "is-on" : ""} ${dropOn === tag ? "is-drop" : ""}`} style={{ ["--d" as string]: depth } as CSSProperties}
+          onClick={() => { if (treeRen !== f.id) go(f.id); }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); treeMenu(f, { x: e.clientX, y: e.clientY }); }}
+          onKeyDown={(e) => { if (e.key === "F2" && treeRen !== f.id) { e.preventDefault(); e.stopPropagation(); setTreeRen(f.id); } }} tabIndex={-1}
+          draggable={treeRen !== f.id} onDragStart={(e) => { setSel(new Set([dxD(f.id)])); dragStart(e, dxD(f.id)); }} onDragEnd={dragEnd}
+          {...dropProps(f.id, tag)}>
+          <button type="button" className={`xpl-tchev ${hasKids ? "" : "is-none"} ${open ? "is-open" : ""}`} onClick={(e) => { e.stopPropagation(); toggleTree(f.id); }} tabIndex={-1} aria-label={open ? "Fold" : "Unfold"}>
+            <Ic d="chev" s={12} />
+          </button>
+          <FolderArt size={18} open={dropOn === tag || cwd === f.id} />
+          {treeRen === f.id ? (
+            <input className="xpl-ren dx-tren" autoFocus defaultValue={f.name} spellCheck={false}
+              onFocus={(e) => e.target.select()}
+              onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { setTreeRen(null); void rename(dxD(f.id), (e.target as HTMLInputElement).value); } if (e.key === "Escape") { setTreeRen(null); rootRef.current?.focus({ preventScroll: true }); } }}
+              onBlur={(e) => { setTreeRen(null); void rename(dxD(f.id), e.target.value); }} />
+          ) : (
+            <span className="xpl-tl" title="Double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); setTreeRen(f.id); }}>{f.name}</span>
+          )}
+        </div>
+        {hasKids && open && <div className="xpl-tk">{tree(f.id, depth + 1)}</div>}
+      </div>
+    );
   });
 
-  const renderTree = (parent: string | null, depth: number): ReactNode => (
-    <>
-      {(kids.get(parent) ?? []).map((f) => {
-        const has = (kids.get(f.id) ?? []).length > 0;
-        const isOpen = open.has(f.id);
-        return (
-          <Fragment key={f.id}>
-            <div className={`dd-node ${cwd === f.id ? "is-on" : ""} ${dropOn === f.id ? "is-drop" : ""}`} style={{ paddingLeft: 8 + depth * 14 }}
-              onDragOver={(e) => onDragOverTarget(e, f.id)} onDragLeave={() => setDropOn((d) => (d === f.id ? null : d))} onDrop={(e) => onDropTarget(e, f.id)}
-              onContextMenu={(e) => openMenu(e, { t: "folder", id: f.id })} {...dragProps({ t: "folder", id: f.id })}>
-              <button className={`dd-twist ${has ? "" : "is-leaf"} ${isOpen ? "is-open" : ""}`} onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n; })} tabIndex={has ? 0 : -1} aria-label={isOpen ? "Collapse" : "Expand"}>{has ? DdIco.chev : null}</button>
-              <button className="dd-node-btn" onClick={() => goFolder(f.id)} title={f.name}><FolderGlyph c={f.color} size={16} /><span>{f.name}</span></button>
-            </div>
-            {has && isOpen && renderTree(f.id, depth + 1)}
-          </Fragment>
-        );
-      })}
-    </>
-  );
+  if (noSpace) return <div className="dd-empty-page"><b>No department to show</b><p>You aren't in a department yet. Ask an administrator to place you in one in Settings → Organization.</p></div>;
 
-  const selected = sel ? items.find((i) => i.id === sel) ?? null : null;
-  const [pv, setPv] = useState<string | null>(null);
-  useEffect(() => {
-    setPv(null);
-    if (!selected || selected.kind !== "file" || !selected.storage_path || !(isImg(selected) || isPdf(selected))) return;
-    let alive = true;
-    void supabase.storage.from(DD_BUCKET).createSignedUrl(selected.storage_path, 300).then(({ data }: any) => { if (alive) setPv(data?.signedUrl ?? null); });
-    return () => { alive = false; };
-  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const recent = useMemo(() => items.slice().sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 5), [items]);
-  const crumbs = pathOf(cwd);
-  const searching = words.length > 0;
-  const totalFiles = items.filter((i) => i.kind === "file").length;
-
-  if (!spaces.length && depts.length) {
-    return <div className="dd-empty-page"><b>No department to show</b><p>You aren't in a department yet. Ask an administrator to place you in one in Settings → Organization.</p></div>;
-  }
+  const path = pathOf(cwd);
+  const selItems = [...sel].filter((k) => !dxIsD(k)).map((k) => items.find((f) => f.id === dxId(k))).filter(Boolean) as DdItem[];
+  const selSize = selItems.reduce((t, f) => t + (f.size_bytes ?? 0), 0) + [...sel].filter(dxIsD).reduce((t, k) => t + deepSize(dxId(k)), 0);
+  const here = cwd ? byId.get(cwd)?.name ?? "this folder" : deptName;
+  const askKeys = ask ? outer(ask) : [];
+  const askInside = askKeys.filter(dxIsD).reduce((t, k) => { const s = subtree(dxId(k)); return t + (s.size - 1) + items.filter((f) => f.folder_id && s.has(f.folder_id)).length; }, 0);
 
   return (
-    <div className="dd" onDragEnter={(e) => { if (Array.from(e.dataTransfer.types).includes("Files")) setOsDrag(true); }}
-      onDragLeave={(e) => { if (e.currentTarget === e.target) setOsDrag(false); }} onDrop={() => setOsDrag(false)}>
-      {/* ---------- rail ---------- */}
-      <aside className="dd-rail">
-        <div className="dd-space">
-          <span className="dd-space-dot" style={{ background: dept?.color ?? "#12b57f" }} />
-          {spaces.length > 1 ? (
-            <div className="dd-space-pick"><Select value={space ?? ""} onChange={(v) => v && setSpace(v)} options={spaces.map((d) => ({ value: d.key, label: d.name }))} /></div>
-          ) : <b>{dept?.name ?? "Department"}</b>}
+    <div className={`xpl dx is-${view} ${drag ? "is-dragging" : ""} ${box ? "is-boxing" : ""}`} ref={rootRef} tabIndex={0} onKeyDown={onKey}
+      style={{ ["--dc" as string]: dept?.color ?? "#12b57f" } as CSSProperties}
+      onDragEnter={(e) => { if (isOs(e)) setOsOver(true); }}
+      onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOsOver(false); }}
+      onDrop={() => setOsOver(false)}>
+      {/* ---------- the bar ---------- */}
+      <div className="xpl-bar">
+        <div className="xpl-nav">
+          <button type="button" onClick={back} disabled={!hist.back.length} title={`Back (${DX_MOD}[)`} aria-label="Back"><Ic d="back" /></button>
+          <button type="button" onClick={fwd} disabled={!hist.fwd.length} title={`Forward (${DX_MOD}])`} aria-label="Forward"><Ic d="fwd" /></button>
+          <button type="button" onClick={up} disabled={!cwd} title={`Up a level (${DX_MOD}↑)`} aria-label="Up a level"><Ic d="up" /></button>
         </div>
-        <label className="dd-search">
-          {DdIco.search}
-          <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search everything"
-            onKeyDown={(e) => {
-              if (e.key === "Escape") { setQ(""); (e.target as HTMLInputElement).blur(); }
-              else if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(h + 1, results.length - 1)); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
-              else if (e.key === "Enter" && results[hi]) { e.preventDefault(); pick(results[hi]); }
-            }} />
-          {q ? <button className="dd-search-x" onClick={() => setQ("")} aria-label="Clear">{DdIco.x}</button> : null}
-        </label>
-
-        <nav className="dd-nav">
-          <div className="dd-sec">
-            <span className="dd-sec-h">Pinned</span>
-            {pins.length === 0 && <p className="dd-hint">Pin the folders you use most — they stay here.</p>}
-            {pins.map((p) => {
-              const f = p.folder_id ? byId.get(p.folder_id) : null;
-              const it = p.item_id ? items.find((i) => i.id === p.item_id) : null;
-              if (!f && !it) return null;
-              return (
-                <div key={p.id} className={`dd-pin ${f && cwd === f.id ? "is-on" : ""} ${f && dropOn === `pin:${f.id}` ? "is-drop" : ""}`}
-                  onDragOver={(e) => f && onDragOverTarget(e, f.id)} onDrop={(e) => f && onDropTarget(e, f.id)}>
-                  <button className="dd-pin-btn" onClick={() => (f ? goFolder(f.id) : it && (setCwd(it.folder_id), setSel(it.id), it.kind !== "file" && void openItem(it)))}>
-                    {f ? <FolderGlyph c={f.color} size={16} /> : it ? <KindBadge it={it} /> : null}
-                    <span>{f?.name ?? it?.name}</span>
-                  </button>
-                  <button className="dd-pin-x" onClick={() => void togglePin(f ? { t: "folder", id: f.id } : { t: "item", id: it!.id })} aria-label="Unpin">{DdIco.x}</button>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="dd-sec">
-            <span className="dd-sec-h">Folders</span>
-            <div className={`dd-node is-root ${cwd === null && !searching ? "is-on" : ""} ${dropOn === "root" ? "is-drop" : ""}`}
-              onDragOver={(e) => onDragOverTarget(e, "root")} onDragLeave={() => setDropOn((d) => (d === "root" ? null : d))} onDrop={(e) => onDropTarget(e, "root")}>
-              <span className="dd-twist is-leaf" />
-              <button className="dd-node-btn" onClick={() => goFolder(null)}><i className="dd-home">{DdIco.home}</i><span>All of {dept?.name ?? "the department"}</span></button>
-            </div>
-            {renderTree(null, 0)}
-            <button className="dd-addf" onClick={() => setDlg({ k: "folder", parent: cwd })}>{DdIco.plus}New folder</button>
-          </div>
-
-          {recent.length > 0 && (
-            <div className="dd-sec">
-              <span className="dd-sec-h">Recently changed</span>
-              {recent.map((it) => (
-                <button key={it.id} className="dd-recent" onClick={() => { setCwd(it.folder_id); setQ(""); setSel(it.id); }}>
-                  <KindBadge it={it} /><span><b>{it.name}</b><em>{ddWhen(it.updated_at)}</em></span>
-                </button>
-              ))}
-            </div>
-          )}
+        <nav className="xpl-crumbs" aria-label="Where you are">
+          <button type="button" className={`xpl-crumb ${!cwd ? "is-cur" : ""} ${dropOn === "crumb:root" ? "is-drop" : ""}`} onClick={() => go(null)} {...dropProps(null, "crumb:root")}
+            onContextMenu={(e) => { e.preventDefault(); bgMenu({ x: e.clientX, y: e.clientY }, null); }}>
+            <Ic d="home" s={14} />{deptName}
+          </button>
+          {path.map((f) => (
+            <span key={f.id} className="xpl-crumb-w">
+              <Ic d="chev" s={12} />
+              <button type="button" className={`xpl-crumb ${cwd === f.id ? "is-cur" : ""} ${dropOn === `crumb:${f.id}` ? "is-drop" : ""}`} onClick={() => go(f.id)} {...dropProps(f.id, `crumb:${f.id}`)}
+                onContextMenu={(e) => { e.preventDefault(); bgMenu({ x: e.clientX, y: e.clientY }, f.id); }}>{f.name}</button>
+            </span>
+          ))}
         </nav>
-      </aside>
+        <label className={`xpl-search ${q ? "has-q" : ""}`}>
+          <Ic d="search" s={15} />
+          <input ref={searchRef} value={q} onChange={(e) => { setQ(e.target.value); setSel(new Set()); }} placeholder="Search everything" onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); rootRef.current?.focus(); } }} />
+          {q && <button type="button" onClick={() => setQ("")} aria-label="Clear"><Ic d="x" s={13} /></button>}
+        </label>
+        <div className="xpl-views" role="tablist" aria-label="View">
+          <button type="button" role="tab" aria-selected={view === "grid"} className={view === "grid" ? "is-on" : ""} onClick={() => setView("grid")} title="Cards"><Ic d="grid" s={15} /></button>
+          <button type="button" role="tab" aria-selected={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => setView("list")} title="List"><Ic d="list" s={15} /></button>
+        </div>
+        <button type="button" className="xpl-btn" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 6, items: newItems(cwd).filter((x) => x === "sep" || x.icon !== "upload") }); }}>
+          <Ic d={DX_ICO.plus} s={15} />New
+        </button>
+        <button type="button" className="xpl-btn is-primary" onClick={() => askUpload(cwd)}><Ic d="upload" s={15} />Upload</button>
+        <input ref={inputRef} type="file" multiple hidden onChange={(e) => { if (e.target.files) void upload(e.target.files, uploadTo.current); }} />
+      </div>
 
-      {/* ---------- main ---------- */}
-      <section className={`dd-main ${osDrag && !drag ? "is-os-drag" : ""}`}
-        onDragOver={(e) => { if (!searching) onDragOverTarget(e, cwd ?? "root"); }} onDrop={(e) => { if (!searching) onDropTarget(e, cwd ?? "root"); }}
-        onClick={() => setSel(null)}>
-        <header className="dd-bar" onClick={(e) => e.stopPropagation()}>
-          {searching ? (
-            <div className="dd-crumbs"><b className="dd-crumb-now">{results.length ? `${results.length}${results.length === 60 ? "+" : ""} result${results.length === 1 ? "" : "s"} for “${q.trim()}”` : `Nothing found for “${q.trim()}”`}</b></div>
-          ) : (
-            <div className="dd-crumbs">
-              <button className={`dd-crumb ${dropOn === "root" ? "is-drop" : ""}`} onClick={() => goFolder(null)} onDragOver={(e) => onDragOverTarget(e, "root")} onDrop={(e) => onDropTarget(e, "root")}>{dept?.name ?? "Department"}</button>
-              {crumbs.map((f, i) => (
-                <Fragment key={f.id}>
-                  <i className="dd-sep">{DdIco.chev}</i>
-                  {i === crumbs.length - 1 ? <b className="dd-crumb-now">{f.name}</b>
-                    : <button className={`dd-crumb ${dropOn === f.id ? "is-drop" : ""}`} onClick={() => goFolder(f.id)} onDragOver={(e) => onDragOverTarget(e, f.id)} onDrop={(e) => onDropTarget(e, f.id)}>{f.name}</button>}
-                </Fragment>
-              ))}
-              {cwd && (
-                <button className={`dd-pinbtn ${pinOf({ t: "folder", id: cwd }) ? "is-on" : ""}`} onClick={() => void togglePin({ t: "folder", id: cwd })} title={pinOf({ t: "folder", id: cwd }) ? "Unpin this folder" : "Pin this folder"}>
-                  {pinOf({ t: "folder", id: cwd }) ? DdIco.pinOn : DdIco.pin}
-                </button>
-              )}
-            </div>
-          )}
-          <span className="dd-grow" />
-          {!searching && (
-            <>
-              <div className="dd-sort"><Select size="sm" value={sort} onChange={(v) => v && setSort(v as typeof sort)}
-                options={[{ value: "name", label: "Name" }, { value: "recent", label: "Last changed" }, { value: "size", label: "Size" }]} /></div>
-              <div className="dd-view" role="group" aria-label="View">
-                <button className={view === "grid" ? "is-on" : ""} onClick={() => setView("grid")} aria-label="Tiles">{DdIco.grid}</button>
-                <button className={view === "list" ? "is-on" : ""} onClick={() => setView("list")} aria-label="List">{DdIco.list}</button>
+      {missing && <p className="xpl-err" role="alert">Run <code>65_department_drive.sql</code> in Supabase (SQL editor) to switch the department directory on.</p>}
+      {err && <p className="xpl-err" role="alert">{err}<button type="button" onClick={() => setErr(null)} aria-label="Dismiss"><Ic d="x" s={13} /></button></p>}
+
+      <div className="xpl-body">
+        {/* ---------- the tree ---------- */}
+        <aside className="xpl-side" aria-label="Folders">
+          <div className={`xpl-tr is-root ${!cwd && !searching ? "is-on" : ""} ${dropOn === "tree:root" ? "is-drop" : ""}`} onClick={() => go(null)}
+            onContextMenu={(e) => { e.preventDefault(); bgMenu({ x: e.clientX, y: e.clientY }, null); }} {...dropProps(null, "tree:root")}>
+            <span className="xpl-tchev is-none" />
+            <span className="xpl-thome dx-thome"><Ic d="home" s={14} /></span>
+            <span className="xpl-tl">{deptName}</span>
+            <em>{folders.length + items.length}</em>
+          </div>
+          <div className="xpl-tk">{tree(null, 1)}</div>
+        </aside>
+
+        {/* ---------- the folder ---------- */}
+        <div className="xpl-main">
+          <div className={`xpl-area ${osOver ? "is-os" : ""} ${dropOn === "area" ? "is-drop" : ""}`} ref={areaRef}
+            onMouseDown={startBox}
+            onContextMenu={(e) => { if ((e.target as HTMLElement).closest("[data-key]")) return; e.preventDefault(); bgMenu({ x: e.clientX, y: e.clientY }); }}
+            {...dropProps(cwd, "area")}>
+            {searching && <div className="xpl-searchnote">{rows.length ? `${rows.length} found for “${q.trim()}” in ${deptName}` : `Nothing found for “${q.trim()}” — the search looks at names, notes, links, tables and who added things`}</div>}
+            {!ready ? (
+              <div className="xpl-skel">{Array.from({ length: 8 }, (_, i) => <span key={i} />)}</div>
+            ) : !rows.length && !searching ? (
+              <div className="xpl-empty">
+                <FolderArt size={88} />
+                <b>{cwd ? "This folder is empty" : `Build ${deptName}'s directory`}</b>
+                <span>Drop files here, or right-click for a new folder, link, note or table — procedures, templates, contracts, onboarding…</span>
+                <div>
+                  <button type="button" className="xpl-btn" onClick={() => void newFolder(cwd)}><Ic d="plusf" s={15} />New folder</button>
+                  <button type="button" className="xpl-btn is-primary" onClick={() => askUpload(cwd)}><Ic d="upload" s={15} />Upload files</button>
+                </div>
               </div>
-            </>
-          )}
-          <div className="dd-new">
-            <button className="dd-new-btn" onClick={() => setNewOpen((v) => !v)} aria-expanded={newOpen}>{DdIco.plus}New</button>
-            {newOpen && (
-              <>
-                <div className="dd-scrim" onClick={() => setNewOpen(false)} />
-                <div className="dd-menu is-new" role="menu">
-                  <button onClick={() => { setNewOpen(false); setDlg({ k: "folder", parent: cwd }); }}>{DdIco.newFolder}<span><b>Folder</b><em>Inside {crumbs[crumbs.length - 1]?.name ?? dept?.name ?? "the top"}</em></span></button>
-                  <button onClick={() => { setNewOpen(false); uploadTo.current = cwd; fileRef.current?.click(); }}>{DdIco.up}<span><b>Upload files</b><em>Or drop them anywhere here</em></span></button>
-                  <button onClick={() => { setNewOpen(false); setDlg({ k: "link" }); }}>{DdIco.link}<span><b>Link</b><em>A web page, a shared drive, a tool…</em></span></button>
-                  <button onClick={() => { setNewOpen(false); setDlg({ k: "note" }); }}>{DdIco.note}<span><b>Note</b><em>A procedure, a checklist, contacts…</em></span></button>
-                  <button onClick={() => { setNewOpen(false); void createTable(); }}>{DdIco.table}<span><b>Table</b><em>Rows and columns: users & access, links to clients…</em></span></button>
-                </div>
-              </>
-            )}
-            <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void upload(Array.from(e.target.files ?? []), uploadTo.current); e.target.value = ""; }} />
-          </div>
-        </header>
-
-        {missing && <div className="dd-setup"><b>One step to switch the directory on</b><p>Run <code>65_department_drive.sql</code> in Supabase (SQL editor). It creates the folders, the files list and a private storage space per company.</p></div>}
-
-        {noSpace ? <div className="dd-loading">You aren't in a department yet — ask an admin to add you to one.</div> : !ready ? <div className="dd-loading"><i className="dd-spin" />Opening the directory…</div> : searching ? (
-          <div className="dd-results" role="listbox" aria-label="Search results">
-            {results.map((r, i) => (
-              <button key={`${r.ref.t}${r.ref.id}`} role="option" aria-selected={i === hi} className={`dd-res ${i === hi ? "is-hi" : ""}`} onMouseEnter={() => setHi(i)} onClick={(e) => { e.stopPropagation(); pick(r); }}>
-                {r.f ? <FolderGlyph c={r.f.color} size={22} /> : r.it ? <KindBadge it={r.it} /> : null}
-                <span className="dd-res-t">
-                  <b><DdMark text={r.name} words={words} /></b>
-                  <em>{r.path ? <DdMark text={r.path} words={words} /> : dept?.name}{r.it?.kind === "file" && r.it.size_bytes ? ` · ${ddSize(r.it.size_bytes)}` : ""}{r.it ? ` · ${ddWhen(r.it.updated_at)}` : ""}</em>
-                  {r.snippet && <small><DdMark text={r.snippet} words={words} /></small>}
-                </span>
-                <span className="dd-res-k">{r.f ? "Folder" : r.it?.kind === "file" ? ddKind(r.it).label : r.it?.kind === "link" ? "Link" : r.it?.kind === "table" ? "Table" : "Note"}</span>
-              </button>
-            ))}
-            {!results.length && <div className="dd-none"><p>Try fewer or other words. The search looks at names, folder paths, notes, links and who added things.</p></div>}
-          </div>
-        ) : (
-          <div className="dd-body" onContextMenu={(e) => openMenu(e, null)}>
-            {here.folders.length === 0 && here.items.length === 0 ? (
-              <div className="dd-blank">
-                <i className="dd-blank-art"><FolderGlyph c={crumbs[crumbs.length - 1]?.color ?? dept?.color ?? null} size={44} /></i>
-                <b>{cwd ? "This folder is empty" : folders.length || items.length ? "Nothing at the top yet" : `Start ${dept?.name ?? "the department"}'s directory`}</b>
-                <p>Drop files here, or create the first folders — procedures, templates, contracts, onboarding…</p>
-                <div className="dd-blank-acts">
-                  <button className="dd-btn is-primary" onClick={() => setDlg({ k: "folder", parent: cwd })}>{DdIco.newFolder}New folder</button>
-                  <button className="dd-btn" onClick={() => { uploadTo.current = cwd; fileRef.current?.click(); }}>{DdIco.up}Upload files</button>
-                </div>
+            ) : view === "grid" ? (
+              <div className="xpl-grid">
+                {rows.map((r, i) => (
+                  <div key={r.key} {...itemProps(r)} className={`xpl-card is-${r.kind === "folder" ? "folder" : "file"} ${itemProps(r).className}`} style={{ ["--i" as string]: Math.min(i, 24) } as CSSProperties}>
+                    <span className="xpl-card-art">
+                      {r.kind === "folder" ? <FolderArt size={62} open={dropOn === r.key} count={countIn(r.f.id)} /> : <DxArt it={r.f} thumb={thumbs[r.f.id]} size={58} />}
+                    </span>
+                    {renaming === r.key ? renameBox(r.key, r.f.name, r.kind === "item" && r.f.kind === "file") : <b className="xpl-card-n">{r.f.name}</b>}
+                    {(searching || r.kind !== "folder") && <small>{searching ? placeName(r) : metaOf(r.f as DdItem)}</small>}
+                  </div>
+                ))}
               </div>
             ) : (
-              <>
-                {here.folders.length > 0 && view === "grid" && (
-                  <div className="dd-folders">
-                    {here.folders.map((f) => {
-                      const c = counts.get(f.id) ?? { f: 0, i: 0 };
-                      const pinned = !!pinOf({ t: "folder", id: f.id });
-                      return (
-                        <div key={f.id} className={`dd-ftile ${dropOn === f.id ? "is-drop" : ""} ${drag?.id === f.id ? "is-dragging" : ""}`} style={{ ["--c" as string]: f.color || "#12b57f" } as CSSProperties}
-                          onDragOver={(e) => onDragOverTarget(e, f.id)} onDragLeave={() => setDropOn((d) => (d === f.id ? null : d))} onDrop={(e) => onDropTarget(e, f.id)}
-                          onContextMenu={(e) => openMenu(e, { t: "folder", id: f.id })} {...dragProps({ t: "folder", id: f.id })}>
-                          <button className="dd-ftile-main" onClick={(e) => { e.stopPropagation(); goFolder(f.id); }}>
-                            <FolderGlyph c={f.color} size={30} />
-                            <span><b>{f.name}</b><em>{c.f ? `${c.f} folder${c.f === 1 ? "" : "s"}` : ""}{c.f && c.i ? " · " : ""}{c.i ? `${c.i} item${c.i === 1 ? "" : "s"}` : ""}{!c.f && !c.i ? "Empty" : ""}</em></span>
-                          </button>
-                          <button className={`dd-ftile-pin ${pinned ? "is-on" : ""}`} onClick={(e) => { e.stopPropagation(); void togglePin({ t: "folder", id: f.id }); }} aria-label={pinned ? "Unpin" : "Pin"} title={pinned ? "Unpin" : "Pin"}>{pinned ? DdIco.pinOn : DdIco.pin}</button>
-                          <button className="dd-ftile-more" onClick={(e) => openMenu(e, { t: "folder", id: f.id })} aria-label="More">{DdIco.more}</button>
-                        </div>
-                      );
-                    })}
+              <div className="xpl-list dx-list" role="grid">
+                <div className="xpl-head" role="row">
+                  {([["name", "Name"], ["kind", "Kind"], ["size", "Size"], ["date", "Last changed"]] as [DxSort, string][]).map(([k, l]) => (
+                    <button key={k} type="button" className={`xpl-h-${k} ${sort.k === k ? "is-on" : ""}`} onClick={() => setSort(k)}>
+                      {l}{sort.k === k && <span className={`xpl-h-arrow ${sort.asc ? "" : "is-desc"}`}>↑</span>}
+                    </button>
+                  ))}
+                  <span className="dx-h-who">Added by</span>
+                </div>
+                {rows.map((r, i) => (
+                  <div key={r.key} role="row" {...itemProps(r)} className={`xpl-row is-${r.kind === "folder" ? "folder" : "file"} ${itemProps(r).className}`} style={{ ["--i" as string]: Math.min(i, 24) } as CSSProperties}>
+                    <span className="xpl-c-name">
+                      <span className="xpl-c-art">{r.kind === "folder" ? <FolderArt size={26} open={dropOn === r.key} /> : <DxArt it={r.f} thumb={thumbs[r.f.id]} size={26} />}</span>
+                      {renaming === r.key ? renameBox(r.key, r.f.name, r.kind === "item" && r.f.kind === "file") : (
+                        <span className="xpl-c-t"><b>{r.f.name}</b>{searching ? <small>{placeName(r)}</small> : r.kind === "item" && r.f.kind === "link" ? <small>{r.f.url}</small> : null}</span>
+                      )}
+                    </span>
+                    <span className="xpl-c-kind">{r.kind === "folder" ? "Folder" : dxWord(r.f)}</span>
+                    <span className="xpl-c-size">{r.kind === "folder" ? `${countIn(r.f.id)} item${countIn(r.f.id) === 1 ? "" : "s"}` : r.f.kind === "table" ? `${dtParse(r.f.body).rows.length} rows` : ddSize(r.f.size_bytes) || "—"}</span>
+                    <span className="xpl-c-date">{dxDate(r.f.updated_at || r.f.created_at)}</span>
+                    <span className="dx-c-who">{people[r.f.created_by ?? ""] ?? "—"}</span>
                   </div>
-                )}
-                {view === "grid" ? (here.items.length > 0 &&
-                  <div className="dd-grid">
-                    {here.items.map((it) => {
-                      const k = ddKind(it);
-                      return (
-                        <div key={it.id} className={`dd-card ${sel === it.id ? "is-sel" : ""}`} style={{ ["--c" as string]: k.color } as CSSProperties}
-                          onClick={(e) => { e.stopPropagation(); setSel(it.id); }} onDoubleClick={() => void openItem(it)}
-                          onContextMenu={(e) => openMenu(e, { t: "item", id: it.id })} {...dragProps({ t: "item", id: it.id })}>
-                          <div className="dd-card-face">
-                            {it.kind === "table" ? (() => { const d = dtParse(it.body); return (
-                              <span className="dd-card-table">{d.cols.slice(0, 4).map((c) => <i key={c.id}>{c.name}</i>)}{Array.from({ length: Math.min(3, Math.max(1, d.rows.length)) }, (_, j) => <em key={j} style={{ ["--n" as string]: Math.min(4, d.cols.length) } as CSSProperties} />)}</span>
-                            ); })()
-                              : it.kind === "note" ? <p className="dd-card-note">{(it.body ?? "").slice(0, 220) || "Empty note"}</p>
-                              : it.kind === "link" ? <span className="dd-card-link">{DdIco.link}<em>{(it.url ?? "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</em></span>
-                              : <span className="dd-card-ext">{k.label}</span>}
-                          </div>
-                          <div className="dd-card-meta">
-                            <b title={it.name}>{it.name}</b>
-                            <em>{it.kind === "file" ? ddSize(it.size_bytes) : it.kind === "link" ? "Link" : it.kind === "table" ? `${dtParse(it.body).rows.length} rows` : "Note"} · {ddWhen(it.updated_at)}</em>
-                          </div>
-                          <button className="dd-card-more" onClick={(e) => openMenu(e, { t: "item", id: it.id })} aria-label="More">{DdIco.more}</button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="dd-list">
-                    <div className="dd-lrow is-head"><span>Name</span><span>Added by</span><span>Last changed</span><span className="is-r">Size</span><span /></div>
-                    {/* folders first, as rows with their folder icon */}
-                    {here.folders.map((f) => {
-                      const c = counts.get(f.id) ?? { f: 0, i: 0 };
-                      const n = c.f + c.i;
-                      return (
-                        <div key={f.id} className={`dd-lrow is-folder ${dropOn === f.id ? "is-drop" : ""} ${drag?.id === f.id ? "is-dragging" : ""}`} style={{ ["--c" as string]: f.color || "#12b57f" } as CSSProperties}
-                          onClick={(e) => { e.stopPropagation(); goFolder(f.id); }} title="Open"
-                          onDragOver={(e) => onDragOverTarget(e, f.id)} onDragLeave={() => setDropOn((d) => (d === f.id ? null : d))} onDrop={(e) => onDropTarget(e, f.id)}
-                          onContextMenu={(e) => openMenu(e, { t: "folder", id: f.id })} {...dragProps({ t: "folder", id: f.id })}>
-                          <span className="dd-lname"><FolderGlyph c={f.color} size={20} /><b title={f.name}>{f.name}</b>{pinOf({ t: "folder", id: f.id }) && <i className="dd-lpin">{DdIco.pinOn}</i>}</span>
-                          <span>{people[f.created_by ?? ""] ?? "—"}</span>
-                          <span>{ddWhen(f.updated_at || f.created_at)}</span>
-                          <span className="is-r">{n ? `${n} item${n === 1 ? "" : "s"}` : "Empty"}</span>
-                          <button className="dd-lmore" onClick={(e) => openMenu(e, { t: "folder", id: f.id })} aria-label="More">{DdIco.more}</button>
-                        </div>
-                      );
-                    })}
-                    {here.items.map((it) => (
-                      <div key={it.id} className={`dd-lrow ${sel === it.id ? "is-sel" : ""}`} onClick={(e) => { e.stopPropagation(); setSel(it.id); }} onDoubleClick={() => void openItem(it)}
-                        onContextMenu={(e) => openMenu(e, { t: "item", id: it.id })} {...dragProps({ t: "item", id: it.id })}>
-                        <span className="dd-lname"><KindBadge it={it} /><b title={it.name}>{it.name}</b>{pinOf({ t: "item", id: it.id }) && <i className="dd-lpin">{DdIco.pinOn}</i>}</span>
-                        <span>{people[it.created_by ?? ""] ?? "—"}</span>
-                        <span>{ddWhen(it.updated_at)}</span>
-                        <span className="is-r">{it.kind === "file" ? ddSize(it.size_bytes) : "—"}</span>
-                        <button className="dd-lmore" onClick={(e) => openMenu(e, { t: "item", id: it.id })} aria-label="More">{DdIco.more}</button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
+                ))}
+              </div>
             )}
-            <p className="dd-foot">{folders.length} folder{folders.length === 1 ? "" : "s"} · {totalFiles} file{totalFiles === 1 ? "" : "s"} · {items.length - totalFiles} links, notes &amp; tables — drag anything onto a folder to move it.</p>
+            {box && (Math.abs(box.x1 - box.x0) > 3 || Math.abs(box.y1 - box.y0) > 3) && (
+              <span className="xpl-box" style={{ left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0) }} />
+            )}
+            {osOver && !drag && <div className="xpl-osdrop"><Ic d="upload" s={22} /><b>Drop to upload</b><span>into {dropOn?.startsWith("d:") ? `“${byId.get(dxId(dropOn))?.name}”` : here}</span></div>}
           </div>
-        )}
-
-        {osDrag && !drag && !searching && <div className="dd-dropzone"><span>{DdIco.up}Drop to upload into <b>{crumbs[crumbs.length - 1]?.name ?? dept?.name}</b></span></div>}
-      </section>
-
-      {/* ---------- details ---------- */}
-      {selected && !searching && (
-        <aside className="dd-detail" onClick={(e) => e.stopPropagation()}>
-          <header><KindBadge it={selected} /><b title={selected.name}>{selected.name}</b><button className="dd-x" onClick={() => setSel(null)} aria-label="Close">{DdIco.x}</button></header>
-          {pv && isImg(selected) && <img className="dd-pv-img" src={pv} alt={selected.name} />}
-          {pv && isPdf(selected) && <iframe className="dd-pv-pdf" title={selected.name} src={pv} />}
-          {selected.kind === "note" && <p className="dd-pv-note">{selected.body || "Empty note"}</p>}
-          {selected.kind === "table" && (() => { const d = dtParse(selected.body); return <p className="dd-pv-note">{d.rows.length} row{d.rows.length === 1 ? "" : "s"} · {d.cols.map((c) => c.name).join(", ") || "no columns yet"}</p>; })()}
-          {selected.kind === "link" && <a className="dd-pv-link" href={/^https?:\/\//i.test(selected.url ?? "") ? selected.url! : `https://${selected.url}`} target="_blank" rel="noreferrer">{selected.url}</a>}
-          <dl className="dd-facts">
-            <dt>Where</dt><dd>{[dept?.name, ...pathOf(selected.folder_id).map((f) => f.name)].join(" / ")}</dd>
-            {selected.kind === "file" && <><dt>Size</dt><dd>{ddSize(selected.size_bytes) || "—"}</dd></>}
-            <dt>Added</dt><dd>{ddWhen(selected.created_at)}{people[selected.created_by ?? ""] ? ` by ${people[selected.created_by ?? ""]}` : ""}</dd>
-            {selected.updated_at !== selected.created_at && <><dt>Changed</dt><dd>{ddWhen(selected.updated_at)}{people[selected.updated_by ?? ""] ? ` by ${people[selected.updated_by ?? ""]}` : ""}</dd></>}
-          </dl>
-          <div className="dd-detail-acts">
-            {selected.kind === "file" && <button className="dd-btn is-primary" onClick={() => void openItem(selected)}>{DdIco.ext}Open</button>}
-            {selected.kind === "file" && <button className="dd-btn" onClick={() => void openItem(selected, true)}>{DdIco.dl}Download</button>}
-            {selected.kind === "link" && <button className="dd-btn is-primary" onClick={() => void openItem(selected)}>{DdIco.ext}Open link</button>}
-            {selected.kind === "table" && <button className="dd-btn is-primary" onClick={() => setDlg({ k: "table", item: selected })}>{DdIco.table}Open table</button>}
-            {selected.kind !== "file" && selected.kind !== "table" && <button className="dd-btn" onClick={() => setDlg(selected.kind === "link" ? { k: "link", item: selected } : { k: "note", item: selected })}>Edit</button>}
-            <button className={`dd-btn ${pinOf({ t: "item", id: selected.id }) ? "is-on" : ""}`} onClick={() => void togglePin({ t: "item", id: selected.id })}>{pinOf({ t: "item", id: selected.id }) ? <>{DdIco.pinOn}Pinned</> : <>{DdIco.pin}Pin</>}</button>
+          <div className="xpl-status">
+            <span>{rows.length} item{rows.length === 1 ? "" : "s"}{sel.size ? <> · <b>{sel.size} picked</b>{selSize ? ` · ${ddSize(selSize)}` : ""}</> : null}</span>
+            {clip && <span className="xpl-clip"><Ic d={clip.mode === "cut" ? "cut" : "copy"} s={13} />{clip.keys.length} {clip.mode === "cut" ? "cut" : "copied"} — {DX_MOD}V pastes into {here}<button type="button" onClick={() => setClip(null)} aria-label="Forget"><Ic d="x" s={12} /></button></span>}
+            <span className="xpl-tipline">Right-click for more · drag to move ({DX_MAC ? "⌥" : "Alt"} to copy) · Shift / {DX_MAC ? "⌘" : "Ctrl"} to pick several · / to search</span>
           </div>
-        </aside>
-      )}
+        </div>
+      </div>
 
-      {/* ---------- context menu ---------- */}
-      {menu && !menu.ref && createPortal(
-        <>
-          <div className="dd-scrim" onMouseDown={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
-          <div className="dd-menu is-here" style={{ left: menu.x, top: menu.y }} role="menu">
-            <span className="dd-menu-k">{crumbs[crumbs.length - 1]?.name ?? dept?.name ?? "Directory"}</span>
-            <button onClick={() => { setMenu(null); setDlg({ k: "folder", parent: cwd }); }}>{DdIco.newFolder}New folder</button>
-            <button onClick={() => { setMenu(null); uploadTo.current = cwd; fileRef.current?.click(); }}>{DdIco.up}Upload files</button>
-            <button onClick={() => { setMenu(null); setDlg({ k: "link" }); }}>{DdIco.link}New link</button>
-            <button onClick={() => { setMenu(null); setDlg({ k: "note" }); }}>{DdIco.note}New note</button>
-            <button onClick={() => { setMenu(null); void createTable(); }}>{DdIco.table}New table</button>
-            <hr />
-            <button onClick={() => { setMenu(null); setView(view === "grid" ? "list" : "grid"); }}>{view === "grid" ? DdIco.list : DdIco.grid}{view === "grid" ? "View as list" : "View as tiles"}</button>
-            {cwd && <button onClick={() => { setMenu(null); goFolder(byId.get(cwd)?.parent_id ?? null); }}>{DdIco.up}Up one level</button>}
-            {cwd && <button onClick={() => { setMenu(null); setDlg({ k: "rename", ref: { t: "folder", id: cwd } }); }}>Rename this folder</button>}
+      {busy && <div className="xpl-busy" role="status"><i style={{ ["--p" as string]: `${Math.round((busy.done / Math.max(1, busy.n)) * 100)}%` } as CSSProperties} />Working… {busy.done} / {busy.n}</div>}
+      {toast && !busy && <div className="xpl-toast" role="status">{toast}</div>}
+      {menu && <Menu at={{ x: menu.x, y: menu.y }} items={menu.items} onClose={() => setMenu(null)} />}
+
+      {ask && createPortal(
+        <div className="xpl-modal-back" onMouseDown={() => setAsk(null)}>
+          <div className="xpl-modal" role="alertdialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+            <span className="xpl-modal-ico is-danger"><Ic d="trash" s={22} /></span>
+            <b>Delete {askKeys.length === 1 ? `“${(askKeys[0] && (dxIsD(askKeys[0]) ? byId.get(dxId(askKeys[0]))?.name : items.find((f) => f.id === dxId(askKeys[0]))?.name)) ?? "it"}”` : `${askKeys.length} items`}?</b>
+            <p>{askInside ? `${askInside} more inside ${askKeys.filter(dxIsD).length === 1 ? "that folder" : "those folders"} go too. ` : ""}It goes for everyone in {deptName}. This can't be undone.</p>
+            <div>
+              <button type="button" className="xpl-btn" onClick={() => setAsk(null)} autoFocus>Cancel</button>
+              <button type="button" className="xpl-btn is-danger" onClick={() => void remove(ask)}>Delete</button>
+            </div>
           </div>
-        </>,
+        </div>,
         document.body,
       )}
-      {menu?.ref && (() => {
-        const ref = menu.ref;
-        const f = ref.t === "folder" ? byId.get(ref.id) : null;
-        const it = ref.t === "item" ? items.find((x) => x.id === ref.id) : null;
-        const pinned = !!pinOf(ref);
-        const close = () => setMenu(null);
-        return createPortal(
-          <>
-            <div className="dd-scrim" onMouseDown={close} onContextMenu={(e) => { e.preventDefault(); close(); }} />
-            <div className="dd-menu" style={{ left: menu.x, top: menu.y }} role="menu">
-              {f && <button onClick={() => { close(); goFolder(f.id); }}>Open</button>}
-              {it && it.kind === "file" && <button onClick={() => { close(); void openItem(it); }}>Open</button>}
-              {it && it.kind === "file" && <button onClick={() => { close(); void openItem(it, true); }}>Download</button>}
-              {it && it.kind !== "file" && <button onClick={() => { close(); void openItem(it); }}>Open</button>}
-              {it && (it.kind === "link" || it.kind === "note") && <button onClick={() => { close(); setDlg(it.kind === "link" ? { k: "link", item: it } : { k: "note", item: it }); }}>Edit</button>}
-              <button onClick={() => { close(); void togglePin(ref); }}>{pinned ? "Unpin" : "Pin to the side"}</button>
-              <button onClick={() => { close(); setDlg({ k: "rename", ref }); }}>Rename</button>
-              <button onClick={() => { close(); setDlg({ k: "move", ref }); }}>Move to…</button>
-              {f && <button onClick={() => { close(); setDlg({ k: "folder", parent: f.id }); }}>New folder inside</button>}
-              {f && (
-                <div className="dd-menu-colors">
-                  {DD_COLORS.map((c) => <button key={c} style={{ background: c }} className={f.color === c ? "is-on" : ""} onClick={() => { close(); void recolor(f.id, c); }} aria-label="Colour" />)}
-                </div>
-              )}
-              <hr />
-              <button className="is-danger" onClick={() => { close(); setDlg({ k: "delete", ref }); }}>Delete</button>
-            </div>
-          </>,
-          document.body,
-        );
-      })()}
-
-      {/* ---------- dialogs ---------- */}
-      {dlg?.k === "folder" && <DdFolderDialog parentName={dlg.parent ? byId.get(dlg.parent)?.name ?? "" : dept?.name ?? "the top"} onClose={() => setDlg(null)} onSave={async (n, c) => { if (await createFolder(n, dlg.parent, c)) setDlg(null); }} />}
-      {dlg?.k === "rename" && (
-        <DdPrompt title="Rename" value={dlg.ref.t === "folder" ? byId.get(dlg.ref.id)?.name ?? "" : items.find((x) => x.id === dlg.ref.id)?.name ?? ""} ok="Rename"
-          onClose={() => setDlg(null)} onSave={async (v) => { await rename(dlg.ref, v); setDlg(null); }} />
-      )}
-      {dlg?.k === "move" && (
-        <DdMoveDialog folders={folders} kids={kids} deptName={dept?.name ?? "Department"} moving={dlg.ref} blocked={dlg.ref.t === "folder" ? descendants(dlg.ref.id) : new Set()}
-          onClose={() => setDlg(null)} onMove={async (to) => { await move(dlg.ref, to); setDlg(null); }} />
-      )}
-      {dlg?.k === "delete" && (() => {
-        const ref = dlg.ref;
-        const f = ref.t === "folder" ? byId.get(ref.id) : null;
-        const inside = f ? { f: descendants(f.id).size - 1, i: items.filter((i) => i.folder_id && descendants(f.id).has(i.folder_id)).length } : null;
-        return (
-          <DdModal title={`Delete ${f ? "folder" : "item"}?`} onClose={() => setDlg(null)}
-            foot={<><button className="dd-btn" onClick={() => setDlg(null)}>Keep it</button><button className="dd-btn is-danger" onClick={() => { setDlg(null); void remove(ref); }}>Delete</button></>}>
-            <p className="dd-p">“{f?.name ?? items.find((x) => x.id === ref.id)?.name}” {inside && (inside.f || inside.i) ? `and everything in it (${inside.f} folder${inside.f === 1 ? "" : "s"}, ${inside.i} item${inside.i === 1 ? "" : "s"}) ` : ""}will be deleted for everyone in the department. This can't be undone.</p>
-          </DdModal>
-        );
-      })()}
       {dlg?.k === "link" && <DdLinkDialog item={dlg.item} onClose={() => setDlg(null)} onSave={async (v) => { if (await saveLinkOrNote("link", v, dlg.item)) setDlg(null); }} />}
       {dlg?.k === "table" && <DdTableEditor item={dlg.item} people={people} onClose={() => setDlg(null)}
         onSaved={(it) => setItems((xs) => xs.map((x) => (x.id === it.id ? { ...x, name: it.name, body: it.body, updated_at: it.updated_at } : x)))} />}
       {dlg?.k === "note" && <DdNoteDialog item={dlg.item} onClose={() => setDlg(null)} onSave={async (v) => { if (await saveLinkOrNote("note", v, dlg.item)) setDlg(null); }} />}
-
-      {ups.length > 0 && (
-        <div className="dd-ups">
-          <b>{ups.every((u) => u.done) ? "Uploaded" : `Uploading ${ups.filter((u) => u.done).length + 1} of ${ups.length}`}</b>
-          {ups.slice(-5).map((u, i) => <span key={i} className={u.err ? "is-err" : u.done ? "is-ok" : ""}>{u.done ? (u.err ? "!" : "✓") : <i className="dd-spin" />}{u.name}{u.err ? ` — ${u.err}` : ""}</span>)}
-          {ups.some((u) => u.err) && <button className="dd-linkbtn" onClick={() => setUps([])}>Close</button>}
-        </div>
-      )}
-      {toast && <div className="dd-toast" role="status">{toast}</div>}
     </div>
   );
 }
@@ -3211,29 +3213,6 @@ function DdModal({ title, children, foot, onClose }: { title: string; children: 
       </div>
     </div>,
     document.body,
-  );
-}
-function DdPrompt({ title, value, ok, onSave, onClose }: { title: string; value: string; ok: string; onSave: (v: string) => void | Promise<void>; onClose: () => void }) {
-  const [v, setV] = useState(value);
-  return (
-    <DdModal title={title} onClose={onClose} foot={<><button className="dd-btn" onClick={onClose}>Cancel</button><button className="dd-btn is-primary" disabled={!v.trim()} onClick={() => void onSave(v)}>{ok}</button></>}>
-      <input className="dd-input" autoFocus value={v} onChange={(e) => setV(e.target.value)} onFocus={(e) => { const dot = e.target.value.lastIndexOf("."); e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length); }}
-        onKeyDown={(e) => { if (e.key === "Enter" && v.trim()) void onSave(v); }} />
-    </DdModal>
-  );
-}
-function DdFolderDialog({ parentName, onSave, onClose }: { parentName: string; onSave: (name: string, color: string) => void | Promise<void>; onClose: () => void }) {
-  const [n, setN] = useState("");
-  const [c, setC] = useState(DD_COLORS[0]);
-  return (
-    <DdModal title="New folder" onClose={onClose} foot={<><button className="dd-btn" onClick={onClose}>Cancel</button><button className="dd-btn is-primary" disabled={!n.trim()} onClick={() => void onSave(n, c)}>Create folder</button></>}>
-      <p className="dd-p">Inside <b>{parentName}</b></p>
-      <div className="dd-newf">
-        <i className="dd-fg is-big" style={{ ["--c" as string]: c } as CSSProperties}>{DdIco.folder}</i>
-        <input className="dd-input" autoFocus value={n} onChange={(e) => setN(e.target.value)} placeholder="e.g. Procedures" onKeyDown={(e) => { if (e.key === "Enter" && n.trim()) void onSave(n, c); }} />
-      </div>
-      <div className="dd-colors">{DD_COLORS.map((x) => <button key={x} style={{ background: x }} className={x === c ? "is-on" : ""} onClick={() => setC(x)} aria-label="Colour" />)}</div>
-    </DdModal>
   );
 }
 function DdLinkDialog({ item, onSave, onClose }: { item?: DdItem; onSave: (v: { name: string; url: string; body: string }) => void | Promise<void>; onClose: () => void }) {
@@ -3256,32 +3235,6 @@ function DdNoteDialog({ item, onSave, onClose }: { item?: DdItem; onSave: (v: { 
     <DdModal title={item ? "Note" : "New note"} onClose={onClose} foot={<><button className="dd-btn" onClick={onClose}>Close</button><button className="dd-btn is-primary" disabled={!name.trim() && !body.trim()} onClick={() => void onSave({ name, body })}>Save note</button></>}>
       <input className="dd-input dd-note-title" autoFocus={!item} value={name} onChange={(e) => setName(e.target.value)} placeholder="Title" />
       <textarea className="dd-input dd-note-body" rows={14} autoFocus={!!item} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write the procedure, the checklist, the contacts…" />
-    </DdModal>
-  );
-}
-function DdMoveDialog({ folders, kids, deptName, moving, blocked, onMove, onClose }: {
-  folders: DdFolder[]; kids: Map<string | null, DdFolder[]>; deptName: string; moving: DdRef; blocked: Set<string>; onMove: (to: string | null) => void | Promise<void>; onClose: () => void;
-}) {
-  const [to, setTo] = useState<string | null | undefined>(undefined);
-  const [f, setF] = useState("");
-  const nf = ddNorm(f);
-  const pathName = (x: DdFolder) => { const out: string[] = []; let c: DdFolder | undefined = x; let g = 0; while (c && g++ < 64) { out.unshift(c.name); c = c.parent_id ? folders.find((y) => y.id === c!.parent_id) : undefined; } return out.join(" / "); };
-  const rows: { f: DdFolder; depth: number }[] = [];
-  const walk = (p: string | null, d: number) => (kids.get(p) ?? []).forEach((x) => { rows.push({ f: x, depth: d }); walk(x.id, d + 1); });
-  walk(null, 0);
-  const shown = nf ? rows.filter((r) => ddNorm(pathName(r.f)).includes(nf)) : rows;
-  void moving;
-  return (
-    <DdModal title="Move to…" onClose={onClose} foot={<><button className="dd-btn" onClick={onClose}>Cancel</button><button className="dd-btn is-primary" disabled={to === undefined} onClick={() => void onMove(to ?? null)}>Move here</button></>}>
-      <input className="dd-input" autoFocus value={f} onChange={(e) => setF(e.target.value)} placeholder="Find a folder" />
-      <div className="dd-movelist">
-        {!nf && <button className={`dd-moverow ${to === null ? "is-on" : ""}`} onClick={() => setTo(null)}><i className="dd-home">{DdIco.home}</i>{deptName} (top)</button>}
-        {shown.map((r) => (
-          <button key={r.f.id} className={`dd-moverow ${to === r.f.id ? "is-on" : ""}`} disabled={blocked.has(r.f.id)} style={{ paddingLeft: 12 + (nf ? 0 : r.depth * 16) }} onClick={() => setTo(r.f.id)}>
-            <i className="dd-fg" style={{ ["--c" as string]: r.f.color || "#12b57f", width: 16, height: 16 } as CSSProperties}>{DdIco.folder}</i>{nf ? pathName(r.f) : r.f.name}
-          </button>
-        ))}
-      </div>
     </DdModal>
   );
 }

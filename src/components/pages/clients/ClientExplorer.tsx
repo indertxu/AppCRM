@@ -29,7 +29,7 @@ const idOf = (k: Key) => k.slice(2);
 type View = "grid" | "list";
 type SortK = "name" | "kind" | "size" | "date";
 type Clip = { mode: "cut" | "copy"; keys: Key[] } | null;
-type MenuItem = { label: string; icon?: string; keys?: string; danger?: boolean; disabled?: boolean; run?: () => void } | "sep";
+export type MenuItem = { label: string; icon?: string; keys?: string; danger?: boolean; disabled?: boolean; run?: () => void } | "sep";
 
 const BUCKET = "client-files";
 const PREF_VIEW = "xpl.view", PREF_SORT = "xpl.sort", PREF_TREE = "xpl.tree";
@@ -86,11 +86,11 @@ const P: Record<string, string> = {
   templates: "M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5",
   folder: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z",
 };
-const Ic = ({ d, s = 16 }: { d: string; s?: number }) => (
+export const Ic = ({ d, s = 16 }: { d: string; s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[d] ?? d} /></svg>
 );
 /** A folder: two tones, the front lifts a little when it opens (hover / drop). */
-const FolderArt = ({ open = false, size = 56, count }: { open?: boolean; size?: number; count?: number }) => (
+export const FolderArt = ({ open = false, size = 56, count }: { open?: boolean; size?: number; count?: number }) => (
   <span className={`xpl-fart ${open ? "is-open" : ""}`} style={{ width: size, height: size * 0.82 } as CSSProperties}>
     <svg viewBox="0 0 64 52" aria-hidden="true">
       <path className="xpl-fart-back" d="M4 8a5 5 0 0 1 5-5h14.5a5 5 0 0 1 3.6 1.5l3.8 3.9a5 5 0 0 0 3.6 1.5H55a5 5 0 0 1 5 5V44a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
@@ -100,7 +100,7 @@ const FolderArt = ({ open = false, size = 56, count }: { open?: boolean; size?: 
     {count != null && count > 0 && <em>{count}</em>}
   </span>
 );
-const FileArt = ({ f, thumb, size = 56 }: { f: CFile; thumb?: string; size?: number }) => {
+export const FileArt = ({ f, thumb, size = 56 }: { f: Pick<CFile, "name" | "mime">; thumb?: string; size?: number }) => {
   const k = kindOf(f.name, f.mime);
   if (thumb) return <span className="xpl-thumb" style={{ width: size * 1.3, height: size } as CSSProperties}><img src={thumb} alt="" draggable={false} loading="lazy" /></span>;
   // the real app logo (Excel, Word, PowerPoint, PDF, Outlook…) when the type has one
@@ -117,12 +117,13 @@ const FileArt = ({ f, thumb, size = 56 }: { f: CFile; thumb?: string; size?: num
 };
 
 /* ---------- the context menu ---------- */
-function Menu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose: () => void }) {
+export function Menu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState(at);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
-    const r = el.getBoundingClientRect();
+    // the layout size, not the painted one: the menu opens with a small scale-in
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
     setPos({ x: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)) });
   }, [at]);
   useEffect(() => {

@@ -650,6 +650,23 @@ export interface OutlookEvent {
   src?: "google";
   /** Google: the account's address. */
   account?: string;
+  /** Google: the connected account's id (its token answers the invitation). */
+  accountId?: string;
+  /** My answer to the invitation: accepted / tentative / declined / none (not answered yet). */
+  response?: "accepted" | "tentative" | "declined" | "none";
+  /** An invitation I can answer (I'm a guest, not the organiser). */
+  canRespond?: boolean;
+}
+export type EventAnswer = "accepted" | "tentative" | "declined";
+/** Answer an Outlook invitation (Yes / Maybe / No); the organiser is told when they asked for answers. */
+export async function respondOutlookEvent(id: string, answer: EventAnswer): Promise<string | null> {
+  try {
+    const r = await call("respond", { id, answer });
+    if (r?.ok) { olCache.clear(); return null; }
+    if (r?.error === "Unknown action") return "Deploy the latest outlook-sync function to answer invitations from here.";
+    if (r?.httpStatus === 404) return "Outlook can't find this event any more.";
+    return errText(r?.error ?? "Outlook didn't take the answer.");
+  } catch (e) { return errText(e); }
 }
 /** The video-call link in free text (a location, a description): Google Meet, Zoom, Teams, Webex, Whereby, Jitsi. */
 const CALL_RE = /https?:\/\/(?:meet\.google\.com\/[a-z0-9-]+|[\w.-]*zoom\.us\/(?:j|my|w)\/[^\s"'<>)]+|teams\.microsoft\.com\/l\/meetup-join\/[^\s"'<>)]+|teams\.live\.com\/meet\/[^\s"'<>)]+|[\w.-]+\.webex\.com\/[^\s"'<>)]+|whereby\.com\/[^\s"'<>)]+|meet\.jit\.si\/[^\s"'<>)]+)/i;

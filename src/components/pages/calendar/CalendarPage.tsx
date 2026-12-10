@@ -20,10 +20,10 @@ import { syncEntryEverywhere as syncCalendarEntry, googleEventsOf, removeGoogleE
 import { entriesGoneOutside } from "../../api/connectedAccounts";
 import ActualModal, { type ActualValue } from "./ActualModal";
 import { supabase } from "../../api/supabase";
-import { connectOutlook, deleteEntryFromOutlook, useOutlookEvents, outlookOnDay, outlookNotLogged, outlookTime, callName, openCall, placeOf, cleanPreview, OUTLOOK_EVENTS_SQL, type OutlookEvent } from "../../api/outlookSync";
+import { connectOutlook, deleteEntryFromOutlook, useOutlookEvents, outlookOnDay, outlookNotLogged, outlookTime, callName, openCall, placeOf, cleanPreview, OUTLOOK_EVENTS_SQL, OUTLOOK_EVENTS_EVENT, respondOutlookEvent, type EventAnswer, type OutlookEvent } from "../../api/outlookSync";
 import { createPortal } from "react-dom";
 import { useCalendarSources } from "../../api/calendarSources";
-import { useGoogleEvents } from "../../api/googleCalendar";
+import { respondGoogleEvent, useGoogleEvents } from "../../api/googleCalendar";
 import { BRANDS } from "../settings/integrations/brandIcons";
 import { TicketDesk } from "../homepage/shared/HomeTodo";
 import { PageCover } from "../../framework/AppLayout";
@@ -141,8 +141,19 @@ const OlGlyph = ({ s = 13 }: { s?: number }) => (
 const GGlyph = ({ s = 13 }: { s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} aria-hidden="true"><path d={BRANDS.gcal?.path ?? OL_ICON} fill="currentColor" /></svg>
 );
+/** Outlook's mark, drawn bare: an envelope in the colour around it. */
+const OlMark = ({ s = 13 }: { s?: number }) => (
+  <svg viewBox="0 0 16 16" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M1.5 4h13v9h-13z" /><path d="M1.5 4.3l6.5 4.9 6.5-4.9" /></svg>
+);
+/** Google's mark, drawn bare: the four-colour G (no tile, no circle). */
+const GMark = ({ s = 13 }: { s?: number }) => (
+  <svg viewBox="0 0 16 16" width={s} height={s} fill="none" strokeWidth="2.3" aria-hidden="true">
+    <path d="M3.24 5.25A5.5 5.5 0 0 1 12.21 4.46" stroke="#ea4335" /><path d="M3.24 10.75A5.5 5.5 0 0 1 3.24 5.25" stroke="#fbbc04" />
+    <path d="M12.21 11.54A5.5 5.5 0 0 1 3.24 10.75" stroke="#34a853" /><path d="M13.5 8A5.5 5.5 0 0 1 12.21 11.54M8.2 8h5.3" stroke="#4285f4" />
+  </svg>
+);
 /** The mark of where an outside event comes from. */
-const SrcGlyph = ({ ev, s = 13 }: { ev: OutlookEvent; s?: number }) => (ev.src === "google" ? <GGlyph s={s} /> : <OlGlyph s={s} />);
+const SrcGlyph = ({ ev, s = 13 }: { ev: OutlookEvent; s?: number }) => (ev.src === "google" ? <GMark s={s} /> : <OlMark s={s} />);
 const srcName = (ev: OutlookEvent) => (ev.src === "google" ? "Google Calendar" : "Outlook");
 const G_KEY = "cal.google";
 const VIDEO_ICON = "M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14M5 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z";
@@ -187,6 +198,19 @@ export function OutlookCard({ ev, anchor, logLabel, onLog, onClose }: {
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  // answering the invitation (Yes / Maybe / No) straight from here: Outlook through outlook-sync, Google with the account's token
+  const [ans, setAns] = useState<{ v: string; busy: EventAnswer | null; err: string }>({ v: ev.response ?? "none", busy: null, err: "" });
+  useEffect(() => { setAns({ v: ev.response ?? "none", busy: null, err: "" }); }, [ev.id, ev.response]);
+  const answer = async (a: EventAnswer) => {
+    if (ans.busy || ans.v === a) return;
+    setAns((x) => ({ ...x, busy: a, err: "" }));
+    const err = ev.src === "google" ? await respondGoogleEvent(ev, a) : await respondOutlookEvent(ev.id, a);
+    if (err) { setAns((x) => ({ ...x, busy: null, err })); return; }
+    setAns({ v: a, busy: null, err: "" });
+    window.dispatchEvent(new Event(OUTLOOK_EVENTS_EVENT));
+    // a declined invitation leaves the calendar (as it does in Outlook / Google)
+    if (a === "declined") window.setTimeout(onClose, 700);
+  };
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -224,7 +248,7 @@ export function OutlookCard({ ev, anchor, logLabel, onLog, onClose }: {
   return createPortal(
     <div ref={ref} className={`olc olc2 ${ev.src === "google" ? "is-g" : "is-ol"} ${pos ? "is-in" : ""}`} role="dialog" aria-label={ev.subject} style={pos ? { top: pos.top, left: pos.left } : { top: -9999, left: -9999 }}>
       <div className="olc-top">
-        <span className="olc-src"><SrcGlyph ev={ev} s={12} />{srcName(ev)}</span>
+        <span className="olc-src" title={srcName(ev)}><SrcGlyph ev={ev} s={12} />{ev.src === "google" ? "Google" : "Outlook"}</span>
         {ev.recurring && <span className="olc-tag" title="A recurring event"><Ico d={OLC_I.repeat} />Repeats</span>}
         {ev.showAs && ev.showAs !== "busy" && SHOW_AS[ev.showAs] && <span className={`olc-show is-${ev.showAs}`}>{SHOW_AS[ev.showAs]}</span>}
         <span className="olc-sp" />
@@ -245,6 +269,18 @@ export function OutlookCard({ ev, anchor, logLabel, onLog, onClose }: {
         </ul>
       )}
       {prev && <p className="olc-prev">{prev}</p>}
+      {ev.canRespond && (
+        <div className="olc-rsvp">
+          <span className="olc-rsvp-q">{ans.v === "none" ? "Going?" : ans.v === "accepted" ? "You're going" : ans.v === "tentative" ? "You might go" : "You said no"}</span>
+          <div className="olc-rsvp-seg" role="group" aria-label="Your answer">
+            {([["accepted", "Yes"], ["tentative", "Maybe"], ["declined", "No"]] as [EventAnswer, string][]).map(([k, l]) => (
+              <button key={k} type="button" className={`is-${k} ${ans.v === k ? "is-on" : ""} ${ans.busy === k ? "is-busy" : ""}`} aria-pressed={ans.v === k}
+                disabled={!!ans.busy} onClick={() => answer(k)}>{l}</button>
+            ))}
+          </div>
+          {ans.err && <p className="olc-rsvp-err">{ans.err}</p>}
+        </div>
+      )}
       <div className={`olc-acts ${call ? "has-join" : ""}`}>
         {call && (
           <a className={`olc-join ${live ? "is-live" : ""}`} href={ev.joinUrl!} target="_blank" rel="noopener noreferrer" style={{ ["--jc" as string]: call.color }}
@@ -805,6 +841,8 @@ const [targets, setTargets] = useState<Targets>({ perDay: 1, minPerDay: 0.5, min
       h = (h * 60 + 360) % 360;
     }
     if (s < 0.12) return `#${full}`;
+    // already lively (the work types' modern palette): drawn as chosen
+    if (s >= 0.55 && l >= 0.38 && l <= 0.68) return `#${full}`;
     s = Math.min(0.95, s * 1.12 + 0.06);
     const minL = h >= 35 && h <= 75 ? 0.5 : h < 20 || h >= 330 ? 0.5 : h >= 180 && h < 265 ? 0.46 : 0.41;
     l = Math.max(minL, Math.min(0.58, l));
@@ -815,7 +853,7 @@ const [targets, setTargets] = useState<Targets>({ perDay: 1, minPerDay: 0.5, min
   };
   /** The colour an entry is drawn in: the person's when overlaying, else its work type. */
   const bgOf = (userId: string, typeColor?: string | null) =>
-    readableBg(viewingOther ? colourOf(userId) : (typeColor ?? "#12b57f"));
+    readableBg(viewingOther ? colourOf(userId) : (typeColor ?? "#17b26a"));
   const nameOf = (uid: string) => people.find((p) => p.id === uid)?.name ?? "";
   const toggleView = (uid: string) => {
     if (uid === myId) return;
@@ -928,7 +966,7 @@ const { data: ea } = await supabase.from("entry_actuals").select("*");
         id: r.id,
         name: r.name ?? "",
         clientRelated: !!r.client_related,
-        color: r.color ?? "#12b57f",
+        color: r.color ?? "#17b26a",
       })));
 
       const { data: bp } = await supabase.from("billing_periods").select("period, cutoff_date");
@@ -2363,14 +2401,15 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
                     const height = ((e.endMin - e.startMin) / SPAN) * 100;
                     const ev = e.ol;
                     return (
-                      <div key={e.id} className={`cal-ol ${ev.src === "google" ? "is-g" : ""} ${e.endMin - e.startMin <= 45 ? "is-short" : ""} ${e.merged > 1 ? "is-merged" : ""} ${e.merged === 1 && ev.joinUrl ? "has-join" : ""} ${e.merged === 1 && ev.joinUrl && callLive(ev) ? "has-live" : ""} is-${ev.showAs}`}
+                      <div key={e.id} className={`cal-ol ${ev.src === "google" ? "is-g" : ""} ${e.endMin - e.startMin <= 45 ? "is-short" : ""} ${e.merged > 1 ? "is-merged" : ""} ${e.merged === 1 && ev.joinUrl ? "has-join" : ""} ${e.merged === 1 && ev.joinUrl && callLive(ev) ? "has-live" : ""} ${e.merged === 1 && ev.canRespond && ev.response === "none" ? "is-ask" : ""} is-${ev.showAs}`}
                         style={{ top: `${top}%`, height: `${height}%`, left: `calc(${e.left}% + 2px)`, width: `calc(${e.width}% - 4px)`, zIndex: 2 + e.lane, ["--i" as string]: ei }}
-                        role="button" tabIndex={0} title={`${ev.subject} · ${srcName(ev)}`}
+                        role="button" tabIndex={0} title={`${ev.subject} · ${srcName(ev)}${ev.canRespond && ev.response === "none" ? " · not answered yet" : ""}`}
                         onMouseDown={(x) => x.stopPropagation()}
                         onClick={(x) => { x.stopPropagation(); setOlPick({ ev, anchor: x.currentTarget.getBoundingClientRect() }); }}
                         onKeyDown={(x) => { if (x.key === "Enter") setOlPick({ ev, anchor: x.currentTarget.getBoundingClientRect() }); }}>
-                        <span className="cal-ol-title"><SrcGlyph ev={ev} s={11} />{e.merged > 1 ? `${e.merged} in ${srcName(ev)}` : ev.subject}</span>
+                        <span className="cal-ol-title">{e.merged > 1 ? `${e.merged} in ${srcName(ev)}` : ev.subject}</span>
                         <span className="cal-ol-time">{fmtTime(e.startMin)} – {fmtTime(e.endMin)}{e.merged === 1 && placeOf(ev) ? ` · ${placeOf(ev)}` : ""}</span>
+                        <span className="cal-ol-mark"><SrcGlyph ev={ev} s={14} /></span>
                         {e.merged === 1 && <JoinCall ev={ev} />}
                       </div>
                     );

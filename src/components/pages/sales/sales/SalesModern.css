@@ -61,7 +61,8 @@ html .sl.sl-ov.fh.sl-mod .so-thead { background: var(--m-bg) !important; border:
 html .sl.sl-ov.fh.sl-mod .so-thead::after { display: none; }
 html .sl.sl-ov.fh.sl-mod .so-thead .so-th-deal { background: var(--m-bg) !important; }
 html .sl.sl-ov.fh.sl-mod .so-thead .so-th, html .sl.sl-ov.fh.sl-mod .so-thead .so-th span { color: var(--m-mute); font-size: 12.5px; font-weight: 550; letter-spacing: 0; text-transform: none; }
-html .sl.sl-ov.fh.sl-mod .dz-list { display: flex; flex-direction: column; gap: 8px; padding: 6px 2px 14px; }
+/* 12px on top: the sticky header paints 6px of page colour below itself, so with 6px the first row's hover lift and lime ring went under it */
+html .sl.sl-ov.fh.sl-mod .dz-list { display: flex; flex-direction: column; gap: 8px; padding: 12px 2px 14px; }
 html .sl.sl-ov.fh.sl-mod .dz-row {
   min-height: 64px; border-radius: 20px !important; background: var(--m-card); box-shadow: var(--m-shadow);
   contain-intrinsic-size: auto 64px; transition: box-shadow 0.18s, transform 0.18s;
@@ -403,3 +404,12 @@ html body .sl.sl-ov.fh.sl-mod .so-fcctl :is(.so-fnpipe .sel-trigger, .so-fnpipe.
 @media (max-width: 1360px) { html body .sl.sl-ov.fh.sl-mod .so-fcctl :is(.so-fnpipe .sel-trigger, .so-fnpipe.sel-trigger) { min-width: 150px; max-width: 200px; } }
 html body .sl.sl-ov.fh.sl-mod .so-fcctl .so-fnpipe * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html body .sl.sl-ov.fh.sl-mod .so-fcctl .so-fnpipe svg { flex: none; overflow: visible; }
+
+/* the list's column titles in their own white rectangle again (a rounded band, like the rows under it);
+   the page colour around it still hides the rows that scroll under it */
+html body .sl.sl-ov.fh.sl-mod .dz-table .so-thead { isolation: isolate; min-height: 46px; }
+html body .sl.sl-ov.fh.sl-mod .dz-table .so-thead::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  border-radius: 16px; background: var(--m-card, #fff); box-shadow: 0 0 0 1px rgba(16, 26, 21, 0.05), var(--m-shadow);
+}
+html body .sl.sl-ov.fh.sl-mod .dz-table .so-thead .so-th-deal { background: transparent !important; }

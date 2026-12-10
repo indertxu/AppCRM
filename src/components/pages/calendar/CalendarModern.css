@@ -663,3 +663,107 @@ html .cal.cal-v3.cal-mod .cal-oltag:hover { transform: translateY(-1px); box-sha
 html .cal.cal-v3.cal-mod .cal-mchip.is-ol { background: color-mix(in srgb, var(--ec) 13%, #fff); }
 html .cal.cal-v3.cal-mod .cal-mchip.is-ol:hover { background: color-mix(in srgb, var(--ec) 21%, #fff); transform: translateX(1px); }
 @media (prefers-reduced-motion: reduce) { html .cal.cal-v3.cal-mod .cal-ol { animation: none; transition: none; } }
+
+/* =====================================================================
+   2026-12-10 — Tint cards: a solid wash of the calendar's colour, no edge, the text in a deep shade of it;
+   the calendar's logo, the call and the tick float on the card, with no circle behind them.
+   ===================================================================== */
+html body .cal.cal-v3.cal-mod .cal-event:not(.is-closure) {
+  --ink: color-mix(in srgb, var(--ec) 68%, #000);
+  border-radius: 10px; padding: 7px 10px 7px 11px; outline: 0;
+  background: color-mix(in srgb, var(--ec) 20%, #fff); box-shadow: none;
+}
+html body .cal.cal-v3.cal-mod .cal-event:not(.is-closure)::before { display: none; }
+html body .cal.cal-v3.cal-mod .cal-event:not(.is-closure):hover {
+  background: color-mix(in srgb, var(--ec) 26%, #fff);
+  box-shadow: 0 16px 28px -18px color-mix(in srgb, var(--ec) 75%, #072419);
+}
+html body .cal.cal-v3.cal-mod .cal-event.is-short:not(.is-closure) { padding-top: 4px; padding-bottom: 4px; }
+html body .cal.cal-v3.cal-mod .cal-event:not(.is-closure) .cal-event-title { color: var(--ink); font-weight: 650; }
+html body .cal.cal-v3.cal-mod .cal-event:not(.is-closure) .cal-event-time { color: var(--ink); opacity: 0.78; }
+html body .cal.cal-v3.cal-mod .cal-event:not(.is-closure) .cal-event-meta { color: var(--ink); opacity: 0.7; }
+html body .cal.cal-v3.cal-mod .cal-event:not(.is-closure) .cal-event-bill { padding: 1px 7px; background: #fff; color: var(--ink); box-shadow: none; font-weight: 700; }
+/* took place / didn't: a bare tick or cross after the title */
+html body .cal.cal-v3.cal-mod .cal-event:is(.is-confirmed, .is-cancelled) .cal-event-head::after {
+  content: ""; width: 15px; height: 15px; margin-left: 4px; border-radius: 0; background: #16a34a; font-size: 0;
+  -webkit-mask: var(--mk) center / contain no-repeat; mask: var(--mk) center / contain no-repeat;
+  --mk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19.5 7'/%3E%3C/svg%3E");
+}
+html body .cal.cal-v3.cal-mod .cal-event.is-cancelled .cal-event-head::after {
+  width: 12px; height: 12px; background: #8a958f;
+  --mk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+}
+html body .cal.cal-v3.cal-mod .cal-event.is-cancelled { --ink: #7f8b85; background: #f1f3f2; }
+html body .cal.cal-v3.cal-mod .cal-event.is-cancelled:hover { background: #eaedeb; }
+html body .cal.cal-v3.cal-mod .cal-event.is-cancelled .cal-event-title { text-decoration: line-through; text-decoration-color: rgba(11, 36, 26, 0.35); }
+/* someone else's / busy: grey stripes */
+html body .cal.cal-v3.cal-mod .cal-event.is-opaque:not(.is-closure) { --ink: #56645e; background: repeating-linear-gradient(135deg, #f1f3f2 0 7px, #e8ecea 7px 14px); }
+/* not on target (connector): white, dashed */
+html body .cal.cal-v3.cal-mod .cal-event.is-connector:not(.is-closure) {
+  --ink: #3c4a44; padding-left: 11px; background: #fff; outline: 1.5px dashed #c6cfca; outline-offset: -1.5px;
+}
+
+/* Outlook / Google */
+html body .cal.cal-v3.cal-mod .cal-ol {
+  --ink: color-mix(in srgb, var(--src) 70%, #000);
+  border-radius: 10px; padding: 6px 9px 6px 11px; color: var(--ink);
+  background: color-mix(in srgb, var(--src) 17%, #fff); box-shadow: none; outline: 0;
+}
+html body .cal.cal-v3.cal-mod .cal-ol::before { display: none; }
+html body .cal.cal-v3.cal-mod .cal-ol:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--src) 23%, #fff);
+  box-shadow: 0 16px 28px -18px color-mix(in srgb, var(--src) 75%, #072419);
+}
+html body .cal.cal-v3.cal-mod .cal-ol .cal-ol-title { color: var(--ink); font-weight: 650; }
+html body .cal.cal-v3.cal-mod .cal-ol .cal-ol-time { color: var(--ink); opacity: 0.78; }
+.cal-ol:not(.has-join):not(.is-short) > .cal-ol-title, .cal-ol.is-short:not(.has-join) > .cal-ol-time { margin-right: 18px; }
+html body .cal.cal-v3.cal-mod .cal-ol.is-short { padding-top: 0; padding-bottom: 0; }
+html body .cal.cal-v3.cal-mod .cal-ol.has-live { box-shadow: 0 0 0 2px #b9e85a; }
+html body .cal.cal-v3.cal-mod .cal-ol.is-tentative { background: #fff; outline: 1.5px dashed color-mix(in srgb, var(--src) 55%, #fff); outline-offset: -1.5px; }
+html body .cal.cal-v3.cal-mod .cal-ol.is-tentative:hover { background: color-mix(in srgb, var(--src) 6%, #fff); }
+html body .cal.cal-v3.cal-mod .cal-ol.is-free { --ink: #55645d; background: #fff; outline: 0; box-shadow: inset 0 0 0 1px #d9e0dc; }
+html body .cal.cal-v3.cal-mod .cal-ol.is-free:hover { box-shadow: inset 0 0 0 1px #c9d2cd, 0 16px 28px -18px rgba(7, 36, 25, 0.5); }
+html body .cal.cal-v3.cal-mod .cal-ol.is-oof { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--src) 9%, #fff) 0 7px, color-mix(in srgb, var(--src) 17%, #fff) 7px 14px); }
+html body .cal.cal-v3.cal-mod .cal-ol.is-workingElsewhere { background: color-mix(in srgb, var(--src) 7%, #fff); outline: 1px dotted color-mix(in srgb, var(--src) 60%, #fff); outline-offset: -1px; }
+html body .cal.cal-v3.cal-mod .cal-ol.is-merged {
+  overflow: visible;
+  box-shadow: 3px 3px 0 -1px #fff, 3px 3px 0 0 color-mix(in srgb, var(--src) 32%, #fff), 6px 6px 0 -1px #fff, 6px 6px 0 0 color-mix(in srgb, var(--src) 20%, #fff);
+}
+/* the calendar's logo floats in the corner (the call takes its place when there is one) */
+.cal-ol-mark { position: absolute; top: 7px; right: 8px; display: grid; line-height: 0; color: var(--src, #0f6cbd); pointer-events: none; }
+.cal-ol.is-short .cal-ol-mark { top: 50%; transform: translateY(-50%); }
+.cal-ol.has-join .cal-ol-mark { display: none; }
+html body .cal.cal-v3.cal-mod .cal-ol-join:not(.is-live) {
+  top: 4px; right: 4px; min-width: 24px; height: 24px; padding: 0; background: none; box-shadow: none; color: var(--ink);
+}
+html body .cal.cal-v3.cal-mod .cal-ol-join:not(.is-live) svg { width: 17px; height: 17px; }
+html body .cal.cal-v3.cal-mod .cal-ol-join:not(.is-live):is(:hover, :focus-visible) { background: none; color: var(--src); transform: scale(1.15); }
+html body .cal.cal-v3.cal-mod .cal-ol.is-short .cal-ol-join:not(.is-live) { top: 50%; transform: translateY(-50%); }
+html body .cal.cal-v3.cal-mod .cal-ol.is-short .cal-ol-join:not(.is-live):hover { transform: translateY(-50%) scale(1.15); }
+html body .cal.cal-v3.cal-mod .cal-ol-join.is-live { background: #0f2a20; color: #c3ef5c; box-shadow: none; animation: none; }
+html body .cal.cal-v3.cal-mod .cal-ol-join.is-live:hover { background: #163a2d; color: #d4f57e; }
+
+/* answer an invitation from the event card: Yes / Maybe / No (2026-12-11) */
+.olc.olc2 .olc-rsvp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 14px 20px 0; padding-top: 14px; border-top: 1px solid #eef1ef; }
+.olc.olc2 .olc-rsvp-q { font-size: 13px; font-weight: 650; color: #101a15; }
+.olc.olc2 .olc-rsvp-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: #f2f4f3; }
+.olc.olc2 .olc-rsvp-seg button {
+  min-width: 58px; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: #4c5a54;
+  font: 600 12.5px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.olc.olc2 .olc-rsvp-seg button:hover:not(:disabled) { background: #fff; color: #101a15; }
+.olc.olc2 .olc-rsvp-seg button:disabled { cursor: default; }
+.olc.olc2 .olc-rsvp-seg button.is-on { background: #fff; box-shadow: 0 1px 3px rgba(16, 26, 21, 0.14); }
+.olc.olc2 .olc-rsvp-seg button.is-accepted.is-on { color: #127a45; }
+.olc.olc2 .olc-rsvp-seg button.is-tentative.is-on { color: #a35d00; }
+.olc.olc2 .olc-rsvp-seg button.is-declined.is-on { color: #b42318; }
+.olc.olc2 .olc-rsvp-seg button.is-busy { animation: olc-rsvp-wait 0.9s ease-in-out infinite alternate; }
+@keyframes olc-rsvp-wait { from { opacity: 1; } to { opacity: 0.45; } }
+.olc.olc2 .olc-rsvp-err { flex-basis: 100%; margin: 0; font-size: 12px; line-height: 1.4; color: #b42318; }
+/* an invitation not answered yet: a small amber dot by the calendar's logo */
+html body .cal.cal-v3.cal-mod .cal-ol.is-ask .cal-ol-mark::after { content: ""; position: absolute; top: -2px; right: -3px; width: 6px; height: 6px; border-radius: 50%; background: #f79009; box-shadow: 0 0 0 1.5px #fff; }
+@media (prefers-reduced-motion: reduce) { .olc.olc2 .olc-rsvp-seg button.is-busy { animation: none; opacity: 0.6; } }
+/* the top row never pushes Close off the card: the "Repeats" tag gives way first */
+.olc.olc2 .olc-top { min-width: 0; }
+.olc.olc2 .olc-top .olc-tag { flex: 0 1 auto; min-width: 26px; overflow: hidden; }
+.olc.olc2 .olc-top :is(.olc-ico, .olc-x) { flex: none; }

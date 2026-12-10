@@ -1928,7 +1928,7 @@ const DEAL_KIT: BoardKit = {
   link: () => false,
   look: (it, pxW) => (dkMini(it) ? "Headline" : pxW < 430 ? "Slim" : pxW >= 1100 ? "Extra wide" : pxW >= 760 ? "Wide" : "Standard"),
   lookTip: (it) => (dkMini(it) ? "Small: it shows the key figures. Make it bigger to work in it." : "How the card looks at this size"),
-  cls: (it, pxW, pxH) => ["dk-card", dkMini(it) ? "is-mini" : "", it.folded ? "is-folded" : "", pxW >= 760 ? "dk-wide" : "", pxW >= 1100 ? "dk-xwide" : "", pxW < 430 ? "dk-slim" : "", pxH >= 600 ? "dk-tall" : "", pxH < 300 ? "dk-short" : ""].filter(Boolean).join(" "),
+  cls: (it, pxW, pxH) => ["dk-card", dkMini(it) ? "is-mini" : "", it.folded ? "is-folded" : "", pxW >= 760 ? "dk-wide" : "", pxW >= 1100 ? "dk-xwide" : "", pxW < 430 ? "dk-slim" : "", pxW >= 430 && pxW < 600 ? "dk-narrow" : "", pxH >= 600 ? "dk-tall" : "", pxH < 300 ? "dk-short" : ""].filter(Boolean).join(" "),
   snug: () => false,
   bar: (it, _pxW, ctx) => (dkMini(it) || ctx.stack ? null : (
     <button type="button" className={`hb-bar-btn dk-bar-fold ${it.fold === "closed" ? "is-on" : ""}`} onPointerDown={(e) => e.stopPropagation()}
@@ -2119,6 +2119,16 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     const floor = rows(Math.min(DK_OPEN_MIN[i.key as DkKey] ?? 0, nat ?? Infinity));
     return floor > i.h ? { ...i, h: floor, fitted: true } : i;
   }))), [dkEditing, dkItems, dkFolded, dkNat, dkStep]);
+  /* On a narrow screen the cards stack: each as tall as what it holds (up to 720px), a collapsed one just its header. */
+  const dkKit = useMemo<BoardKit>(() => ({
+    ...DEAL_KIT,
+    stackH: (it) => {
+      if (dkMini(it)) return 124;
+      if (dkFolded[it.key]) return DK_FOLD_PX;
+      const nat = dkNat[it.key];
+      return nat ? Math.max(DK_FOLD_PX, Math.min(720, nat)) : DEAL_KIT.stackH(it);
+    },
+  }), [dkFolded, dkNat]);
   const [dkEls, setDkEls] = useState<Record<string, HTMLElement>>({});
   const dkRefs = useRef(new Map<string, (el: HTMLElement | null) => void>());
   /** How tall each card's contents are (px), so the card can be no taller than that. */
@@ -4598,8 +4608,9 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     probability: (
       <FoldPanel className="sl-prob-panel" title="Close probability" icon={FOLD_ICON.probability} tone="#0a6f4d"
         summary={[
-          `Sales ${repProb == null ? "—" : `${repProb}%`}`,
-          `Mgmt ${mgrProb == null ? "—" : `${mgrProb}%`}`,
+          repProb == null && mgrProb == null ? "No estimates yet" : "",
+          repProb != null ? `Sales ${repProb}%` : "",
+          mgrProb != null ? `Mgmt ${mgrProb}%` : "",
           closedOn && (status === "won" || status === "lost") ? `${status === "won" ? "Won" : "Lost"} ${new Date(`${closedOn}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "",
         ].filter(Boolean).join(" · ")}>
 
@@ -5175,7 +5186,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
         {/* The deal's work: cards on a board you can arrange (same grid as the home page) */}
         <div className={`sl-work dk ${dkEditing ? "is-adjusting" : ""}`}>
           {dkLive && (
-            <HomeBoard kit={DEAL_KIT} className="dk-board" items={dkShown} editing={dkEditing} step={dkStep} slotRef={dkSlotRef} flash={dkFlash}
+            <HomeBoard kit={dkKit} duo className="dk-board" items={dkShown} editing={dkEditing} step={dkStep} slotRef={dkSlotRef} flash={dkFlash}
               onOpen={() => {}} onPreview={setDkPreview} onChange={(next) => dkChangeItems(next)} onRemove={dkRemove} />
           )}
           {(dkPreview ?? dkShown).map((it) => {

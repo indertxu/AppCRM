@@ -9,9 +9,10 @@ export const funnelPipelineOf = (pipelines: Pipeline[], trackings: Tracking[], p
 
 /**
  * Deals › Funnel: one pipeline (picked in the page's header) as a funnel that fits the page. Each stage is a bar
- * as wide as the deals that got that far — the furthest stage each deal entered, from the phase history plus its
- * current phase; a won deal went through them all — and a soft band joins it to the next bar, carrying the share
- * that went on. The last bar is Won. A click on a stage opens the deals in it now, at the side.
+ * holding the deals in it now (as wide as they are); the column on the right counts the deals that got that far —
+ * the furthest stage each deal entered, from the phase history plus its current phase; a won deal went through
+ * them all — and the band between two bars carries the share that went on. The last bar is Won. A click on a
+ * stage opens the deals in it now, at the side.
  */
 export default function SalesFunnel({ trackings, pipelineId, measure, phaseByPipe, events, potentialTotals, trackTitle, companyName, onOpen }: {
   /** The deals in view (the page's filters already applied). */
@@ -60,18 +61,14 @@ export default function SalesFunnel({ trackings, pipelineId, measure, phaseByPip
   const pctTxt = (p: number) => (p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`);
   const first = f.rows[0];
   const steps = [
-    ...f.rows.map((r) => ({ key: r.phase.id, name: r.phase.name, n: r.reached, v: r.reachedValue, row: r as (typeof f.rows)[number] | null })),
-    { key: "__won", name: "Won", n: f.won.n, v: f.won.v, row: null },
+    // n / v: the deals there now (inside the bar) · rn / rv: the deals that got this far (the column on the right)
+    ...f.rows.map((r) => ({ key: r.phase.id, name: r.phase.name, n: r.now.length, v: r.nowValue, rn: r.reached, rv: r.reachedValue, row: r as (typeof f.rows)[number] | null })),
+    { key: "__won", name: "Won", n: f.won.n, v: f.won.v, rn: f.won.n, rv: f.won.v, row: null },
   ];
   const sizeOf = (st: { n: number; v: number }) => (measure === "count" ? st.n : st.v);
   const top = Math.max(1, ...steps.map(sizeOf));
-  // widths in % of the lane: a square root keeps the small stages readable next to a big first one,
-  // and a stage is never wider than the one before it
-  const widths: number[] = [];
-  steps.forEach((st, i) => {
-    const w = 14 + 86 * Math.sqrt(sizeOf(st) / top);
-    widths.push(i ? Math.min(w, widths[i - 1]) : w);
-  });
+  // widths in % of the lane, as big as what's in the bar now: a square root keeps the small stages readable next to a big one
+  const widths = steps.map((st) => 14 + 86 * Math.sqrt(sizeOf(st) / top));
   const selRow = f.rows.find((r) => r.phase.id === sel) ?? null;
   const run = `${pid}|${measure}`; // the animation plays again on a new pipeline or measure
 
@@ -82,7 +79,7 @@ export default function SalesFunnel({ trackings, pipelineId, measure, phaseByPip
     <div className={`sf ${selRow ? "has-side" : ""}`}>
       <div className="sf-card" key={run}>
         <div className="sf-head">
-          <span>Stage</span><span>{measure === "count" ? "Deals that got this far" : "Value of the deals that got this far"}</span><span>There now</span>
+          <span>Stage</span><span>{measure === "count" ? "Deals there now" : "Value of the deals there now"}</span><span>Got this far</span>
         </div>
         <div className="sf-rows">
           {steps.map((st, i) => {
@@ -91,8 +88,8 @@ export default function SalesFunnel({ trackings, pipelineId, measure, phaseByPip
             const nx = steps[i + 1];
             const w = widths[i], wn = nx ? widths[i + 1] : w;
             const k = steps.length > 1 ? i / (steps.length - 1) : 0;
-            const conv = nx ? pct(nx.n, st.n) : 0;
-            const share = first?.reached ? st.n / first.reached : 0;
+            const conv = nx ? pct(nx.rn, st.rn) : 0;
+            const share = first?.reached ? st.rn / first.reached : 0;
             const on = !!row && sel === row.phase.id;
             const style = { ["--i" as string]: i, ["--w" as string]: `${w}%`, ["--c" as string]: isWon ? "#aee052" : mixHex(k), ["--ink" as string]: isWon || k > 0.55 ? "#16220a" : "#fff" } as CSSProperties;
             return (
@@ -115,14 +112,14 @@ export default function SalesFunnel({ trackings, pipelineId, measure, phaseByPip
                       <svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
                         <path d={`M${50 - w / 2},0 H${50 + w / 2} L${50 + wn / 2},10 H${50 - wn / 2} Z`} />
                       </svg>
-                      <span className={`sf-conv ${conv >= 60 ? "is-good" : conv >= 25 ? "is-mid" : "is-low"}`} title={`${num(st.n - nx.n)} didn't get past ${st.name} (still there, paused or lost)`}>
-                        <i aria-hidden="true">↓</i>{pctTxt(conv)}{st.n - nx.n > 0 && <em>−{num(st.n - nx.n)}</em>}
+                      <span className={`sf-conv ${conv >= 60 ? "is-good" : conv >= 25 ? "is-mid" : "is-low"}`} title={`${pctTxt(conv)} of the deals that got to ${st.name} went on · ${num(st.rn - nx.rn)} didn't get past it (still there, paused or lost)`}>
+                        <i aria-hidden="true">↓</i>{pctTxt(conv)}{st.rn - nx.rn > 0 && <em>−{num(st.rn - nx.rn)}</em>}
                       </span>
                     </span>
                   )}
                 </span>
                 <span className="sf-now">
-                  {isWon ? <><b>{num(f.won.n)}</b><small>{eur(f.won.v)}</small></> : <><b>{num(row?.now.length ?? 0)}</b><small>{eur(row?.nowValue ?? 0)}</small></>}
+                  {measure === "count" ? <><b>{num(st.rn)}</b><small>{eur(st.rv)}</small></> : <><b>{eur(st.rv)}</b><small>{num(st.rn)} {st.rn === 1 ? "deal" : "deals"}</small></>}
                 </span>
               </button>
             );

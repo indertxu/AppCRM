@@ -1,4 +1,5 @@
-import { useState, type CSSProperties, type MouseEvent as RMouseEvent } from "react";
+import { useEffect, useState, type CSSProperties, type MouseEvent as RMouseEvent } from "react";
+import "./ReportCharts.css";
 import type { Agg, Measure } from "./salesReportEngine";
 
 export type ChartType = "bar" | "hbar" | "stacked" | "donut" | "line" | "area" | "funnel";
@@ -45,6 +46,20 @@ function TipBox({ tip }: { tip: Tip | null }) {
     </div>
   );
 }
+/** An element's width, kept up to date (for charts that adapt their labels to the room they get). */
+function useWidth<T extends HTMLElement>() {
+  const [el, setEl] = useState<T | null>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return [setEl, w] as const;
+}
+/** One series: one calm colour for every bar (the hovered one darker); several: a colour per series. */
+const ONE = "#12a374";
 const tipAt = (e: RMouseEvent, host: HTMLElement | null) => {
   const r = host?.getBoundingClientRect();
   return r ? { x: e.clientX - r.left, y: e.clientY - r.top } : { x: 0, y: 0 };
@@ -58,8 +73,14 @@ function Bars({ agg, horizontal, stacked }: { agg: Agg; horizontal?: boolean; st
   const max = stacked ? Math.max(0, ...totals) : Math.max(0, ...agg.series.flatMap((s) => s.values));
   const { top, ticks } = niceScale(max, agg.measure === "count");
   const multi = agg.series.length > 1;
-  // several series: a colour each; one: a colour per bar
-  const color = (si: number, li: number) => PALETTE[(multi ? si : li) % PALETTE.length];
+  const color = (si: number, _li: number) => (multi ? PALETTE[si % PALETTE.length] : ONE);
+  const [plotRef, plotW] = useWidth<HTMLDivElement>();
+  const n = agg.labels.length;
+  const colW = n ? plotW / n : 0;
+  // crowded: the names lean (whole, not cut); very crowded: no figure over each column
+  const longest = Math.max(0, ...agg.labels.map((l) => l.length));
+  const tilt = plotW > 0 && n > 1 && longest * 6.4 > colW - 8;
+  const figs = plotW === 0 || colW >= 34;
   const show = (e: RMouseEvent, i: number) => {
     const p = tipAt(e, host);
     setTip({ ...p, title: agg.labels[i], lines: agg.series.map((s, si) => ({ color: color(si, i), name: s.name, value: fmtMeasure(agg.measure, s.values[i] || 0) })).filter((l) => !multi || l.value !== fmtMeasure(agg.measure, 0)) });
@@ -83,21 +104,25 @@ function Bars({ agg, horizontal, stacked }: { agg: Agg; horizontal?: boolean; st
     );
   }
   return (
-    <div className="rc rc-cols" ref={setHost} onMouseLeave={() => setTip(null)}>
+    <div className={`rc rc-cols ${tilt ? "is-tilt" : ""} ${multi ? "is-multi" : ""}`} ref={setHost} onMouseLeave={() => setTip(null)}>
       <div className="rc-grid">
         {ticks.slice().reverse().map((t) => <span key={t}><em>{fmtShort(agg.measure, t)}</em></span>)}
       </div>
-      <div className="rc-plot">
-        {agg.labels.map((l, i) => (
-          <div className="rc-col" key={agg.keys[i]} onMouseMove={(e) => show(e, i)} style={vars({ "--i": i })}>
-            <div className={`rc-stack ${stacked ? "is-stacked" : multi ? "is-grouped" : ""}`}>
-              {agg.series.map((s, si) => (
-                <i key={si} style={{ height: `${((s.values[i] || 0) / top) * 100}%`, background: color(si, i), ["--c" as string]: color(si, i) } as CSSProperties} />
-              ))}
+      <div className="rc-plot" ref={plotRef}>
+        {agg.labels.map((l, i) => {
+          const tall = stacked || !multi ? totals[i] : Math.max(0, ...agg.series.map((s) => s.values[i] || 0));
+          return (
+            <div className="rc-col" key={agg.keys[i]} onMouseMove={(e) => show(e, i)} style={vars({ "--i": i })}>
+              <div className={`rc-stack ${stacked ? "is-stacked" : multi ? "is-grouped" : ""}`}>
+                {agg.series.map((s, si) => (
+                  <i key={si} style={{ height: `${((s.values[i] || 0) / top) * 100}%`, background: color(si, i), ["--c" as string]: color(si, i) } as CSSProperties} />
+                ))}
+                {figs && tall > 0 && <b className="rc-cval" style={{ bottom: `${(tall / top) * 100}%` }}>{fmtShort(agg.measure, tall)}</b>}
+              </div>
+              <span className="rc-xlabel" title={l}>{l}</span>
             </div>
-            <span className="rc-xlabel" title={l}>{l}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <TipBox tip={tip} />
     </div>
@@ -116,12 +141,6 @@ function Donut({ agg }: { agg: Agg }) {
     <div className="rc rc-donut">
       <div className="rc-donut-fig">
         <svg viewBox="0 0 120 120">
-          {/* the ring's thickness, drawn under it (shown where the chart is tilted, on Reports) */}
-          {[11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((dy) => (
-            <g key={dy} className="rc-depth" transform={`translate(${-dy} 0)`} aria-hidden="true" style={{ display: "var(--rc-3d, none)" }}>
-              {segs.map((s) => <circle key={s.i} cx="60" cy="60" r="44" pathLength={100} className="rc-seg is-depth" style={vars({ stroke: `color-mix(in srgb, ${PALETTE[s.i % PALETTE.length]} 62%, #000)`, "--len": Math.max(0, s.len - (segs.length > 1 ? 1.6 : 0)), "--start": s.start, "--i": s.i })} />)}
-            </g>
-          ))}
           <circle cx="60" cy="60" r="44" className="rc-donut-bg" pathLength={100} />
           {segs.map((s) => (
             <circle key={s.i} cx="60" cy="60" r="44" pathLength={100} className={`rc-seg ${h === s.i ? "is-hover" : ""} ${h != null && h !== s.i ? "is-dim" : ""}`}
@@ -172,7 +191,7 @@ function Line({ agg, area }: { agg: Agg; area?: boolean }) {
     return d;
   };
   return (
-    <div className="rc rc-line" onMouseLeave={() => setHi(null)}>
+    <div className={`rc rc-line ${n <= 24 ? "is-few" : ""}`} onMouseLeave={() => setHi(null)}>
       <div className="rc-grid is-line">{ticks.slice().reverse().map((t) => <span key={t}><em>{fmtShort(agg.measure, t)}</em></span>)}</div>
       <div className="rc-lineplot">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
@@ -226,15 +245,19 @@ function Funnel({ agg }: { agg: Agg }) {
   const max = Math.max(1, ...reached);
   if (!steps.length) return <div className="rc-empty">No steps to show.</div>;
   return (
-    <div className="rc rc-funnel">
+    <div className="rc rc-funnel is-rows">
       {steps.map((x, i) => {
         const conv = i > 0 && reached[i - 1] > 0 ? Math.round((reached[i] / reached[i - 1]) * 100) : null;
+        // the steps go from the pine to a light emerald, one hue, the narrowing tells the story
+        const mix = steps.length > 1 ? Math.round((i / (steps.length - 1)) * 62) : 0;
         return (
           <div className="rc-fstep" key={x.k} style={vars({ "--i": i })} title={`${x.l}: ${fmtMeasure(agg.measure, reached[i])} got this far · ${fmtMeasure(agg.measure, x.here)} are here now`}>
-            {conv != null && <span className="rc-fconv">↓ {conv}%</span>}
-            <div className="rc-fbar" style={{ width: `${Math.max(8, (reached[i] / max) * 100)}%`, background: `linear-gradient(90deg, ${PALETTE[i % PALETTE.length]}, color-mix(in srgb, ${PALETTE[i % PALETTE.length]} 62%, #fff))` }}>
-              <span>{x.l}</span><b>{fmtMeasure(agg.measure, reached[i])}</b>
-            </div>
+            <span className="rc-flab">{x.l}</span>
+            <span className="rc-ftrack">
+              <i className="rc-fbar" style={{ width: `${Math.max(3, (reached[i] / max) * 100)}%`, background: `color-mix(in srgb, #0d7a57 ${100 - mix}%, #8fe0bd)` }} />
+            </span>
+            <b className="rc-fval">{fmtShort(agg.measure, reached[i])}</b>
+            <em className="rc-fconv">{conv != null ? `${conv}%` : ""}</em>
           </div>
         );
       })}

@@ -9,7 +9,7 @@
    ===================================================================== */
 import { useCallback, useEffect, useState } from "react";
 import { accountToken, listAccounts } from "./connectedAccounts";
-import { callLinkIn, type OutlookEvent } from "./outlookSync";
+import { callLinkIn, OUTLOOK_EVENTS_EVENT, type EventAnswer, type OutlookEvent } from "./outlookSync";
 
 export interface GoogleCalAccount { id: string; email: string }
 /** Your Google accounts with Calendar on. */
@@ -22,7 +22,7 @@ export async function googleCalendarAccounts(): Promise<GoogleCalAccount[]> {
 
 const cache = new Map<string, { at: number; p: Promise<OutlookEvent[]> }>();
 const TTL = 3 * 60000;
-const toEvent = (g: any, email: string): OutlookEvent | null => {
+const toEvent = (g: any, email: string, accountId: string): OutlookEvent | null => {
   if (!g?.id || g.status === "cancelled") return null;
   // an entry Next put there (calendarPush.ts): the entry itself is already on the Calendar
   if (g.extendedProperties?.private?.nextEntry) return null;
@@ -40,7 +40,9 @@ const toEvent = (g: any, email: string): OutlookEvent | null => {
     showAs: g.transparency === "transparent" ? "free" : me?.responseStatus === "tentative" ? "tentative" : "busy",
     location: g.location ?? null, organizer: g.organizer?.displayName || g.organizer?.email || null, isOrganizer: !!g.organizer?.self,
     online: !!join, joinUrl: join, webLink: g.htmlLink ?? null, preview: String(g.description ?? "").replace(/<[^>]+>/g, " ").slice(0, 280),
-    attendees: (g.attendees ?? []).length, private: g.visibility === "private", recurring: !!g.recurringEventId, src: "google", account: email,
+    attendees: (g.attendees ?? []).length, private: g.visibility === "private", recurring: !!g.recurringEventId, src: "google", account: email, accountId,
+    response: me?.responseStatus === "accepted" ? "accepted" : me?.responseStatus === "tentative" ? "tentative" : "none",
+    canRespond: !!me && !me.organizer && !g.organizer?.self,
   };
 };
 /** One account's primary calendar between two instants (cached a few minutes). */
@@ -58,7 +60,7 @@ function fetchAccount(acc: GoogleCalAccount, from: Date, to: Date, fresh: boolea
       const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`, { headers: { Authorization: `Bearer ${token}` } });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j?.error?.message ?? `Google Calendar ${res.status}`);
-      (j.items ?? []).forEach((g: any) => { const e = toEvent(g, acc.email); if (e) out.push(e); });
+      (j.items ?? []).forEach((g: any) => { const e = toEvent(g, acc.email, acc.id); if (e) out.push(e); });
       page = j.nextPageToken;
       if (!page) break;
     }
@@ -69,6 +71,27 @@ function fetchAccount(acc: GoogleCalAccount, from: Date, to: Date, fresh: boolea
   return p;
 }
 
+/** Answer a Google invitation (Yes / Maybe / No): my own guest status on the event, and the organiser is told. */
+export async function respondGoogleEvent(ev: OutlookEvent, answer: EventAnswer): Promise<string | null> {
+  if (!ev.accountId) return "This Google account isn't connected any more.";
+  try {
+    const token = await accountToken(ev.accountId);
+    const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(ev.id.replace(/^g:/, ""))}`;
+    const cur = await fetch(`${url}?fields=attendees`, { headers: { Authorization: `Bearer ${token}` } });
+    const j = await cur.json().catch(() => ({}));
+    if (!cur.ok) return j?.error?.message ?? `Google Calendar ${cur.status}`;
+    const att = (j.attendees ?? []) as any[];
+    if (!att.some((a) => a.self)) return "You're not on this event's guest list.";
+    const res = await fetch(`${url}?sendUpdates=all`, {
+      method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ attendees: att.map((a) => (a.self ? { ...a, responseStatus: answer } : a)) }),
+    });
+    if (!res.ok) { const k = await res.json().catch(() => ({})); return k?.error?.message ?? `Google Calendar ${res.status}`; }
+    cache.clear();
+    return null;
+  } catch (e) { return String((e as Error)?.message ?? e); }
+}
+
 export interface GoogleEventsResult { events: OutlookEvent[]; loading: boolean; error?: string; accounts: GoogleCalAccount[] | null; reload: () => void }
 /** The events of the Google accounts in `accountIds` (null: every one) between `from` and `to`. */
 export function useGoogleEvents(from: Date, to: Date, enabled: boolean, hidden: string[] = []): GoogleEventsResult {
@@ -77,6 +100,8 @@ export function useGoogleEvents(from: Date, to: Date, enabled: boolean, hidden: 
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => { cache.clear(); setTick((t) => t + 1); }, []);
   useEffect(() => { googleCalendarAccounts().then(setAccounts).catch(() => setAccounts([])); }, [tick]);
+  // re-read when asked (an invitation answered, an event logged)
+  useEffect(() => { window.addEventListener(OUTLOOK_EVENTS_EVENT, reload); return () => window.removeEventListener(OUTLOOK_EVENTS_EVENT, reload); }, [reload]);
   const fromKey = from.getTime(), toKey = to.getTime(), hideKey = hidden.join("|");
   useEffect(() => {
     if (!enabled || !accounts) { setSt((s) => ({ ...s, loading: false })); return; }

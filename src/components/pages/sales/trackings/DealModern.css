@@ -659,3 +659,46 @@ html body .sl.sl-detail.sl-dmod .sl-d-tline .sl-dn-title:hover .sl-dn-pen { disp
   box-shadow: 0 14px 28px -16px rgba(7, 36, 25, 0.85);
 }
 .sl.sl-detail.sl-dmod .sl-handoff-send:disabled { background: #e7eae8; color: #a3aca8; box-shadow: none; opacity: 1; }
+
+/* ---------- (Z7) every card width: nothing overlaps, nothing is cut ----------
+   dk-slim < 430px · dk-narrow 430–600px (the board sets them from the card's width). */
+/* Activity, slim: the card's own side padding only once (it was the panel's 14px plus the head's 18px) */
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .hb-slot > .sl-panel.ah { padding-left: 0; padding-right: 0; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-head { padding: 14px 14px 12px; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-compose { padding: 0 14px 14px; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-sec { padding: 12px 14px 14px; }
+/* Note / Task / Meeting, slim: the full width in thirds, the white pill a third wide */
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-tabs { width: 100%; box-sizing: border-box; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-tabs button { flex: 1 1 0; width: auto; min-width: 0; padding: 0 4px; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-tabs-pill { width: calc((100% - 6px) / 3); transform: translateX(calc(var(--i, 0) * 100%)); }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-tabs button svg { flex: none; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim.is-narrow .ah-tabs button svg { display: none; }
+/* narrow: the tabs as words only, so what's logged keeps room next to them */
+html body .sl.sl-detail.sl-dmod .dk .dk-narrow .ah-tabs { --w: 70px; }
+html body .sl.sl-detail.sl-dmod .dk .dk-narrow .ah-tabs button svg { display: none; }
+/* History chips: on a slim card the word "History" goes and the chips take the line (they scroll, faded at the edge) */
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .ah-sec-h > b:first-child { display: none; }
+html body .sl.sl-detail.sl-dmod .dk :is(.dk-slim, .dk-narrow) .ah-chips { flex: 1 1 auto; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+html body .sl.sl-detail.sl-dmod .dk :is(.dk-slim, .dk-narrow) .ah-chips > button:last-child { margin-right: 18px; }
+
+/* card heads: the title never runs under what sits beside it (company, links, totals) */
+html body .sl.sl-detail.sl-dmod .dk .sl-fold-h { flex: 1 1 auto; min-width: 0; }
+html body .sl.sl-detail.sl-dmod .dk .sl-fold-btn { max-width: 100%; min-width: 0; overflow: hidden; }
+html body .sl.sl-detail.sl-dmod .dk .sl-fold-btn > .sl-panel-title { min-width: 0; white-space: nowrap; }
+html body .sl.sl-detail.sl-dmod .dk .sl-fold-aside { flex: 0 1 auto; min-width: 0; }
+/* Contacts, slim: the company chip keeps just its icon (its name is on each person) */
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .sl-ppl-cohead .sl-ppl-co { flex: none; gap: 0; padding: 0 6px; font-size: 0; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .sl-ppl-cohead .sl-ppl-co svg { width: 13px; height: 13px; }
+
+/* Close probability, slim: the slider gets its own line, the figure and the date under it */
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .sl-probfield-row { flex-wrap: wrap; row-gap: 6px; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .sl-probfield-row > :is(.sl-probfield-range, .sl-probfield-track) { flex: 1 1 100%; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .sl-probfield-row .sl-probfield-v { min-width: 0; text-align: left; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .sl-probfield-datewrap { width: auto; margin-left: auto; }
+html body .sl.sl-detail.sl-dmod .dk .dk-slim .sl-closedon .sl-probfield-row > :first-child { flex: 1 1 100%; min-width: 0; }
+
+/* the calculator's total: its label readable on the pine */
+html body .sl.sl-detail.sl-dmod .sl-calc-foot > span, html body .sl.sl-detail.sl-dmod .sl-calc-foot > span :is(em, small, b) { color: rgba(255, 255, 255, 0.72) !important; }
+
+/* two by two (a medium screen): no card is narrower than half the board */
+html body .sl.sl-detail.sl-dmod .dk .hb.is-duo .hb-card { transition: none; }

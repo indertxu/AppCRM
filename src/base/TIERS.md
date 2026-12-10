@@ -273,6 +273,115 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 
 - 2026-12-09 · Base chat · App only (no SQL). Campaigns › Sending: the page no longer moves when you click a field, a dropdown or type — CampView snapshots the scroll of every container around the page (and the window) on mousedown/focusin/keydown/click and puts it back (rAF, 60 ms, 260 ms), so a dropdown's scrollIntoView or a focus can't shift the hub. "How it goes out" now uses the same rows as "When it goes": Mailboxes is one row with an "Add a mailbox…" select (first option "New sending mailbox…" opens the SMTP box, which now has a close ×); each mailbox is a sub-row with a × to remove it; "Each mailbox, at most a day" is a sub-row; the language counts moved into the hint of "Maya writes in"; Signature has Text/HTML in the control column and the editor fills the rest of the card, bottom level with the left card. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +4 s, +2 p.
 
+### 2026-12-11 00:20 · Enterprise · Calendar: answer Outlook / Google invitations (Yes / Maybe / No) from the event card
+- files: supabase/functions/outlook-sync/index.ts, src/components/api/outlookSync.ts, src/components/api/googleCalendar.ts, src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the event card (OutlookCard, also used by SalesCalendar) shows "Going?" with Yes / Maybe / No when you're a guest (not the organiser); the answer goes to Outlook / Google and the organiser is told; a declined invitation leaves the calendar (as in Outlook / Google); errors show under the buttons
+- outlook-sync: new action `respond` { id, answer: accepted | tentative | declined } → Graph /me/events/{id}/accept | tentativelyAccept | decline (sendResponse; retried without it when the organiser asked for no answers); `events` now also returns `response` and `canRespond` (old fields unchanged). Needs Calendars.ReadWrite, which the connection already has
+- Google: respondGoogleEvent patches my own guest status (attendees[self].responseStatus, sendUpdates=all) with the account's token (scope calendar.events, already granted); events carry accountId, response, canRespond; useGoogleEvents re-reads on next:outlook-events
+- grid: an invitation not answered yet has a small amber dot by its logo (class is-ask); the card's source chip says "Google" / "Outlook" (Close no longer pushed off the card)
+- tags: PORT? (src/base has its own googleCalendar.ts and calendar: the same answer buttons would fit there)
+- deploy: written to the Mac · user to deploy outlook-sync (Google works without a deploy) · user to commit
+
+### 2026-12-10 23:58 · Enterprise · Calendar: Tint cards, modern work-type colours, bare logos
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css, CalendarSettingsModal.tsx
+- the week grid's cards (your entries and Outlook / Google events) are a solid wash of their colour with the text in a deep shade of it: no coloured left edge, no gradient. Took place / didn't = a bare tick / cross after the title; cancelled grey and struck; someone else's = grey stripes; not on target = white, dashed. Outlook / Google: tentative = white dashed, free = white outlined, out of office = stripes, working elsewhere = dotted, several at once = stacked
+- the calendar's logo floats bare in the card's corner (Outlook = an envelope in its blue, Google = the four-colour G, no tile or circle; SrcGlyph also draws these in the all-day tags, month chips and the event card); the join-the-call button is a bare video icon (no white circle), the live one a dark pill with "Join"
+- readableBg keeps a colour that is already lively as chosen (it used to over-saturate them); fallback type colour #17b26a; the work-type colour swatches in calendar settings are the new modern set
+- DB (data only, no schema): work_types colours of the old seeded set were changed in every tenant: #12b57f→#17b26a (green), #b51233→#7a5af8 (red internal → violet), #b59f12→#f79009, #b57112→#ef6820, #128cb5→#0ba5ec, #b51297→#dd2590 · Base reads the same work_types colours
+- tags: DB · PORT? (src/base calendar cards, if it has its own copy of CalendarPage / CalendarModern)
+- deploy: written to the Mac · colours applied in Supabase · user to commit
+
+### 2026-12-10 22:58 · Enterprise · Deals › Overview: the list's column titles in their own white band again
+- files: src/components/pages/sales/sales/SalesModern.css
+- the sticky column header of the deals list (Deal · Stage · Product and owner · Potential value · Close chance) sits in a rounded white band like the rows (it was flat on the page colour since the modern look); the page colour around it still hides the rows scrolling under it
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 21:12 · Enterprise · Billing › Licenses: Period and When centred in their columns
+- files: src/components/pages/management/LicenseBilling.css
+- Period and When (Renews, How and Next invoice on Renewals; Status on Billed) are centred under their titles, the late / soon chips with them; the header's side padding now matches the rows', so the columns line up
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 21:10 · Enterprise · Billing › Licenses: no coloured left edge on the rows
+- files: src/components/pages/management/LicenseBilling.css
+- late rows lose the red left edge and renewing-soon rows the amber one; the state is now a soft chip on the text that says it ("9 days late" in red, "in 67 days" in amber)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 16:30 · Enterprise · Reports: modern, flat charts (no more 3D)
+- files: src/components/pages/sales/extras/ReportCharts.tsx, src/components/pages/sales/extras/ReportCharts.css (new), src/components/pages/sales/extras/ReportsModern.css
+- the 3D columns, tilted donut, glossy bars and glowing lines are gone: flat rounded columns in one calm emerald (a colour per series when there are several), the figure over each column, a flat donut with gaps, clean lines with their points, a tooltip in pine
+- crowded column charts lean their names instead of cutting them to "Com…"; the funnel is a row per step (name · bar · figure · % that went on), so small steps no longer squeeze their names
+- a chart in a taller card sits in its middle; the donut's legend stays near it; ready-made reports in New report show their whole name
+- the charts' look now lives in ReportCharts.css (imported by ReportCharts.tsx), so Reports, the Reports home and the homepage report cards look the same
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 12:35 · Enterprise · Deal page: every screen size, nothing overlaps or gets cut
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, src/components/pages/sales/trackings/DealModern.css
+- medium screens (board 760–980px, e.g. a 1024 laptop): the cards go two by two (HomeBoard duo) instead of three 250px columns; narrow screens: stacked cards are as tall as what they hold (max 720px), a collapsed one just its header
+- cards get dk-narrow (430–600px) next to dk-slim (<430px). Activity: no double side padding on slim cards, Note/Task/Meeting split in thirds with the pill matching, words only when narrow, History chips scroll with a fade. Contacts: the company chip shrinks to its icon on slim cards and card titles never run under what sits beside them. Close probability: on slim cards the slider gets its own line. Calculator: "Total if won" readable on the pine
+- Close probability collapsed: "No estimates yet" instead of "Sales — · Mgmt —"
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 10:15 · Enterprise · Sales › Deals › Funnel: "there now" inside the bars, "got this far" on the right
+- files: src/components/pages/sales/sales/SalesFunnel.tsx
+- each stage's bar now holds the deals in it now (count + value, or value + count) and is as wide as they are; the right column "Got this far" counts the deals that reached the stage. The bands between bars still give the share that went on (from the "got this far" figures)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 09:35 · Enterprise · Sales › Deals: the first deal no longer goes under the header on hover
+- files: src/components/pages/sales/sales/SalesModern.css
+- the sticky column header paints 6px of page colour below itself and the list started only 6px down, so the first row's hover lift and lime ring were cut; the list now starts 12px down
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 09:05 · Enterprise · Management › Department: a cleaner department dropdown in the header
+- files: src/components/pages/management/ManagementPage.tsx, src/components/pages/management/MgmtRelief.css
+- with more than 5 departments the header picker is no longer the generic Select inside a groove (the colour dot sat outside it): one white pill (colour dot · name · chevron) opens a list in the period picker's style, each department with its colour, the current one in lime
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 08:55 · Enterprise · Management › Department: rename folders from the tree
+- files: src/components/pages/management/ManagementPage.tsx, src/components/pages/management/MgmtRelief.css
+- the left tree now renames in place: double-click a folder's name, F2, or right-click › Rename (Enter saves, Esc cancels)
+- right-click on a tree folder gives that folder's own menu (open, rename, new folder inside, upload here, cut, copy, paste into, duplicate, delete) instead of the background menu
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 01:30 · Enterprise · Management › Department: the directory works like a client's (file explorer)
+- files: src/components/pages/management/ManagementPage.tsx, src/components/pages/management/MgmtRelief.css, src/components/pages/clients/ClientExplorer.tsx
+- the department picker moved into Management's header (a segmented pill with each department's colour; a dropdown when there are more than 5); "Pinned" and "Recently changed" removed
+- DeptDrive rebuilt on the client explorer's look and behaviour (xpl- styles): tree + folder panes filling the whole height, real app logos (Excel, Word, PDF, Outlook…), image thumbnails, multi-select (click · ⌘/Ctrl · Shift · drag a box), drag to move (Alt copies), cut / copy / paste / duplicate, rename in place (F2), right-click menus on items, folders, tree and path, back / forward / up, search over names, notes, links, tables and authors, drop files to upload; links, notes and tables stay (labelled page icons) with their editors
+- ClientExplorer: Menu, Ic, FolderArt, FileArt and MenuItem exported (no change for Clients) and the context menu now stays inside the window (it measured itself mid scale-in and could open past the bottom edge)
+- same tables and bucket (dept_folders, dept_items, dept-files); dept_pins no longer read (table untouched)
+- tags: PORT? (src/components/pages/clients/ClientExplorer.tsx menu clamp fix)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 01:15 · Enterprise · Management › Team: the Days / Amount filter chips removed
+- files: src/components/pages/management/ManagementPage.tsx
+- the "Days · real ▾" and "Amount · real ▾" chips (basis, range and sort per metric) are gone from the Consultants header: MetricChip removed, its state turned into fixed defaults (realized figures, no range, default order); the search and the status legend stay
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 01:05 · Enterprise · Management › Team: the headline as one strip (design I)
+- files: src/components/pages/management/ManagementPage.tsx (TeamStrip replaces TkMetric / TkTarget / TkRate), MgmtRelief.css (mts-* block replaces mtk-*; Team card height 86px)
+- one raised strip cut into four, two lines each: Days delivered (pine) and Value (lime) with "% of goal", the figure, "of goal" and a small groove; On target with the count, "N below" and a bead per consultant; Avg day rate with the figure, days per consultant and value each
+- every part is a button: Days / Value → delivered + planned in a groove with a notch at the goal, and "% with planned"; On target → who is below / met / high; Avg day rate → the two highest consultant rates
+- deploy: written to the Mac · user to commit
+
+### 2026-12-10 00:45 · Enterprise · Management › Team: the four headline cards redesigned
+- files: src/components/pages/management/ManagementPage.tsx (TkMetric / TkTarget / TkRate replace TeamKpi / TeamStat; rowTone helper), MgmtRelief.css (the mtk-* block; Team card height 148px via --mg-card-h on .mg-tab-team)
+- Days delivered / Value: figure, goal and "N% with planned" on the left, a 3D ring with the % of goal delivered (planned share faint) on the right, and a groove across the bottom split into delivered and planned with a notch at the goal + legend. The old "Show planned" swap is gone (everything shows at once)
+- On target: the count and one bead per consultant coloured by status (initials, name on hover), then below / met / high
+- Avg day rate: the figure and a small bar per consultant (their own €/day) against a dashed team-average line, then days per consultant and value each
+- note: class prefix mtk- (tk- is the homepage tasks')
+- deploy: written to the Mac · user to commit
+
+### 2026-12-09 23:40 · Enterprise · Management header: selectors centred, period picker
+- files: src/components/pages/management/ManagementPage.tsx, MgmtRelief.css, NEW MgPeriodPicker.tsx
+- the Team/Backlog/… and Week/Month/… sliders sat at fixed pixel offsets (84px / 58px a step) and missed the buttons (off-centre, Team and Department cramped); buttons are now sized by their words and useSegSlider measures the active button onto the slider (left/top/width/height as CSS vars, every render + ResizeObserver)
+- the period ("December 2026") is a button: Month view → a year with its 12 months; Week view → months, then that month's weeks (Mon–Fri); Year view → years; "This month" / "This week" shortcut. The arrows still step one at a time
+- deploy: written to the Mac · user to commit
+
+### 2026-12-09 23:20 · Enterprise · Management: the Team page in relief (design E)
+- files: NEW src/components/pages/management/MgmtRelief.css (imported last in ManagementPage.tsx)
+- the same page lit from above: raised header and cards (white top edge, two-step shadow), grooved tab/period selectors with a lime knob for the active tab, raised prev/next buttons and a pine gear; the green and lime figure cards with depth, gauges as a groove with the value laid in it and a white knob at the tip; On target as beads in a groove; consultant cards raised with no coloured left edge, glossy avatar, bars as grooves with a glossy fill and striped planned part, a raised status pill and a lime "open" knob. Data and layout unchanged
+- the header and figure-card styling also reach Backlog / Bonus / Incoming (same classes)
+- deploy: written to the Mac · user to commit
+
 ### 2026-12-09 22:45 · Enterprise · Marketing › Workflows: folders as cards with their totals
 - files: src/components/pages/contacts/workflows/MkWorkflows.tsx, MkWorkflows.css
 - each folder is one white card: a coloured folder tile (tint picked by name), name, "N workflows · N paused", and in the list's columns its totals (N on / All off, a dot per workflow by status, in progress, e-mails, opened %, replies); click or the chevron opens it; rename / remove on hover. Open, its workflows sit inside as plain rows with hairlines (no cards in cards, no yellow left edge, folder button only on hover). "Not in a folder" is the same kind of card

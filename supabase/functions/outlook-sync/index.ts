@@ -1490,7 +1490,7 @@ Deno.serve(async (req) => {
       const from = new Date(String(p.from ?? "")), to = new Date(String(p.to ?? ""));
       if (isNaN(from.getTime()) || isNaN(to.getTime()) || to <= from) return json({ error: "Bad range" }, 400);
       if (to.getTime() - from.getTime() > 120 * 86400000) return json({ error: "Range too long (120 days max)" }, 400);
-      const sel = "id,subject,start,end,isAllDay,showAs,location,organizer,isOrganizer,isOnlineMeeting,onlineMeeting,webLink,isCancelled,bodyPreview,attendees,responseStatus,sensitivity,type";
+      const sel = "id,subject,start,end,isAllDay,showAs,location,organizer,isOrganizer,isOnlineMeeting,onlineMeeting,webLink,isCancelled,bodyPreview,attendees,responseStatus,responseRequested,sensitivity,type";
       let url: string | null = `${GRAPH}/me/calendarView?startDateTime=${encodeURIComponent(from.toISOString())}&endDateTime=${encodeURIComponent(to.toISOString())}&$select=${sel}&$orderby=start/dateTime&$top=250`;
       const events: Record<string, unknown>[] = [];
       for (let page = 0; url && page < 6; page++) {
@@ -1511,11 +1511,28 @@ Deno.serve(async (req) => {
             preview: String(e.bodyPreview ?? "").replace(/\s+/g, " ").trim().slice(0, 280),
             attendees: Array.isArray(e.attendees) ? e.attendees.length : 0,
             private: e.sensitivity && e.sensitivity !== "normal", recurring: e.type === "occurrence" || e.type === "exception",
+            // my answer to the invitation (2026-12-11): accepted / tentative / none (not answered yet); organiser's own events can't be answered
+            response: ({ accepted: "accepted", tentativelyAccepted: "tentative", declined: "declined" } as Record<string, string>)[e.responseStatus?.response] ?? "none",
+            canRespond: !e.isOrganizer && e.responseStatus?.response !== "organizer" && Array.isArray(e.attendees) && e.attendees.length > 0,
           });
         }
         url = j["@odata.nextLink"] ?? null;
       }
       return json({ connected: true, events });
+    }
+
+    // answer an invitation from the CRM calendar (2026-12-11): { id, answer: "accepted" | "tentative" | "declined" }
+    if (action === "respond") {
+      const token = await accessTokenFor(userId);
+      if (!token) return json({ connected: false, error: "Outlook isn't connected" }, 400);
+      const verb = ({ accepted: "accept", tentative: "tentativelyAccept", declined: "decline" } as Record<string, string>)[String(p.answer ?? "")];
+      if (!p.id || !verb) return json({ error: "Bad answer" }, 400);
+      const path = `/me/events/${encodeURIComponent(String(p.id))}/${verb}`;
+      let res = await graph(token, path, "POST", { sendResponse: true });
+      // the organiser didn't ask for answers: set it without telling them
+      if (res.status === 400) res = await graph(token, path, "POST", { sendResponse: false });
+      if (!res.ok) return json({ error: graphError(await res.text()) }, res.status === 404 ? 404 : 502);
+      return json({ ok: true, answer: p.answer });
     }
 
     if (action === "delete") {
