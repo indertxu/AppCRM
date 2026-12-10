@@ -26,7 +26,7 @@ export interface Prospect {
   has_email: boolean; email_verified: boolean; has_phone: boolean; score: number; tier: "A" | "B" | "C"; reasons: string[];
   status: "found" | "revealed" | "imported" | "skipped" | "no_data" | "in_crm"; email: string | null; contact_id: string | null; credits: number; found_at: string; revealed_at: string | null; imported_at: string | null;
 }
-export interface Run { id: string; plan_id: string; started_at: string; finished_at: string | null; status: "running" | "done" | "failed"; looked: number; fresh: number; tier_a: number; tier_b: number; revealed: number; imported: number; credits: number; error: string | null }
+export interface Run { id: string; plan_id: string; started_at: string; finished_at: string | null; status: "running" | "done" | "failed"; looked: number; fresh: number; tier_a: number; tier_b: number; revealed: number; imported: number; credits: number; error: string | null; beat_at?: string | null; hops?: number }
 
 /** what the pages get from Marketing */
 export interface GrowWorld {
@@ -79,7 +79,8 @@ export const prospectRun = (planId: string, findOnly: boolean) => fn<{ run?: Run
 /** the search runs on the server and goes on if you leave: { started } (or { running } when one is already going) */
 export const prospectStart = (planId: string) => fn<{ started?: boolean; running?: boolean; run?: Run | null }>("lusha", { action: "prospect_run", planId, findOnly: true, background: true });
 /** a run still going (one older than 4 minutes was cut off by the server) */
-export const isLive = (r: Run | null | undefined) => !!r && r.status === "running" && Date.now() - new Date(r.started_at).getTime() < 4 * 60_000;
+/** running, with a sign of life in the last 4 minutes (engine v2, SQL 203: a long search hands over between calls and beats) */
+export const isLive = (r: Run | null | undefined) => !!r && r.status === "running" && Date.now() - new Date(r.beat_at ?? r.started_at).getTime() < 4 * 60_000;
 
 /* when a search looks by itself (same rule as the lusha function) */
 export const DAYS: { n: number; s: string; l: string }[] = [

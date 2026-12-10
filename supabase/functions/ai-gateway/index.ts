@@ -1311,11 +1311,42 @@ async function siteAlive(domain: string): Promise<boolean> {
   }
   return false;
 }
+/* ---------------------------------------------------------------------
+   Feature: marketing_prospect_expand — Maya › Find people, engine v2 (2026-12-10, Base).
+   Server job (x-cs-cron, from the "lusha" function, once per search and again when its roles change): the roles of a
+   search as people actually write them in the countries asked for — local languages, abbreviations, synonyms — so
+   Lusha's title filter finds far more of the same people. A cheap model (AI_MODEL_PROSPECT, Haiku by default), one
+   short call, metered to the search's owner.
+   --------------------------------------------------------------------- */
+const PROSPECT_MODEL = Deno.env.get("AI_MODEL_PROSPECT") || "claude-haiku-5-5";
+/** the model that looks for companies on the web (AI_MODEL_PROSPECT_WEB; Sonnet unless set) */
+const PROSPECT_WEB_MODEL = Deno.env.get("AI_MODEL_PROSPECT_WEB") || MK_MODEL;
+const MK_TITLES_TOOL = {
+  name: "titles",
+  description: "The job titles to search for.",
+  input_schema: { type: "object", properties: { titles: { type: "array", maxItems: 45, items: { type: "string" } } }, required: ["titles"] },
+};
+async function mkProspectExpand(b: any, meter: Spend[]) {
+  const list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => rs(x, 80)).filter(Boolean).slice(0, n);
+  const titles = list(b?.titles, 30), countries = list(b?.countries, 15), words = list(b?.keywords, 10);
+  if (!titles.length) return { titles: [] };
+  const system = `You help a B2B prospecting search. Given job titles, list the OTHER ways people write the very same roles on LinkedIn and in B2B databases in the countries given: the countries' languages and English, abbreviations (CFO, COO…), word orders, "Head of / Director of / Responsable de / Diretor de" forms, with and without accents. Same role and same seniority only — never a broader, junior or different role. No titles already given. Short titles, as people write them. Up to 40. Answer with exactly one call to the "titles" tool.`;
+  const out = await claude(meter, {
+    model: PROSPECT_MODEL, max_tokens: 900, system: [{ type: "text", text: system }],
+    tools: [MK_TITLES_TOOL], tool_choice: { type: "tool", name: "titles" },
+    messages: [{ role: "user", content: `Job titles: ${JSON.stringify(titles)}\nCountries: ${JSON.stringify(countries.length ? countries : ["Spain"])}${words.length ? `\nCompanies they work at: ${words.join(", ")}` : ""}` }],
+  });
+  const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "titles");
+  const have = new Set(titles.map((t) => t.toLowerCase()));
+  const xs = list(hit?.input?.titles, 45).filter((t) => !have.has(t.toLowerCase()) && (have.add(t.toLowerCase()), true));
+  return { titles: xs, model: PROSPECT_MODEL };
+}
+
 async function mkProspectWeb(b: any, meter: Spend[]) {
   const icp = b?.icp ?? {};
   const list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => rs(x, 120)).filter(Boolean).slice(0, n);
   const exclude = (Array.isArray(b?.exclude) ? b.exclude : []).map(webDomain).filter(Boolean).slice(0, 400);
-  const want = mkNum(b?.want, 5, 40) ?? 20;
+  const want = mkNum(b?.want, 5, 40) ?? 30;
   const profile = {
     roles_we_sell_to: list(icp.titles, 12), countries: list(icp.countries, 10), company_sizes: list(icp.sizes, 7), sector_words: list(icp.keywords, 15),
     competitors: list(icp.competitors, 10), notes: rs(icp.notes, 600), company: rs(b?.company, 120),
@@ -1323,10 +1354,11 @@ async function mkProspectWeb(b: any, meter: Spend[]) {
     seller: b?.about ? { website: rs(b.about.website, 200), what_we_do: rs(b.about.about, 900), who_we_sell_to: rs(b.about.customers, 900) } : undefined,
   };
   const msg = `Ideal-customer profile: ${JSON.stringify(profile)}\nExclude these domains (already known): ${JSON.stringify(exclude.slice(0, 250))}\nFind about ${want} companies. Today is ${new Date().toISOString().slice(0, 10)}.`;
-  const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 8, ...(profile.countries.length === 1 && /^[A-Z]{2}$/i.test(profile.countries[0]) ? { user_location: { type: "approximate", country: profile.countries[0].toUpperCase() } } : {}) }, MK_ACCOUNTS_TOOL];
+  // engine v2 (2026-12-10): 5 searches, not 8 — the results are most of the cost (~110k tokens a call before)
+  const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 5, ...(profile.countries.length === 1 && /^[A-Z]{2}$/i.test(profile.countries[0]) ? { user_location: { type: "approximate", country: profile.countries[0].toUpperCase() } } : {}) }, MK_ACCOUNTS_TOOL];
   let messages: any[] = [{ role: "user", content: msg }];
   let web = true, out: any = null, searches = 0;
-  const ask = (ts: any[]) => claude(meter, { model: MK_MODEL, max_tokens: 6000, system: [{ type: "text", text: MK_PROSPECT_BRIEF }], tools: ts, messages });
+  const ask = (ts: any[]) => claude(meter, { model: PROSPECT_WEB_MODEL, max_tokens: 6000, system: [{ type: "text", text: MK_PROSPECT_BRIEF, cache_control: { type: "ephemeral" } }], tools: ts, messages });
   try { out = await ask(tools); }
   catch (e) {
     if (!/web.?search|server tool|not enabled|tool type/i.test(String((e as Error).message))) throw e;
@@ -1666,6 +1698,20 @@ Deno.serve(async (req) => {
         try { return json(await mkProspectWeb(b0, m)); }
         finally {
           if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_prospect_web", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
+        }
+      }
+      // Find people, engine v2 (edge function "lusha"): the search's roles as people write them (cheap model)
+      if (b0?.action === "prospect_expand") {
+        if (!KEY) return json({ error: "The AI isn't set up on the platform yet." });
+        const tenant = String(b0.tenant ?? ""), user = String(b0.user ?? "");
+        if (!tenant || !user) return json({ error: "Missing company" }, 400);
+        const { data: allow } = await svc.rpc("ai_allowance_for", { p_tenant: tenant });
+        if (!(allow as any)?.allowed) return json({ error: "ai_off", code: "ai_off" });
+        const m: Spend[] = [];
+        try { return json(await mkProspectExpand(b0, m)); }
+        catch (e) { return json({ error: String((e as Error)?.message ?? e) }); }
+        finally {
+          if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_prospect_expand", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
         }
       }
       return json({ error: "Unknown job." }, 400);

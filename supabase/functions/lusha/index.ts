@@ -34,6 +34,8 @@
 //   src_connect      { provider, apiKey }         checks and stores an Apollo / Hunter key (one per company)
 //   src_disconnect   { provider }
 //   prospect_companies { planId, want? }          companies from Wikidata / GLEIF / Hunter Discover into the search's targets
+//   (2026-12-10, Base — SQL 203: engine v2, see "Engine v2" above prospectFind)
+//   prospect_more    (x-cs-cron) the next call of a run whose time ran out with people still to find
 // =====================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -336,24 +338,6 @@ const SIZE_SET: Record<string, { min: number; max: number }> = {
 };
 const strs = (v: unknown, n = 40) => (Array.isArray(v) ? v : []).map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, n);
 
-/** Lusha's filters for a plan (target companies' domains, or the plan's roles / countries / sizes / words). */
-function planFilters(icp: any, domains: string[] | null, emailPoint: string | null) {
-  const ct: Record<string, unknown> = {}, co: Record<string, unknown> = {};
-  const titles = strs(icp.titles, 30);
-  if (titles.length) ct.jobTitles = titles;
-  const countries = strs(icp.countries, 20);
-  if (countries.length) ct.locations = countries.map((c) => ({ country: c }));
-  if (emailPoint) ct.existingDataPoints = [emailPoint];
-  if (domains?.length) co.domains = domains;
-  else {
-    const sizes = strs(icp.sizes, 7).map((k) => SIZE_SET[k]).filter(Boolean);
-    if (sizes.length) co.sizes = sizes;
-    const kw = strs(icp.keywords, 15);
-    if (kw.length) co.keywords = kw;
-  }
-  return { contacts: { include: ct }, ...(Object.keys(co).length ? { companies: { include: co } } : {}) };
-}
-
 /** How good a lead this is for the plan: 0–100, the tier and why. */
 function scorePerson(p: any, icp: any, targets: Set<string>) {
   let s = 0; const why: string[] = [];
@@ -393,29 +377,136 @@ async function emailPointOf(key: string): Promise<string> {
   } catch { return "work_email"; }
 }
 
-/** Looks at up to `limit` people (preview, no credits) and keeps the new ones. */
-async function prospectFind(plan: any, key: string, deadline: number, limit: number, run: any) {
+/* ---------------------------------------------------------------------
+   Engine v2 (2026-12-10, Base). Why a search of 1,000 brought ~100: it was ONE Lusha query with every filter at once
+   (all roles × the countries × the sizes × every sector word × "has a work e-mail") — a small universe, ~150 people —
+   and each run went back to its first page, so it saw the same people again. Now:
+     · the search is split into SLICES, most precise first: the target companies (25 at a time, all of them), roles +
+       countries + sizes + sector words, then each country on its own without the sector words (they narrow a lot),
+       then the departments and senior levels the roles belong to (people whose title nobody wrote down);
+     · the roles are widened once by Maya (a cheap model, cached on the search): the same role as people write it —
+       local languages, abbreviations, synonyms ("CFO", "Director Financiero", "Diretor Financeiro", "Head of Finance"…);
+     · every slice keeps its own page (Lusha's total says when it's done), so the next run goes on where this one stopped;
+     · a run counts NEW people, not people looked at: it keeps going until it has the number asked for, and when the
+       2½ minutes of one call run out it hands over to the next call (up to 12) — a search of 1,000 can find 1,000.
+   --------------------------------------------------------------------- */
+const MAX_HOPS = 12;
+const hashKey = (x: unknown) => { const s = JSON.stringify(x); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+const uniqCi = (xs: string[]) => { const seen = new Set<string>(); return xs.filter((x) => { const k = norm(x); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
+
+/** Lusha's values for a contact filter (seniority, departments…), once per instance. */
+const FILTER_VALUES = new Map<string, { id: unknown; name: string }[]>();
+async function lushaValues(key: string, types: string[]): Promise<{ id: unknown; name: string }[]> {
+  for (const type of types) {
+    if (FILTER_VALUES.has(type)) { const v = FILTER_VALUES.get(type)!; if (v.length) return v; continue; }
+    let out: { id: unknown; name: string }[] = [];
+    try {
+      const r = await lusha(key, `/contacts/prospecting/filters/${type}`);
+      const raw: any[] = Array.isArray(r) ? r : Array.isArray(r?.values) ? r.values : Array.isArray(r?.data) ? r.data : Array.isArray(r?.results) ? r.results : [];
+      out = raw.map((x) => (typeof x === "string" ? { id: x, name: x } : { id: x?.id ?? x?.value ?? x?.name, name: String(x?.name ?? x?.value ?? x?.label ?? x?.id ?? "") })).filter((x) => x.id != null && x.name);
+    } catch { out = []; }
+    FILTER_VALUES.set(type, out);
+    if (out.length) return out;
+  }
+  return [];
+}
+/** the departments a set of roles belongs to (Lusha's own names) */
+const DEP_RE: [RegExp, RegExp][] = [
+  [/financ|cfo|controll|contab|account|tesor|treasur|fiscal|tax|audit|consolid/i, /financ|account/i],
+  [/sales|ventas|vendas|comercial|business develop|account exec|cro\b/i, /sales|business dev/i],
+  [/marketing|cmo\b|brand|growth/i, /marketing/i],
+  [/\bit\b|cto\b|cio\b|tecnolog|technolog|engineer|ingenier|desarroll|software|sistemas/i, /engineer|information tech|\bit\b/i],
+  [/rrhh|recursos humanos|human res|\bhr\b|people|talent|chro/i, /human|people|\bhr\b/i],
+  [/operac|operations|coo\b|logist|supply|compras|procure/i, /operation|logistic|supply|procure/i],
+  [/legal|jur[ií]d|abogad|lawyer|counsel|compliance/i, /legal|compliance/i],
+];
+const SENIOR_LUSHA = /c.?(level|suite)|founder|owner|partner|president|vp|vice|director|head|executive/i;
+
+/** the plan's roles as people actually write them: Maya widens them once (cheap model), kept on the search */
+async function expandTitles(plan: any, cursor: Record<string, any>): Promise<string[]> {
   const icp = plan.icp ?? {};
-  const cursor = { ...(plan.cursor ?? {}) } as Record<string, number>;
+  const base = strs(icp.titles, 30);
+  if (!base.length) return [];
+  const key = hashKey([base, strs(icp.countries, 20)]);
+  if (cursor.xk === key && Array.isArray(cursor.xt)) return uniqCi([...base, ...cursor.xt]).slice(0, 60);
+  if (!plan.created_by) return base;
+  try {
+    const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+    if (!(k as any)?.key) return base;
+    const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ai-gateway`, {
+      method: "POST", signal: AbortSignal.timeout(30_000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${svc}`, apikey: svc, "x-cs-cron": (k as any).key },
+      body: JSON.stringify({ action: "prospect_expand", tenant: plan.tenant_id, user: plan.created_by, titles: base, countries: strs(icp.countries, 20), keywords: strs(icp.keywords, 15) }),
+    });
+    const b = await r.json().catch(() => ({}));
+    if (b?.error || !Array.isArray(b?.titles)) return base;   // AI off / not deployed: the roles as written (tried again next run)
+    const xs = uniqCi(strs(b.titles, 60)).filter((t) => !base.some((x) => norm(x) === norm(t)));
+    cursor.xk = key; cursor.xt = xs;
+    return uniqCi([...base, ...xs]).slice(0, 60);
+  } catch { return base; }
+}
+
+type Slice = { k: string; filters: any; opts?: Record<string, unknown> };
+/** the searches a plan is split into, most precise first (each keeps its own page in the plan's cursor) */
+async function slicesOf(plan: any, key: string, titles: string[], domains: string[], point: string | null): Promise<Slice[]> {
+  const icp = plan.icp ?? {};
+  const countries = strs(icp.countries, 20);
+  const sizes = strs(icp.sizes, 7).map((k) => SIZE_SET[k]).filter(Boolean);
+  const kw = strs(icp.keywords, 15);
+  const pt = point ? { existingDataPoints: [point] } : {};
+  const loc = (cs: string[]) => (cs.length ? { locations: cs.map((c) => ({ country: c })) } : {});
+  const roles = titles.length ? { jobTitles: titles } : {};
+  const out: Slice[] = [];
+  const add = (tag: string, filters: any, opts?: Record<string, unknown>) => out.push({ k: `${tag}.${hashKey(filters)}`, filters, opts });
+  // 1 · the target companies, 25 at a time — the right roles there, at most 5 a company
+  for (let i = 0; i < domains.length; i += 25) add("a", { contacts: { include: { ...roles, ...pt } }, companies: { include: { domains: domains.slice(i, i + 25) } } }, { maxContactsPerCompany: 5 });
+  if (!titles.length && !kw.length && !countries.length) return out;
+  const co = (withKw: boolean) => { const c: Record<string, unknown> = {}; if (sizes.length) c.sizes = sizes; if (withKw && kw.length) c.keywords = kw; return Object.keys(c).length ? { companies: { include: c } } : {}; };
+  // 2 · precise: the roles, the countries, the sizes and the sector words
+  if (kw.length) add("k", { contacts: { include: { ...roles, ...loc(countries), ...pt } }, ...co(true) }, { maxContactsPerCompany: 3 });
+  // 3 · each country on its own, without the sector words
+  for (const c of countries.length ? countries : [""]) add("c", { contacts: { include: { ...roles, ...loc(c ? [c] : []), ...pt } }, ...co(false) }, { maxContactsPerCompany: 3 });
+  // 4 · broad: the departments and the senior levels the roles belong to (titles nobody wrote down), per country
+  const words = [...titles, ...strs(icp.titles, 30)].join(" ");
+  const want = DEP_RE.filter(([re]) => re.test(words)).map(([, lu]) => lu);
+  if (want.length) {
+    const [deps, sens] = await Promise.all([lushaValues(key, ["departments", "department"]), lushaValues(key, ["seniority", "seniorities", "seniorityIds"])]);
+    const dn = deps.filter((d) => want.some((re) => re.test(d.name))).map((d) => d.name).slice(0, 6);
+    const sid = sens.filter((s) => SENIOR_LUSHA.test(s.name)).map((s) => Number(s.id)).filter((n) => Number.isFinite(n)).slice(0, 8);
+    if (dn.length && sid.length) for (const c of countries.length ? countries : [""]) add("d", { contacts: { include: { departments: dn, seniorityIds: sid, ...loc(c ? [c] : []), ...pt } }, ...co(false) }, { maxContactsPerCompany: 2 });
+  }
+  return out;
+}
+
+/** Looks through the plan's slices (preview, no credits) until `want` NEW people are kept. Returns the cursor and whether
+ *  every slice is used up. Each slice goes on from its own page next time. */
+async function prospectFind(plan: any, key: string, deadline: number, want: number, run: any, beat: () => Promise<void>) {
+  const icp = plan.icp ?? {};
+  const cursor = { ...(plan.cursor ?? {}) } as Record<string, any>;
   const { data: accs } = await admin.from("mk_prospect_accounts").select("domain").eq("plan_id", plan.id).eq("status", "target").not("domain", "is", null).order("created_at").limit(600);
-  const domains = ((accs ?? []) as any[]).map((a) => String(a.domain).toLowerCase().replace(/^www\./, "")).filter(Boolean);
+  const domains = [...new Set(((accs ?? []) as any[]).map((a) => String(a.domain).toLowerCase().replace(/^www\./, "")).filter(Boolean))];
   const targets = new Set(domains);
   const point = await emailPointOf(key);
-  const searches: { filters: any; kind: "acc" | "icp" }[] = [];
-  if (domains.length) {
-    const at = (cursor.acc ?? 0) % domains.length;
-    searches.push({ filters: planFilters(icp, domains.slice(at, at + 40), point), kind: "acc" });
-    cursor.acc = at + 40 >= domains.length ? 0 : at + 40;
+  const titles = await expandTitles(plan, cursor);
+  const scoreIcp = { ...icp, titles: titles.length ? titles : strs(icp.titles, 30) };
+  const slices = await slicesOf(plan, key, titles, domains, point);
+  // the pages: one per slice; old slices (the search changed) are dropped
+  const pages: Record<string, number> = {};
+  for (const s of slices) pages[s.k] = Number((cursor.pg ?? {})[s.k] ?? 0);
+  // everything used up: start again from the top at most once a week (new people come into Lusha all the time)
+  if (slices.length && slices.every((s) => pages[s.k] < 0) && Date.now() / 1000 - Number(cursor.wrap ?? 0) > 7 * 86400) {
+    for (const s of slices) pages[s.k] = 0;
+    cursor.wrap = Math.floor(Date.now() / 1000);
   }
-  const hasIcp = strs(icp.titles).length || strs(icp.keywords).length || strs(icp.countries).length;
-  let looked = 0, fresh = 0, a = 0, b = 0;
-  const size = Math.max(10, Math.min(100, limit));   // a small run asks Lusha for a small page (its prospecting takes 10–100), not 100
+  const size = 100;
+  let looked = 0, fresh = 0, a = 0, b = 0, lastBeat = Date.now(), got = 0, saw = 0;
   const handle = async (rows: any[]) => {
     if (!rows.length) return;
     const ids = rows.map((r) => String(r.id)).filter(Boolean);
     const { data: had } = await admin.from("mk_prospects").select("source_id").eq("tenant_id", plan.tenant_id).eq("source", "lusha").in("source_id", ids);
     const seen = new Set(((had ?? []) as any[]).map((x) => x.source_id));
-    const lis = rows.map((r) => liKey(r.socialLinks?.linkedin)).filter(Boolean);
+    const lis = rows.filter((r) => !seen.has(String(r.id))).map((r) => liKey(r.socialLinks?.linkedin)).filter(Boolean);
     const inCrm = new Set<string>();
     for (let i = 0; i < lis.length; i += 50) {
       const part = lis.slice(i, i + 50).map((h) => h.split("/").filter(Boolean).pop() ?? "").filter((h) => /^[\w\-.%]+$/.test(h));
@@ -426,7 +517,7 @@ async function prospectFind(plan: any, key: string, deadline: number, limit: num
     const out: any[] = [];
     for (const r of rows) {
       const p = peekContact(r); if (!p || !p.id || seen.has(p.id)) continue;
-      const sc = scorePerson({ ...p, canReveal: r.canReveal ?? p.canReveal }, icp, targets);
+      const sc = scorePerson({ ...p, canReveal: r.canReveal ?? p.canReveal }, scoreIcp, targets);
       const li = liKey(p.linkedin);
       out.push({
         tenant_id: plan.tenant_id, plan_id: plan.id, source: "lusha", source_id: p.id,
@@ -441,37 +532,44 @@ async function prospectFind(plan: any, key: string, deadline: number, limit: num
     if (out.length) {
       const { error } = await admin.from("mk_prospects").upsert(out, { onConflict: "tenant_id,source,source_id", ignoreDuplicates: true });
       if (error) throw new Error(error.message);
-      fresh += out.length;
+      fresh += out.length; got += out.length;
     }
   };
-  const go = async (filters: any, page: number) => {
+  /** one page of a slice; false when the slice is used up */
+  const page = async (s: Slice): Promise<void> => {
+    const pg = pages[s.k];
+    const body = (f: any) => ({ pagination: { page: pg, size }, filters: f, options: { includePartialProfiles: true, ...(s.opts ?? {}) } });
     let r: any;
-    try { r = await lusha(key, "/contacts/prospecting", { pagination: { page, size }, filters, options: { includePartialProfiles: true } }); }
+    try { r = await lusha(key, "/contacts/prospecting", body(s.filters)); }
     catch (e) {
-      // a data-point filter this account can't use: try once without it
-      if ((e as any).status === 400 && filters?.contacts?.include?.existingDataPoints) {
-        delete filters.contacts.include.existingDataPoints;
-        r = await lusha(key, "/contacts/prospecting", { pagination: { page, size }, filters, options: { includePartialProfiles: true } });
-      } else throw e;
+      const st = (e as any).status;
+      if (st !== 400) throw e;
+      // a filter or an option this account can't use: once without the options and the e-mail data point
+      const f = JSON.parse(JSON.stringify(s.filters));
+      if (f?.contacts?.include) { delete f.contacts.include.existingDataPoints; if (Array.isArray(f.contacts.include.jobTitles)) f.contacts.include.jobTitles = f.contacts.include.jobTitles.slice(0, 20); }
+      s.filters = f; s.opts = {};   // the rest of this run uses what Lusha took
+      try { r = await lusha(key, "/contacts/prospecting", { pagination: { page: pg, size }, filters: f, options: { includePartialProfiles: true } }); }
+      catch (e2) { if ((e2 as any).status === 400) { pages[s.k] = -1; return; } throw e2; }   // Lusha doesn't take this slice: skip it for good
     }
     const rows: any[] = Array.isArray(r?.results) ? r.results : Array.isArray(r?.data) ? r.data : [];
-    looked += rows.length;
+    const total = Number(r?.pagination?.total ?? r?.totalResults ?? NaN);
+    looked += rows.length; saw += rows.length;
     await handle(rows);
-    return rows.length;
+    const next = pg + 1;
+    pages[s.k] = rows.length < size || (Number.isFinite(total) && next * size >= total) || next > 1000 ? -1 : next;
   };
-  for (const s of searches) { if (Date.now() > deadline - 25_000) break; await go(s.filters, 0); }
-  if (hasIcp) {
-    let page = cursor.page ?? 0;
-    while (looked < limit && Date.now() < deadline - 25_000) {
-      const n = await go(planFilters(icp, null, point), page);
-      if (n < size) { page = 0; break; }
-      page += 1;
-      if (page > 900) { page = 0; break; }
+  const time = () => Date.now() < deadline - 20_000;
+  outer: for (const s of slices) {
+    while (pages[s.k] >= 0) {
+      if (got >= want || !time() || saw > Math.max(2000, want * 25)) break outer;
+      await page(s);
+      if (Date.now() - lastBeat > 12_000) { lastBeat = Date.now(); run.looked += looked; run.fresh += fresh; run.tier_a += a; run.tier_b += b; looked = fresh = a = b = 0; await beat(); }
     }
-    cursor.page = page;
   }
   run.looked += looked; run.fresh += fresh; run.tier_a += a; run.tier_b += b;
-  return cursor;
+  cursor.pg = pages;
+  delete cursor.page; delete cursor.acc;   // the old single cursor
+  return { cursor, exhausted: !!slices.length && slices.every((s) => pages[s.k] < 0), slices: slices.length, got, timeUp: !time() };
 }
 
 /** Reveals the e-mails of the chosen prospects (credits) and returns how many came back with one. */
@@ -795,7 +893,7 @@ async function storePeople(plan: any, xs: PersonIn[], targets: Set<string>, run:
 /** Apollo's people search (free to look): first at the target companies, then by roles / countries / sizes / words. */
 async function apolloFind(plan: any, key: string, deadline: number, limit: number, run: any, targets: Set<string>, cursor: Record<string, number>) {
   const icp = plan.icp ?? {};
-  const base: any = { per_page: Math.max(10, Math.min(100, limit)) };
+  const base: any = { per_page: 100 };   // a fixed page, so the saved page stays the same place (engine v2)
   const titles = strs(icp.titles, 30); if (titles.length) base.person_titles = titles;
   const countries = strs(icp.countries, 20); if (countries.length) base.person_locations = countries;
   const sizes = strs(icp.sizes, 7).map((k) => SIZE_SET[k]).filter(Boolean).map((s) => `${s.min},${Math.min(s.max, 1000000)}`);
@@ -826,8 +924,10 @@ async function apolloFind(plan: any, key: string, deadline: number, limit: numbe
     cursor.apollo_acc = at + 40 >= doms.length ? 0 : at + 40;
   }
   if (titles.length || kw.length || countries.length) {
+    // engine v2: until `limit` NEW people (not people looked at), each page going on from the last run
     let page = cursor.apollo ?? 1, got = 0;
-    while (got < limit && Date.now() < deadline - 25_000) {
+    const f0 = run.fresh;
+    while (run.fresh - f0 < limit && got < Math.max(2000, limit * 25) && Date.now() < deadline - 25_000) {
       const n = await ask({ ...base, page });
       got += n;
       if (n < base.per_page) { page = 1; break; }
@@ -1046,7 +1146,23 @@ function nextRunAt(plan: any, from = Date.now()): string | null {
   return null;
 }
 
-async function runPlan(plan: any, userId: string | null, deadline: number, reveal = true, web = false): Promise<{ run?: any; error?: string }> {
+/** engine v2: the next call of the same run, when this one's time is up and there are people still to find */
+async function kickMore(body: Record<string, unknown>): Promise<boolean> {
+  try {
+    const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+    if (!(k as any)?.key) return false;
+    const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/lusha`, {
+      method: "POST", signal: AbortSignal.timeout(20_000),
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${svc}`, apikey: svc, "x-cs-cron": (k as any).key },
+      body: JSON.stringify({ action: "prospect_more", ...body }),
+    });
+    const b = await r.json().catch(() => ({}));
+    return !!b?.started;
+  } catch { return false; }
+}
+
+async function runPlan(plan: any, userId: string | null, deadline: number, reveal = true, web = false, cont?: { runId: string; hop: number }): Promise<{ run?: any; error?: string }> {
   // where this search looks (SQL 187): people from Lusha / Apollo / Hunter, companies from Wikidata / GLEIF / Hunter (and the web, from the app)
   const srcs = sourcesOf(plan);
   const t = srcs.has("lusha") ? await tenantKey(plan.tenant_id) : null;
@@ -1054,39 +1170,78 @@ async function runPlan(plan: any, userId: string | null, deadline: number, revea
   const hu = srcs.has("hunter") ? await srcKey(plan.tenant_id, "hunter") : null;
   const run: any = { tenant_id: plan.tenant_id, plan_id: plan.id, by_user: userId, looked: 0, fresh: 0, tier_a: 0, tier_b: 0, revealed: 0, imported: 0, credits: 0 };
   const next = nextRunAt(plan);
-  // the run row first: the app (and the overview) shows "Searching…" while it's there, also after you leave the page
-  const { data: started } = await admin.from("mk_prospect_runs").insert({ ...run, status: "running" }).select("id").single();
+  const hop = cont?.hop ?? 0;
+  // the run row first: the app (and the overview) shows "Searching…" while it's there, also after you leave the page;
+  // a hand-over (engine v2) goes on with the same row and its numbers
+  let runId: string | null = null;
+  if (cont) {
+    const { data: prev } = await admin.from("mk_prospect_runs").select("*").eq("id", cont.runId).maybeSingle();
+    if (!prev) return { error: "That search isn't there any more." };
+    for (const f of ["looked", "fresh", "tier_a", "tier_b", "revealed", "imported", "credits"]) run[f] = Number((prev as any)[f] ?? 0);
+    run.by_user = (prev as any).by_user ?? userId;
+    runId = cont.runId;
+  } else {
+    const { data: started } = await admin.from("mk_prospect_runs").insert({ ...run, status: "running", beat_at: new Date().toISOString() }).select("id").single();
+    runId = (started as any)?.id ?? null;
+  }
+  /** the numbers so far, and "still alive" for the app (SQL 203 beat_at) */
+  const beat = async () => { try { await admin.from("mk_prospect_runs").update({ looked: run.looked, fresh: run.fresh, tier_a: run.tier_a, tier_b: run.tier_b, beat_at: new Date().toISOString(), hops: hop }).eq("id", runId); } catch { /* never block */ } };
+  if (cont) await beat();
   if (!t && !ap && !hu) {
     const want = PEOPLE_SRC.filter((x) => srcs.has(x));
     const msg = want.length
       ? `${want.map((x) => (x === "lusha" ? "Lusha" : SRC_NAME[x as SrcProv])).join(" / ")} isn't connected — Settings › Integrations.`
       : "Pick where to look for people (Lusha, Apollo or Hunter) in Who to find.";
-    await admin.from("mk_prospect_runs").update({ status: "failed", error: msg, finished_at: new Date().toISOString() }).eq("id", (started as any)?.id);
+    await admin.from("mk_prospect_runs").update({ status: "failed", error: msg, finished_at: new Date().toISOString() }).eq("id", runId);
     await admin.from("mk_prospect_plans").update({ last_error: msg, next_run_at: plan.status === "active" ? next : plan.next_run_at, last_run_at: new Date().toISOString() }).eq("id", plan.id);
     return { error: msg };
   }
   let err: string | null = null;
   const notes: string[] = [];
-  const per = Math.max(1, Math.min(2000, Number(plan.per_run) || 200));   // SQL 186: 1–2,000
+  const per = Math.max(1, Math.min(2000, Number(plan.per_run) || 200));   // SQL 186: 1–2,000 — NEW people per run (engine v2)
+  let handedOver = false;
   try {
-    // companies that fit first (SQL 188 "find_companies", on by default): the free sources every search (up to 600 targets),
-    // and Maya on the web for scheduled searches (a search started in the app does the web part itself, just before)
-    const findCo = plan.find_companies !== false;
+    // companies that fit first (SQL 188 "find_companies", on by default) — on the first call of a run only:
+    // the free sources while there are fewer than 600 targets; Maya on the web (AI, € per call) only below 200 targets
+    const findCo = plan.find_companies !== false && !cont;
     const { count: nTargets } = await admin.from("mk_prospect_accounts").select("id", { count: "exact", head: true }).eq("plan_id", plan.id).eq("status", "target");
     if (findCo && (nTargets ?? 0) < 600 && (srcs.has("wikidata") || srcs.has("gleif") || (srcs.has("hunter") && hu))) {
       const c = await prospectCompanies(plan, srcs, hu?.key ?? null, deadline);
       notes.push(...c.errors);
     }
-    if (findCo && (!userId || web) && srcs.has("web") && plan.created_by && (nTargets ?? 0) < 600 && deadline - Date.now() > 95_000) {
+    if (findCo && (!userId || web) && srcs.has("web") && plan.created_by && (nTargets ?? 0) < 200 && deadline - Date.now() > 95_000) {
       const e = await webCompanies(plan, Math.min(75_000, deadline - Date.now() - 35_000));
       if (e) notes.push(e);
     }
     const { data: accs } = await admin.from("mk_prospect_accounts").select("domain").eq("plan_id", plan.id).eq("status", "target").not("domain", "is", null).order("created_at").limit(600);
     const targets = new Set(((accs ?? []) as any[]).map((a) => String(a.domain).toLowerCase().replace(/^www\./, "")).filter(Boolean));
-    let cursor: Record<string, number> = { ...(plan.cursor ?? {}) };
-    const nSrc = [t, ap].filter(Boolean).length || 1;
-    if (t) { try { cursor = { ...cursor, ...(await prospectFind({ ...plan, cursor }, t.key, deadline, Math.ceil(per / nSrc), run)) }; } catch (e) { notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id); } }
-    if (ap) { try { await apolloFind(plan, ap.key, deadline, Math.ceil(per / nSrc), run, targets, cursor); } catch (e) { notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Apollo didn't accept the API key." }).eq("id", ap.id); } }
+    let cursor: Record<string, any> = { ...(plan.cursor ?? {}) };
+    // Lusha first for all of it, then Apollo for what's still missing (before, each got half and stopped there)
+    let exhausted = !t, timeUp = false, failed = false;
+    const fresh0 = run.fresh;
+    if (t) {
+      try {
+        const f = await prospectFind({ ...plan, cursor }, t.key, deadline, per - (run.fresh - fresh0) - (cont ? Number(plan.cursor?.run_got ?? 0) : 0), run, beat);
+        cursor = { ...cursor, ...f.cursor }; exhausted = f.exhausted; timeUp = f.timeUp;
+        if (f.exhausted && !f.got) notes.push("Lusha has no more new people for this search — add roles or countries, or take out some sector words.");
+      } catch (e) { failed = true; notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Lusha didn't accept the API key." }).eq("id", t.id); }
+    }
+    const runGot = (cont ? Number(plan.cursor?.run_got ?? 0) : 0) + (run.fresh - fresh0);
+    if (ap && runGot < per && Date.now() < deadline - 30_000) {
+      const f1 = run.fresh;
+      try { await apolloFind(plan, ap.key, deadline, per - runGot, run, targets, cursor); } catch (e) { notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Apollo didn't accept the API key." }).eq("id", ap.id); }
+      if (run.fresh - f1 > 0) exhausted = false;
+    }
+    const got = (cont ? Number(plan.cursor?.run_got ?? 0) : 0) + (run.fresh - fresh0);
+    // engine v2: time ran out with people still to find and more to look at → the next call goes on with this run
+    if (got < per && !exhausted && !failed && (timeUp || Date.now() >= deadline - 25_000) && hop < MAX_HOPS && runId) {
+      plan.cursor = { ...cursor, run_got: got };
+      await admin.from("mk_prospect_plans").update({ cursor: plan.cursor }).eq("id", plan.id);
+      await beat();
+      handedOver = await kickMore({ planId: plan.id, runId, hop: hop + 1, reveal });
+      if (handedOver) return { run: { ...run, id: runId, status: "running", error: null } };
+    }
+    delete cursor.run_got;
     if (reveal && plan.monthly_credits > 0) {
       const { data: spent } = await admin.from("mk_prospects").select("credits").eq("plan_id", plan.id).gte("revealed_at", monthStart()).gt("credits", 0);
       const used = ((spent ?? []) as any[]).reduce((s, x) => s + Number(x.credits || 0), 0);
@@ -1104,7 +1259,7 @@ async function runPlan(plan: any, userId: string | null, deadline: number, revea
       }
       // Hunter: people come with their e-mail, 1 credit per company searched — within what's left this month
       if (left > 0 && hu && targets.size) {
-        try { const got = await hunterPeople(plan, hu.key, deadline, Math.min(left, 25), run, targets, cursor); toImport.push(...got.filter((r) => r.status === "revealed" && tiers.includes(r.tier))); }
+        try { const got2 = await hunterPeople(plan, hu.key, deadline, Math.min(left, 25), run, targets, cursor); toImport.push(...got2.filter((r) => r.status === "revealed" && tiers.includes(r.tier))); }
         catch (e) { notes.push(String((e as Error).message ?? e)); if ((e as any).status === 401) await admin.from("connected_accounts").update({ status: "error", last_error: "Hunter didn't accept the API key." }).eq("id", hu.id); }
       }
       if (toImport.length) await prospectImport(plan, toImport, run);
@@ -1116,9 +1271,9 @@ async function runPlan(plan: any, userId: string | null, deadline: number, revea
     err = String((e as Error).message ?? e);
   }
   const note = err ?? (notes.length ? notes.join(" · ").slice(0, 600) : null);
-  await admin.from("mk_prospect_runs").update({ ...run, status: err ? "failed" : "done", error: note, finished_at: new Date().toISOString() }).eq("id", (started as any)?.id);
+  await admin.from("mk_prospect_runs").update({ ...run, status: err ? "failed" : "done", error: note, finished_at: new Date().toISOString(), beat_at: new Date().toISOString(), hops: hop }).eq("id", runId);
   await admin.from("mk_prospect_plans").update({ cursor: plan.cursor ?? {}, last_run_at: new Date().toISOString(), next_run_at: plan.status === "active" ? next : plan.next_run_at, last_error: err, updated_at: new Date().toISOString() }).eq("id", plan.id);
-  return { run: { ...run, id: (started as any)?.id, status: err ? "failed" : "done", error: note }, error: err ?? undefined };
+  return { run: { ...run, id: runId, status: err ? "failed" : "done", error: note }, error: err ?? undefined };
 }
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -1133,12 +1288,25 @@ Deno.serve(async (req) => {
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!k || (k as any).key !== cronKey) return json({ error: "Forbidden" }, 403);
       const deadline = Date.now() + 120_000;
+      // engine v2: the next call of a search whose time ran out with people still to find (same run row)
+      if (raw?.action === "prospect_more") {
+        const { data: plan } = await admin.from("mk_prospect_plans").select("*").eq("id", String(raw.planId ?? "")).maybeSingle();
+        const { data: rr } = await admin.from("mk_prospect_runs").select("id, status, by_user").eq("id", String(raw.runId ?? "")).maybeSingle();
+        if (!plan || !rr || (rr as any).status !== "running") return json({ started: false });
+        const job = runPlan(plan, (rr as any).by_user ?? null, Date.now() + 140_000, raw.reveal !== false, false, { runId: (rr as any).id, hop: Math.max(1, Number(raw.hop) || 1) }).catch(() => null);
+        if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) { EdgeRuntime.waitUntil(job); return json({ started: true }); }
+        await job;
+        return json({ started: true });
+      }
       // hourly (mk_prospect_due, SQL 185): Maya's prospecting plans whose time has come
       if (raw?.action === "prospect_due") {
         const { data: due } = await admin.from("mk_prospect_plans").select("*").eq("status", "active").neq("cadence", "manual").lte("next_run_at", new Date().toISOString()).order("next_run_at").limit(5);
         let n = 0;
         for (const pl of (due ?? []) as any[]) {
           if (Date.now() > deadline - 40_000) break;
+          // engine v2: a search still going (handing over between calls) isn't started a second time
+          const { data: alive } = await admin.from("mk_prospect_runs").select("id").eq("plan_id", pl.id).eq("status", "running").gte("beat_at", new Date(Date.now() - 4 * 60_000).toISOString()).limit(1);
+          if ((alive ?? []).length) continue;
           const share = Math.min(deadline, Date.now() + Math.max(40_000, (deadline - Date.now()) / Math.max(1, ((due ?? []) as any[]).length - n)));
           try { await runPlan(pl, null, share); } catch { /* written on the plan */ }
           n++;
@@ -1292,8 +1460,9 @@ Deno.serve(async (req) => {
       if (!plan) return json({ error: "That plan isn't there any more." }, 404);
       if (p.background) {
         // the search goes on on the server after the answer: you can leave the page (the overview shows it searching)
-        const { data: live } = await admin.from("mk_prospect_runs").select("id, started_at").eq("plan_id", plan.id).eq("status", "running").order("started_at", { ascending: false });
-        const fresh = ((live ?? []) as any[]).filter((r) => Date.now() - new Date(r.started_at).getTime() < 4 * 60_000);
+        const { data: live } = await admin.from("mk_prospect_runs").select("id, started_at, beat_at").eq("plan_id", plan.id).eq("status", "running").order("started_at", { ascending: false });
+        // alive = a sign of life in the last 4 minutes (engine v2: a long search hands over between calls and beats)
+        const fresh = ((live ?? []) as any[]).filter((r) => Date.now() - new Date(r.beat_at ?? r.started_at).getTime() < 4 * 60_000);
         const stale = ((live ?? []) as any[]).filter((r) => !fresh.includes(r)).map((r) => r.id);
         if (stale.length) await admin.from("mk_prospect_runs").update({ status: "failed", error: "Stopped before it finished", finished_at: new Date().toISOString() }).in("id", stale);
         if (fresh.length) return json({ running: true });

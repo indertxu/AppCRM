@@ -801,7 +801,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                   <Row ico={I.shield} label="Reveal" hint="Whose e-mail the credits go to, best first">
                     <div className="gp-seg">{[["A", "Best"], ["A,B", "+ good"], ["A,B,C", "All"]].map(([k, l]) => <button key={k} type="button" className={d.reveal_tiers.join(",") === k ? "is-on" : ""} onClick={() => set({ reveal_tiers: k.split(",") })}>{l}</button>)}</div>
                   </Row>
-                  <Row ico={I.people} label="People per run" hint="1 – 2,000 · free to look at">
+                  <Row ico={I.people} label="People per run" hint="New people each search, 1 – 2,000 · free to look at">
                     <span className="mcv-ctl-n"><NumInput type="number" min={1} max={2000} value={d.per_run || ""} onChange={(e) => set({ per_run: Math.max(0, Math.min(2000, Math.round(Number(e.target.value) || 0))) })} onBlur={() => set({ per_run: Math.max(1, Math.min(2000, d.per_run || 200)) })} aria-label="People per run" /></span>
                     <em className="mcv-ctl-t">people</em>
                   </Row>
