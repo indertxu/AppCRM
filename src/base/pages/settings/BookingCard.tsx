@@ -12,11 +12,18 @@ import Select from "../../framework/Select";
 import "./BookingCard.css";
 
 type Win = { d: number; f: number; t: number };
+/** what people fill in on the page (SQL 206): each field required / optional / off — name and e-mail always */
+type Ask = "required" | "optional" | "off";
+type Fields = { phone: Ask; company: Ask; job: Ask; note: Ask };
+const FIELDS0: Fields = { phone: "optional", company: "optional", job: "off", note: "optional" };
+const ASKS: [Ask, string][] = [["required", "Required"], ["optional", "Optional"], ["off", "Don't ask"]];
+const FIELD_ROWS: [keyof Fields, string][] = [["company", "Company"], ["job", "Job title"], ["phone", "Phone"], ["note", "What they want to talk about"]];
 interface BPage {
   id: string; slug: string; is_on: boolean; title: string; intro: string | null; durations: number[]; windows: Win[]; buffer_min: number; notice_hours: number;
   horizon_days: number; tz: string; meeting_kind: string; location: string | null; sender_account: string | null; lang: string;
+  /** missing until sql/206 is in */ fields?: Fields;
 }
-interface Booking { id: string; status: string; local_date: string; start_min: number; end_min: number; start_at: string; name: string; email: string; company: string | null; phone: string | null; note: string | null; created_at: string }
+interface Booking { id: string; status: string; local_date: string; start_min: number; end_min: number; start_at: string; name: string; email: string; company: string | null; phone: string | null; job?: string | null; note: string | null; created_at: string }
 
 const P = (d: ReactNode) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
@@ -90,6 +97,7 @@ export default function BookingCard({ me }: { me: { id: string; first_name?: str
       slug, is_on: x.is_on, title: x.title.trim() || "Book a meeting", intro: x.intro?.trim() || null, durations: [...x.durations].sort((a, b) => a - b),
       windows: x.windows, buffer_min: x.buffer_min, notice_hours: x.notice_hours, horizon_days: x.horizon_days, tz: x.tz || myTz(), meeting_kind: x.meeting_kind,
       location: x.location?.trim() || null, sender_account: x.sender_account, lang: x.lang, updated_at: new Date().toISOString(),
+      ...(page && page.fields !== undefined ? { fields: { ...FIELDS0, ...(x.fields ?? {}) } } : {}),
     }).eq("id", x.id).select("*").single();
     setBusy(null);
     if (error) { setMsg({ ok: false, text: /duplicate|unique/i.test(error.message) ? "That link is taken — try another." : error.message }); return false; }
@@ -144,7 +152,7 @@ export default function BookingCard({ me }: { me: { id: string; first_name?: str
           {reqs.map((b) => (
             <div key={b.id} className="bkc-req">
               <i className="bkc-date"><b>{Number(b.local_date.slice(8))}</b><em>{dayText(b.local_date).split(" ")[0].replace(/[.,]/g, "")}</em></i>
-              <span className="bkc-who"><b>{b.name}{b.company ? ` · ${b.company}` : ""}</b><em>{`${dayText(b.local_date)} · ${hm(b.start_min)}–${hm(b.end_min)} · ${b.email}`}</em>{b.note && <small title={b.note}>{b.note}</small>}</span>
+              <span className="bkc-who"><b>{b.name}{b.company ? ` · ${b.company}` : ""}</b><em>{[`${dayText(b.local_date)} · ${hm(b.start_min)}–${hm(b.end_min)}`, b.email, b.phone].filter(Boolean).join(" · ")}</em>{b.note && <small title={b.note}>{b.note}</small>}</span>
               <button type="button" className="ya-btn is-ghost" onClick={() => void decide(b, false)} disabled={busy === b.id}>Decline</button>
               <button type="button" className="ya-btn is-go" onClick={() => void decide(b, true)} disabled={busy === b.id}>{busy === b.id ? "…" : "Accept"}</button>
             </div>
@@ -202,6 +210,26 @@ export default function BookingCard({ me }: { me: { id: string; first_name?: str
           <div className="bkc-row2">
             <label className="bkc-f"><span>How you meet</span><Select value={d.meeting_kind} onChange={(v) => set({ meeting_kind: v })} options={KINDS.map(([k, l]) => ({ value: k, label: l }))} /></label>
             <label className="bkc-f"><span>{d.meeting_kind === "in_person" ? "Address" : d.meeting_kind === "phone" ? "Phone (or we call them)" : "Meeting link"} <em>optional</em></span><input value={d.location ?? ""} onChange={(e) => set({ location: e.target.value })} maxLength={300} placeholder={d.meeting_kind === "in_person" ? "Street, city" : d.meeting_kind === "phone" ? "" : "https://…"} /></label>
+          </div>
+          <div className="bkc-f"><span>What people fill in <em>before they can book</em></span>
+            {page.fields === undefined ? <p className="bkc-ask-off">Needs sql/206_base_booking_fields.sql in Supabase.</p> : (
+              <div className="bkc-ask">
+                {([["name", "Name"], ["email", "E-mail"]] as const).map(([k, l]) => (
+                  <div key={k} className="bkc-ar is-fixed"><b>{l}</b><span className="bkc-al">Always — the answer goes by e-mail</span></div>
+                ))}
+                {FIELD_ROWS.map(([k, l]) => {
+                  const v = d.fields?.[k] ?? FIELDS0[k];
+                  return (
+                    <div key={k} className={`bkc-ar is-${v}`}>
+                      <b>{l}</b>
+                      <span className="bkc-seg" role="group" aria-label={l}>
+                        {ASKS.map(([a, al]) => <button key={a} type="button" className={v === a ? "is-on" : ""} aria-pressed={v === a} onClick={() => set({ fields: { ...FIELDS0, ...(d.fields ?? {}), [k]: a } })}>{al}</button>)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <div className="bkc-row2">
             <label className="bkc-f"><span>The answer goes from</span><Select value={d.sender_account ?? ""} onChange={(v) => set({ sender_account: v || null })} placeholder="Your Outlook"
