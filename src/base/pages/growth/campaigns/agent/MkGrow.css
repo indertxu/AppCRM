@@ -2164,3 +2164,106 @@
 .mcv-wpd { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: start; padding: 14px 22px 18px 64px; background: #f6faf8; border-top: 1px solid #e6efea; box-shadow: inset 3px 0 0 #0e211a; }
 .mcv-wpd > .mcv-sx { margin: 6px 0 0; }
 .mcv-ptl.is-row li { padding-top: 5px; padding-bottom: 5px; }
+/* =====================================================================
+   Controls v2 (2026-12-10): one modern set for every field on the campaign pages — white fields with a hairline and a soft
+   lift, 42px high, 12px corners; the chevron in a small lime chip; segments as a light track with a raised white pill;
+   switches dark green with a lime knob. Hover and focus only change colour and ring, never size, so nothing moves.
+   ===================================================================== */
+.mcv {
+  --f-h: 42px; --f-r: 12px;
+  --f-bg: linear-gradient(180deg, #ffffff 0%, #fbfdfc 100%);
+  --f-sh: inset 0 0 0 1px #d9e4dd, 0 1px 2px rgba(7, 37, 25, 0.05), 0 6px 14px -10px rgba(7, 37, 25, 0.22);
+  --f-hv: inset 0 0 0 1px rgba(18, 163, 116, 0.55), 0 1px 2px rgba(7, 37, 25, 0.05), 0 8px 16px -10px rgba(7, 37, 25, 0.28);
+  --f-fc: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.14);
+  --t-bg: #edf2ef;
+  --t-sh: inset 0 1px 2px rgba(7, 37, 25, 0.09), inset 0 0 0 1px rgba(10, 40, 25, 0.04);
+  --pill: 0 1px 2px rgba(7, 37, 25, 0.1), 0 4px 10px -4px rgba(7, 37, 25, 0.25);
+}
+.mcv .mcv-sendx { --ctl-h: 42px; --ctl-r: 12px; }
+
+/* selects */
+.mcv .sel-trigger, .mcv .mcv-sendx .sel-trigger, .mcv .mcv-esel button.sel-trigger, .mcv .mcv-fsel button.sel-trigger {
+  height: var(--f-h); min-height: var(--f-h); padding: 0 6px 0 14px; gap: 10px; border: 0; border-radius: var(--f-r);
+  background: var(--f-bg); box-shadow: var(--f-sh);
+  font: 600 13.5px "Inter", system-ui, sans-serif; color: var(--g-ink); transition: box-shadow 0.18s, background 0.18s;
+}
+.mcv .sel-trigger > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcv .sel-trigger:hover:not(:disabled), .mcv .mcv-sendx .sel-trigger:hover:not(:disabled) { box-shadow: var(--f-hv); }
+.mcv .sel-trigger.is-open, .mcv .sel-trigger:focus-visible, .mcv .mcv-sendx .sel-trigger.is-open { background: #fff; box-shadow: var(--f-fc); }
+.mcv .sel-trigger.is-empty, .mcv .mcv-sendx .sel-trigger.is-empty { color: var(--g-mute); font-weight: 500; }
+.mcv .sel-trigger:disabled { opacity: 0.5; }
+.mcv .sel-trigger svg {
+  width: 28px; height: 28px; padding: 7px; box-sizing: border-box; border-radius: 9px;
+  background: #f0f8dc; color: #0a6f4d; stroke-width: 2.4; transition: transform 0.2s, background 0.18s, color 0.18s;
+}
+.mcv .sel-trigger:hover:not(:disabled) svg { background: #e6f5c2; }
+.mcv .sel-trigger.is-open svg { background: linear-gradient(150deg, #1c3a2e, #0a1712); color: var(--c-lime, #d4f53c); }
+.mcv .mcv-esel button.sel-trigger, .mcv .mcv-fsel button.sel-trigger { height: var(--f-h); border-radius: var(--f-r); }
+/* the list that opens (it lives outside the page, so it is scoped by the page being on screen) */
+body:has(.mcv) .sel-pop { padding: 6px; border: 0; border-radius: 16px; box-shadow: 0 0 0 1px rgba(10, 40, 25, 0.07), 0 2px 6px rgba(7, 37, 25, 0.06), 0 24px 48px -18px rgba(6, 40, 28, 0.45); }
+body:has(.mcv) .sel-option { min-height: 36px; padding: 7px 10px; border-radius: 10px; font: 500 13px "Inter", system-ui, sans-serif; }
+body:has(.mcv) .sel-option:hover, body:has(.mcv) .sel-option.is-hi:not(.is-sel) { background: #f2f7f4; }
+body:has(.mcv) .sel-option.is-sel { background: #f0f8dc; color: #0b241a; font-weight: 650; }
+body:has(.mcv) .sel-option svg { width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; background: #0e211a; color: var(--c-lime, #d4f53c); stroke-width: 3; }
+
+/* numbers, links, search, text areas: the same field */
+.mcv .mcv-ctl-n input, .mcv .mcv-sendx .mcv-ctl-n input, .mcv .mcv-sendx .mcv-ctl-n.is-sm input {
+  height: var(--f-h); border: 0; border-radius: var(--f-r); background: var(--f-bg); box-shadow: var(--f-sh);
+  font: 700 14px "Inter", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--g-ink); outline: none; transition: box-shadow 0.18s;
+}
+.mcv .mcv-ctl-n input:hover { box-shadow: var(--f-hv); }
+.mcv .mcv-ctl-n input:focus { background: #fff; box-shadow: var(--f-fc); }
+.mcv .mcv-lk, .mcv .mcv-lq, .mcv .mcv-sig, .mcv .mcv-notes { background: var(--f-bg); box-shadow: var(--f-sh); transition: box-shadow 0.18s; }
+.mcv .mcv-lk:hover:not(:focus-within), .mcv .mcv-lq:hover:not(:focus-within), .mcv .mcv-sig:hover:not(:focus), .mcv .mcv-notes:hover:not(:focus) { box-shadow: var(--f-hv); }
+.mcv .mcv-lk:focus-within, .mcv .mcv-lq:focus-within, .mcv .mcv-sig:focus, .mcv .mcv-notes:focus, .mcv .mcv-sendx .mcv-sig:focus { background: #fff; box-shadow: var(--f-fc); }
+.mcv .mcv-sendx .mcv-sig { background: var(--f-bg); box-shadow: var(--f-sh); border-radius: 14px; }
+.mcv .mcv-lk { height: 48px; padding: 0 5px 0 12px; border-radius: 14px; }
+.mcv .mcv-lk > i { width: 28px; height: 28px; border-radius: 9px; background: #f0f8dc; color: #0a6f4d; }
+.mcv .mcv-lk > input { font-weight: 500; }
+.mcv .mcv-lk > input::placeholder, .mcv .mcv-lq input::placeholder { color: #9bb0a6; }
+.mcv .mcv-own { height: 38px; padding: 0 13px 0 11px; border-radius: 10px; background: #f1f6f3; box-shadow: inset 0 0 0 1px rgba(10, 40, 25, 0.05); color: var(--g-ink); font-weight: 650; transition: background 0.18s; }
+.mcv .mcv-own:hover { background: #e7f0ea; }
+.mcv .mcv-own.is-on { background: linear-gradient(150deg, #1c3a2e, #0a1712); color: #fff; box-shadow: 0 4px 10px -5px rgba(4, 32, 22, 0.7); }
+.mcv .mcv-lq { height: var(--f-h); padding: 0 12px 0 10px; border-radius: var(--f-r); color: #0a6f4d; }
+.mcv .mcv-lq svg { width: 15px; height: 15px; }
+.mcv .mcv-lq input { font-size: 13px; font-weight: 500; }
+
+/* segments: a light track, the chosen one a raised white pill */
+.mcv .gp-seg, .mcv .mcv-sendx .gp-seg, .mcv .mcv-mode, .mcv .mcv-pv-langs {
+  height: var(--f-h); padding: 3px; gap: 2px; border-radius: var(--f-r); background: var(--t-bg); box-shadow: var(--t-sh); box-sizing: border-box;
+}
+.mcv .gp-seg button, .mcv .mcv-sendx .gp-seg button, .mcv .mcv-mode button, .mcv .mcv-pv-langs button {
+  height: calc(var(--f-h) - 6px); border-radius: 9px; background: none; box-shadow: none;
+  font: 600 12.5px "Inter", system-ui, sans-serif; color: #5b7a6c; transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+}
+.mcv .gp-seg button:hover:not(.is-on):not(:disabled), .mcv .mcv-sendx .gp-seg button:hover:not(.is-on), .mcv .mcv-mode button:hover:not(.is-on):not(:disabled), .mcv .mcv-pv-langs button:hover:not(.is-on) { background: rgba(255, 255, 255, 0.55); color: var(--g-ink); }
+.mcv .gp-seg button.is-on, .mcv .mcv-sendx .gp-seg button.is-on, .mcv .mcv-mode button.is-on, .mcv .mcv-pv-langs button.is-on {
+  background: #fff; color: var(--g-ink); font-weight: 700; box-shadow: var(--pill);
+}
+.mcv .mcv-mode button svg { color: #7d978b; }
+.mcv .mcv-mode button.is-on svg { color: #0a6f4d; }
+
+/* switches: dark green with a lime knob and a check when on */
+.mcv .gp-swb { width: 44px; height: 26px; background: #dfe7e2; box-shadow: inset 0 1px 3px rgba(7, 37, 25, 0.16), inset 0 0 0 1px rgba(10, 40, 25, 0.05); transition: background 0.25s, box-shadow 0.25s; }
+.mcv .gp-swb u { top: 3px; left: 3px; width: 20px; height: 20px; background: #fff; box-shadow: 0 1px 2px rgba(7, 37, 25, 0.18), 0 3px 7px -1px rgba(7, 37, 25, 0.28); transition: transform 0.3s var(--g-ease, cubic-bezier(0.2, 0.8, 0.2, 1)), background 0.25s; }
+.mcv .gp-swb u::after { content: ""; position: absolute; left: 7px; top: 4.5px; width: 4px; height: 8px; border: solid #0e211a; border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0.4); opacity: 0; transition: opacity 0.2s, transform 0.25s; }
+.mcv .gp-swb.is-on { background: linear-gradient(135deg, #1f4434 0%, #0e211a 100%); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 10px -5px rgba(4, 32, 22, 0.6); }
+.mcv .gp-swb.is-on u { transform: translateX(18px); background: radial-gradient(circle at 35% 30%, #f3ffb8 0%, var(--c-lime, #d4f53c) 55%, #b9e02a 100%); box-shadow: 0 0 0 1px rgba(150, 190, 0, 0.35), 0 0 12px rgba(212, 245, 60, 0.45); }
+.mcv .gp-swb.is-on u::after { opacity: 1; transform: rotate(45deg) scale(1); }
+.mcv .mcv-opt .gp-swb { width: 38px; height: 22px; }
+.mcv .mcv-opt .gp-swb u { width: 16px; height: 16px; }
+.mcv .mcv-opt .gp-swb u::after { left: 5.5px; top: 2.5px; }
+.mcv .mcv-opt .gp-swb.is-on u { transform: translateX(16px); }
+
+/* the rail switch: a light card — a status dot and the word on the left, the switch on the right */
+.mcv .mcv-rail2 .mcv-onoff, .mcv .mcv-rail2 .mcv-onoff.is-on {
+  justify-content: space-between; height: 52px; padding: 0 12px 0 16px; border-radius: 16px;
+  background: #fff; box-shadow: inset 0 0 0 1px #dfe8e3, 0 8px 18px -14px rgba(7, 37, 25, 0.4); color: var(--g-ink);
+}
+.mcv .mcv-rail2 .mcv-onoff:hover:not(:disabled) { background: #fbfdfc; box-shadow: inset 0 0 0 1px rgba(18, 163, 116, 0.45), 0 8px 18px -14px rgba(7, 37, 25, 0.4); }
+.mcv .mcv-rail2 .mcv-onoff .gp-swb { order: 2; }
+.mcv .mcv-rail2 .mcv-onoff > span:last-child { flex-direction: row; align-items: center; gap: 10px; }
+.mcv .mcv-rail2 .mcv-onoff b { font-size: 13.5px; font-weight: 700; }
+.mcv .mcv-rail2 .mcv-onoff > span:last-child::before { content: ""; width: 9px; height: 9px; flex: none; border-radius: 50%; background: #e0a43a; box-shadow: 0 0 0 4px rgba(224, 164, 58, 0.16); }
+.mcv .mcv-rail2 .mcv-onoff.is-on > span:last-child::before { background: #9ccc00; box-shadow: 0 0 0 4px rgba(170, 215, 20, 0.22), 0 0 10px rgba(170, 215, 20, 0.6); }
+.mcv .mcv-rail2 .mcv-onoff.is-on { background: linear-gradient(180deg, #fbffef 0%, #fff 100%); box-shadow: inset 0 0 0 1px rgba(170, 215, 20, 0.45), 0 10px 20px -14px rgba(120, 160, 0, 0.55); }
