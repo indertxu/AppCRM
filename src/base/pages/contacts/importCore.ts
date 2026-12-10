@@ -347,4 +347,4 @@ export function patchFor(mode: ExistingMode, crm: any, d: RecordDiff, file: Reco
 }
 
 export type CompanyFoundBy = "vat" | "name" | "legal" | "domain" | "similar";
-export type ContactFoundBy = "email" | "phone" | "name";
+export type ContactFoundBy = "email" | "linkedin" | "phone" | "name";

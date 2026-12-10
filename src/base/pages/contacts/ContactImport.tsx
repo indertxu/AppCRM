@@ -373,6 +373,8 @@ interface Plan { companies: CoEntry[]; contacts: CtEntry[]; orphans: Orphan[]; c
 
 const personKey = (s: string | null | undefined) => normHeader(s ?? "");
 const phoneKey = (s: string | null | undefined) => { const d = (s ?? "").replace(/\D/g, ""); return d.length >= 7 ? d.slice(-9) : ""; };
+/** a LinkedIn profile, whatever way it's written ("linkedin.com/in/ana-gil", "https://es.linkedin.com/in/Ana-Gil/") */
+const liKeyOf = (s: string | null | undefined) => (String(s ?? "").toLowerCase().match(/linkedin\.com\/(?:in|pub)\/([^/?#\s]+)/)?.[1] ?? "");
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const domainLabel = (w: string) => cap(w.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0].split(".")[0] ?? "");
 const numText = (c: SheetCell | undefined, txt: string) => (typeof c === "number" ? String(Math.round(c)) : txt);
@@ -468,11 +470,13 @@ async function buildPlan(ctx: Ctx, files: FileData[], st: IState, onStep?: PlanS
     [c.name, c.legal_name].forEach((n) => { const k = nameKey(n); if (k && !coByName.has(k)) coByName.set(k, c); });
     [c.website, c.email].forEach((x) => { const d = domainKey(x); if (d && !coByDomain.has(d)) coByDomain.set(d, c); });
   });
-  const ctByEmail = new Map<string, Contact>(), ctByName = new Map<string, Contact[]>(), ctByPhone = new Map<string, Contact[]>();
+  const ctByEmail = new Map<string, Contact>(), ctByName = new Map<string, Contact[]>(), ctByPhone = new Map<string, Contact[]>(), ctByLi = new Map<string, Contact>();
   ctx.contacts.forEach((c) => {
     if (c.email) ctByEmail.set(c.email.trim().toLowerCase(), c);
     const k = personKey(fullName(c)); if (k) ctByName.set(k, [...(ctByName.get(k) ?? []), c]);
-    const ph = phoneKey(c.phone); if (ph) ctByPhone.set(ph, [...(ctByPhone.get(ph) ?? []), c]);
+    // the mobile and the landline both find them (2026-12-10), and their LinkedIn profile
+    [c.phone, c.landline].forEach((x) => { const ph = phoneKey(x); if (ph && !(ctByPhone.get(ph) ?? []).includes(c)) ctByPhone.set(ph, [...(ctByPhone.get(ph) ?? []), c]); });
+    const li = liKeyOf(c.linkedin); if (li && !ctByLi.has(li)) ctByLi.set(li, c);
   });
   const crmCo = new Map(ctx.companies.map((c) => [c.id as string, c]));
   const crmCt = new Map(ctx.contacts.map((c) => [c.id as string, c]));
@@ -667,6 +671,7 @@ async function buildPlan(ctx: Ctx, files: FileData[], st: IState, onStep?: PlanS
     const nameK = personKey(fullName(e));
     let hit: Contact | undefined, by: ContactFoundBy | undefined;
     if (e.email && ctByEmail.get(e.email)) { hit = ctByEmail.get(e.email); by = "email"; }
+    if (!hit && liKeyOf(e.profile.linkedin)) { const c = ctByLi.get(liKeyOf(e.profile.linkedin)); if (c) { hit = c; by = "linkedin"; } }
     if (!hit && phoneKey(e.phone)) {
       const same = (ctByPhone.get(phoneKey(e.phone)) ?? []).filter((c) => !nameK || personKey(fullName(c)).split(" ")[0] === nameK.split(" ")[0]);
       if (same.length === 1) { hit = same[0]; by = "phone"; }
@@ -2024,7 +2029,7 @@ function Coverage({ used, ctx }: { used: Set<string>; ctx: Ctx }) {
   );
 }
 
-const FOUND_SHORT: Record<string, string> = { vat: "VAT", name: "name", legal: "legal name", domain: "web domain", similar: "similar name", email: "email", phone: "phone" };
+const FOUND_SHORT: Record<string, string> = { vat: "VAT", name: "name", legal: "legal name", domain: "web domain", similar: "similar name", email: "email", phone: "phone", linkedin: "LinkedIn" };
 const rowNums = (rows: RowRef[], offset: (f: Ent) => number) => {
   const ns = rows.map((r) => `${r.file === "company" ? "C" : ""}${r.idx + offset(r.file)}`);
   return ns.length > 3 ? `rows ${ns.slice(0, 3).join(", ")}…` : `row${ns.length > 1 ? "s" : ""} ${ns.join(", ")}`;

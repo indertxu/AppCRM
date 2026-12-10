@@ -11,6 +11,10 @@
    fixed Marketing list. Searches are previews (a few credits per page);
    e-mails / phones are revealed only for what you import. Nobody is created
    twice (same e-mail or LinkedIn); companies are matched by website or name.
+   (2026-12-10) People already in the CRM — the same e-mail, LinkedIn, phone, or the same name at the same company
+   (SQL 204 contacts_match) — are flagged before the import and it asks, like Contacts › Import, what to do with
+   their data: fill their empty fields (recommended), replace with Lusha's, or keep the CRM's; they go into the
+   list either way, unless you leave them out.
    Edge function "lusha": filters · prospect · reveal.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type FormEvent } from "react";
@@ -20,6 +24,7 @@ import { lushaFilters, lushaProspect, lushaReveal, lushaStatus, type LushaCoPeek
 import { cellText, normHeader, readSpreadsheet } from "../../framework/spreadsheetImport";
 import { countryList, countryName, linkedInHandle, matchCountry, normalizeLinkedIn } from "../contacts/contactProfile";
 import { finishImportBatch, startImportBatch } from "../growth/campaigns/importBatches";
+import { diffRecord, patchFor, EXISTING_LABEL, type ExistingMode, type RecordDiff } from "../contacts/importCore";
 import { LushaMark } from "./LushaEnrich";
 import Select from "../../framework/Select";
 import { logoCandidates } from "../clients/clientsTypes";
@@ -248,7 +253,31 @@ function Dp({ kind, state, note, value }: { kind: "mail" | "phone"; state: DpSta
   );
 }
 
-type Done = { made: number; existed: number; companies: number; list: string | null; failed: number; kind: "contacts" | "companies" };
+type Done = { made: number; existed: number; updated: number; companies: number; list: string | null; failed: number; kind: "contacts" | "companies" };
+/** a person already in the CRM (SQL 204 contacts_match): who, found by what, and their data now */
+type Known = { id: string; by: "email" | "linkedin" | "phone" | "name"; crm: Record<string, string | null> };
+const FOUND_BY: Record<Known["by"], string> = { email: "e-mail", linkedin: "LinkedIn", phone: "phone", name: "name" };
+/** what the import writes on a contact (only what it has) */
+const fileRec = (p: Person): Record<string, string> => {
+  const code = matchCountry(p.iso2) ?? matchCountry(p.country);
+  const rec: Record<string, string | null> = {
+    first_name: p.first && p.first !== "—" ? p.first : null, last_name: p.last || null, position: p.title, email: p.email, phone: p.phone, landline: p.landline,
+    linkedin: normalizeLinkedIn(p.linkedin ?? "") || null, city: p.city, province: p.state, country: code ?? null,
+  };
+  return Object.fromEntries(Object.entries(rec).filter(([, v]) => v != null && String(v).trim() !== "")) as Record<string, string>;
+};
+const FIELD_L: Record<string, string> = { first_name: "First name", last_name: "Last name", position: "Position", email: "E-mail", phone: "Mobile", landline: "Phone", linkedin: "LinkedIn", city: "City", province: "Province", country: "Country" };
+const diffOf = (k: Known, p: Person): RecordDiff => diffRecord(k.crm, fileRec(p), {}, (x) => FIELD_L[x] ?? x);
+/** People already in the CRM, by e-mail / LinkedIn / phone / name at the company (SQL 204). null = the function isn't there yet. */
+async function matchPeople(ps: Person[]): Promise<Map<string, Known> | null> {
+  const out = new Map<string, Known>();
+  for (const part of chunks(ps, 250)) {
+    const { data, error } = await supabase.rpc("contacts_match", { p_rows: part.map((p) => ({ k: p.key, email: p.email, linkedin: p.linkedin, phone: p.phone, landline: p.landline, first: p.first === "—" ? "" : p.first, last: p.last, domain: p.co.domain, company: p.co.name })) });
+    if (error) return null;
+    ((data ?? []) as any[]).forEach((r) => out.set(String(r.k), { id: r.contact_id, by: r.found_by, crm: { first_name: r.first_name, last_name: r.last_name, position: r.position, email: r.email, phone: r.phone, landline: r.landline, linkedin: r.linkedin, city: r.city, province: r.province, country: r.country } }));
+  }
+  return out;
+}
 
 export default function LushaProspect({ start = "contacts", onClose, onImported }: { start?: LushaSource; onClose: () => void; onImported?: () => void }) {
   const [src, setSrc] = useState<LushaSource>(start);
@@ -263,6 +292,9 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
   const [err, setErr] = useState<string | null>(null);
   const [sel, setSel] = useState<Map<string, Row>>(() => new Map());
   const [known, setKnown] = useState<Set<string>>(() => new Set());
+  /** the people in the CRM, found by what, and what the CRM has (for the "already in your CRM" question) */
+  const [knownP, setKnownP] = useState<Map<string, Known>>(() => new Map());
+  const [exMode, setExMode] = useState<ExistingMode>("fill");
   const [revEmail, setRevEmail] = useState(true);
   const [revPhone, setRevPhone] = useState(false);
   const [coFull, setCoFull] = useState(true);
@@ -338,7 +370,11 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
     const hit = new Set<string>();
     try {
       const ppl = rs.filter(isPerson), orgs = rs.filter((r): r is Org => !isPerson(r));
-      if (ppl.length) {
+      const m = ppl.length ? await matchPeople(ppl) : new Map<string, Known>();
+      if (m) {
+        m.forEach((_, k) => hit.add(k));
+        setKnownP((cur) => { const n = new Map(cur); m.forEach((v, k) => n.set(k, v)); return n; });
+      } else if (ppl.length) {
         const hs = ppl.map((p) => ({ k: p.key, h: handleOf(p.linkedin), e: p.email })).filter((x) => x.h || x.e);
         const withH = hs.filter((x) => x.h), withE = hs.filter((x) => x.e);
         const [a, b] = await Promise.all([
@@ -383,7 +419,7 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
   };
   const switchSrc = (k: LushaSource) => {
     if (k === src) return;
-    setSrc(k); setRows(null); setTotal(null); setSel(new Map()); setKnown(new Set()); setErr(null); setFile(null); searched.current = null;
+    setSrc(k); setRows(null); setTotal(null); setSel(new Map()); setKnown(new Set()); setKnownP(new Map()); setErr(null); setFile(null); searched.current = null;
   };
   const readFile = async (fl: File | null | undefined) => {
     if (!fl) return;
@@ -396,12 +432,10 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
       setFile({ name: fl.name, kind: r.kind });
       setRows(r.rows); setTotal(r.rows.length); setPage(0);
       setSel(new Map(r.rows.map((x) => [x.key, x])));
-      setKnown(new Set());
+      setKnown(new Set()); setKnownP(new Map());
       setBusy(null);
-      // already in the CRM: unticked
-      const there = new Set<string>();
-      for (const part of chunks(r.rows, 250)) (await markKnown(part)).forEach((k) => there.add(k));
-      setSel((m) => { const n = new Map(m); there.forEach((k) => n.delete(k)); return n; });
+      // already in the CRM: they stay ticked — the question over the import bar says what happens to them
+      for (const part of chunks(r.rows, 250)) await markKnown(part);
     } catch (e: any) { setErr(String(e?.message ?? e)); setBusy(null); }
   };
 
@@ -416,7 +450,7 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
     const picked = [...sel.values()];
     if (!picked.length) return;
     setBusy("import"); setErr(null);
-    const res: Done = { made: 0, existed: 0, companies: 0, list: null, failed: 0, kind };
+    const res: Done = { made: 0, existed: 0, updated: 0, companies: 0, list: null, failed: 0, kind };
     const label = src === "file" ? (file?.name ?? "Lusha export") : "Lusha search";
     try {
       const ids: string[] = [];
@@ -424,7 +458,8 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
         const people = picked.filter(isPerson).map((p) => ({ ...p, co: { ...p.co } }));
         // reveal e-mails / phones (credits) for searched people
         const reveal = [revEmail ? "emails" : null, revPhone ? "phones" : null].filter(Boolean) as ("emails" | "phones")[];
-        const toReveal = people.filter((p) => p.lushaId);
+        // people already in the CRM whose data is kept: nothing to reveal (no credits spent on them)
+        const toReveal = people.filter((p) => p.lushaId && !(exMode === "keep" && knownP.has(p.key)));
         if (reveal.length && toReveal.length) {
           let n = 0;
           for (const part of chunks(toReveal, 100)) {
@@ -444,12 +479,15 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
           }
         }
         setStep("Checking who's already in your CRM");
+        // by e-mail, LinkedIn, phone or name at the company (SQL 204); without it, by e-mail / LinkedIn as before
+        const found = await matchPeople(people);
         const ex = new Map<string, string>();
-        for (const part of chunks(people.map((p) => p.email).filter(Boolean) as string[], 200)) {
+        if (found) people.forEach((p) => { const k = found.get(p.key); if (k) ex.set(`k:${p.key}`, k.id); });
+        if (!found) for (const part of chunks(people.map((p) => p.email).filter(Boolean) as string[], 200)) {
           const { data } = await supabase.from("contacts").select("id, email").in("email", part);
           ((data ?? []) as any[]).forEach((d) => ex.set(`e:${String(d.email).toLowerCase()}`, d.id));
         }
-        for (const part of chunks(people.map((p) => handleOf(p.linkedin)).filter(Boolean), 60)) {
+        if (!found) for (const part of chunks(people.map((p) => handleOf(p.linkedin)).filter(Boolean), 60)) {
           const { data } = await supabase.from("contacts").select("id, linkedin").or(part.map((h) => `linkedin.ilike.%${h}`).join(","));
           ((data ?? []) as any[]).forEach((d) => ex.set(`l:${handleOf(d.linkedin)}`, d.id));
         }
@@ -458,10 +496,22 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
         setStep("Saving the contacts");
         const batch = await startImportBatch("contact", label);
         const fresh: typeof people = [];
+        const upd: { id: string; set: Record<string, any> }[] = [];
         people.forEach((p) => {
-          const id = (p.email && ex.get(`e:${p.email}`)) || (handleOf(p.linkedin) && ex.get(`l:${handleOf(p.linkedin)}`));
-          if (id) { res.existed++; ids.push(id); } else fresh.push(p);
+          const id = ex.get(`k:${p.key}`) || (p.email && ex.get(`e:${p.email}`)) || (handleOf(p.linkedin) && ex.get(`l:${handleOf(p.linkedin)}`));
+          if (!id) { fresh.push(p); return; }
+          res.existed++; ids.push(id);
+          // already there: what you chose — fill their empty fields, replace with Lusha's data, or keep the CRM's
+          const k = found?.get(p.key);
+          if (k) { const set = patchFor(exMode, k.crm, diffOf(k, p), fileRec(p), {}); if (set) upd.push({ id: k.id, set }); }
         });
+        if (upd.length) {
+          setStep(upd.length === 1 ? "Updating 1 contact already in your CRM" : `Updating ${fmtN(upd.length)} contacts already in your CRM`);
+          for (const part of chunks(upd, 6)) {
+            const rs = await Promise.all(part.map((u) => supabase.from("contacts").update(u.set).eq("id", u.id)));
+            rs.forEach((r) => { if (!r.error) res.updated++; });
+          }
+        }
         for (const part of chunks(fresh, 200)) {
           const rowsIn: Record<string, any>[] = part.map((p) => ({
             first_name: p.first || "—", last_name: p.last || null, position: p.title, email: p.email, phone: p.phone, landline: p.landline,
@@ -477,7 +527,7 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
           if (links.length) await supabase.from("company_contacts").insert(links);
           made.forEach((m) => ids.push(m.id));
         }
-        await finishImportBatch(batch, res.made, 0);
+        await finishImportBatch(batch, res.made, res.updated);
       } else {
         const orgs = picked.filter((r): r is Org => !isPerson(r)).map((o) => ({ ...o }));
         const toReveal = orgs.filter((o) => o.lushaId);
@@ -532,6 +582,17 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
   };
 
   const nSel = sel.size;
+  /* the chosen people already in the CRM: by what, and what the import would fill or change on them */
+  const selKnown = kind === "contacts" ? ([...sel.values()].filter((r) => isPerson(r) && knownP.has(r.key)) as Person[]) : [];
+  const askBy = (["email", "linkedin", "phone", "name"] as Known["by"][]).map((b) => [b, selKnown.filter((p) => knownP.get(p.key)!.by === b).length] as const).filter(([, n]) => n > 0);
+  const askD = selKnown.reduce((t, p) => { const d = diffOf(knownP.get(p.key)!, p); return { fill: t.fill + d.fill.length, change: t.change + d.change.length }; }, { fill: 0, change: 0 });
+  const unrevealed = selKnown.some((p) => p.lushaId && !p.email);
+  const askFx: Record<ExistingMode, string> = {
+    fill: askD.fill === 1 ? "1 empty field gets Lusha's value" : askD.fill ? `${fmtN(askD.fill)} empty fields get Lusha's value` : unrevealed ? "Their empty e-mail and phone, after the reveal" : "No empty fields to fill",
+    replace: askD.fill + askD.change === 1 ? "1 field takes Lusha's value" : askD.change ? `${fmtN(askD.fill + askD.change)} fields take Lusha's value (${fmtN(askD.change)} overwritten)` : askD.fill ? `${fmtN(askD.fill)} fields take Lusha's value` : unrevealed ? "Lusha's e-mail and phone, after the reveal" : "Nothing would change",
+    keep: "Nothing changes — they're only added to the list (and not revealed)",
+  };
+  const ASK_L: Record<ExistingMode, string> = { fill: EXISTING_LABEL.fill, replace: "Replace with Lusha's data", keep: EXISTING_LABEL.keep };
   const per = src === "file" ? 100 : PAGE;
   const pages = total != null ? Math.max(1, Math.ceil(Math.min(total, 1000 * per) / per)) : null;
   const noun = (n: number) => (kind === "contacts" ? (n === 1 ? "person" : "people") : (n === 1 ? "company" : "companies"));
@@ -563,12 +624,13 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
             <div className="lup-done-stats">
               <span><b>{fmtN(done.made)}</b>new</span>
               <span><b>{fmtN(done.existed)}</b>already there</span>
+              {done.kind === "contacts" && done.updated > 0 && <span><b>{fmtN(done.updated)}</b>updated</span>}
               {done.kind === "contacts" && <span><b>{fmtN(done.companies)}</b>new companies</span>}
             </div>
             {done.list && <p>All of them are in the list <b>“{done.list}”</b>.</p>}
             {done.failed > 0 && <p className="is-err">{fmtN(done.failed)} couldn't be saved.</p>}
             <div className="lup-done-b">
-              <button type="button" className="lup-ghost" onClick={() => { setDone(null); setSel(new Map()); if (rows) void markKnown(rows); }}>Keep going</button>
+              <button type="button" className="lup-ghost" onClick={() => { setDone(null); setSel(new Map()); setKnownP(new Map()); if (rows) void markKnown(rows); }}>Keep going</button>
               <button type="button" className="lup-go" onClick={onClose}>Done</button>
             </div>
           </div>
@@ -677,7 +739,7 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
                       </span>
                     ) : ""}</span>
                   </div>
-                  <div className={`lup-list ${busy === "search" ? "is-wait" : ""} ${nSel ? "has-bar" : ""}`}>
+                  <div className={`lup-list ${busy === "search" ? "is-wait" : ""} ${nSel ? "has-bar" : ""} ${selKnown.length ? "has-ask" : ""}`}>
                     {!shownRows.length && <div className="lup-none">Nothing matches — try fewer filters.</div>}
                     {shownRows.map((r, i) => {
                       const on = sel.has(r.key), there = known.has(r.key);
@@ -691,7 +753,7 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
                         return (
                           <div key={r.key} {...rowProps} className={`lup-row ${on ? "is-on" : ""} ${r.error ? "is-off" : ""}`}>
                             <span className={`lup-ck ${on ? "is-on" : ""}`}><Ico d={I.check} s={11} /></span>
-                            <span className="lup-who"><Logo domain={r.co.domain} label={r.co.name || nm} /><span><b>{nm}{there && <em className="lup-tag">In your CRM</em>}</b><small>{r.title || "—"}</small></span></span>
+                            <span className="lup-who"><Logo domain={r.co.domain} label={r.co.name || nm} /><span><b>{nm}{there && <em className="lup-tag" title={knownP.get(r.key) ? `Found by ${FOUND_BY[knownP.get(r.key)!.by]}` : undefined}>In your CRM</em>}</b><small>{r.title || "—"}</small></span></span>
                             <span className="lup-cell"><b>{r.co.name || "—"}</b><small>{[r.co.industry, r.co.domain].filter(Boolean).join(" · ")}</small></span>
                             <span className="lup-cell is-loc">{flag(r.iso2) && <i className="lup-flag">{flag(r.iso2)}</i>}<span><b>{r.city || r.country || "—"}</b>{r.city && r.country && <small>{r.country}</small>}</span></span>
                             <span className="lup-has">
@@ -715,6 +777,23 @@ export default function LushaProspect({ start = "contacts", onClose, onImported 
                 </div>
               )}
 
+              {selKnown.length > 0 && !busy && (
+                <div className="lup-ask" role="group" aria-label="Already in your CRM">
+                  <span className="lup-ask-ico" aria-hidden="true">!</span>
+                  <div className="lup-ask-t">
+                    <b>{selKnown.length === 1 ? "1 of them is already in your CRM" : `${fmtN(selKnown.length)} of them are already in your CRM`}</b>
+                    <small>{`Found by ${askBy.map(([b, n]) => `${FOUND_BY[b]} ${fmtN(n)}`).join(" · ")} — what should the import do with their data?`}</small>
+                  </div>
+                  <div className="lup-ask-o" role="radiogroup" aria-label="What to do with them">
+                    {(["fill", "replace", "keep"] as ExistingMode[]).map((m) => (
+                      <button key={m} type="button" role="radio" aria-checked={exMode === m} className={`${exMode === m ? "is-on" : ""} ${m === "replace" ? "is-strong" : ""}`} onClick={() => setExMode(m)} title={askFx[m]}>
+                        <i aria-hidden="true" /><span><b>{ASK_L[m]}{m === "fill" && <em>recommended</em>}</b><small>{askFx[m]}</small></span>
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className="lup-ask-out" onClick={() => setSel((cur) => { const n = new Map(cur); selKnown.forEach((p) => n.delete(p.key)); return n; })}>Leave them out</button>
+                </div>
+              )}
               {nSel > 0 && (
                 <div className="lup-bar">
                   <span className="lup-bar-n"><b>{fmtN(nSel)}</b><span>{noun(nSel)}<br /><button type="button" onClick={() => setSel(new Map())} disabled={!!busy}>clear</button></span></span>
