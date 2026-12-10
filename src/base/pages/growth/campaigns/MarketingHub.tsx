@@ -1209,30 +1209,50 @@ function MkTabs<T extends string>({ value, options, onChange }: { value: T; opti
 
 /** The section's pages, as one pill with a menu (E-mail › Campaigns / Templates / Audiences…). */
 function MkSubPick({ items, label }: { items: { k: string; ico: React.ReactNode; label: string; hint: string; count?: number; on: boolean; pick: () => void }[]; label: string }) {
+  /* open → the menu springs out of the button; out → it folds back before it goes (160 ms) */
   const [open, setOpen] = useState(false);
+  const [out, setOut] = useState(false);
   const wrap = useRef<HTMLDivElement | null>(null);
+  const menu = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    if (!out) return;
+    const t = window.setTimeout(() => { setOpen(false); setOut(false); }, 160);
+    return () => window.clearTimeout(t);
+  }, [out]);
+  useEffect(() => {
+    if (!open || out) return;
+    menu.current?.querySelector<HTMLButtonElement>("button.is-on")?.focus({ preventScroll: true });
+    const down = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOut(true); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setOut(true); return; }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const bs = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+      if (!bs.length) return;
+      e.preventDefault();
+      const k = bs.indexOf(document.activeElement as HTMLButtonElement);
+      bs[(k + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length].focus();
+    };
     document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
-  }, [open]);
+  }, [open, out]);
   const cur = items.find((i) => i.on) ?? items[0];
+  const shown = open && !out;
   return (
-    <div className={`mks-pick ${open ? "is-open" : ""}`} ref={wrap}>
-      <button type="button" className="mks-pick-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={`${label}: what to show`}>
+    <div className={`mks-pick ${shown ? "is-open" : ""}`} ref={wrap}>
+      <button type="button" className="mks-pick-btn" aria-haspopup="menu" aria-expanded={shown} onClick={() => (shown ? setOut(true) : (setOut(false), setOpen(true)))} title={`${label}: what to show`}>
         <span className="mks-pick-ico">{cur.ico}</span><b>{cur.label}</b>{cur.count != null && <em>{cur.count}</em>}
-        <svg className="mks-pick-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+        <span className="mks-pick-cv"><svg className="mks-pick-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
       </button>
       {open && (
-        <div className="mks-pick-menu" role="menu" aria-label={label}>
+        <div className={`mks-pick-menu ${out ? "is-out" : ""}`} role="menu" aria-label={label} ref={menu}>
+          <span className="mks-pick-hd" aria-hidden="true">{label}</span>
           {items.map((i, n) => (
             <button key={i.k} type="button" role="menuitemradio" aria-checked={i.on} className={i.on ? "is-on" : ""} style={{ ["--i" as string]: n } as CSSProperties}
-              onClick={() => { setOpen(false); if (!i.on) i.pick(); }}>
+              onClick={() => { setOut(true); if (!i.on) i.pick(); }}>
               <span className="mks-pick-tile">{i.ico}</span>
               <span className="mks-pick-t"><b>{i.label}{i.count != null && <em>{i.count}</em>}</b></span>
-              {i.on && <span className="mks-pick-ok">{MkIco.check}</span>}
+              {i.on ? <span className="mks-pick-ok">{MkIco.check}</span>
+                : <span className="mks-pick-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>}
             </button>
           ))}
         </div>

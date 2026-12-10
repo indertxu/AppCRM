@@ -13,7 +13,6 @@
    The name lives in AGENT below — change it there.
    ===================================================================== */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import { analyze, historyForAi, flopScore, pct, pp, DOW, DOW_LONG, BANDS, type Analysis, type BAgg, type BCampaign, type BList, type BTpl, type Insights } from "./brainEngine";
 import { fmtSend, madridToday, scheduleText, type SeriesSchedule } from "../series/series";
@@ -246,14 +245,6 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
   };
 
   const busyLabel = busy === "study" ? (note ? "Reading what's new…" : "Studying your marketing…") : busy === "ask" ? "Thinking…" : "";
-  const tools = (
-    <div className="em-tools ma-tools">
-      <span className={`ma-state ${busy ? "is-busy" : ""}`}><i />{busy ? busyLabel : active.length ? `Running ${active.length} series` : "Ready"}</span>
-      <button type="button" className="ma-btn is-go" onClick={() => void doStudy()} disabled={!!busy || aiOn === false || !an.cms.length} title={aiOn === false ? "AI is switched off for your company (Superadmin › AI)" : undefined}>
-        {I.spark}<span>{!note ? "Study my marketing" : since.length ? `Study ${since.length} new campaign${since.length === 1 ? "" : "s"}` : "Study again"}</span>
-      </button>
-    </div>
-  );
 
   if (!loaded) return <div className="mkx-page ma mv"><div className="ma-wait"><Avatar busy /><span>{AGENT.name} is reading your marketing…</span></div></div>;
 
@@ -283,7 +274,6 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
 
   return (
     <div className="mkx-page ma mv" onMouseMove={tilt}>
-      {w.bar && createPortal(tools, w.bar)}
 
       {/* ── 1 · the green band: Maya and your four numbers ── */}
       <section className="mv-hero" style={stag(0)}>
@@ -292,7 +282,11 @@ export default function MkAgent({ w }: { w: AgentWorld }) {
           <div className="mv-me-top">
             <Avatar busy={!!busy} />
             <div><b>{AGENT.name}</b><em>{hello()}{w.me.company ? `, ${w.me.company}` : ""}</em></div>
-            <span className="mv-chip">{note ? <>{I.check}{`Study v${note.version}`}{since.length ? <u>{`+${since.length}`}</u> : null}</> : <>{I.eye}From your numbers</>}</span>
+            {/* the study lives here now (no longer in the page bar): Maya reads your campaigns again when you ask */}
+            <button type="button" className={`mv-chip is-btn ${busy === "study" ? "is-busy" : ""}`} onClick={() => void doStudy()} disabled={!!busy || aiOn === false || !an.cms.length}
+              title={aiOn === false ? "AI is switched off for your company (Superadmin › AI)" : !note ? "Study my marketing" : since.length ? `Study ${since.length} new campaign${since.length === 1 ? "" : "s"}` : "Study again"}>
+              {busy === "study" ? <><i className="mv-chip-spin" />{busyLabel}</> : note ? <>{I.check}{`Study v${note.version}`}{since.length ? <u>{`+${since.length}`}</u> : null}</> : <>{I.spark}Study my marketing</>}
+            </button>
           </div>
           <p className="mv-say" title={heads}>{heads}</p>
           <div className="mv-ask">
