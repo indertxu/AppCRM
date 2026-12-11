@@ -452,8 +452,15 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   useEffect(() => { if (step !== "people") return; let on = true; void Promise.all([campAi(camp.id), campLists(camp.id), campDemos(camp.id)]).then(([a, l, h]) => { if (on) { setAiRows(a); setCLists(l); setDHow(h); } }); return () => { on = false; }; }, [step, camp.id]);
   /** the board: the journey opened over "Who got it" (it grows out of the panel; "out" = closing) */
   const [jb, setJb] = useState<"off" | "on" | "out">("off");
-  const openBoard = () => setJb("on");
-  const closeBoard = (then?: () => void) => { setJb("out"); window.setTimeout(() => { setJb("off"); then?.(); }, 380); };
+  /* it grows out of the panel: the panel's width is where it starts from and where it folds back to */
+  const jrRef = useRef<HTMLElement>(null);
+  const [jbFrom, setJbFrom] = useState(372);
+  const openBoard = () => { setJbFrom(jrRef.current?.offsetWidth || 372); setJb("on"); };
+  const closeBoard = (then?: () => void) => {
+    if (jb !== "on") return;
+    const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    setJb("out"); window.setTimeout(() => { setJb("off"); then?.(); }, quiet ? 0 : 600);
+  };
   useEffect(() => { if (jb !== "on") return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") closeBoard(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [jb]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (step !== "people" && jb !== "off") setJb("off"); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   const foldJr = () => setJrOpen((o) => { try { localStorage.setItem("mk.camp.journey", o ? "0" : "1"); } catch { /* only this browser */ } return !o; });
@@ -906,7 +913,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   );
 
   return (
-    <div className={`mkx-page mg gp is-steps gc mcv is-a is-${step}`} ref={pageRef}>
+    <div className={`mkx-page mg gp is-steps gc mcv is-a is-${step} ${jb === "on" ? "is-jb" : ""}`} ref={pageRef}>
       {w.bar && createPortal(tools, w.bar)}
       {/* the rail: the campaign, its four steps with what you chose, then Maya's e-mails and on / off */}
       <aside className="mcv-rail2" style={stag(0)}>
@@ -1281,7 +1288,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             </section>
           </main>
           {/* the journey, on the right: folds away to a thin rail; a step filters the list on the left */}
-          <aside className={`mcv-jr ${jrOpen ? "is-open" : ""}`} style={stag(2)} aria-label="Campaign journey">
+          <aside ref={jrRef} className={`mcv-jr ${jrOpen ? "is-open" : ""}`} style={stag(2)} aria-label="Campaign journey">
             <button type="button" className="mcv-jr-tg" onClick={foldJr} aria-expanded={jrOpen} title={jrOpen ? "Fold the journey" : "Open the journey"}>{I.down}</button>
             {jrOpen && <button type="button" className="mcv-jr-wide" onClick={openBoard} title="See the whole journey, over time">{I.wide}<span>Board</span></button>}
             <div className="mcv-jr-mini" aria-hidden={jrOpen}>
@@ -1355,7 +1362,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
           </aside>
           {/* the board: the journey grows out of the panel over "Who got it" — e-mails left to right, then over time */}
           {jb !== "off" && board && (
-            <section className={`mcv-jb ${jb === "out" ? "is-out" : ""}`} aria-label="Campaign journey board">
+            <section className={`mcv-jb ${jb === "out" ? "is-out" : ""}`} style={{ ["--from" as string]: `${jbFrom}px` } as CSSProperties} aria-label="Campaign journey board">
               <header className="mcv-jb-hd">
                 <span className="mcv-jb-t"><small>Campaign journey</small><b>{d.name}</b></span>
                 <div className="mcv-jb-kp">
@@ -1372,8 +1379,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                   const T = board.stepT.get(st.e);
                   return (
                     <Fragment key={st.e}>
-                      {st.e > 1 && <div className={`mcv-jb-gap ${st.sent ? "is-done" : ""}`}><span>{st.wait === 1 ? "1 day" : `${st.wait} days`}</span></div>}
-                      <article className={`mcv-jb-col ${st.sent ? "is-done" : ""} ${st.e === jy.atE ? "is-cur" : ""}`}>
+                      {st.e > 1 && <div className={`mcv-jb-gap ${st.sent ? "is-done" : ""}`} style={{ ["--c" as string]: st.e - 1 } as CSSProperties}><span>{st.wait === 1 ? "1 day" : `${st.wait} days`}</span></div>}
+                      <article className={`mcv-jb-col ${st.sent ? "is-done" : ""} ${st.e === jy.atE ? "is-cur" : ""}`} style={{ ["--c" as string]: st.e - 1 } as CSSProperties}>
                         <header className="mcv-jb-ch">
                           <i>{st.e}</i>
                           <span><b>{`E-mail ${st.e}`}</b><em>{T ? (T.first === T.last || dShort(new Date(T.first).toISOString()) === dShort(new Date(T.last).toISOString()) ? dShort(new Date(T.first).toISOString()) : `${dShort(new Date(T.first).toISOString())} – ${dShort(new Date(T.last).toISOString())}`) : "Not sent yet"}</em></span>

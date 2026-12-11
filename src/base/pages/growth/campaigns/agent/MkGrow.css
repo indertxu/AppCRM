@@ -2529,13 +2529,25 @@ body:has(.mcv) .sel-option svg { width: 16px; height: 16px; padding: 2px; box-si
   grid-column: 2 / -1; grid-row: 1; z-index: 4; display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 20px 22px 18px; border-radius: 28px; overflow: hidden;
   background: radial-gradient(700px 300px at 100% 0%, rgba(216, 243, 78, 0.16), transparent 70%), radial-gradient(600px 300px at 0% 100%, rgba(18, 163, 116, 0.08), transparent 70%), #fff;
   box-shadow: var(--c-raise, var(--g-sh));
-  animation: mcvJbIn 0.46s var(--g-ease) both;
+  --ease-x: cubic-bezier(0.7, 0, 0.2, 1);
+  animation: mcvJbIn 0.56s var(--ease-x) both;
 }
-.mcv-jb.is-out { animation: mcvJbOut 0.38s var(--g-ease) both; }
-@keyframes mcvJbIn { from { clip-path: inset(0 0 0 calc(100% - 372px) round 28px); } to { clip-path: inset(0 0 0 0 round 28px); } }
-@keyframes mcvJbOut { from { clip-path: inset(0 0 0 0 round 28px); } to { clip-path: inset(0 0 0 calc(100% - 372px) round 28px); opacity: 0.4; } }
-.mcv-jb > * { animation: mcvJbFade 0.4s 0.16s both; }
-@keyframes mcvJbFade { from { opacity: 0; } to { opacity: 1; } }
+/* opening: the card grows leftwards from exactly where the panel is; then the header, then the columns one by one.
+   Closing: the content goes first, then the card folds back onto the panel; the list behind steps back and returns. */
+.mcv-jb.is-out { animation: mcvJbOut 0.42s var(--ease-x) 0.16s both; }
+@keyframes mcvJbIn { from { clip-path: inset(0 0 0 calc(100% - var(--from, 372px)) round 28px); } to { clip-path: inset(0 0 0 0 round 28px); } }
+@keyframes mcvJbOut { from { clip-path: inset(0 0 0 0 round 28px); } to { clip-path: inset(0 0 0 calc(100% - var(--from, 372px)) round 28px); } }
+.mcv-jb-hd { animation: mcvJbUp 0.42s var(--g-ease) 0.3s backwards; }
+.mcv-jb-col { animation: mcvJbCol 0.5s var(--g-ease) backwards; animation-delay: calc(0.34s + var(--c, 0) * 70ms); }
+.mcv-jb-gap { animation: mcvJbUp 0.4s var(--g-ease) backwards; animation-delay: calc(0.38s + var(--c, 0) * 70ms); }
+@keyframes mcvJbUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes mcvJbCol { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+.mcv-jb.is-out .mcv-jb-hd, .mcv-jb.is-out .mcv-jb-col, .mcv-jb.is-out .mcv-jb-gap { animation: mcvJbGone 0.18s ease-in both; animation-delay: 0s; }
+@keyframes mcvJbGone { to { opacity: 0; transform: translateX(14px); } }
+/* the list and the panel behind: they step back while the board is open */
+.mg.gp.is-steps.mcv.is-a.is-people > .mcv-main, .mg.gp.is-steps.mcv.is-a.is-people > .mcv-jr { transition: opacity 0.45s var(--g-ease), scale 0.55s var(--g-ease), filter 0.45s var(--g-ease); }
+.mg.gp.is-steps.mcv.is-a.is-people.is-jb > .mcv-main { opacity: 0.25; scale: 0.975; filter: blur(3px); }
+.mg.gp.is-steps.mcv.is-a.is-people.is-jb > .mcv-jr { opacity: 0; transition-delay: 0.3s; }
 
 .mcv-jb-hd { display: flex; align-items: center; gap: 18px; flex: none; }
 .mcv-jb-t { display: flex; flex-direction: column; min-width: 0; flex: 0 1 260px; }
@@ -2569,7 +2581,7 @@ body:has(.mcv) .sel-option svg { width: 16px; height: 16px; padding: 2px; box-si
   background: #fff; box-shadow: var(--f-sh); transition: box-shadow 0.18s;
 }
 
-@media (prefers-reduced-motion: reduce) { .mcv-jb, .mcv-jb.is-out, .mcv-jb > * { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mcv-jb, .mcv-jb.is-out, .mcv-jb-hd, .mcv-jb-col, .mcv-jb-gap { animation: none !important; } .mg.gp.is-steps.mcv.is-a.is-people > .mcv-main, .mg.gp.is-steps.mcv.is-a.is-people > .mcv-jr { transition: none; } }
 
 /* the columns (v2) */
 .mcv-jb-road { gap: 0; }
