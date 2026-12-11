@@ -167,9 +167,9 @@ export default function BookingPublicPage() {
     setSlot(next); setFail(null);
     if (next != null && window.matchMedia?.("(max-width: 1240px)").matches) window.setTimeout(() => document.querySelector(".bk-det")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
-  if (load.k === "loading") return <div className="bk-page"><div className="bk-msg"><span className="bk-spin" /></div></div>;
-  if (load.k === "missing") return <div className="bk-page"><Msg title="This booking page isn't available" text="The link may be wrong, or the page was switched off." /></div>;
-  if (load.k === "closed") return <div className="bk-page"><Msg title={load.title} text="This booking page isn't taking bookings right now." /></div>;
+  if (load.k === "loading") return <div className="bk-page">{BG}<div className="bk-msg"><span className="bk-spin" /></div></div>;
+  if (load.k === "missing") return <div className="bk-page">{BG}<Msg title="This booking page isn't available" text="The link may be wrong, or the page was switched off." /></div>;
+  if (load.k === "closed") return <div className="bk-page">{BG}<Msg title={load.title} text="This booking page isn't taking bookings right now." /></div>;
   const pg = load.p;
   const [kindL, kindI] = KIND[pg.kind] ?? KIND.teams;
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -205,7 +205,7 @@ export default function BookingPublicPage() {
   );
 
   return (
-    <div className="bk-page">
+    <div className="bk-page">{BG}
       <div className={`bk-shell ${done ? "is-done" : ""}`}>
         <aside className="bk-side">
           <div className="bk-who">
@@ -235,7 +235,7 @@ export default function BookingPublicPage() {
             <p>{`${pg.name || "They"} will confirm it by e-mail to ${f.email}.`}</p>
             <div className="bk-ticket">
               <i>{I.cal}</i>
-              <span translate="no"><b>{day ? dayName(day) : ""}</b><em>{slot != null ? `${hm(slot)} – ${hm(slot + dur)} · ${dur} min · ${kindL}` : ""}</em></span>
+              <span><b translate="no">{day ? dayName(day) : ""}</b><em>{slot != null ? `${hm(slot)} – ${hm(slot + dur)} · ${dur} min · ${kindL}` : ""}</em></span>
             </div>
           </main>
         ) : (
@@ -271,12 +271,12 @@ export default function BookingPublicPage() {
                   {!free.size && <p className="bk-none">No free times in the coming weeks — try again later.</p>}
                 </section>
                 <section className="bk-slots">
-                  <div className="bk-day" translate="no"><b>{day ? dayName(day) : "Pick a day"}</b>{day && <em>{daySlots.length === 1 ? "1 time free" : `${daySlots.length} times free`}</em>}</div>
+                  <div className="bk-day">{day ? <b translate="no">{dayName(day)}</b> : <b>Pick a day</b>}{day && <em>{daySlots.length === 1 ? "1 time free" : `${daySlots.length} times free`}</em>}</div>
                   <div className="bk-times" key={`${day}|${dur}`}>
                     {daySlots.map((t, k) => (
                       <button key={t} type="button" className={slot === t ? "is-on" : ""} style={{ ["--k" as string]: Math.min(k, 12) } as CSSProperties} aria-pressed={slot === t}
                         onClick={() => pickTime(t)}>
-                        <span><b>{hm(t)}</b><em>{otherTz && day ? `${yours(day, t)} your time` : `${dur} min`}</em></span>
+                        <span><b>{hm(t)}</b>{otherTz && day && <em>{`${yours(day, t)} your time`}</em>}</span>
                         <i>{slot === t ? I.check : I.arrow}</i>
                       </button>
                     ))}
@@ -289,10 +289,10 @@ export default function BookingPublicPage() {
             <aside className={`bk-det ${slot != null ? "is-ready" : ""}`}>
               <form className="bk-form" noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}>
                 <header className="bk-dh"><small>Step 3</small><h2>Your details</h2></header>
-                <div className={`bk-sel ${slot != null ? "is-on" : ""}`} translate="no">
+                <div className={`bk-sel ${slot != null ? "is-on" : ""}`}>
                   <i>{I.cal}</i>
                   {day && slot != null
-                    ? <span><b>{dayShort(day)}</b><em>{`${hm(slot)} – ${hm(slot + dur)} · ${dur} min${otherTz ? ` · ${yours(day, slot)} your time` : ""}`}</em></span>
+                    ? <span><b translate="no">{dayShort(day)}</b><em>{`${hm(slot)} – ${hm(slot + dur)} · ${dur} min${otherTz ? ` · ${yours(day, slot)} your time` : ""}`}</em></span>
                     : <span><b>No time picked yet</b><em>Pick a day and a time on the left</em></span>}
                 </div>
                 <div className="bk-fs">
@@ -321,6 +321,9 @@ export default function BookingPublicPage() {
     </div>
   );
 }
+
+/** the moving background: soft lights drifting behind the glass */
+const BG = <div className="bk-bg" aria-hidden="true"><i /><i /><i /><i /></div>;
 
 function Msg({ title, text }: { title: string; text: string }) {
   return <div className="bk-msg"><div className="bk-msgc"><i>{I.cal}</i><h1 translate="no">{title}</h1><p>{text}</p></div></div>;
