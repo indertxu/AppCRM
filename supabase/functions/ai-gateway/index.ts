@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
 
 /* =====================================================================
    ai-gateway — BASE · the one door to Claude for the app's AI features (sql 169).
@@ -1669,6 +1670,288 @@ async function recPrepare() {
 }
 
 
+/* ---------------------------------------------------------------------
+   Feature: marketing_social_pilot — Maya › Social (Base, SQL 208, 2026-12-11).
+   Maya plans and writes the company's posts by herself: for each free moment of the coming week (mk_social_pilot:
+   posts a week, days, hour — Madrid time) ONE idea, written for every network that is on (LinkedIn, Facebook,
+   Instagram, X, TikTok — each in its own way), with ONE brand graphic drawn here: an SVG template (headline · stat ·
+   quote · tips) in the company's look, turned into a 1080×1080 PNG (resvg, Inter) and kept in the public bucket
+   mk-media (Instagram and Facebook fetch it by its address). Optional photo: if OPENAI_API_KEY is set and the look
+   asks for photos, an AI image instead (AI_IMAGE_MODEL, default gpt-image-1).
+   Each network gets its own marketing_posts row (series 'maya-pilot', source 'maya'): mode 'auto' → status
+   scheduled with the account to publish with (marketing-hub publishes LinkedIn, Facebook and Instagram at the time);
+   mode 'review' (and always X / TikTok, not connected yet) → status draft, pilot_state 'review', for you to approve.
+   pilot_due (pg_cron 'marketing-social-pilot' → mk_pilot_due, hourly): the companies whose pilot is on and launched
+   and that weren't planned in the last 20 hours; pilot_plan (the app's "Plan now"). Within the company's AI
+   allowance; tokens metered to whoever launched it ("marketing_social_pilot").
+   --------------------------------------------------------------------- */
+const PILOT_NETS = ["linkedin", "facebook", "instagram", "x", "tiktok"] as const;
+type PilotNet = typeof PILOT_NETS[number];
+const PILOT_AUTO: PilotNet[] = ["linkedin", "facebook", "instagram"];   // the ones the server can publish
+const PILOT_TOOL = {
+  name: "posts",
+  description: "The posts for the coming moments: one idea each, written for every network asked for, with its graphic.",
+  input_schema: {
+    type: "object",
+    properties: {
+      ideas: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            angle: { type: "string", description: "What this post is about, in a few words (for the team)." },
+            texts: {
+              type: "object", description: "The post's text for each network asked for, ready to publish (hashtags included where they belong).",
+              properties: { linkedin: { type: "string" }, facebook: { type: "string" }, instagram: { type: "string" }, x: { type: "string" }, tiktok: { type: "string" } },
+            },
+            use_link: { type: "boolean", description: "Whether the company's link goes with it (never in Instagram's text)." },
+            graphic: {
+              type: "object",
+              properties: {
+                template: { type: "string", enum: ["headline", "stat", "quote", "tips"] },
+                kicker: { type: "string", description: "2–3 words above, e.g. the topic. Max 24 characters." },
+                title: { type: "string", description: "The big line. headline: max 70 characters; quote: the quote, max 120; tips: the title, max 50." },
+                body: { type: "string", description: "headline: one supporting sentence, max 140; stat: one sentence; quote: who says it (never an invented person's name)." },
+                stat: { type: "string", description: "stat only: the figure, e.g. 72% or 3x — only a real one from the company's information." },
+                stat_label: { type: "string", description: "stat only: what the figure is, max 60." },
+                items: { type: "array", maxItems: 4, items: { type: "string" }, description: "tips only: up to 4 short points, max 60 each." },
+              },
+              required: ["template", "title"],
+            },
+            photo_prompt: { type: "string", description: "A short English prompt for a photo that would go with it (used only if photos are on)." },
+            video_script: { type: "string", description: "For TikTok / Reels: a 15–30 s script — hook, 3 scenes, close." },
+          },
+          required: ["angle", "texts", "graphic"],
+        },
+      },
+    },
+    required: ["ideas"],
+  },
+};
+const PILOT_STYLE: Record<PilotNet, string> = {
+  linkedin: "LinkedIn: 600–1300 characters, a first line that makes people stop, short paragraphs with line breaks, one question or call to action, 3–6 hashtags at the end.",
+  facebook: "Facebook: 250–600 characters, warm and plain, one call to action, 0–3 hashtags.",
+  instagram: "Instagram: caption 300–900 characters, first line hooks, line breaks, emojis sparingly, a call to action ('link in bio' — no links), then 8–15 relevant hashtags at the end.",
+  x: "X: at most 260 characters including the link if any, punchy, 1–2 hashtags at most.",
+  tiktok: "TikTok: caption up to 300 characters with 3–5 hashtags; also write video_script (hook, 3 quick scenes, close).",
+};
+const pilotEsc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** words into lines of about n characters, at most m lines (the last one with … when cut) */
+function pilotWrap(text: unknown, n: number, m: number): string[] {
+  const words = String(text ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const lines: string[] = []; let cur = "";
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ((cur + " " + w).length <= n) cur += " " + w;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > m) { const keep = lines.slice(0, m); keep[m - 1] = keep[m - 1].replace(/[\s,.;:]*$/, "") + "…"; return keep; }
+  return lines;
+}
+const pilotSpans = (lines: string[], x: number, y: number, lh: number) => lines.map((l, i) => `<tspan x="${x}" y="${y + i * lh}">${pilotEsc(l)}</tspan>`).join("");
+/** The post's graphic: 1080×1080, the company's look (dark green + lime unless it says otherwise). */
+function pilotSvg(g: any, look: any = {}): string {
+  const light = look.theme === "light";
+  const hex = (v: unknown, d: string) => (/^#[0-9a-f]{6}$/i.test(String(v ?? "")) ? String(v) : d);
+  const bg = hex(look.bg, light ? "#f3f7f4" : "#0b3a2b"), bg2 = hex(look.bg2, light ? "#e6efe9" : "#05190f");
+  const ink = hex(look.ink, light ? "#0b241a" : "#ffffff"), acc = hex(look.accent, light ? "#12a374" : "#d8f34e");
+  const accInk = hex(look.accentInk, light ? "#ffffff" : "#1c2400"), soft = hex(look.soft, "#12a374");
+  const brand = pilotEsc(String(look.brand ?? "").slice(0, 40));
+  const site = pilotEsc(String(look.site ?? "").replace(/^https?:\/\//, "").replace(/\/$/, "").slice(0, 40));
+  const W = 1080, X = 88;
+  let body = "";
+  const kicker = g?.kicker ? (() => {
+    const t = String(g.kicker).toUpperCase().slice(0, 30);
+    return `<rect x="${X}" y="104" width="${Math.round(t.length * 17.5 + 48)}" height="52" rx="26" fill="${acc}"/><text x="${X + 24}" y="139" font-size="26" font-weight="700" letter-spacing="2" fill="${accInk}">${pilotEsc(t)}</text>`;
+  })() : "";
+  const t = String(g?.template ?? "headline");
+  if (t === "stat" && g?.stat) {
+    const stat = String(g.stat).slice(0, 8);
+    const size = stat.length <= 3 ? 300 : stat.length <= 5 ? 240 : 190;
+    const label = pilotWrap(g.stat_label || g.title, 26, 2), txt = pilotWrap(g.body, 44, 3);
+    const y1 = 260 + size * 0.86 + 40;
+    body = `${kicker}<text x="${X - 8}" y="${200 + size * 0.86}" font-size="${size}" font-weight="700" letter-spacing="-8" fill="${acc}">${pilotEsc(stat)}</text>
+      <text font-size="54" font-weight="700" letter-spacing="-1" fill="${ink}">${pilotSpans(label, X, y1, 64)}</text>
+      <text font-size="34" font-weight="500" fill="${ink}" fill-opacity="0.74">${pilotSpans(txt, X, y1 + label.length * 64 + 36, 48)}</text>`;
+  } else if (t === "quote") {
+    const q = pilotWrap(g?.title, 24, 6), fs = q.length > 4 ? 60 : 68, yq = 400 + q.length * fs * 1.18;
+    body = `<text x="${X - 10}" y="330" font-size="340" font-weight="700" fill="${acc}">“</text>
+      <text font-size="${fs}" font-weight="600" letter-spacing="-1" fill="${ink}">${pilotSpans(q, X, 400, Math.round(fs * 1.18))}</text>
+      ${g?.body ? `<rect x="${X}" y="${yq + 26}" width="56" height="6" rx="3" fill="${acc}"/><text x="${X + 76}" y="${yq + 36}" font-size="32" font-weight="600" fill="${ink}" fill-opacity="0.8">${pilotEsc(String(g.body).slice(0, 48))}</text>` : ""}`;
+  } else if (t === "tips" && Array.isArray(g?.items) && g.items.length) {
+    const title = pilotWrap(g.title, 22, 3);
+    let y = 240 + title.length * 76 + 40;
+    const rows = g.items.slice(0, 4).map((it: unknown, i: number) => {
+      const ls = pilotWrap(it, 36, 2);
+      const r = `<circle cx="${X + 30}" cy="${y + 18}" r="30" fill="${acc}"/><text x="${X + 30}" y="${y + 30}" text-anchor="middle" font-size="32" font-weight="700" fill="${accInk}">${i + 1}</text>
+        <text font-size="36" font-weight="500" fill="${ink}">${pilotSpans(ls, X + 86, y + 30, 46)}</text>`;
+      y += Math.max(84, ls.length * 46 + 38);
+      return r;
+    }).join("");
+    body = `${kicker}<text font-size="68" font-weight="700" letter-spacing="-1.5" fill="${ink}">${pilotSpans(title, X, 250, 76)}</text>${rows}`;
+  } else {
+    const title = pilotWrap(g?.title, 19, 5), fs = title.length > 4 ? 76 : 86, txt = pilotWrap(g?.body, 40, 4), y0 = 270 + fs * 0.6;
+    body = `${kicker}<text font-size="${fs}" font-weight="700" letter-spacing="-2" fill="${ink}">${pilotSpans(title, X, y0, Math.round(fs * 1.08))}</text>
+      <text font-size="36" font-weight="500" fill="${ink}" fill-opacity="0.76">${pilotSpans(txt, X, y0 + title.length * fs * 1.08 + 40, 50)}</text>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" font-family="Inter">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="${bg2}"/></linearGradient>
+    <radialGradient id="g1" cx="0.88" cy="0.1" r="0.6"><stop offset="0" stop-color="${acc}" stop-opacity="${light ? 0.22 : 0.32}"/><stop offset="1" stop-color="${acc}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g2" cx="0.05" cy="1" r="0.7"><stop offset="0" stop-color="${soft}" stop-opacity="${light ? 0.16 : 0.45}"/><stop offset="1" stop-color="${soft}" stop-opacity="0"/></radialGradient>
+    <pattern id="dots" width="36" height="36" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="${ink}" fill-opacity="${light ? 0.06 : 0.07}"/></pattern>
+  </defs>
+  <rect width="${W}" height="${W}" fill="url(#bg)"/><rect width="${W}" height="${W}" fill="url(#g1)"/><rect width="${W}" height="${W}" fill="url(#g2)"/><rect width="${W}" height="${W}" fill="url(#dots)"/>
+  ${body}
+  <rect x="${X}" y="958" width="44" height="44" rx="12" fill="${acc}"/><text x="${X + 22}" y="989" text-anchor="middle" font-size="24" font-weight="700" fill="${accInk}">${pilotEsc((String(look.brand ?? "") || "·").slice(0, 1).toUpperCase())}</text>
+  <text x="${X + 62}" y="989" font-size="28" font-weight="600" fill="${ink}">${brand}</text>
+  ${site ? `<text x="${W - X}" y="989" text-anchor="end" font-size="26" font-weight="500" fill="${ink}" fill-opacity="0.62">${site}</text>` : ""}
+</svg>`;
+}
+let PILOT_FONTS: Promise<Uint8Array[]> | null = null;
+/** the renderer and the Inter font, once per instance (from unpkg / GitHub; tried again after a failure) */
+function pilotFonts(): Promise<Uint8Array[]> {
+  if (!PILOT_FONTS) {
+    PILOT_FONTS = (async () => {
+      await initWasm(fetch("https://unpkg.com/@resvg/resvg-wasm@2.6.2/index_bg.wasm"));
+      return await Promise.all(["Bold", "SemiBold", "Medium"].map(async (w) => {
+        const r = await fetch(`https://raw.githubusercontent.com/rsms/inter/v3.19/docs/font-files/Inter-${w}.otf`);
+        if (!r.ok) throw new Error(`font ${w}: ${r.status}`);
+        return new Uint8Array(await r.arrayBuffer());
+      }));
+    })().catch((e) => { PILOT_FONTS = null; throw e; });
+  }
+  return PILOT_FONTS;
+}
+async function pilotPng(g: any, look: any): Promise<Uint8Array> {
+  const fonts = await pilotFonts();
+  return new Resvg(pilotSvg(g, look), { font: { fontBuffers: fonts, defaultFontFamily: "Inter", loadSystemFonts: false } }).render().asPng();
+}
+/** an AI photo instead of the graphic — only when the platform has an image provider (OPENAI_API_KEY) */
+async function pilotPhoto(prompt: string): Promise<Uint8Array | null> {
+  const key = Deno.env.get("OPENAI_API_KEY");
+  if (!key || !prompt.trim()) return null;
+  try {
+    const r = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: Deno.env.get("AI_IMAGE_MODEL") || "gpt-image-1", prompt: prompt.slice(0, 900), size: "1024x1024", n: 1 }),
+    });
+    const j = await r.json().catch(() => null);
+    const b64 = j?.data?.[0]?.b64_json;
+    return r.ok && b64 ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) : null;
+  } catch { return null; }
+}
+/** the days and times to fill: the next 14 days at the pilot's days (1 = Monday) and hour, Madrid time */
+function pilotSlots(cfg: any, taken: Set<string>, want: number): string[] {
+  const out: string[] = [];
+  const days = (Array.isArray(cfg.days) && cfg.days.length ? cfg.days : [1, 3, 5]).map(Number);
+  const hour = Math.min(23, Math.max(0, Number(cfg.hour ?? 10)));
+  for (let k = 1; k <= 14 && out.length < want; k++) {
+    const d = new Date(Date.now() + k * 864e5);
+    const iso = d.toISOString().slice(0, 10);
+    const dow = ((new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+    if (!days.includes(dow) || taken.has(iso)) continue;
+    // Madrid: UTC+1 in winter, +2 in summer (last Sunday of March → last Sunday of October)
+    const y = Number(iso.slice(0, 4));
+    const lastSun = (m: number) => { const e = new Date(Date.UTC(y, m + 1, 0)); return e.getUTCDate() - e.getUTCDay(); };
+    const md = Number(iso.slice(5, 7)) - 1, dd = Number(iso.slice(8, 10));
+    const summer = (md > 2 && md < 9) || (md === 2 && dd >= lastSun(2)) || (md === 9 && dd < lastSun(9));
+    out.push(new Date(Date.UTC(y, md, dd, hour - (summer ? 2 : 1), 0, 0)).toISOString());
+  }
+  return out;
+}
+/** Plan one company's next posts (the free moments of the week, or the week after). */
+async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Promise<{ planned: number; posts: number; error?: string }> {
+  const tenant = cfg.tenant_id;
+  const nets = PILOT_NETS.filter((n) => cfg.networks?.[n]?.on);
+  if (!nets.length) return { planned: 0, posts: 0, error: "No network is switched on." };
+  const per = Math.min(14, Math.max(1, Number(cfg.per_week ?? 3)));
+  const { data: mine } = await svc.from("marketing_posts").select("scheduled_at, title, ai_brief, pilot_state, status")
+    .eq("tenant_id", tenant).eq("series", "maya-pilot").gte("scheduled_at", new Date().toISOString()).neq("status", "cancelled").limit(200);
+  const live = ((mine ?? []) as any[]).filter((p) => p.pilot_state !== "rejected");
+  const taken = new Set(live.map((p) => String(p.scheduled_at).slice(0, 10)));
+  const inWeek = new Set([...taken].filter((d) => d <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10))).size;
+  const want = Math.max(0, per - inWeek) || (taken.size < per * 2 ? per : 0);
+  const slots = pilotSlots(cfg, taken, want);
+  if (!slots.length) return { planned: 0, posts: 0 };
+  const [{ data: about }, { data: tn }, { data: past }, { data: voice }] = await Promise.all([
+    svc.from("company_about").select("website, about, customers, mission, goal").eq("tenant_id", tenant).maybeSingle(),
+    svc.from("tenants").select("name").eq("id", tenant).maybeSingle(),
+    svc.from("marketing_posts").select("title, ai_brief").eq("tenant_id", tenant).eq("series", "maya-pilot").order("created_at", { ascending: false }).limit(16),
+    svc.from("marketing_posts").select("body, variants").eq("tenant_id", tenant).eq("status", "published").neq("series", "maya-pilot").order("published_at", { ascending: false }).limit(4),
+  ]);
+  const company = rs((tn as any)?.name, 120);
+  const lang = rs(cfg.lang, 10) || "es";
+  const system = `You are Maya, the social media manager of a B2B company. You plan and write its organic posts for each network, in the network's own style, in the language "${lang}". You only state facts that come from the company's information; never invent figures, clients, quotes or people's names. Each idea is different from the recent ones. Graphics: short words that read at a glance — the "stat" template only with a real figure from the information given; otherwise headline, tips or quote (a quote attributed to the company, not to an invented person).\n\nStyle per network:\n${nets.map((n) => `- ${PILOT_STYLE[n]}`).join("\n")}`;
+  const info = {
+    company, website: rs((about as any)?.website, 200) || rs(cfg.link_url, 300),
+    what_we_do: rs((about as any)?.about, 1500), who_we_sell_to: rs((about as any)?.customers, 900), mission: rs((about as any)?.mission, 400), goal: rs((about as any)?.goal, 400),
+    topics: rs(cfg.topics, 1500), tone: rs(cfg.tone, 80), link: rs(cfg.link_url, 300) || null, call_to_action: rs(cfg.cta, 200) || null,
+    recent_ideas: ((past ?? []) as any[]).map((p) => rs(p.ai_brief || p.title, 120)).filter(Boolean),
+    how_we_write: ((voice ?? []) as any[]).map((p) => rs(p.variants?.linkedin?.text ?? p.body, 700)).filter(Boolean),
+  };
+  const out = await claude(meter, {
+    model: MK_MODEL, max_tokens: 9000, system: [{ type: "text", text: system }],
+    tools: [PILOT_TOOL], tool_choice: { type: "tool", name: "posts" },
+    messages: [{ role: "user", content: `The company:\n${JSON.stringify(info)}\n\nWrite ${slots.length} idea${slots.length === 1 ? "" : "s"} (one per moment: ${slots.map((s) => s.slice(0, 10)).join(", ")}), each with texts for: ${nets.join(", ")}. Today is ${new Date().toISOString().slice(0, 10)}.` }],
+  });
+  const ideas = ((out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "posts")?.input?.ideas ?? []) as any[];
+  const look = { ...(cfg.look ?? {}), brand: rs(cfg.look?.brand, 40) || company, site: rs(cfg.look?.site, 80) || info.website };
+  let posts = 0, planned = 0;
+  for (let i = 0; i < Math.min(ideas.length, slots.length); i++) {
+    const idea = ideas[i];
+    let png: Uint8Array | null = null, kind = "graphic";
+    if (cfg.look?.photos && idea?.photo_prompt) { png = await pilotPhoto(String(idea.photo_prompt)); if (png) kind = "photo"; }
+    if (!png) png = await pilotPng(idea?.graphic ?? { template: "headline", title: idea?.angle }, look);
+    const path = `${tenant}/${slots[i].slice(0, 7)}/${crypto.randomUUID()}.png`;
+    const up = await svc.storage.from("mk-media").upload(path, png, { contentType: "image/png", upsert: false });
+    const url = up.error ? null : svc.storage.from("mk-media").getPublicUrl(path).data.publicUrl;
+    planned++;
+    for (const n of nets) {
+      const text = String(idea?.texts?.[n] ?? "").trim();
+      if (!text) continue;
+      const set = cfg.networks?.[n] ?? {};
+      const auto = set.mode === "auto" && PILOT_AUTO.includes(n) && (n === "linkedin" ? !!set.account : !!set.asset);
+      const acct: Record<string, string> = {};
+      if (n === "linkedin" && set.account) { acct.linkedin = String(set.account); if (set.as) acct.linkedin_as = String(set.as); }
+      if ((n === "facebook" || n === "instagram") && set.asset) acct[n] = String(set.asset);
+      const { error } = await svc.from("marketing_posts").insert({
+        tenant_id: tenant, title: rs(idea?.graphic?.title || idea?.angle, 160), body: text, variants: { [n]: { text } }, networks: [n],
+        media: url ? [{ url, kind: "image", by: kind }] : [], link_url: idea?.use_link && n !== "instagram" && cfg.link_url ? String(cfg.link_url) : null,
+        status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: slots[i], series: "maya-pilot", source: "maya",
+        ai_brief: rs(idea?.angle, 300) + (idea?.video_script ? `\n\nVideo: ${rs(idea.video_script, 1200)}` : ""), created_by: user,
+        auto_accounts: Object.keys(acct).length ? acct : null,
+      });
+      if (!error) posts++;
+    }
+  }
+  await svc.from("mk_social_pilot").update({ last_plan_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() }).eq("tenant_id", tenant);
+  return { planned, posts };
+}
+async function pilotDue() {
+  const svc = createClient(URL, SVC_KEY);
+  const since = new Date(Date.now() - 20 * 3600e3).toISOString();
+  const { data: due } = await svc.from("mk_social_pilot").select("*").eq("is_on", true).not("launched_at", "is", null)
+    .or(`last_plan_at.is.null,last_plan_at.lt.${since}`).limit(3);
+  const done: any[] = [];
+  for (const cfg of (due ?? []) as any[]) {
+    const user = cfg.launched_by;
+    const { data: allow } = await svc.rpc("ai_allowance_for", { p_tenant: cfg.tenant_id });
+    if (!(allow as any)?.allowed) { await svc.from("mk_social_pilot").update({ last_plan_at: new Date().toISOString(), last_error: "The AI is off or this month's allowance is used up." }).eq("tenant_id", cfg.tenant_id); continue; }
+    const m: Spend[] = [];
+    try { done.push({ tenant: cfg.tenant_id, ...(await pilotPlan(svc, cfg, m, user)) }); }
+    catch (e) {
+      const msg = String((e as Error)?.message ?? e).slice(0, 300);
+      await svc.from("mk_social_pilot").update({ last_plan_at: new Date().toISOString(), last_error: msg }).eq("tenant_id", cfg.tenant_id);
+      done.push({ tenant: cfg.tenant_id, error: msg });
+    } finally {
+      if (m.length && user) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: cfg.tenant_id, user_id: user, feature: "marketing_social_pilot", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
+    }
+  }
+  return { done };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -1685,6 +1968,8 @@ Deno.serve(async (req) => {
       const svc = createClient(URL, SVC_KEY);
       const { data: k } = await svc.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!(k as any)?.key || cron !== (k as any).key) return json({ error: "Not allowed" }, 401);
+      // Maya › Social (SQL 208): plan and write the next posts of the companies whose pilot is on
+      if (b0?.action === "pilot_due") { if (!KEY) return json({ error: "no_key" }, 501); return json(await pilotDue()); }
       if (b0?.action === "rec_prepare") { if (!KEY) return json({ error: "no_key" }, 501); return json(await recPrepare()); }
       // Maya › Campaigns sequences (SQL 196): write the next follow-up, judge A/B rounds and write challengers
       if (b0?.action === "seq_prepare") { if (!KEY) return json({ error: "no_key" }, 501); return json(await seqPrepare()); }
@@ -1785,6 +2070,12 @@ Deno.serve(async (req) => {
       // About your company goes with the search, read here so every caller gets it (RLS: the user's own company)
       if (!b?.about) { try { const { data: ab } = await asUser.from("company_about").select("website, about, customers").maybeSingle(); if (ab) b.about = ab; } catch { /* searches without it */ } }
       return json(await mkProspectWeb(b, meter));
+    }
+    if (action === "pilot_plan") {
+      feature = "marketing_social_pilot";
+      const { data: cfg } = await asUser.from("mk_social_pilot").select("*").maybeSingle();
+      if (!cfg) return json({ error: "Set up Maya › Social first." }, 400);
+      return json(await pilotPlan(createClient(URL, SVC_KEY), cfg, meter, uid));
     }
     if (action === "mk_agent") {
       feature = "marketing_agent";

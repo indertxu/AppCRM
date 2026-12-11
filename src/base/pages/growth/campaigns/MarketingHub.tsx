@@ -58,6 +58,7 @@ import MkAgent, { AGENT, type AgentWorld } from "./agent/MkAgent";
 import MkProspect from "./agent/MkProspect";
 import MkInbound from "./agent/MkInbound";
 import MkCampaigns from "./agent/MkCampaigns";
+import MkSocial from "./agent/MkSocial";
 import { setCampWant, type GrowWorld } from "./agent/grow";
 
 type RowMode = "contact" | "company" | "deal";
@@ -1290,10 +1291,10 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 }
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
-type MhTab = "agent" | "prospect" | "inbound" | "mcamp" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
+type MhTab = "agent" | "prospect" | "inbound" | "mcamp" | "msocial" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
 type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing";
-const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", overview: "email", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", msocial: "agent", overview: "email", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
 /** What the AI of an automatic series knows of the CRM: the company, the exact values of the fields it can pick an
  *  audience on (as Base's brainEngine catalogOf), the lists, templates and senders. Saved on the series (mk_recurring.context). */
 function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList[], senders: string[]) {
@@ -1591,6 +1592,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
     ] : top === "agent" ? [
       { k: "prospect", ico: MkIco.people, label: "Find people", hint: "New people to write to: companies that fit, the right roles there, credits only for the best", on: tab === "prospect", pick: () => go("prospect") },
       { k: "mcamp", ico: MkIco.mail, label: "Campaigns", hint: "E-mails Maya writes and sends by herself: you give the goal and who, she does the rest", on: tab === "mcamp", pick: () => go("mcamp") },
+      { k: "msocial", ico: MhIco.social, label: "Social", hint: "Posts Maya writes, designs and publishes by herself — LinkedIn, Instagram, Facebook…", on: tab === "msocial", pick: () => go("msocial") },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
       { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
@@ -1621,7 +1623,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
             {MhIco.heart}<span className="mkx-lbl">Customer success</span>
           </button>
         )}
-        <div className={`mkh-tools ${cs || (tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" || tab === "mcamp" ? "is-on" : ""}`} ref={setBar} />
+        <div className={`mkh-tools ${cs || (tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" || tab === "mcamp" || tab === "msocial" ? "is-on" : ""}`} ref={setBar} />
         {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
         {(() => {
@@ -1662,6 +1664,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
           : tab === "prospect" && !cs ? (coreReady ? <MkProspect w={growWorld()} /> : <MkLoading />)
           : tab === "inbound" && !cs ? (coreReady ? <MkInbound w={growWorld()} /> : <MkLoading />)
           : tab === "mcamp" && !cs ? (coreReady ? <MkCampaigns w={growWorld()} /> : <MkLoading />)
+          : tab === "msocial" && !cs ? (coreReady ? <MkSocial w={growWorld()} /> : <MkLoading />)
           : cs ? <CustomerSuccessPage embed={{ bar, onTemplates: () => { setEmView("templates"); go("email"); } }} />
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />

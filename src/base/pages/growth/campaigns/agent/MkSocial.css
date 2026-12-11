@@ -1,0 +1,130 @@
+/* Maya › Social (Base, 2026-12-11, SQL 208): the set-up on the left, her posts on the right.
+   Same look as Maya's other pages (green band, white raised cards, dark green + lime); fields and segments like the
+   campaigns' controls; posts as cards with their picture, network and time. Nothing moves on click. */
+.msp {
+  --f-sh: inset 0 0 0 1px #d9e4dd, 0 1px 2px rgba(7, 37, 25, 0.05), 0 6px 14px -10px rgba(7, 37, 25, 0.22);
+  --f-hv: inset 0 0 0 1px rgba(18, 163, 116, 0.55), 0 1px 2px rgba(7, 37, 25, 0.05), 0 8px 16px -10px rgba(7, 37, 25, 0.28);
+  --f-fc: inset 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.14);
+  --t-bg: #edf2ef; --t-sh: inset 0 1px 2px rgba(7, 37, 25, 0.09), inset 0 0 0 1px rgba(10, 40, 25, 0.04);
+  --pill: 0 1px 2px rgba(7, 37, 25, 0.1), 0 4px 10px -4px rgba(7, 37, 25, 0.25);
+}
+.msp .gp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.msp-run { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 6px; min-width: 150px; }
+.msp-sw { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px 0 6px; border: 0; border-radius: 999px; cursor: pointer; font: 700 13.5px "Inter", system-ui, sans-serif;
+  background: rgba(255, 255, 255, 0.14); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.msp-sw u { position: relative; width: 52px; height: 32px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); transition: background 0.25s; }
+.msp-sw u::after { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); transition: transform 0.3s var(--g-ease); }
+.msp-sw.is-on u { background: var(--g-lm); }
+.msp-sw.is-on u::after { transform: translateX(20px); background: #0b3a2b; }
+.msp-err { max-width: 260px; font-size: 11.5px; color: #ffd6d1; text-align: right; }
+.msp-card .msp-err { color: #b3261e; text-align: left; max-width: none; }
+
+.msp-grid { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1280px) { .msp-grid { grid-template-columns: 360px minmax(0, 1fr); } }
+@media (max-width: 1060px) { .msp-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* the set-up */
+.msp-set { gap: 0; padding: 8px 20px 18px; }
+.msp-sec { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; border-bottom: 1px solid rgba(10, 111, 77, 0.08); }
+.msp-sec > h4 { margin: 0 0 2px; font-size: 11px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: #12a374; }
+.msp-net { border-radius: 18px; background: var(--t-bg); box-shadow: var(--t-sh); transition: background 0.2s, box-shadow 0.2s; }
+.msp-net.is-on { background: #fff; box-shadow: var(--f-sh); }
+.msp-net-h { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 9px 12px 9px 9px; cursor: pointer; border-radius: 18px; }
+.msp-net-h:focus-visible { outline: none; box-shadow: var(--f-fc); }
+.msp-nb { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: #fff; color: var(--n); box-shadow: var(--pill); }
+.msp-net.is-on .msp-nb { background: var(--n); color: #fff; box-shadow: 0 6px 14px -8px var(--n); }
+.msp-net-h > span { display: flex; flex-direction: column; min-width: 0; }
+.msp-net-h b { font-size: 14px; font-weight: 700; color: var(--g-ink); }
+.msp-net-h em { font-style: normal; font-size: 12px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msp-net-b { display: flex; flex-direction: column; gap: 10px; padding: 2px 12px 12px; animation: mspOpen 0.3s var(--g-ease); }
+@keyframes mspOpen { from { opacity: 0; } to { opacity: 1; } }
+.msp-f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.msp-f > span { font-size: 12px; font-weight: 650; color: var(--g-ink2); }
+.msp-f.is-row { flex-direction: row; align-items: center; justify-content: space-between; }
+.msp-f.is-row > :last-child { width: 150px; }
+.msp-f input, .msp-f textarea {
+  width: 100%; min-height: 42px; padding: 10px 14px; border: 0; border-radius: 14px; background: linear-gradient(180deg, #fff, #fbfdfc); box-shadow: var(--f-sh);
+  font: 500 14px/1.45 "Inter", system-ui, sans-serif; color: var(--g-ink); outline: none; resize: vertical; transition: box-shadow 0.18s; box-sizing: border-box;
+}
+.msp-f input:hover, .msp-f textarea:hover { box-shadow: var(--f-hv); }
+.msp-f input:focus, .msp-f textarea:focus { box-shadow: var(--f-fc); }
+.msp-f input::placeholder, .msp-f textarea::placeholder { color: #a6b5ad; }
+.msp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.msp-seg { display: flex; gap: 3px; padding: 4px; border-radius: 14px; background: var(--t-bg); box-shadow: var(--t-sh); }
+.msp-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: none; cursor: pointer;
+  font: 650 12.5px "Inter", system-ui, sans-serif; color: var(--g-ink2); white-space: nowrap; transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.msp-seg button svg { width: 14px; height: 14px; }
+.msp-seg button:hover:not(.is-on) { color: var(--g-ink); }
+.msp-seg button.is-on { background: #fff; color: var(--g-ink); box-shadow: var(--pill); }
+.msp-hint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--g-mute); }
+.msp-hint.is-warn { padding: 8px 10px; border-radius: 10px; background: #fff7e6; color: #8a5a00; }
+.msp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.msp-lbl { font-size: 13px; font-weight: 650; color: var(--g-ink2); }
+.msp-step { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 14px; background: var(--t-bg); box-shadow: var(--t-sh); }
+.msp-step button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: #fff; color: var(--g-ink); cursor: pointer; box-shadow: var(--pill); }
+.msp-step b { min-width: 34px; text-align: center; font: 750 16px "Inter", system-ui, sans-serif; color: var(--g-ink); }
+.msp-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.msp-days button { height: 36px; border: 0; border-radius: 11px; background: var(--t-bg); box-shadow: var(--t-sh); cursor: pointer; font: 700 12px "Inter", system-ui, sans-serif; color: var(--g-mute); transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.msp-days button.is-on { background: var(--g-dk); color: var(--g-lm); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 12px -6px rgba(7, 37, 25, 0.55); }
+.msp-look { display: flex; align-items: center; gap: 10px; }
+.msp-look .msp-seg { flex: 1 1 auto; }
+.msp-sw8 { display: inline-flex; gap: 6px; }
+.msp-sw8 button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(7, 37, 25, 0.15); transition: box-shadow 0.18s; }
+.msp-sw8 button.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0b3a2b; }
+.msp-prev { position: relative; display: flex; flex-direction: column; gap: 6px; aspect-ratio: 16 / 7; padding: 16px 18px; border-radius: 16px; overflow: hidden; }
+.msp-prev.is-dark { background: radial-gradient(240px 160px at 95% 0%, color-mix(in srgb, var(--a) 40%, transparent), transparent 70%), linear-gradient(135deg, #0b3a2b, #05190f); color: #fff; }
+.msp-prev.is-light { background: radial-gradient(240px 160px at 95% 0%, color-mix(in srgb, var(--a) 26%, transparent), transparent 70%), linear-gradient(135deg, #f3f7f4, #e6efe9); color: #0b241a; }
+.msp-prev small { align-self: flex-start; padding: 3px 9px; border-radius: 99px; background: var(--a); color: #1c2400; font-size: 9.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.msp-prev.is-light small { color: #fff; }
+.msp-prev b { font-size: 17px; font-weight: 750; line-height: 1.2; letter-spacing: -0.02em; max-width: 80%; }
+.msp-prev em { margin-top: auto; font-style: normal; font-size: 11px; font-weight: 600; opacity: 0.75; }
+.msp-chk { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--g-ink2); cursor: pointer; }
+.msp-chk input { width: 16px; height: 16px; accent-color: #12a374; }
+.msp-save { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding-top: 14px; background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff 40%); }
+.msp-save .gp-go:disabled { opacity: 0.55; cursor: default; }
+
+/* her posts */
+.msp-q { gap: 16px; min-height: 520px; }
+.msp-qh { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.msp-tabs { display: flex; gap: 3px; padding: 4px; border-radius: 16px; background: var(--t-bg); box-shadow: var(--t-sh); }
+.msp-tabs button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 12px; background: none; cursor: pointer;
+  font: 650 13px "Inter", system-ui, sans-serif; color: var(--g-ink2); transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.msp-tabs button u { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 99px; text-decoration: none; font-size: 11.5px; font-weight: 750; line-height: 20px; text-align: center; background: rgba(10, 60, 40, 0.08); color: var(--g-ink2); }
+.msp-tabs button.is-on { background: var(--g-dk); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 12px -6px rgba(7, 37, 25, 0.55); }
+.msp-tabs button.is-on u { background: var(--g-lm); color: var(--g-lm-ink); }
+.msp-plan { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border: 0; border-radius: 13px; cursor: pointer;
+  background: linear-gradient(150deg, #efffa6 0%, var(--g-lm) 50%, var(--g-lm2) 100%); color: var(--g-lm-ink); font: 700 13px "Inter", system-ui, sans-serif;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 10px 20px -12px rgba(150, 190, 20, 0.9); transition: box-shadow 0.18s, opacity 0.18s; }
+.msp-plan:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 3px rgba(18, 163, 116, 0.25), 0 10px 20px -12px rgba(150, 190, 20, 0.9); }
+.msp-plan:disabled { opacity: 0.55; cursor: default; }
+.msp-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; min-height: 380px; padding: 30px; text-align: center; border-radius: 22px; background: var(--t-bg); box-shadow: var(--t-sh); }
+.msp-empty > i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--g-dk); color: var(--g-lm); }
+.msp-empty > i svg { width: 22px; height: 22px; }
+.msp-empty b { font-size: 16px; color: var(--g-ink); }
+.msp-empty em { max-width: 380px; font-style: normal; font-size: 13px; line-height: 1.5; color: var(--g-mute); }
+.msp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.msp-card { display: flex; flex-direction: column; min-width: 0; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: var(--f-sh); transition: box-shadow 0.18s; }
+.msp-card:hover { box-shadow: var(--f-hv); }
+.msp-pic { position: relative; aspect-ratio: 1; background: var(--t-bg); }
+.msp-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.msp-noimg { display: grid; place-items: center; width: 100%; height: 100%; color: var(--n); }
+.msp-noimg svg { width: 40px; height: 40px; }
+.msp-tag { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin-right: 4px; padding: 0 10px 0 3px; border-radius: 99px; background: color-mix(in srgb, var(--n) 10%, #fff); color: var(--g-ink); font-size: 12px; font-weight: 700; }
+.msp-tag i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--n); color: #fff; }
+.msp-tag i svg { width: 12px; height: 12px; }
+.msp-cb { display: flex; flex-direction: column; gap: 9px; flex: 1; padding: 12px 14px 14px; }
+.msp-when { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: var(--g-ink2); }
+.msp-when > svg { width: 14px; height: 14px; color: #12a374; }
+.msp-txt { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; margin: 0; font-size: 13px; line-height: 1.5; color: var(--g-ink); white-space: pre-line; }
+.msp-edit { width: 100%; min-height: 160px; padding: 10px 12px; border: 0; border-radius: 12px; box-shadow: var(--f-fc); font: 500 13px/1.5 "Inter", system-ui, sans-serif; color: var(--g-ink); resize: vertical; outline: none; box-sizing: border-box; }
+.msp-acts { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 4px; }
+.msp-acts > button, .msp-acts > a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; min-width: 34px; padding: 0 10px; border: 0; border-radius: 11px; cursor: pointer;
+  background: var(--t-bg); color: var(--g-ink2); font: 650 12.5px "Inter", system-ui, sans-serif; text-decoration: none; transition: background 0.18s, color 0.18s, box-shadow 0.18s; }
+.msp-acts svg { width: 15px; height: 15px; }
+.msp-acts > button:hover:not(:disabled), .msp-acts > a:hover { background: #e3ece7; color: var(--g-ink); }
+.msp-acts .is-main { flex: 1 1 auto; background: var(--g-dk); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 12px -6px rgba(7, 37, 25, 0.55); }
+.msp-acts .is-main svg { color: var(--g-lm); }
+.msp-acts .is-main:hover:not(:disabled) { background: var(--g-dk) !important; color: #fff !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 3px rgba(216, 243, 78, 0.45); }
+.msp-acts .is-x:hover:not(:disabled) { background: #fdecea !important; color: #b3261e !important; }
+.msp-acts button:disabled { opacity: 0.55; cursor: default; }
+.msp-muted { font-size: 12.5px; color: var(--g-mute); }

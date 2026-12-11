@@ -37,7 +37,9 @@
 //                 workflow as it is in the editor, to one address, gap seconds apart (max 2 min in all)
 //   social_due    {}   header x-cs-cron = cs_cron_key.key (pg_cron, SQL 144, every 5 min)
 //                 Publishes every scheduled post whose time has come and that names a
-//                 LinkedIn account in auto_accounts.linkedin.
+//                 LinkedIn account in auto_accounts.linkedin — and (SQL 208, Maya › Social) a Facebook page
+//                 (auto_accounts.facebook = connected_assets id) or an Instagram account (auto_accounts.instagram).
+//   social_publish { postId, network? "facebook" | "instagram", asset? }   publishes that part now
 //
 // Results go to marketing_posts.results.linkedin = { url, urn, auto_at } or { auto_error }.
 // A post only for LinkedIn becomes "published"; with other networks it stays "scheduled"
@@ -482,6 +484,73 @@ async function liPost(token: string, text: string, link: string | null, imageUrl
   if (!r2.ok) { const j2: any = await r2.json().catch(() => ({})); throw new Error(j2?.message || last || `LinkedIn error ${r2.status}`); }
   const urn = r2.headers.get("x-restli-id") ?? ((await r2.json().catch(() => ({}))) as any)?.id ?? "";
   return { urn, url: urn ? `https://www.linkedin.com/feed/update/${urn}/` : "https://www.linkedin.com/in/me/recent-activity/all/" };
+}
+
+/* Facebook pages and Instagram business accounts (Base · Maya › Social, SQL 208): published with the page's own token
+   (connected_asset_tokens, kept by connected-accounts when Meta is connected with "facebook" / "instagram").
+   Facebook: a photo post (/photos, the text as caption) or a text/link post (/feed). Instagram: a picture is required —
+   /media (image_url + caption) then /media_publish (tried again while Instagram is still processing it). */
+const FBG = "https://graph.facebook.com/v26.0";
+async function fbPost(path: string, params: Record<string, string>): Promise<any> {
+  const r = await fetch(`${FBG}${path}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || j?.error) { const e: any = new Error(j?.error?.error_user_msg || j?.error?.message || `Meta ${r.status}`); e.code = j?.error?.code; e.sub = j?.error?.error_subcode; throw e; }
+  return j;
+}
+/** the page / Instagram account of the post and the page's token (Instagram publishes with its page's token) */
+async function metaTarget(assetId: string, tenant: string, kind: "facebook" | "instagram"): Promise<{ id: string; token: string }> {
+  const { data: a } = await admin.from("connected_assets").select("id, account_id, tenant_id, kind, external_id, extra").eq("id", assetId).maybeSingle();
+  const want = kind === "facebook" ? "facebook_page" : "instagram";
+  if (!a || (a as any).tenant_id !== tenant || (a as any).kind !== want) throw new Error(kind === "facebook" ? "That Facebook page isn't connected any more (Settings › Integrations › Meta)." : "That Instagram account isn't connected any more (Settings › Integrations › Meta).");
+  let pageAsset = (a as any).id as string;
+  if (kind === "instagram") {
+    const { data: pg } = await admin.from("connected_assets").select("id").eq("account_id", (a as any).account_id).eq("kind", "facebook_page").eq("external_id", String((a as any).extra?.page_id ?? "")).maybeSingle();
+    if (!pg) throw new Error("The Facebook page this Instagram account belongs to isn't connected — connect Meta again with Facebook and Instagram.");
+    pageAsset = (pg as any).id;
+  }
+  const { data: t } = await admin.from("connected_asset_tokens").select("access_token").eq("asset_id", pageAsset).maybeSingle();
+  if (!(t as any)?.access_token) throw new Error("No access stored for that page — connect Meta again in Settings › Integrations.");
+  return { id: String((a as any).external_id), token: String((t as any).access_token) };
+}
+/** Publish one post's Facebook or Instagram part; writes the outcome on the post. */
+async function publishMeta(post: any, net: "facebook" | "instagram", assetId: string): Promise<{ ok: boolean; url?: string; error?: string }> {
+  const text = String(post.variants?.[net]?.text ?? "").trim() || String(post.body ?? "");
+  const link = post.link_url ? String(post.link_url).trim() : null;
+  const img = (Array.isArray(post.media) ? post.media : []).find((m: any) => m?.kind !== "video" && m?.url)?.url ?? null;
+  const results = { ...(post.results ?? {}) };
+  const now = new Date().toISOString();
+  try {
+    if (!text.trim() && !img) throw new Error("The post has no text.");
+    const { id, token } = await metaTarget(assetId, post.tenant_id, net);
+    let url = "", rid = "";
+    if (net === "facebook") {
+      const msg = link && !text.includes(link) && img ? `${text}\n\n${link}` : text;
+      const j = img ? await fbPost(`/${id}/photos`, { url: img, caption: msg, access_token: token })
+                    : await fbPost(`/${id}/feed`, { message: msg, ...(link ? { link } : {}), access_token: token });
+      rid = String(j.post_id ?? j.id ?? "");
+      url = rid ? `https://www.facebook.com/${rid}` : "";
+    } else {
+      if (!img) throw new Error("Instagram needs a picture or a video.");
+      const c = await fbPost(`/${id}/media`, { image_url: img, caption: text.slice(0, 2200), access_token: token });
+      let pub: any = null;
+      for (let i = 0; i < 6 && !pub; i++) {
+        try { pub = await fbPost(`/${id}/media_publish`, { creation_id: String(c.id), access_token: token }); }
+        catch (e: any) { if (e?.code === 9007 || /not ready|not finished|processing/i.test(String(e?.message))) await new Promise((r) => setTimeout(r, 3000)); else throw e; }
+      }
+      if (!pub) throw new Error("Instagram is still processing the picture — it will be tried again.");
+      rid = String(pub.id ?? "");
+      try { const r = await fetch(`${FBG}/${rid}?fields=permalink&access_token=${encodeURIComponent(token)}`); const j: any = await r.json(); url = String(j?.permalink ?? ""); } catch { /* no link */ }
+    }
+    results[net] = { ...(results[net] ?? {}), url, id: rid, auto_at: now, auto_account: assetId, auto_error: null };
+    const all = (post.networks ?? []).every((n: string) => results[n]?.auto_at);
+    await admin.from("marketing_posts").update({ results, updated_at: now, ...(all ? { status: "published", published_at: now } : {}) }).eq("id", post.id);
+    return { ok: true, url };
+  } catch (e) {
+    results[net] = { ...(results[net] ?? {}), auto_error: errMsg(e), auto_tried_at: now };
+    const only = (post.networks ?? []).every((n: string) => n === net);
+    await admin.from("marketing_posts").update({ results, updated_at: now, ...(only && post.status === "scheduled" ? { status: "failed" } : {}) }).eq("id", post.id);
+    return { ok: false, error: errMsg(e) };
+  }
 }
 
 /** Publish one post's LinkedIn part with an account; writes the outcome on the post. */
@@ -1509,12 +1578,18 @@ Deno.serve(async (req) => {
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!key || !(k as any)?.key || key !== (k as any).key) return json({ error: "Not allowed" }, 401);
       const { data: due } = await admin.from("marketing_posts").select("*")
-        .eq("status", "scheduled").lte("scheduled_at", new Date().toISOString()).not("auto_accounts->linkedin", "is", null).limit(25);
+        .eq("status", "scheduled").lte("scheduled_at", new Date().toISOString()).not("auto_accounts", "is", null).limit(25);
       const out: any[] = [];
       for (const post of (due ?? []) as any[]) {
-        const li = post.results?.linkedin;
-        if (li?.auto_at || li?.auto_error || !(post.networks ?? []).includes("linkedin")) continue;
-        out.push({ id: post.id, ...(await publishLinkedIn(post, String(post.auto_accounts.linkedin))) });
+        // LinkedIn, and (SQL 208) Facebook pages and Instagram accounts named in auto_accounts
+        for (const n of ["linkedin", "facebook", "instagram"] as const) {
+          const r0 = post.results?.[n];
+          if (!post.auto_accounts?.[n] || r0?.auto_at || r0?.auto_error || !(post.networks ?? []).includes(n)) continue;
+          const r = n === "linkedin" ? await publishLinkedIn(post, String(post.auto_accounts.linkedin)) : await publishMeta(post, n, String(post.auto_accounts[n]));
+          out.push({ id: post.id, network: n, ...r });
+          const { data: fresh } = await admin.from("marketing_posts").select("*").eq("id", post.id).maybeSingle();
+          if (fresh) Object.assign(post, fresh);
+        }
       }
       return json({ done: out.length, out });
     }
@@ -1687,6 +1762,12 @@ Deno.serve(async (req) => {
     if (action === "social_publish") {
       const { data: post } = await admin.from("marketing_posts").select("*").eq("id", p.postId).maybeSingle();
       if (!post || (post as any).tenant_id !== me.tenant) return json({ error: "Post not found." }, 404);
+      // a Facebook page / Instagram account (SQL 208): the one the post names, of this company
+      if (p.network === "facebook" || p.network === "instagram") {
+        const asset = String((post as any).auto_accounts?.[p.network] ?? p.asset ?? "");
+        if (!asset) return json({ error: p.network === "facebook" ? "Pick the Facebook page first." : "Pick the Instagram account first." }, 400);
+        return json(await publishMeta(post, p.network, asset), 200);
+      }
       let accId = String((post as any).auto_accounts?.linkedin ?? "");
       if (accId) {
         const { data: a } = await admin.from("connected_accounts").select("user_id").eq("id", accId).maybeSingle();
