@@ -1806,70 +1806,55 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
         <div className="cal-scan" />
       </div>
 
-<header className="cv-bar"
-        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--hx", `${e.clientX - r.left}px`); e.currentTarget.style.setProperty("--hy", `${e.clientY - r.top}px`); }}>
-        <span className="cv-bar-fx" aria-hidden="true" />
-        <div className="cv-l">
-          <button className="cal-home" onClick={() => navigate("/home")} aria-label="Back to home" title="Home">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+<header className="cv-bar cvl">
+        {/* the header as two cards (2026-12-11): a lime one for where you are (back · the week · arrows · how much is booked)
+            and a white one for the view, Today, marketing's figures, people, other calendars, invitations, time off and To-do */}
+        {(() => {
+          // the progress shown is yours (or the first calendar on screen)
+          const uid = seenIds.includes(myId) ? myId : seenIds[0];
+          const mine = uid === myId;
+          const booked = uid ? daysOnLine(scopeEntries.filter((e) => e.userId === uid), false) : 0;
+          const done = uid ? daysOnLine(scopeEntries.filter((e) => e.userId === uid), true) : 0;
+          const goal = mine && statId === "all" ? scopeGoal : 0;
+          const pct = goal > 0 ? Math.min(100, (booked / goal) * 100) : 0;
+          const dpct = goal > 0 ? Math.min(100, (done / goal) * 100) : 0;
+          const extra = [
+            !viewingOther ? `${Math.round(scopeRevenue).toLocaleString()} € revenue${scopeRevenueGoal > 0 ? ` (${Math.round(revPct)}% of target)` : ""}` : "",
+            cutoffInfo ? `billing for ${cutoffInfo.month} closes ${cutoffInfo.label}` : "",
+          ].filter(Boolean).join(" · ");
+          return (
+        <div className="cvl-lime">
+          <button className="cvl-back" onClick={() => navigate("/home")} aria-label="Back to home" title="Home">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
           </button>
-          <div className="cv-title">
-            <h1 className="cal-title">Calendar</h1>
-            <span className="cv-title-sub">{view === "month" ? `${MONTHS_FULL[monthAnchor.getMonth()]} ${monthAnchor.getFullYear()}` : `Week ${isoWeek(weekStart)} · ${weekStart.getFullYear()}`}</span>
-          </div>
-          <div className="cal-view-seg" data-view={view}>
-            <span className="cal-view-slider" />
-            <button className={view === "week" ? "is-on" : ""} onClick={() => switchView("week")} title="Week (W)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M9.2 10v10M14.8 10v10" /></svg>
-              <span>Week</span>
-            </button>
-            <button className={view === "month" ? "is-on" : ""} onClick={() => switchView("month")} title="Month (M)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M3.5 15h17M9.2 10v10M14.8 10v10" /></svg>
-              <span>Month</span>
-            </button>
-          </div>
-          <div className="cv-nav">
-            {/* Today only shows once you leave the current week / month (it slides in and out) */}
-            <span className={`cv-nav-todaywrap ${atToday ? "is-here" : ""}`} aria-hidden={atToday}>
-              <span className="cv-nav-todayin">
-                <button className="cv-nav-today" onClick={goToday} title="Jump to today (T)" tabIndex={atToday ? -1 : 0}>Today</button>
-                <span className="cv-nav-sep" />
+          <div className="cv-nav-range-wrap">
+            <button className={`cvl-when ${jumpOpen ? "is-open" : ""}`} onClick={() => setJumpOpen((v) => !v)} title="Pick a date">
+              <span key={view === "month" ? monthAnchor.getTime() : weekStart.getTime()} className={dirClass === "slide-next" ? "is-next" : "is-prev"}>
+                <b>{view === "month" ? MONTHS_FULL[monthAnchor.getMonth()] : `Week ${isoWeek(weekStart)}`}</b>
+                <small>{view === "month" ? monthAnchor.getFullYear() : fmtRange(weekStart, addDays(weekStart, mk.on ? 6 : 4))}</small>
               </span>
-            </span>
-            <button className="cv-nav-arrow" onClick={() => go(-1)} aria-label={view === "month" ? "Previous month" : "Previous week"} title="Previous (←)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
             </button>
-            <div className="cv-nav-range-wrap">
-              <button className={`cv-nav-range ${jumpOpen ? "is-open" : ""}`} onClick={() => setJumpOpen((v) => !v)} title="Pick a date">
-                <span key={view === "month" ? monthAnchor.getTime() : weekStart.getTime()} className={dirClass === "slide-next" ? "is-next" : "is-prev"}>
-                  {view === "month" ? `${MONTHS_FULL[monthAnchor.getMonth()]} ${monthAnchor.getFullYear()}` : fmtRange(weekStart, addDays(weekStart, mk.on ? 6 : 4))}
-                </span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-              </button>
-              {jumpOpen && (
-                <JumpPicker value={view === "month" ? monthAnchor : weekStart} mode={view}
-                  onPick={jumpTo} onClose={() => setJumpOpen(false)} />
-              )}
-            </div>
-            <button className="cv-nav-arrow" onClick={() => go(1)} aria-label={view === "month" ? "Next month" : "Next week"} title="Next (→)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+            {jumpOpen && (
+              <JumpPicker value={view === "month" ? monthAnchor : weekStart} mode={view}
+                onPick={jumpTo} onClose={() => setJumpOpen(false)} />
+            )}
+          </div>
+          <div className="cvl-arrows">
+            <button className="cvl-arrow" onClick={() => go(-1)} aria-label={view === "month" ? "Previous month" : "Previous week"} title="Previous (←)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+            </button>
+            <button className="cvl-arrow" onClick={() => go(1)} aria-label={view === "month" ? "Next month" : "Next week"} title="Next (→)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
             </button>
           </div>
-        </div>
-
-        {/* One line of billing figures: the line you pick, for everyone on screen (marketing's own while the megaphone is on). */}
-        {mk.on ? <MarketingStats mk={mk} view={view} /> : (
-        <div className="cv-stats">
-          <div className="cv-line" ref={lineRef}>
-            <button type="button" className={`cv-line-btn ${lineOpen ? "is-open" : ""}`} onClick={() => setLineOpen((v) => !v)} title="Which billing line the figures count">
-              <span className="cv-line-ico" style={statCur.color ? { ["--lc" as string]: statCur.color } : undefined} aria-hidden="true">
-                {statCur.color
-                  ? <i className="cv-line-dot" style={{ background: statCur.color }} />
-                  : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>}
-              </span>
-              <span className="cv-line-txt"><span className="cv-stat-k">Counting</span><span className="cv-line-v">{statCur.label}</span></span>
-              <svg className="cv-line-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-            </button>
+          {!mk.on && uid && (
+            <div className={`cvl-prog ${mine && hasHours ? "is-click" : ""}`} title={[`${booked.toFixed(2)}d booked · ${done.toFixed(2)}d confirmed`, extra].filter(Boolean).join(" · ")}>
+              <div className="cv-line cvl-line" ref={lineRef}>
+                <button type="button" className={`cvl-pick ${lineOpen ? "is-open" : ""}`} onClick={() => setLineOpen((v) => !v)} title="Which billing line it counts">
+                  {statCur.color && <i className="cv-line-dot" style={{ background: statCur.color }} />}
+                  <span>{statId === "all" ? `Booked this ${view === "month" ? "month" : "week"}` : statCur.label}</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </button>
             {lineOpen && (
               <div className="cv-line-pop" role="listbox">
                 {statLines.map((l) => (
@@ -1880,25 +1865,10 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
                 ))}
               </div>
             )}
-          </div>
-          {seenIds.slice(0, 4).map((uid) => {
-            const mine = uid === myId;
-            const booked = daysOnLine(scopeEntries.filter((e) => e.userId === uid), false);
-            const done = daysOnLine(scopeEntries.filter((e) => e.userId === uid), true);
-            const goal = mine && statId === "all" ? scopeGoal : 0;
-            const pct = goal > 0 ? Math.min(100, (booked / goal) * 100) : 0;
-            const dpct = goal > 0 ? Math.min(100, (done / goal) * 100) : 0;
-            return (
-              <div key={uid} className={`cv-stat ${mine && hasHours ? "is-click" : ""}`} title={`${nameOf(uid) || "You"}: ${booked.toFixed(2)}d booked · ${done.toFixed(2)}d confirmed`}
-                onClick={() => mine && hasHours && setShowSplit((v) => !v)}>
-                <StatRing tone={viewingOther ? colourOf(uid) : "#12a374"} plan={goal > 0 ? pct : null} done={goal > 0 ? dpct : null} icon="days" />
-                <span className="cv-stat-txt">
-                  <span className="cv-stat-k">{viewingOther ? (mine ? "You" : (nameOf(uid) || "").split(" ")[0]) : "Booked"}</span>
-                  <span className="cv-stat-v">
-                    <b className={goal > 0 && booked < goal ? "is-under" : ""}><CountUp v={booked} dec={2} /><em>d</em></b>
-                    {goal > 0 && <small>/ {goal.toFixed(2).replace(/\.00$/, "")}</small>}
-                  </span>
-                </span>
+              </div>
+              <b className="cvl-val" onClick={() => mine && hasHours && setShowSplit((v) => !v)}><CountUp v={booked} dec={2} />{goal > 0 ? ` / ${goal.toFixed(2).replace(/\.00$/, "")}d` : "d"}</b>
+              <i className="cvl-bar" aria-hidden="true"><u style={{ width: `${pct}%` }} /><u className="is-done" style={{ width: `${dpct}%` }} /></i>
+              <small className="cvl-foot">{goal > 0 ? `${Math.round(pct)}% of your target · ${done.toFixed(2)}d confirmed` : `${done.toFixed(2)}d confirmed`}</small>
                 {mine && showSplit && hasHours && (
               <span className="cal-wk-split" role="dialog">
                 <span className="cal-wk-split-head">Booked this period</span>
@@ -1923,35 +1893,28 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
                 </span>
               </span>
             )}
-              </div>
-            );
-          })}
-          {!viewingOther && (
-            <div className="cv-stat is-rev" title={scopeRevenueGoal > 0 ? `${Math.round(revPct)}% of the revenue target` : "Revenue booked"}>
-              <StatRing tone="#e3a12a" plan={null} done={scopeRevenueGoal > 0 ? revPct : null} icon="euro" />
-              <span className="cv-stat-txt">
-                <span className="cv-stat-k">Revenue</span>
-                <span className="cv-stat-v"><b><CountUp v={scopeRevenue} sep /><em>€</em></b>{scopeRevenueGoal > 0 && <small>/ {Math.round(scopeRevenueGoal).toLocaleString()}</small>}</span>
-              </span>
-            </div>
-          )}
-          {cutoffInfo && (
-            <div className={`cv-stat is-cut ${cutoffInfo.left <= 3 ? "is-hot" : cutoffInfo.left <= 7 ? "is-warm" : ""}`} tabIndex={0}
-              title={`Billing for ${cutoffInfo.month} closes ${cutoffInfo.label}`} aria-label={`Billing for ${cutoffInfo.month} closes ${cutoffInfo.label}`}>
-              {/* a ring that empties as the cutoff comes closer, a lock in it; the days slide out on hover */}
-              <span className="cv-cut-ring" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle className="is-track" cx="12" cy="12" r="10" /><circle className="is-val" cx="12" cy="12" r="10" pathLength={100} strokeDasharray="100" strokeDashoffset={100 - Math.round(Math.max(0, Math.min(1, cutoffInfo.left / 30)) * 100)} /></svg>
-                <svg className="cv-cut-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="11" width="12" height="9" rx="2" /><path d="M9 11V8a3 3 0 0 1 6 0v3" /></svg>
-              </span>
-              <span className="cv-cut-l">
-                <span className="cv-stat-k">Billing cutoff</span>
-                <span className="cv-cut-v">{cutoffInfo.left === 0 ? "Closes today" : cutoffInfo.left > 0 ? <><b>{cutoffInfo.left} {cutoffInfo.left === 1 ? "day" : "days"}</b> · {cutoffInfo.label}</> : "Closed"}</span>
-              </span>
             </div>
           )}
         </div>
-        )}
+          );
+        })()}
 
+        <div className="cvl-card">
+          <div className="cvl-view" role="radiogroup" aria-label="View" data-v={view}>
+            <button type="button" role="radio" aria-checked={view === "week"} className={view === "week" ? "is-on" : ""} onClick={() => switchView("week")} title="Week (W)">Week</button>
+            <button type="button" role="radio" aria-checked={view === "month"} className={view === "month" ? "is-on" : ""} onClick={() => switchView("month")} title="Month (M)">Month</button>
+          </div>
+          {/* Today only shows once you leave this week / month (it slides in and out) */}
+          <span className={`cv-nav-todaywrap ${atToday ? "is-here" : ""}`} aria-hidden={atToday}>
+            <span className="cv-nav-todayin">
+              <button className="cvl-today" onClick={goToday} tabIndex={atToday ? -1 : 0} title="Jump to today (T)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14l-5-5 5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>Today
+              </button>
+            </span>
+          </span>
+          <span className="cvx-gap" aria-hidden="true" />
+          {mk.on && <MarketingStats mk={mk} view={view} />}
+          <span className="cvx-gap" aria-hidden="true" />
         <div className="cv-r">
           {!mk.on && pickable.length > 1 && (
             <div className="cal-who" ref={whoRef}>
@@ -2105,6 +2068,7 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></svg>
             To-do
           </button>
+        </div>
         </div>
       </header>
 
@@ -2622,21 +2586,3 @@ attendees: modal.attendees,
     </div>
   );
 }
-
-/** A KPI's ring in the header: how far along it is (planned lightly, confirmed in full), or just its icon when there is no target. */
-function StatRing({ tone, plan, done, icon }: { tone: string; plan: number | null; done: number | null; icon: "days" | "euro" }) {
-  const off = (p: number | null) => 100 - Math.round(Math.max(0, Math.min(100, p ?? 0)));
-  return (
-    <span className="cv-ring" style={{ ["--tone" as string]: tone }} aria-hidden="true">
-      <svg viewBox="0 0 36 36">
-        <circle className="is-track" cx="18" cy="18" r="15" />
-        {plan !== null && <circle className="is-plan" cx="18" cy="18" r="15" pathLength={100} strokeDasharray="100" strokeDashoffset={off(plan)} />}
-        {done !== null && <circle className="is-val" cx="18" cy="18" r="15" pathLength={100} strokeDasharray="100" strokeDashoffset={off(done)} />}
-      </svg>
-      {icon === "days"
-        ? <svg className="cv-ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></svg>
-        : <svg className="cv-ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.5 6.5A7 7 0 1 0 17.5 17.5M4 10.5h9M4 13.5h9" /></svg>}
-    </span>
-  );
-}
-

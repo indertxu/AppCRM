@@ -767,3 +767,197 @@ html body .cal.cal-v3.cal-mod .cal-ol.is-ask .cal-ol-mark::after { content: ""; 
 .olc.olc2 .olc-top { min-width: 0; }
 .olc.olc2 .olc-top .olc-tag { flex: 0 1 auto; min-width: 26px; overflow: hidden; }
 .olc.olc2 .olc-top :is(.olc-ico, .olc-x) { flex: none; }
+
+/* =====================================================================
+   2026-12-11 — the header as two cards: lime (back · the week · arrows · how much is booked) and white
+   (Week / Month · Today · people · other calendars · invitations · time off · To-do). Round, black for what's on.
+   ===================================================================== */
+html body .cal.cal-v3.cal-mod .cv-bar.cvl { height: 88px; margin: 12px 14px 12px; padding: 0; gap: 12px; align-items: stretch; background: none; box-shadow: none; color: #111613; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-lime {
+  flex: none; display: flex; align-items: center; gap: 12px; padding: 0 22px 0 14px; border-radius: 28px; background: #dcf46a; color: #111613;
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-back {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: #fff; color: #111613; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s;
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-back:hover { box-shadow: 0 6px 16px -8px rgba(17, 22, 19, 0.45); transform: translateX(-1px); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-back svg { width: 18px; height: 18px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when { display: block; width: 156px; padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: 14px; background: none; color: inherit; text-align: left; cursor: pointer; overflow: hidden; transition: background 0.15s; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when:hover, html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when.is-open { background: rgba(255, 255, 255, 0.5); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when > span { display: flex; flex-direction: column; gap: 5px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when > span.is-next { animation: v6-txt-next 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when > span.is-prev { animation: v6-txt-prev 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when b { font: 500 25px/1 "Inter", sans-serif; letter-spacing: -0.035em; white-space: nowrap; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when small { font: 500 12.5px/1 "Inter", sans-serif; color: #3b4613; white-space: nowrap; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrows { display: flex; gap: 6px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow {
+  display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: #111613; color: #fff;
+  cursor: pointer; transition: transform 0.15s, background 0.15s;
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow:hover { background: #26302b; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow:active { transform: scale(0.9); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow svg { width: 15px; height: 15px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-prog { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 12px; width: 210px; margin-left: 10px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-line { position: relative; min-width: 0; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-pick {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0; border: 0; background: none; color: #3b4613;
+  font: 500 12px/1.2 "Inter", sans-serif; cursor: pointer; white-space: nowrap;
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-pick span { overflow: hidden; text-overflow: ellipsis; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-pick:hover, html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-pick.is-open { color: #111613; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-pick svg { flex: none; width: 11px; height: 11px; transition: transform 0.25s; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-pick.is-open svg { transform: rotate(180deg); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-pick .cv-line-dot { width: 7px; height: 7px; border-radius: 50%; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-val { font: 650 12.5px/1 "Inter", sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-prog.is-click .cvl-val { cursor: pointer; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-bar { grid-column: 1 / -1; position: relative; display: block; height: 6px; border-radius: 6px; background: #fff; overflow: hidden; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-bar u { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: rgba(17, 22, 19, 0.3); transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-bar u.is-done { background: #111613; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-foot { grid-column: 1 / -1; font: 500 11.5px/1 "Inter", sans-serif; color: #3b4613; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-line-pop { position: absolute; top: calc(100% + 14px); left: -12px; right: auto; z-index: 90; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-prog .cal-wk-split { position: absolute; top: calc(100% + 18px); left: 0; z-index: 90; color: #0b241a; }
+
+/* the white card */
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-card {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 14px; border-radius: 28px; background: #fff;
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvx-gap { flex: 1 1 0; min-width: 4px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view { display: flex; flex: none; gap: 2px; padding: 4px; border-radius: 999px; background: #f0f1ee; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view button {
+  height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: #4c5550;
+  font: 500 13.5px/1 "Inter", sans-serif; cursor: pointer; transition: background 0.2s, color 0.2s;
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view button:hover:not(.is-on) { color: #111613; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view button.is-on { background: #111613; color: #fff; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-today {
+  display: inline-flex; align-items: center; gap: 7px; flex: none; height: 38px; margin-left: 2px; padding: 0 16px 0 12px; border: 0; border-radius: 999px;
+  background: #dcf46a; color: #111613; font: 600 13px/1 "Inter", sans-serif; cursor: pointer; white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 6px 14px -8px rgba(110, 150, 10, 0.7);
+  transition: background 0.18s, box-shadow 0.18s, transform 0.45s cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-today svg { width: 14px; height: 14px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-today:hover { background: #e4f88a; transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 10px 18px -10px rgba(110, 150, 10, 0.8); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-nav-todaywrap.is-here .cvl-today { transform: scale(0.6); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-stats { height: 46px; background: none !important; box-shadow: none !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-r { display: flex; align-items: center; gap: 8px; flex: none; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cal-who-btn { height: 44px; padding: 2px 8px 2px 2px; border: 0; border-radius: 999px; background: transparent !important; box-shadow: none !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cal-who-btn:hover, html body .cal.cal-v3.cal-mod .cv-bar.cvl .cal-who-btn.is-open { background: #f0f1ee !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cal-who-stack i { width: 40px; height: 40px; font: 600 13px/40px "Inter", sans-serif; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-icons { height: 44px; padding: 0; gap: 6px; background: transparent !important; box-shadow: none !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cv-bar.cvl .cv-icons :is(.cal-bell, .cal-gear) { width: 40px !important; height: 40px !important; border-radius: 50% !important; background: #f0f1ee !important; color: #111613 !important; box-shadow: none !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cv-bar.cvl .cv-icons :is(.cal-bell, .cal-gear):hover { background: #e4e7e2 !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cv-bar.cvl .cv-icons .cal-gear.cal-srcbtn { width: auto !important; padding: 0 10px !important; border-radius: 999px !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-todo-btn {
+  height: 48px; padding: 0 20px 0 18px; border-radius: 999px; background: #111613; color: #fff; font-size: 14px; font-weight: 500;
+  box-shadow: 0 10px 22px -14px rgba(17, 22, 19, 0.9);
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-todo-btn svg { color: #dcf46a; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-todo-btn:hover, html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-todo-btn.is-on { background: #26302b; }
+
+@media (max-width: 1500px) {
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-lime { gap: 10px; padding-right: 18px; }
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-prog { width: 170px; margin-left: 4px; }
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view button { padding: 0 14px; }
+}
+@media (max-width: 1360px) {
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when { width: 140px; }
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when small { font-size: 11.5px; }
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when b { font-size: 22px; }
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-prog { width: 176px; }
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-foot { display: none; }
+  html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-today { padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) { html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-when > span { animation: none; } }
+
+
+/* =====================================================================
+   2026-12-11 — relief and motion: layered depth on the cards, things lift and press under the pointer,
+   the week's cards rise in day by day, the view switch slides, the bars grow.
+   ===================================================================== */
+/* header cards: depth */
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-lime {
+  background: radial-gradient(120% 140% at 0% 0%, #eafb98 0%, #dcf46a 46%, #cfec4f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -1px 0 rgba(90, 120, 0, 0.12), 0 1px 2px rgba(60, 80, 0, 0.12), 0 22px 40px -26px rgba(96, 132, 6, 0.75);
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-card { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(17, 22, 19, 0.04), 0 1px 2px rgba(17, 22, 19, 0.05), 0 22px 40px -28px rgba(17, 22, 19, 0.4); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-back { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 4px 10px -6px rgba(60, 80, 0, 0.5); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-back:hover { transform: translateY(-1px) translateX(-1px); box-shadow: 0 10px 18px -10px rgba(60, 80, 0, 0.6); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-back:active, html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow:active { transform: scale(0.9); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 12px -8px rgba(17, 22, 19, 0.8); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow:hover { transform: translateY(-1px); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow:hover svg { transform: translateX(var(--nx, 0)); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrow svg { transition: transform 0.2s cubic-bezier(0.34, 1.5, 0.5, 1); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrows .cvl-arrow:first-child { --nx: -2px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-arrows .cvl-arrow:last-child { --nx: 2px; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-bar u { animation: cvfx-grow 1s cubic-bezier(0.22, 1, 0.36, 1) backwards; transform-origin: left; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-bar u.is-done { animation-delay: 0.12s; }
+/* the view switch: a black thumb slides between Week and Month */
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view { position: relative; isolation: isolate; box-shadow: inset 0 1px 2px rgba(17, 22, 19, 0.08); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view::before {
+  content: ""; position: absolute; z-index: -1; top: 4px; left: 4px; width: 76px; height: 38px; border-radius: 999px; background: #111613;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 14px -8px rgba(17, 22, 19, 0.9); transition: transform 0.42s cubic-bezier(0.34, 1.3, 0.5, 1);
+}
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view[data-v="month"]::before { transform: translateX(78px); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view button { width: 76px; padding: 0; transition: color 0.3s; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view button.is-on { background: transparent; color: #fff; }
+/* round icons and To-do: lift on hover, press on click */
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-icons :is(.cal-bell, .cal-gear) { transition: transform 0.2s cubic-bezier(0.34, 1.5, 0.5, 1), background 0.15s, box-shadow 0.2s !important; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl.cv-bar .cv-icons :is(.cal-bell, .cal-gear):hover { transform: translateY(-2px); box-shadow: 0 10px 16px -10px rgba(17, 22, 19, 0.45) !important; background: #fff !important; outline: 1px solid #e6e9e4; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-icons :is(.cal-bell, .cal-gear):active { transform: scale(0.92); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-icons .cal-bell:hover svg { animation: cvfx-ring 0.6s ease-in-out; transform-origin: 50% 10%; }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-icons .cal-gear:not(.cal-srcbtn) svg { transition: transform 0.5s cubic-bezier(0.34, 1.4, 0.5, 1); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-icons .cal-gear:not(.cal-srcbtn):hover svg { transform: rotate(60deg); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cal-who-stack i { transition: transform 0.2s cubic-bezier(0.34, 1.5, 0.5, 1); box-shadow: 0 0 0 2px #fff, 0 4px 10px -6px rgba(17, 22, 19, 0.5); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cal-who-btn:hover .cal-who-stack i { transform: translateY(-2px); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-todo-btn { transition: transform 0.2s cubic-bezier(0.34, 1.5, 0.5, 1), box-shadow 0.2s, background 0.15s; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 24px -14px rgba(17, 22, 19, 0.95); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-todo-btn:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 28px -14px rgba(17, 22, 19, 0.9); }
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-todo-btn:active { transform: scale(0.96); }
+
+/* the grid card and the month: relief */
+html body .cal.cal-v3.cal-mod :is(.cal-grid, .cal-month) { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(17, 22, 19, 0.04), 0 2px 4px rgba(17, 22, 19, 0.04), 0 30px 60px -40px rgba(17, 22, 19, 0.45); }
+/* day headers react */
+html body .cal.cal-v3.cal-mod .cal-head-day { transition: background 0.2s; }
+html body .cal.cal-v3.cal-mod .cal-head-day:hover { background: #f6f8f5; }
+html body .cal.cal-v3.cal-mod .cal-head-day .cv-hd-date { transition: transform 0.25s cubic-bezier(0.34, 1.5, 0.5, 1), box-shadow 0.25s; }
+html body .cal.cal-v3.cal-mod .cal-head-day:hover .cv-hd-date { transform: translateY(-1px) scale(1.06); }
+html body .cal.cal-v3.cal-mod .cal-head-day.is-today .cv-hd-date { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 6px 12px -6px rgba(110, 150, 10, 0.75); }
+
+/* the cards: a little relief at rest, they lift and tilt toward you under the pointer, press on click */
+html body .cal.cal-v3.cal-mod :is(.cal-event:not(.is-closure), .cal-ol) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(17, 22, 19, 0.05);
+  transition: transform 0.22s cubic-bezier(0.34, 1.4, 0.5, 1), box-shadow 0.22s, background 0.18s;
+  will-change: transform;
+}
+html body .cal.cal-v3.cal-mod :is(.cal-event:not(.is-closure), .cal-ol):hover {
+  z-index: 6; transform: perspective(600px) translateY(-2px) rotateX(3deg) scale(1.015);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 4px rgba(17, 22, 19, 0.06), 0 18px 30px -16px color-mix(in srgb, var(--ec, var(--src, #12a374)) 70%, #072419);
+}
+html body .cal.cal-v3.cal-mod :is(.cal-event:not(.is-closure), .cal-ol):active { transform: perspective(600px) translateY(0) scale(0.985); transition-duration: 0.08s; }
+html body .cal.cal-v3.cal-mod .cal-ol.is-merged:hover { box-shadow: 3px 3px 0 -1px #fff, 3px 3px 0 0 color-mix(in srgb, var(--src) 32%, #fff), 6px 6px 0 -1px #fff, 6px 6px 0 0 color-mix(in srgb, var(--src) 20%, #fff), 0 18px 30px -16px color-mix(in srgb, var(--src) 70%, #072419); }
+/* the week's cards rise in, day by day */
+html body .cal.cal-v3.cal-mod .cal-days :is(.cal-event, .cal-ol) { animation: cvfx-rise 0.5s cubic-bezier(0.2, 1, 0.3, 1) backwards; }
+html body .cal.cal-v3.cal-mod .cal-days .cal-col:nth-child(2) :is(.cal-event, .cal-ol) { animation-delay: 0.04s; }
+html body .cal.cal-v3.cal-mod .cal-days .cal-col:nth-child(3) :is(.cal-event, .cal-ol) { animation-delay: 0.08s; }
+html body .cal.cal-v3.cal-mod .cal-days .cal-col:nth-child(4) :is(.cal-event, .cal-ol) { animation-delay: 0.12s; }
+html body .cal.cal-v3.cal-mod .cal-days .cal-col:nth-child(5) :is(.cal-event, .cal-ol) { animation-delay: 0.16s; }
+html body .cal.cal-v3.cal-mod .cal-days .cal-col:nth-child(6) :is(.cal-event, .cal-ol) { animation-delay: 0.2s; }
+html body .cal.cal-v3.cal-mod .cal-days .cal-col:nth-child(7) :is(.cal-event, .cal-ol) { animation-delay: 0.24s; }
+/* the month: cells react, chips lift */
+html body .cal.cal-v3.cal-mod .cal-mcell { transition: background 0.2s, box-shadow 0.2s; }
+html body .cal.cal-v3.cal-mod .cal-mcell:not(.is-out):hover { background: #fbfcf9; box-shadow: inset 0 0 0 1px #e3e8e2, 0 14px 26px -20px rgba(17, 22, 19, 0.45); z-index: 2; }
+html body .cal.cal-v3.cal-mod .cal-mchip { transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.5, 1), box-shadow 0.2s; }
+html body .cal.cal-v3.cal-mod .cal-mchip:hover { transform: translateY(-1px); box-shadow: 0 8px 14px -10px rgba(17, 22, 19, 0.5); }
+@keyframes cvfx-rise { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+@keyframes cvfx-grow { from { transform: scaleX(0); } }
+@keyframes cvfx-ring { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-11deg); } 60% { transform: rotate(7deg); } 80% { transform: rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) {
+  html body .cal.cal-v3.cal-mod :is(.cal-event, .cal-ol), html body .cal.cal-v3.cal-mod .cvl-bar u, html body .cal.cal-v3.cal-mod .cv-bar.cvl .cvl-view::before { animation: none !important; transition: none !important; }
+  html body .cal.cal-v3.cal-mod :is(.cal-event:not(.is-closure), .cal-ol):hover { transform: none; }
+}
+
+/* the confirm / cancel / log buttons sit above the colleagues' photos: while they show, the photos step aside */
+html body .cal.cal-v3.cal-mod .cal-event .cal-event-actions { z-index: 5; }
+html body .cal.cal-v3.cal-mod .cal-event .cal-ev-with { transition: opacity 0.18s, transform 0.22s cubic-bezier(0.34, 1.4, 0.5, 1); }
+html body .cal.cal-v3.cal-mod .cal-event:is(:hover, :focus-within):has(.cal-event-actions) .cal-ev-with { opacity: 0; transform: translateY(4px) scale(0.9); pointer-events: none; }
+/* Today's shadow isn't cut by its slide-in box: the box gets room around the pill */
+html body .cal.cal-v3.cal-mod .cv-bar.cvl .cv-nav-todayin { padding: 8px 12px 16px 6px; margin: -8px -12px -16px -6px; }

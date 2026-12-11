@@ -283,6 +283,70 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 
 - 2026-12-09 · Base chat · App only (no SQL). Campaigns › Sending: the page no longer moves when you click a field, a dropdown or type — CampView snapshots the scroll of every container around the page (and the window) on mousedown/focusin/keydown/click and puts it back (rAF, 60 ms, 260 ms), so a dropdown's scrollIntoView or a focus can't shift the hub. "How it goes out" now uses the same rows as "When it goes": Mailboxes is one row with an "Add a mailbox…" select (first option "New sending mailbox…" opens the SMTP box, which now has a close ×); each mailbox is a sub-row with a × to remove it; "Each mailbox, at most a day" is a sub-row; the language counts moved into the hint of "Maya writes in"; Signature has Text/HTML in the control column and the editor fills the rest of the card, bottom level with the left card. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +4 s, +2 p.
 
+### 2026-12-11 10:30 · Enterprise · Marketing › Social: why LinkedIn posts didn't go out by themselves, and the fix
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- cause: the 5-minute runner (cron marketing-social-due → mk_social_due → marketing-hub social_due) only publishes posts whose auto_accounts has `linkedin` (the sign-in). Posts made by the AI series, the CSV import, or the composer before LinkedIn was connected only carried `linkedin_as` (the page), so they were "publish by hand" and nothing went out. Runner and function work (the cron succeeds every 5 min)
+- fix: the AI series and the CSV import give new LinkedIn posts the sign-in as the composer does (liAutoFor: the page the post names, or the first page you run, or your profile); the posts list shows "You publish it" for by-hand ones and "Didn't go out" (red, the reason on hover) when the runner failed; a bar above the list counts the future scheduled LinkedIn posts still set by hand and "Let them go out by themselves" switches them on in one click (auto_accounts.linkedin + linkedin_as, clears an old auto_error)
+- tags: PORT? (src/base marketing)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 10:05 · Enterprise · Marketing › Social: a published post says "Published"
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- the posts list showed a published post's figures (👁 0 ♥ 0) instead of its status as soon as it had any result row (a LinkedIn post published from the app always has one: its link), so nothing said it had gone out. Now a published post always shows the green "Published" chip (hover: when), its views and likes beside it only once there are figures, and a ↗ link to the post
+- the hub says once, as a toast, when a post went out on LinkedIn since you last looked (by itself or from here; this browser remembers what it showed, localStorage mk.pubSeen)
+- noted: most scheduled LinkedIn posts carry only the page (auto_accounts.linkedin_as) and not the sign-in (auto_accounts.linkedin), so they are "publish by hand" and the hourly runner skips them; they show "Ready now" when due
+- tags: PORT? (src/base marketing, if it has the same list)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 09:15 · Enterprise · Calendar: entry buttons above the photos, Today's shadow no longer cut
+- files: src/components/pages/calendar/CalendarModern.css
+- hovering one of your entries shows ✓ / ✕ / log on top; the colleagues' photos step aside (fade down) while the buttons show, instead of covering them
+- the Today pill's shadow was clipped by its slide-in box (overflow hidden): the box now has room around the pill (padding with matching negative margin)
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 09:05 · Enterprise · Calendar: Today only when needed, relief and motion everywhere
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- Today (lime pill with a back-arrow) slides in only once you leave this week / month, and out again when you're back
+- relief: the lime card has a soft light-to-lime gradient, a top highlight and a lime-tinted shadow; the white card, the grid and the month get layered shadows; the round buttons, arrows and To-do have depth
+- motion: Week / Month is one black thumb that slides; buttons lift on hover and press on click (the bell rings, the time-off gear turns, the arrows nudge); the booked bar grows in; day headers react; the week's cards rise in day by day; cards lift and tilt slightly toward you on hover and press on click; month cells and chips lift; all off with reduced motion
+- checked at 1280 / 1440 / 1913: nothing overlaps (the week label got wider for "Nov 30 – Dec 4, 2026")
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 07:55 · Enterprise · Calendar header: a lime card and a white card (design 3)
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the header (class cv-bar cvl, styles cvl-*) is two round cards. Lime (#dcf46a): back (white circle) · "Week 51" big over its dates (month view: the month over the year; a click opens the date picker) · black round arrows · "Booked this week" (the Counting picker sits in that label) with your days / target and a white bar (booked light, confirmed black), "N% of your target · Nd confirmed" under it (a click on the figure opens the split). White: Week / Month as a pill with the chosen one black · Today (dimmed when you're on today) · marketing's figures when the megaphone is on · people · marketing · other calendars · invitations · time off (grey circles) · To-do (black pill)
+- Revenue and Cutoff left the header (they live in the progress block's tooltip); when colleagues are on screen the bar shows yours. The one-bar (cvx) styles were replaced
+- checked at 1280 / 1440 / 1913, week and month, the Counting list: nothing overlaps
+- tags: PORT? (src/base calendar header)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 01:40 · Enterprise · Calendar header: everything in one bar
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the header is one white bar (hairline ring, soft shadow, aligned with the grid card) instead of separate pills: back · Week / Month · ‹ date › · Today | the figures | people · marketing · other calendars · invitations · time off | To-do, with thin dividers and flat controls
+- Week / Month: two icons, the chosen one a mint chip that opens to show its name (icons only below 1500px); the date: week small over the dates, centred, fixed width; Today: a soft grey button with a back-arrow icon, slides in once you leave this week / month
+- the figures (new markup, classes cvx-*): Counting as a flat dropdown (label over value), Booked / Revenue / Cutoff as label over value with a thin meter under each (booked lightly, confirmed in full; the cutoff's meter empties as it nears, green → amber → red); StatRing removed (no longer used); the split popover and the Counting list open under the bar
+- checked at 1280 / 1440 / 1913 with and without Today, plus the Counting list and the date picker: nothing overlaps or leaves the bar
+- tags: PORT? (src/base calendar header)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 01:05 · Enterprise · Calendar header: icon switch, centred date, dark Today pill, no title
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the "Calendar" title is gone (the page says it). Week / Month is an icon switch (week and month grid icons in a soft track, a white thumb slides under the chosen one, the chosen icon green); W / M keys unchanged
+- the date: the week number (or year) and the dates (or month) are centred on the same axis in a fixed 128px block, so the arrows never move; no dropdown caret (a click still opens the date picker)
+- Today: a small dark pill with a lime dot, sliding in once you leave this week / month; round, quiet arrows; the card has a hairline ring and a soft shadow
+- checked at 1280 / 1440 / 1913, with and without Today: nothing overlaps
+- tags: PORT? (src/base calendar header)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 00:45 · Enterprise · Calendar header: the date in one card (Week / Month switch + navigator)
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the Week / Month two-button pill, the "Week 50 · 2026" line under the title and the date navigator are one white card: a switch (Week ◐ Month, a pine track with a lime knob; W / M keys unchanged) · ‹ · the week number and year small over the dates (month view: the year over the month) · › · Today (slides in once you leave this week / month). The title keeps only "Calendar" (hidden below 1520px as before); below 1520px the switch shows only the chosen word
+- checked at 1280 / 1440 / 1913: nothing overlaps, also with Today showing
+- tags: PORT? (src/base calendar header, if it wants the same card)
+- deploy: written to the Mac · user to commit
+
 ### 2026-12-11 00:20 · Enterprise · Calendar: answer Outlook / Google invitations (Yes / Maybe / No) from the event card
 - files: supabase/functions/outlook-sync/index.ts, src/components/api/outlookSync.ts, src/components/api/googleCalendar.ts, src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
 - the event card (OutlookCard, also used by SalesCalendar) shows "Going?" with Yes / Maybe / No when you're a guest (not the organiser); the answer goes to Outlook / Google and the organiser is told; a declined invitation leaves the calendar (as in Outlook / Google); errors show under the buttons

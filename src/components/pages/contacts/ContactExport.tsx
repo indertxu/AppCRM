@@ -1441,6 +1441,16 @@ export function MarketingPage() {
     setCampaigns(c.rows.map((x) => ({ ...x, stats: x.stats ?? {} })));
     setUnsubs(u.rows);
     setPosts(p.rows.map((x) => ({ ...x, variants: x.variants ?? {}, networks: (x.networks ?? []) as Net[], media: x.media ?? [], results: x.results ?? {} })));
+    // a post that went out on LinkedIn since you last looked (by itself, or from here) is said once (this browser remembers what it showed)
+    try {
+      const k = "mk.pubSeen";
+      const raw = localStorage.getItem(k);
+      const seen = new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+      const pubs = p.rows.filter((r) => r.status === "published");
+      const fresh = raw ? pubs.filter((r) => !seen.has(r.id) && r.results?.linkedin?.auto_at && Date.now() - new Date(r.results.linkedin.auto_at).getTime() < 7 * 864e5) : [];
+      if (fresh.length) setToast(fresh.length === 1 ? `Published on LinkedIn: ${fresh[0].title || String(fresh[0].body ?? "").replace(/\s+/g, " ").slice(0, 60) || "a post"}` : `${fresh.length} posts were published on LinkedIn`);
+      localStorage.setItem(k, JSON.stringify(pubs.map((r) => r.id)));
+    } catch { /* storage blocked: nothing to say */ }
     setAccounts(a.rows);
     setAgg(g);
     setMkReady(true);
@@ -3757,6 +3767,7 @@ function SocialTab({ x }: { x: HubCtx }) {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [ferr, setFerr] = useState<string | null>(null);
+  const [autoBusy, setAutoBusy] = useState(false);
   const base = useMemo(() => x.posts.filter((p) => p.status !== "cancelled").map((p) => (moved.has(p.id) ? { ...p, folder: moved.get(p.id)! } : p)), [x.posts, moved]);
   useEffect(() => { setMoved((m) => { if (!m.size) return m; const n = new Map(m); x.posts.forEach((p) => { if (n.has(p.id) && (p.folder ?? null) === n.get(p.id)) n.delete(p.id); }); return n.size === m.size ? m : n; }); }, [x.posts]);
   const folders = useMemo(() => [...new Set([...base.map((p) => p.folder).filter((f): f is string => !!f), ...empties])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })), [base, empties]);
@@ -3933,6 +3944,32 @@ function SocialTab({ x }: { x: HubCtx }) {
           ) : (
             <div className="msp-feed msc3-feed">
                   {/* one list, in the groups' order (ready · coming up · drafts · published) — no headings in the way */}
+                  {(() => {
+                    // scheduled LinkedIn posts set to "publish by hand" while LinkedIn is connected: one click makes them go out by themselves
+                    const now = Date.now();
+                    const manual = x.posts.filter((p) => p.status === "scheduled" && p.networks.includes("linkedin") && !p.auto_accounts?.linkedin && p.scheduled_at && new Date(p.scheduled_at).getTime() > now && liAutoFor(x.conn, p.auto_accounts?.linkedin_as));
+                    if (!manual.length) return null;
+                    const turnOn = async () => {
+                      setAutoBusy(true);
+                      let n = 0;
+                      for (const p of manual) {
+                        const a = liAutoFor(x.conn, p.auto_accounts?.linkedin_as);
+                        if (!a) continue;
+                        const { error } = await supabase.from("marketing_posts").update({ auto_accounts: { ...(p.auto_accounts ?? {}), ...a }, results: { ...(p.results ?? {}), linkedin: { ...(p.results?.linkedin ?? {}), auto_error: null } } }).eq("id", p.id);
+                        if (!error) n++;
+                      }
+                      setAutoBusy(false);
+                      await x.reload();
+                      x.toast(n === manual.length ? `${n} post${n === 1 ? "" : "s"} will go out by themselves on LinkedIn` : `${n} of ${manual.length} posts set to go out by themselves`);
+                    };
+                    return (
+                      <div className="spl-autobar">
+                        <span className="spl-autobar-ico">{MkIco.send}</span>
+                        <span className="spl-autobar-t"><b>{manual.length} scheduled LinkedIn post{manual.length === 1 ? " is" : "s are"} set to publish by hand</b><em>LinkedIn is connected: they can go out by themselves at their day and time.</em></span>
+                        <button type="button" className="mk-btn is-primary is-sm" disabled={autoBusy} onClick={() => void turnOn()}>{autoBusy ? <><i className="mkh-spin" />Switching on…</> : "Let them go out by themselves"}</button>
+                      </div>
+                    );
+                  })()}
                   <div className="spl">
                     {groups.flatMap((g) => g.posts).map((p, i) => {
                       const rs = (Object.entries(p.results ?? {}) as [string, PostResult][]).filter(([k]) => p.networks.includes(k as Net)).map(([, v]) => v);
@@ -3960,8 +3997,25 @@ function SocialTab({ x }: { x: HubCtx }) {
                           </div>
                           <div className="spl-end">
                             {p.folder && fold === "all" && <span className="spl-fold" style={{ ["--h" as string]: hueOf(p.folder) } as CSSProperties}>{MkIco.folder}{p.folder}</span>}
-                            {p.status === "published" ? (rs.length ? <span className="spl-stats"><span title="Views">{MhIco.eye}{fmtN(sum("impressions"))}</span><span title="Likes + comments">♥ {fmtN(sum("likes") + sum("comments"))}</span></span> : <span className="spl-st is-published"><i />Published</span>)
-                              : <span className={`spl-st is-${isDue(p) ? "due" : p.status}`}><i />{isDue(p) ? "Ready now" : p.auto_accounts?.linkedin && p.status === "scheduled" ? "Goes out by itself" : POST_STATUS[p.status]}</span>}
+                            {p.status === "published" ? (() => {
+                              // published: always said so (with when), its figures beside it once there are any, and a way to the post
+                              const hasFig = rs.some((v) => [v.impressions, v.likes, v.comments, v.shares].some((n) => typeof n === "number"));
+                              const url = p.networks.map((n) => p.results?.[n]?.url).find(Boolean);
+                              return (
+                                <span className="spl-pubd">
+                                  <span className="spl-st is-published" title={p.published_at ? `Published ${new Date(p.published_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Published"}><i />Published</span>
+                                  {hasFig && <span className="spl-stats"><span title="Views">{MhIco.eye}{fmtN(sum("impressions"))}</span><span title="Likes + comments">♥ {fmtN(sum("likes") + sum("comments"))}</span></span>}
+                                  {url && <a className="spl-see" href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="See the post" aria-label="See the post">{MhIco.ext}</a>}
+                                </span>
+                              );
+                            })()
+                              : (() => {
+                              // scheduled: does it go out by itself (and did it fail), or do you publish it?
+                              const liErr = p.status === "scheduled" && p.networks.includes("linkedin") ? p.results?.linkedin?.auto_error : null;
+                              const byHand = p.status === "scheduled" && p.networks.includes("linkedin") && !p.auto_accounts?.linkedin;
+                              return liErr ? <span className="spl-st is-failed" title={liErr}><i />Didn't go out</span>
+                                : <span className={`spl-st is-${isDue(p) ? "due" : p.status}`}><i />{isDue(p) ? "Ready now" : p.auto_accounts?.linkedin && p.status === "scheduled" ? "Goes out by itself" : byHand ? "You publish it" : POST_STATUS[p.status]}</span>;
+                            })()}
                             <span className="spl-acts" onClick={(e) => e.stopPropagation()}>
                               <MkFolderPick value={p.folder ?? null} folders={folders} onPick={(f) => void moveTo([p.id], f)} />
                               {p.status !== "published" && p.status !== "cancelled" && <button type="button" className="spl-pub" onClick={() => x.publish(p)} title="Publish now" aria-label="Publish now">{MkIco.send}</button>}
@@ -4031,6 +4085,17 @@ const liAsOf = (p: Pick<MkPost, "auto_accounts">, pages: LiPage[]): LiPage | nul
 };
 /** Your own LinkedIn sign-in (posts as you) — not the one made for company pages. */
 const liMeOf = (xs: MyConnections["linkedin"]) => xs.find((a) => (a.services ?? []).includes("linkedin")) ?? xs.find((a) => !(a.services ?? []).includes("linkedin_pages")) ?? xs[0] ?? null;
+/** The sign-in that makes a LinkedIn post go out by itself, as the page it names ("me" = your profile; none = the first page you run).
+ *  null when LinkedIn isn't connected here, or the post names a page none of your sign-ins can post as. */
+const liAutoFor = (conn: MyConnections, as?: string | null): Record<string, string> | null => {
+  if (!conn.linkedin.length) return null;
+  const pages = conn.liPages ?? [];
+  const pg = as === "me" ? null : pages.find((g) => g.orgId === as) ?? (as ? null : pages[0] ?? null);
+  if (pg) return { linkedin: pg.accountId, linkedin_as: pg.orgId };
+  if (as && as !== "me") return null;
+  const me = liMeOf(conn.linkedin);
+  return me ? { linkedin: me.id, linkedin_as: "me" } : null;
+};
 type PeStep = "where" | "text" | "media" | "when" | "results";
 function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: () => void }) {
   // a new LinkedIn post publishes by itself when LinkedIn is connected
@@ -4606,7 +4671,9 @@ function AiSeries({ x, brief: brief0, onClose }: { x: HubCtx; brief?: string; on
       const okDate = /^\d{4}-\d{2}-\d{2}$/.test(g.date);
       return { title: g.title, body: g.body + (g.hashtags?.length && !/#\w/.test(g.body) ? `\n\n${g.hashtags.map((h) => (h.startsWith("#") ? h : `#${h}`)).join(" ")}` : ""), variants, networks: nets, media: [], link_url: link || null,
         status: schedule && okDate ? "scheduled" : "draft", scheduled_at: okDate ? atISO(g.date, /^\d{2}:\d{2}$/.test(g.time) ? g.time : "09:00") : null,
-        series: series.trim() || null, ai_brief: [brief, g.image_idea ? `Picture: ${g.image_idea}` : ""].filter(Boolean).join("\n"), source: "ai" };
+        series: series.trim() || null, ai_brief: [brief, g.image_idea ? `Picture: ${g.image_idea}` : ""].filter(Boolean).join("\n"), source: "ai",
+        // with LinkedIn connected they go out by themselves, as in the composer
+        ...(nets.includes("linkedin") && liAutoFor(x.conn) ? { auto_accounts: liAutoFor(x.conn)! } : {}) };
     });
     const { error } = await supabase.from("marketing_posts").insert(rows);
     setBusy(false);
@@ -4672,7 +4739,8 @@ function ImportPosts({ x, onClose }: { x: HubCtx; onClose: () => void }) {
   const doImport = async () => {
     setBusy(true); setErr("");
     const payload = good.map((r) => ({ title: r.title || null, body: r.text, variants: {}, networks: r.nets, media: /^https?:\/\//.test(r.img) ? [{ url: r.img, kind: "image" }] : [], link_url: r.link || null,
-      status: asSched && r.date ? "scheduled" : "draft", scheduled_at: r.date ? atISO(r.date, r.time) : null, series: r.series || null, source: "import" }));
+      status: asSched && r.date ? "scheduled" : "draft", scheduled_at: r.date ? atISO(r.date, r.time) : null, series: r.series || null, source: "import",
+      ...(r.nets.includes("linkedin") && liAutoFor(x.conn) ? { auto_accounts: liAutoFor(x.conn)! } : {}) }));
     for (let i = 0; i < payload.length; i += 200) {
       const { error } = await supabase.from("marketing_posts").insert(payload.slice(i, i + 200));
       if (error) { setBusy(false); setErr(MK_MISSING.test(error.message) ? "Run 64_marketing_hub.sql in Supabase to save posts." : error.message); return; }

@@ -2561,3 +2561,21 @@
 .spl-when.is-none > b { color: #a9b3ae; font-weight: 650; }
 .spl-row.is-due .spl-when > small { color: #b86e00; }
 @media (max-width: 1360px) { .spl-head, .spl-row { grid-template-columns: 84px 92px minmax(0, 1fr) minmax(120px, 150px) 150px; } }
+
+/* a published post says so in the list (2026-12-11): the green chip, its figures once there are any, a link to the post */
+.spl-pubd { display: inline-flex; align-items: center; gap: 12px; }
+.spl-st.is-published { color: #0d7a55; }
+.spl-st.is-published > i { box-shadow: 0 0 0 3px rgba(31, 185, 138, 0.18); }
+.spl-see { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--m-ink2); transition: background 0.15s, color 0.15s, transform 0.15s; }
+.spl-see:hover { background: #eef5f1; color: #0d7a55; transform: translateY(-1px); }
+.spl-see svg { width: 14px; height: 14px; }
+
+/* scheduled LinkedIn posts left "by hand" while LinkedIn is connected: one bar, one click */
+.spl-autobar { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; padding: 12px 14px 12px 12px; border-radius: 16px; background: #f4fbe0; box-shadow: inset 0 0 0 1px #e1f0b4; }
+.spl-autobar-ico { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: #dcf46a; color: #111613; }
+.spl-autobar-ico svg { width: 16px; height: 16px; }
+.spl-autobar-t { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.spl-autobar-t b { font-size: 13.5px; font-weight: 650; color: #1d2a12; }
+.spl-autobar-t em { font-style: normal; font-size: 12.5px; color: #55623f; }
+.spl-autobar .mk-btn { flex: none; }
+.spl-st.is-failed { color: #b42318; }
