@@ -505,7 +505,12 @@ async function handleTracking(req: Request, u: globalThis.URL): Promise<Response
     const target = u.searchParams.get("u") ?? "";
     if (ok && /^https?:\/\//i.test(target)) {
       const { data } = await admin.rpc("mk_track", { p_send: send, p_kind: "click", p_url: target, p_ua: ua });
-      if ((data as any)?.ok) return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "no-store" } });
+      if ((data as any)?.ok) {
+        // a booking page (…/b/<slug>): the send goes with it, so a demo booked from this e-mail is traced to it (SQL 207)
+        let go = target;
+        try { const t = new globalThis.URL(target); if (/^\/b\/[^/]+\/?$/i.test(t.pathname)) { t.searchParams.set("mks", send); go = t.toString(); } } catch { /* as it was */ }
+        return new Response(null, { status: 302, headers: { Location: go, "Cache-Control": "no-store" } });
+      }
     }
     return page("Link not available", "This link is no longer available.");
   }

@@ -146,6 +146,8 @@ export default function BookingPublicPage() {
     const meta: Record<string, string> = {};
     ["utm_source", "utm_medium", "utm_campaign"].forEach((k) => { const v = params.get(k); if (v) meta[k] = v; });
     if (visitorTz) meta.visitor_tz = visitorTz;
+    // the e-mail it came from (the click tracker adds ?mks=<send>): the demo is traced to that e-mail (SQL 207)
+    { const mks = params.get("mks"); if (mks && /^[0-9a-f-]{36}$/i.test(mks)) meta.send = mks; }
     if (p.fields.job !== "off" && f.job.trim()) meta.job = f.job.trim();
     const on = (k: keyof Fields, v: string) => (p.fields[k] !== "off" && v.trim() ? v.trim() : null);
     const { data, error }: any = await supabase.rpc("mk_booking_request", {

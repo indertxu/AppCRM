@@ -355,6 +355,11 @@ export const campAi = async (id: string): Promise<CampAi[]> => {
   const { data, error } = await supabase.rpc("mk_campaign_ai", { p_series: id });
   return error ? [] : ((data ?? []) as CampAi[]).map((r) => ({ ...r, eur: Number(r.eur) || 0, tokens: Number(r.tokens) || 0 }));
 };
+/** how each demo of a campaign was traced to its e-mail (SQL 207): "link" = booked from that e-mail's link, "last" = the last e-mail before booking */
+export const campDemos = async (id: string): Promise<Map<string, "link" | "last">> => {
+  const { data, error } = await supabase.rpc("mk_campaign_demos", { p_series: id });
+  return new Map(error ? [] : ((data ?? []) as { send_id: string; how: "link" | "last" }[]).map((r) => [r.send_id, r.how]));
+};
 /** where a campaign's people came from: each list / Maya search — in it now, written to, replied, demos (SQL 205) */
 export interface CampList { list_id: string; name: string; from_search: boolean; people: number; reached: number; replied: number; demos: number }
 export const campLists = async (id: string): Promise<CampList[]> => {

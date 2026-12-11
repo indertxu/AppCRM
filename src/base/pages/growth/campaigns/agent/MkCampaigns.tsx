@@ -15,7 +15,7 @@ import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, campAi, campLists, type CampAi, type CampList, roundFrom, roundNow, takeCampWant,
+  seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, campAi, campLists, campDemos, type CampAi, type CampList, roundFrom, roundNow, takeCampWant,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqStep, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
@@ -48,6 +48,7 @@ const I = {
   hand: P(<><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11.5V5a1.5 1.5 0 0 1 3 0v6.5M14 11.5V7a1.5 1.5 0 0 1 3 0v6.5c0 4-2.5 6.5-6 6.5-2.6 0-4.2-1.4-5.4-3.6L4 13.5a1.5 1.5 0 0 1 2.6-1.5L8 14" /></>),
   eye: P(<><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>),
   link: P(<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />),
+  wide: P(<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />), narrow: P(<path d="M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5" />),
   chart: P(<path d="M4 20V11M10 20V5M16 20v-6M21 20H3" />),
   wand: P(<><path d="m4 20 11-11M13 7l2 2" /><path d="M18 3v3M16.5 4.5h3M20 10v2M19 11h2M8 3v2M7 4h2" /></>),
   ab: P(<><rect x="3" y="5" width="8" height="14" rx="2" /><rect x="13" y="5" width="8" height="14" rx="2" /><path d="M5.5 15l1.5-5 1.5 5M5.9 13.5h2.2M15.5 10h1.8a1.2 1.2 0 0 1 0 2.4h-1.8V10zm0 2.4h2.1a1.3 1.3 0 0 1 0 2.6h-2.1z" /></>),
@@ -447,7 +448,14 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [zk, setZk] = useState(0);
   const [aiRows, setAiRows] = useState<CampAi[] | null>(null);
   const [cLists, setCLists] = useState<CampList[] | null>(null);
-  useEffect(() => { if (step !== "people") return; let on = true; void Promise.all([campAi(camp.id), campLists(camp.id)]).then(([a, l]) => { if (on) { setAiRows(a); setCLists(l); } }); return () => { on = false; }; }, [step, camp.id]);
+  const [dHow, setDHow] = useState<Map<string, "link" | "last">>(new Map());
+  useEffect(() => { if (step !== "people") return; let on = true; void Promise.all([campAi(camp.id), campLists(camp.id), campDemos(camp.id)]).then(([a, l, h]) => { if (on) { setAiRows(a); setCLists(l); setDHow(h); } }); return () => { on = false; }; }, [step, camp.id]);
+  /** the board: the journey opened over "Who got it" (it grows out of the panel; "out" = closing) */
+  const [jb, setJb] = useState<"off" | "on" | "out">("off");
+  const openBoard = () => setJb("on");
+  const closeBoard = (then?: () => void) => { setJb("out"); window.setTimeout(() => { setJb("off"); then?.(); }, 380); };
+  useEffect(() => { if (jb !== "on") return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") closeBoard(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [jb]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step !== "people" && jb !== "off") setJb("off"); }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   const foldJr = () => setJrOpen((o) => { try { localStorage.setItem("mk.camp.journey", o ? "0" : "1"); } catch { /* only this browser */ } return !o; });
   /** a step of the journey: filter the list on the left to it (again: everyone) — the list zooms in on it */
   const zoomTo = (e: number, v: string) => {
@@ -809,6 +817,40 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   }, [seq.steps, seq.max, ppl, aiRows, cLists]);
   const eurTxt = (n: number) => `€${n > 0 && n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
   const wOf = (a: number, b: number) => `${b ? Math.max(a ? 3 : 0, Math.min(100, Math.round((100 * a) / b))) : 0}%`;
+  const dShort = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(iso)) : "");
+  /* the board: each e-mail and iteration with its dates, opens, replies and demos (who, and how traced); and the
+     campaign over time — one lane per e-mail, a bar per day (or week) of sends, replies and demos on top */
+  const board = useMemo(() => {
+    if (jb === "off") return null;
+    const its = new Map<string, { first: number; last: number; opened: number; people: CampPerson[] }>();
+    const stepT = new Map<number, { first: number; last: number }>();
+    let t0 = Infinity, t1 = Date.now();
+    for (const p of ppl) {
+      const t = Date.parse(p.sent_at); if (!Number.isFinite(t)) continue;
+      t0 = Math.min(t0, t);
+      const k = `${p.step}|${p.variant}`, x = its.get(k) ?? { first: t, last: t, opened: 0, people: [] };
+      x.first = Math.min(x.first, t); x.last = Math.max(x.last, t); if (p.opened_at) x.opened++; if (p.booked_at) x.people.push(p); its.set(k, x);
+      const y = stepT.get(p.step) ?? { first: t, last: t }; y.first = Math.min(y.first, t); y.last = Math.max(y.last, t); stepT.set(p.step, y);
+    }
+    if (!Number.isFinite(t0)) t0 = Date.now() - 7 * 864e5;
+    const day0 = new Date(t0); day0.setHours(0, 0, 0, 0);
+    const days = Math.max(7, Math.ceil((t1 - day0.getTime()) / 864e5) + 1);
+    const per = days > 84 ? 7 : 1;                       // past 12 weeks: a bar per week
+    const n = Math.ceil(days / per);
+    const slot = (iso: string | null) => { if (!iso) return -1; const i = Math.floor((Date.parse(iso) - day0.getTime()) / (864e5 * per)); return i >= 0 && i < n ? i : -1; };
+    const lanes = seq.steps.map((_, i) => ({ e: i + 1, sent: new Array(n).fill(0) as number[], rep: new Array(n).fill(0) as number[], demo: new Array(n).fill(0) as number[] }));
+    for (const p of ppl) {
+      const L = lanes[p.step - 1]; if (!L) continue;
+      const a = slot(p.sent_at), r = slot(p.replied_at), d = slot(p.booked_at);
+      if (a >= 0) L.sent[a]++; if (r >= 0) L.rep[r]++; if (d >= 0) L.demo[d]++;
+    }
+    const top = Math.max(1, ...lanes.flatMap((l) => l.sent));
+    const ticks: { i: number; label: string }[] = [];
+    const every = Math.max(1, Math.round(n / 8));
+    for (let i = 0; i < n; i += every) ticks.push({ i, label: dShort(new Date(day0.getTime() + i * per * 864e5).toISOString()) });
+    const linked = ppl.filter((p) => p.booked_at && dHow.get(p.send_id) === "link").length;
+    return { its, stepT, lanes, n, per, top, ticks, linked, day0: day0.getTime() };
+  }, [jb, ppl, seq.steps, dHow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* step 3 and step 4: the same standard rows as before, one step each */
   const WHEN_ROWS = (
@@ -1260,6 +1302,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
           {/* the journey, on the right: folds away to a thin rail; a step filters the list on the left */}
           <aside className={`mcv-jr ${jrOpen ? "is-open" : ""}`} style={stag(2)} aria-label="Campaign journey">
             <button type="button" className="mcv-jr-tg" onClick={foldJr} aria-expanded={jrOpen} title={jrOpen ? "Fold the journey" : "Open the journey"}>{I.down}</button>
+            {jrOpen && <button type="button" className="mcv-jr-wide" onClick={openBoard} title="See the whole journey, over time">{I.wide}<span>Board</span></button>}
             <div className="mcv-jr-mini" aria-hidden={jrOpen}>
               <span>Journey</span>
               {jy.steps.map((st) => (
@@ -1329,6 +1372,94 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               </div>
             </div>
           </aside>
+          {/* the board: the journey grows out of the panel over "Who got it" — e-mails left to right, then over time */}
+          {jb !== "off" && board && (
+            <section className={`mcv-jb ${jb === "out" ? "is-out" : ""}`} aria-label="Campaign journey board">
+              <header className="mcv-jb-hd">
+                <span className="mcv-jb-t"><small>Campaign journey</small><b>{d.name}</b></span>
+                <div className="mcv-jb-kp">
+                  <div><b>{fmtN(jy.sent)}</b><em>E-mails sent</em></div>
+                  <div><b>{fmtN(jy.reached)}</b><em>{jy.inLists ? `of ${fmtN(jy.inLists)} people` : "People reached"}</em></div>
+                  <div className="is-rep"><b>{pct(jy.rep, jy.reached)}</b><em>{jy.rep === 1 ? "1 replied" : `${fmtN(jy.rep)} replied`}</em></div>
+                  <div className="is-demo"><b>{fmtN(jy.demo)}</b><em>{board.linked ? `Demos · ${fmtN(board.linked)} from the link` : "Demos booked"}</em></div>
+                  <div className="is-ai"><b>{aiRows?.length ? eurTxt(jy.total) : "—"}</b><em>AI so far</em></div>
+                </div>
+                <button type="button" className="mcv-jb-x" onClick={() => closeBoard()} title="Back to who got it (Esc)">{I.narrow}<span>Back to the list</span></button>
+              </header>
+              <div className="mcv-jb-road">
+                {jy.steps.map((st) => {
+                  const T = board.stepT.get(st.e);
+                  return (
+                    <Fragment key={st.e}>
+                      {st.e > 1 && <div className={`mcv-jb-gap ${st.sent ? "is-done" : ""}`}><span>{st.wait === 1 ? "1 day" : `${st.wait} days`}</span></div>}
+                      <article className={`mcv-jb-col ${st.sent ? "is-done" : ""} ${st.e === jy.atE ? "is-cur" : ""}`}>
+                        <header className="mcv-jb-ch">
+                          <i>{st.e}</i>
+                          <span><b>{`E-mail ${st.e}`}</b><em>{T ? (T.first === T.last || dShort(new Date(T.first).toISOString()) === dShort(new Date(T.last).toISOString()) ? dShort(new Date(T.first).toISOString()) : `${dShort(new Date(T.first).toISOString())} – ${dShort(new Date(T.last).toISOString())}`) : "Not sent yet"}</em></span>
+                          <u><b>{fmtN(st.sent)}</b><em>got it</em></u>
+                        </header>
+                        <div className="mcv-jb-fn">
+                          <span className="is-rep"><s style={{ width: wOf(st.rep, st.sent) }} /><b>{pct(st.rep, st.sent)}</b><em>{`${fmtN(st.rep)} replied`}</em></span>
+                          <span className="is-demo"><s style={{ width: wOf(st.demo, st.sent) }} /><b>{fmtN(st.demo)}</b><em>{st.demo === 1 ? "demo" : "demos"}</em></span>
+                          {st.eur > 0 && <span className="is-ai"><b>{eurTxt(st.eur)}</b><em>AI</em></span>}
+                        </div>
+                        <div className="mcv-jb-its">
+                          {st.its.map((it) => {
+                            const X = board.its.get(`${st.e}|${it.id}`);
+                            const booked = X?.people ?? [];
+                            return (
+                              <button key={it.id} type="button" className={`mcv-jb-it ${it.live ? "is-live" : "is-old"}`} disabled={!it.sent} onClick={() => closeBoard(() => zoomTo(st.e, it.id))} title="See who got it">
+                                <span className="mcv-jb-ih"><b>{`Iteration ${it.n}`}</b>{it.live ? <small>now</small> : <small className="is-off">retired</small>}{X && <em>{dShort(new Date(X.first).toISOString())}</em>}</span>
+                                <span className="mcv-jb-sj">{it.subject || "—"}</span>
+                                <span className="mcv-jb-nums">
+                                  <span><b>{fmtN(it.sent)}</b><em>got it</em></span>
+                                  <span><b>{pct(X?.opened ?? 0, it.sent)}</b><em>opened</em></span>
+                                  <span className="is-rep"><b>{pct(it.rep, it.sent)}</b><em>replied</em></span>
+                                  <span className="is-demo"><b>{fmtN(it.demo)}</b><em>{it.demo === 1 ? "demo" : "demos"}</em></span>
+                                </span>
+                                <span className="mcv-jb-bar"><s className="is-op" style={{ width: wOf(X?.opened ?? 0, it.sent) }} /><s className="is-rp" style={{ width: wOf(it.rep, it.sent) }} /></span>
+                                {booked.length > 0 && (
+                                  <span className="mcv-jb-dm">
+                                    {booked.slice(0, 3).map((p) => (
+                                      <span key={p.send_id} title={dHow.get(p.send_id) === "link" ? "Booked from this e-mail's link" : "Booked after this e-mail (the last one they got)"}>
+                                        <i>{dHow.get(p.send_id) === "link" ? I.link : I.cal}</i>{p.name.split(" ")[0]}{p.company ? <em>{` · ${p.company}`}</em> : null}
+                                      </span>
+                                    ))}
+                                    {booked.length > 3 && <span className="is-more">{`+${booked.length - 3}`}</span>}
+                                  </span>
+                                )}
+                                {it.eur > 0 && <small className="mcv-jb-eur">{`AI cost ${eurTxt(it.eur)}`}</small>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </article>
+                    </Fragment>
+                  );
+                })}
+              </div>
+              <div className="mcv-jb-time">
+                <div className="mcv-jb-th"><b>Over time</b><em>{board.per === 7 ? "A bar per week" : "A bar per day"}</em><span className="mcv-jb-lg"><i className="is-s" />Sent<i className="is-r" />Replies<i className="is-d" />Demos</span></div>
+                <div className="mcv-jb-lanes" style={{ ["--n" as string]: board.n } as CSSProperties}>
+                  {board.lanes.map((L) => (
+                    <div key={L.e} className="mcv-jb-ln">
+                      <b>{`E-mail ${L.e}`}</b>
+                      <div className="mcv-jb-cells">
+                        {L.sent.map((v, i) => (
+                          <span key={i} title={`${dShort(new Date(board.day0 + i * board.per * 864e5).toISOString())} · ${fmtN(v)} sent${L.rep[i] ? ` · ${L.rep[i]} replied` : ""}${L.demo[i] ? ` · ${L.demo[i]} booked a demo` : ""}`}>
+                            {v > 0 && <s style={{ height: `${Math.max(8, Math.round((100 * v) / board.top))}%` }} />}
+                            {L.rep[i] > 0 && <i className="is-r">{L.rep[i] > 1 ? L.rep[i] : ""}</i>}
+                            {L.demo[i] > 0 && <i className="is-d">{L.demo[i] > 1 ? L.demo[i] : ""}</i>}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="mcv-jb-ax"><b /><div>{board.ticks.map((t) => <span key={t.i} style={{ left: `${(100 * t.i) / board.n}%` }}>{t.label}</span>)}</div></div>
+                </div>
+              </div>
+            </section>
+          )}
         </>
       )}
 
