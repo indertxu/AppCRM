@@ -818,38 +818,19 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const eurTxt = (n: number) => `€${n > 0 && n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`;
   const wOf = (a: number, b: number) => `${b ? Math.max(a ? 3 : 0, Math.min(100, Math.round((100 * a) / b))) : 0}%`;
   const dShort = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(iso)) : "");
-  /* the board: each e-mail and iteration with its dates, opens, replies and demos (who, and how traced); and the
-     campaign over time — one lane per e-mail, a bar per day (or week) of sends, replies and demos on top */
+  /* the board: each e-mail and iteration with its dates, opens, replies and demos (who, and how traced) */
   const board = useMemo(() => {
     if (jb === "off") return null;
     const its = new Map<string, { first: number; last: number; opened: number; people: CampPerson[] }>();
     const stepT = new Map<number, { first: number; last: number }>();
-    let t0 = Infinity, t1 = Date.now();
     for (const p of ppl) {
       const t = Date.parse(p.sent_at); if (!Number.isFinite(t)) continue;
-      t0 = Math.min(t0, t);
       const k = `${p.step}|${p.variant}`, x = its.get(k) ?? { first: t, last: t, opened: 0, people: [] };
       x.first = Math.min(x.first, t); x.last = Math.max(x.last, t); if (p.opened_at) x.opened++; if (p.booked_at) x.people.push(p); its.set(k, x);
       const y = stepT.get(p.step) ?? { first: t, last: t }; y.first = Math.min(y.first, t); y.last = Math.max(y.last, t); stepT.set(p.step, y);
     }
-    if (!Number.isFinite(t0)) t0 = Date.now() - 7 * 864e5;
-    const day0 = new Date(t0); day0.setHours(0, 0, 0, 0);
-    const days = Math.max(7, Math.ceil((t1 - day0.getTime()) / 864e5) + 1);
-    const per = days > 84 ? 7 : 1;                       // past 12 weeks: a bar per week
-    const n = Math.ceil(days / per);
-    const slot = (iso: string | null) => { if (!iso) return -1; const i = Math.floor((Date.parse(iso) - day0.getTime()) / (864e5 * per)); return i >= 0 && i < n ? i : -1; };
-    const lanes = seq.steps.map((_, i) => ({ e: i + 1, sent: new Array(n).fill(0) as number[], rep: new Array(n).fill(0) as number[], demo: new Array(n).fill(0) as number[] }));
-    for (const p of ppl) {
-      const L = lanes[p.step - 1]; if (!L) continue;
-      const a = slot(p.sent_at), r = slot(p.replied_at), d = slot(p.booked_at);
-      if (a >= 0) L.sent[a]++; if (r >= 0) L.rep[r]++; if (d >= 0) L.demo[d]++;
-    }
-    const top = Math.max(1, ...lanes.flatMap((l) => l.sent));
-    const ticks: { i: number; label: string }[] = [];
-    const every = Math.max(1, Math.round(n / 8));
-    for (let i = 0; i < n; i += every) ticks.push({ i, label: dShort(new Date(day0.getTime() + i * per * 864e5).toISOString()) });
     const linked = ppl.filter((p) => p.booked_at && dHow.get(p.send_id) === "link").length;
-    return { its, stepT, lanes, n, per, top, ticks, linked, day0: day0.getTime() };
+    return { its, stepT, linked };
   }, [jb, ppl, seq.steps, dHow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* step 3 and step 4: the same standard rows as before, one step each */
@@ -1399,8 +1380,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                           <u><b>{fmtN(st.sent)}</b><em>got it</em></u>
                         </header>
                         <div className="mcv-jb-fn">
-                          <span className="is-rep"><s style={{ width: wOf(st.rep, st.sent) }} /><b>{pct(st.rep, st.sent)}</b><em>{`${fmtN(st.rep)} replied`}</em></span>
-                          <span className="is-demo"><s style={{ width: wOf(st.demo, st.sent) }} /><b>{fmtN(st.demo)}</b><em>{st.demo === 1 ? "demo" : "demos"}</em></span>
+                          <span className="is-rep"><b>{pct(st.rep, st.sent)}</b><em>{st.rep === 1 ? "1 replied" : `${fmtN(st.rep)} replied`}</em><s style={{ width: wOf(st.rep, st.sent) }} /></span>
+                          <span className="is-demo"><b>{fmtN(st.demo)}</b><em>{st.demo === 1 ? "demo" : "demos"}</em><s style={{ width: wOf(st.demo, st.sent) }} /></span>
                           {st.eur > 0 && <span className="is-ai"><b>{eurTxt(st.eur)}</b><em>AI</em></span>}
                         </div>
                         <div className="mcv-jb-its">
@@ -1409,20 +1390,20 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                             const booked = X?.people ?? [];
                             return (
                               <button key={it.id} type="button" className={`mcv-jb-it ${it.live ? "is-live" : "is-old"}`} disabled={!it.sent} onClick={() => closeBoard(() => zoomTo(st.e, it.id))} title="See who got it">
-                                <span className="mcv-jb-ih"><b>{`Iteration ${it.n}`}</b>{it.live ? <small>now</small> : <small className="is-off">retired</small>}{X && <em>{dShort(new Date(X.first).toISOString())}</em>}</span>
+                                <span className="mcv-jb-ih"><i>{it.n}</i><b>{`Iteration ${it.n}`}</b>{it.live ? <small>now</small> : <small className="is-off">retired</small>}{X && <em>{dShort(new Date(X.first).toISOString())}</em>}</span>
                                 <span className="mcv-jb-sj">{it.subject || "—"}</span>
                                 <span className="mcv-jb-nums">
-                                  <span><b>{fmtN(it.sent)}</b><em>got it</em></span>
-                                  <span><b>{pct(X?.opened ?? 0, it.sent)}</b><em>opened</em></span>
-                                  <span className="is-rep"><b>{pct(it.rep, it.sent)}</b><em>replied</em></span>
-                                  <span className="is-demo"><b>{fmtN(it.demo)}</b><em>{it.demo === 1 ? "demo" : "demos"}</em></span>
+                                  <span title="Got it"><i>{I.people}</i><b>{fmtN(it.sent)}</b></span>
+                                  <span title="Opened"><i>{I.eye}</i><b>{pct(X?.opened ?? 0, it.sent)}</b></span>
+                                  <span className="is-rep" title="Replied"><i>{I.reply}</i><b>{pct(it.rep, it.sent)}</b></span>
+                                  <span className={`is-demo ${it.demo ? "has" : ""}`} title="Demos booked"><i>{I.cal}</i><b>{fmtN(it.demo)}</b></span>
                                 </span>
-                                <span className="mcv-jb-bar"><s className="is-op" style={{ width: wOf(X?.opened ?? 0, it.sent) }} /><s className="is-rp" style={{ width: wOf(it.rep, it.sent) }} /></span>
+                                <span className="mcv-jb-bar" title={`${pct(X?.opened ?? 0, it.sent)} opened · ${pct(it.rep, it.sent)} replied`}><s className="is-op" style={{ width: wOf(X?.opened ?? 0, it.sent) }} /><s className="is-rp" style={{ width: wOf(it.rep, it.sent) }} /></span>
                                 {booked.length > 0 && (
                                   <span className="mcv-jb-dm">
                                     {booked.slice(0, 3).map((p) => (
                                       <span key={p.send_id} title={dHow.get(p.send_id) === "link" ? "Booked from this e-mail's link" : "Booked after this e-mail (the last one they got)"}>
-                                        <i>{dHow.get(p.send_id) === "link" ? I.link : I.cal}</i>{p.name.split(" ")[0]}{p.company ? <em>{` · ${p.company}`}</em> : null}
+                                        <i>{dHow.get(p.send_id) === "link" ? I.link : I.cal}</i><b>{p.name.split(" ")[0]}</b>{p.company ? <em>{p.company}</em> : null}
                                       </span>
                                     ))}
                                     {booked.length > 3 && <span className="is-more">{`+${booked.length - 3}`}</span>}
@@ -1437,26 +1418,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                     </Fragment>
                   );
                 })}
-              </div>
-              <div className="mcv-jb-time">
-                <div className="mcv-jb-th"><b>Over time</b><em>{board.per === 7 ? "A bar per week" : "A bar per day"}</em><span className="mcv-jb-lg"><i className="is-s" />Sent<i className="is-r" />Replies<i className="is-d" />Demos</span></div>
-                <div className="mcv-jb-lanes" style={{ ["--n" as string]: board.n } as CSSProperties}>
-                  {board.lanes.map((L) => (
-                    <div key={L.e} className="mcv-jb-ln">
-                      <b>{`E-mail ${L.e}`}</b>
-                      <div className="mcv-jb-cells">
-                        {L.sent.map((v, i) => (
-                          <span key={i} title={`${dShort(new Date(board.day0 + i * board.per * 864e5).toISOString())} · ${fmtN(v)} sent${L.rep[i] ? ` · ${L.rep[i]} replied` : ""}${L.demo[i] ? ` · ${L.demo[i]} booked a demo` : ""}`}>
-                            {v > 0 && <s style={{ height: `${Math.max(8, Math.round((100 * v) / board.top))}%` }} />}
-                            {L.rep[i] > 0 && <i className="is-r">{L.rep[i] > 1 ? L.rep[i] : ""}</i>}
-                            {L.demo[i] > 0 && <i className="is-d">{L.demo[i] > 1 ? L.demo[i] : ""}</i>}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  <div className="mcv-jb-ax"><b /><div>{board.ticks.map((t) => <span key={t.i} style={{ left: `${(100 * t.i) / board.n}%` }}>{t.label}</span>)}</div></div>
-                </div>
               </div>
             </section>
           )}
