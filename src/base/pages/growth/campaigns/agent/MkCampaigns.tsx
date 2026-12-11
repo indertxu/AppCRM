@@ -1364,15 +1364,14 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
           {jb !== "off" && board && (
             <section className={`mcv-jb ${jb === "out" ? "is-out" : ""}`} style={{ ["--from" as string]: `${jbFrom}px` } as CSSProperties} aria-label="Campaign journey board">
               <header className="mcv-jb-hd">
-                <span className="mcv-jb-t"><small>Campaign journey</small><b>{d.name}</b></span>
                 <div className="mcv-jb-kp">
-                  <div><b>{fmtN(jy.sent)}</b><em>E-mails sent</em></div>
-                  <div><b>{fmtN(jy.reached)}</b><em>{jy.inLists ? `of ${fmtN(jy.inLists)} people` : "People reached"}</em></div>
-                  <div className="is-rep"><b>{pct(jy.rep, jy.reached)}</b><em>{jy.rep === 1 ? "1 replied" : `${fmtN(jy.rep)} replied`}</em></div>
-                  <div className="is-demo"><b>{fmtN(jy.demo)}</b><em>{board.linked ? `Demos · ${fmtN(board.linked)} from the link` : "Demos booked"}</em></div>
-                  <div className="is-ai"><b>{aiRows?.length ? eurTxt(jy.total) : "—"}</b><em>AI so far</em></div>
+                  <div><i>{I.mail}</i><span><b>{fmtN(jy.sent)}</b><em>E-mails sent</em></span></div>
+                  <div><i>{I.people}</i><span><b>{fmtN(jy.reached)}</b><em>{jy.inLists ? `of ${fmtN(jy.inLists)} people` : "People reached"}</em></span><s style={{ width: wOf(jy.reached, jy.inLists || jy.reached) }} /></div>
+                  <div className="is-rep"><i>{I.reply}</i><span><b>{pct(jy.rep, jy.reached)}</b><em>{jy.rep === 1 ? "1 replied" : `${fmtN(jy.rep)} replied`}</em></span><s style={{ width: wOf(jy.rep, jy.reached) }} /></div>
+                  <div className="is-demo"><i>{I.cal}</i><span><b>{fmtN(jy.demo)}</b><em>{board.linked ? `Demos · ${fmtN(board.linked)} from the link` : "Demos booked"}</em></span></div>
+                  <div className="is-ai"><i>{I.spark}</i><span><b>{aiRows?.length ? eurTxt(jy.total) : "—"}</b><em>AI so far</em></span></div>
                 </div>
-                <button type="button" className="mcv-jb-x" onClick={() => closeBoard()} title="Back to who got it (Esc)">{I.narrow}<span>Back to the list</span></button>
+                <button type="button" className="mcv-jb-x" onClick={() => closeBoard()} title="Back to the list (Esc)" aria-label="Back to the list">{I.narrow}</button>
               </header>
               <div className="mcv-jb-road">
                 {jy.steps.map((st) => {
