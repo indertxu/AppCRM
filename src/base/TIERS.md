@@ -231,6 +231,7 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+- 2026-12-11 · Base · Maya's section picker: "Inbound leads" and "Automatic series" are out (Find people, Campaigns remain); their pages stay in the code. File: MarketingHub.tsx.
 - 2026-12-11 · Base · Maya campaigns › journey board: fixed — leftover declaration lines from two removed multi-line rules (.mcv-jb-x, .mcv-jb-it) swallowed the .mcv-jb-road rule, so the columns stacked on top of each other (only E-mail 1 showed). Removed; braces balance, esbuild parses the file clean. File: MkGrow.css.
 - 2026-12-11 · Base · Maya campaigns › journey board header: no "Campaign journey · <name>" title; the numbers are white raised tiles (icon chip, figure, what it is; a thin bar for reached and replied; demos lime, AI dark) at the same height (48px); "Back to the list" is an icon-only button (title + aria-label). Files: MkCampaigns.tsx, MkGrow.css.
 - 2026-12-11 · Base · Maya campaigns › journey board: the coloured strip on the left of the live iteration card is gone (the green edge and the "now" badge mark it). File: MkGrow.css.

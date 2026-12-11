@@ -1591,8 +1591,6 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
     ] : top === "agent" ? [
       { k: "prospect", ico: MkIco.people, label: "Find people", hint: "New people to write to: companies that fit, the right roles there, credits only for the best", on: tab === "prospect", pick: () => go("prospect") },
       { k: "mcamp", ico: MkIco.mail, label: "Campaigns", hint: "E-mails Maya writes and sends by herself: you give the goal and who, she does the rest", on: tab === "mcamp", pick: () => go("mcamp") },
-      { k: "inbound", ico: MhIco.form, label: "Inbound leads", hint: "Everyone who answers a form: routed, welcomed, scored — and where they come from", on: tab === "inbound", pick: () => go("inbound") },
-      { k: "series", ico: MhIco.spark, label: "Automatic series", hint: "Campaigns that send themselves every week, month or on your dates — with a form if you like", on: tab === "series", pick: () => go("series") },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
       { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
