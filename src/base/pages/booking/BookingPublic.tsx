@@ -195,7 +195,7 @@ export default function BookingPublicPage() {
   /* one field of the details pane: how the page asks for it (always / required / optional / off) */
   const fld = (k: "name" | "email" | "company" | "job" | "phone", label: string, ico: ReactNode, ask: Ask, extra: { type?: string; auto?: string; max: number; ph?: string; wide?: boolean }) => ask === "off" ? null : (
     <label className={`bk-f ${bad(k) ? "is-bad" : ""} ${extra.wide ? "is-wide" : ""}`}>
-      <span className="bk-fl">{label}{ask === "required" ? <u>Required</u> : <em>optional</em>}</span>
+      <span className="bk-fl">{label}{ask === "required" ? (miss.includes(k) ? <u>Required</u> : <u className="is-ok">{I.check}</u>) : <em>optional</em>}</span>
       <span className="bk-fi">
         <i>{ico}</i>
         <input type={extra.type ?? "text"} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} autoComplete={extra.auto} maxLength={extra.max} placeholder={extra.ph}
@@ -303,14 +303,14 @@ export default function BookingPublicPage() {
                   {fld("phone", "Phone", I.phone, pg.fields.phone, { type: "tel", auto: "tel", max: 60, ph: "+34 …" })}
                   {pg.fields.note !== "off" && (
                     <label className={`bk-f is-wide ${bad("note") ? "is-bad" : ""}`}>
-                      <span className="bk-fl">What would you like to talk about?{pg.fields.note === "required" ? <u>Required</u> : <em>optional</em>}</span>
+                      <span className="bk-fl">What would you like to talk about?{pg.fields.note === "required" ? (miss.includes("note") ? <u>Required</u> : <u className="is-ok">{I.check}</u>) : <em>optional</em>}</span>
                       <span className="bk-fi is-area"><i>{I.note}</i><textarea rows={3} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={2000} required={pg.fields.note === "required"} /></span>
                     </label>
                   )}
                 </div>
                 {fail && <div className="bk-fail" role="alert">{fail}</div>}
-                <button type="submit" className="bk-go" disabled={busy || slot == null}>
-                  <span>{busy ? "Sending…" : slot == null ? "Pick a time first" : "Request this time"}</span><i>{ready ? I.check : I.arrow}</i>
+                <button type="submit" className="bk-go" disabled={busy || !ready} title={miss.length ? "Fill in the fields marked as required" : undefined}>
+                  <span>{busy ? "Sending…" : slot == null ? "Pick a time first" : miss.length ? (miss.length === 1 ? "1 required field left" : `${miss.length} required fields left`) : "Request this time"}</span><i>{ready ? I.check : I.arrow}</i>
                 </button>
                 <p className="bk-small">{`${pg.name || "They"} confirms it by e-mail. Your details go only to ${pg.company || "them"}.`}</p>
               </form>
