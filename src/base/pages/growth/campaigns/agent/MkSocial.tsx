@@ -41,6 +41,8 @@ const I = {
   down: P(<path d="M12 4v11M7 10l5 5 5-5M5 20h14" />), link: P(<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />),
   cal: P(<><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>), clock: P(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
   eye: P(<><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>),
+  chev: P(<path d="m6 9 6 6 6-6" />), globe: P(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.8 2.5 14.2 0 17M12 3.5c-2.5 2.8-2.5 14.2 0 17" /></>),
+  brush: P(<path d="M14 4l6 6-8.5 8.5a3 3 0 0 1-4.2 0l-1.8-1.8a3 3 0 0 1 0-4.2zM4 20c1.5 0 3-.5 3-2" />), chat: P(<path d="M5 18.5V6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9z" />),
   wand: P(<path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />),
   plus: P(<path d="M12 5v14M5 12h14" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
 };
@@ -80,6 +82,8 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
   const [open, setOpen] = useState<Net | null>(null);
+  /** the set-up's sections: one open at a time, each with a one-line summary when folded */
+  const [sec, setSec] = useState<"where" | "when" | "what" | "look" | null>("where");
 
   const loadPosts = async () => {
     const { data } = await supabase.from("marketing_posts").select("id, title, body, variants, networks, media, link_url, status, scheduled_at, published_at, results, pilot_state, ai_brief, auto_accounts")
@@ -181,6 +185,20 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
   const counts = useMemo(() => ({ review: review.length, next: next.length, done: done.length }), [review.length, next.length, done.length]);
 
   if (!cfg) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Social…</div></div>;
+  /* a folding section of the set-up (a plain function, not a component, so the fields keep their focus) */
+  const fold = (k: "where" | "when" | "what" | "look", ico: ReactNode, title: string, sum: ReactNode, body: ReactNode) => (
+    <section className={`msp-acc ${sec === k ? "is-open" : ""}`}>
+      <button type="button" className="msp-acc-h" aria-expanded={sec === k} onClick={() => setSec(sec === k ? null : k)}>
+        <i>{ico}</i><span><b>{title}</b><em>{sum}</em></span><s>{I.chev}</s>
+      </button>
+      <div className="msp-acc-b"><div className="msp-acc-in">{body}</div></div>
+    </section>
+  );
+  const autoN = netsOn.filter((n) => n.can && cfg.networks[n.k]?.mode === "auto").length;
+  const sumWhere = netsOn.length ? <>{netsOn.map((n) => <i key={n.k} className="msp-dot" style={{ background: n.color }} title={n.label} />)}<span>{netsOn.map((n) => n.label).join(", ")}{autoN ? (autoN === 1 ? " · 1 publishes by itself" : ` · ${autoN} publish by themselves`) : " · shown to you first"}</span></> : "No network on";
+  const sumWhen = `${cfg.per_week} a week · ${cfg.days.length ? cfg.days.map((d) => DAYS[d - 1]).join(" ") : "no days"} · ${hourText(cfg.hour)}`;
+  const sumWhat = cfg.topics?.trim() ? `${cfg.topics.trim().split(/[\n.;]/)[0].slice(0, 46)} · ${TONES.find((t) => t.value === cfg.tone)?.label ?? cfg.tone}` : "Tell Maya what to talk about";
+  const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
   const state = !cfg.launched_at ? "Not launched" : cfg.is_on ? "On" : "Paused";
   return (
     <div className="mkx-page mg gp msp">
@@ -208,8 +226,7 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
       <div className="msp-grid">
         {/* the set-up */}
         <aside className="gp-card msp-set" style={stag(1)}>
-          <div className="msp-sec">
-            <h4>Where</h4>
+          {fold("where", I.globe, "Where", sumWhere, <>
             {NETS.map((n) => {
               const s = cfg.networks[n.k] ?? {};
               const isOpen = open === n.k;
@@ -253,9 +270,8 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
                 </div>
               );
             })}
-          </div>
-          <div className="msp-sec">
-            <h4>When</h4>
+          </>)}
+          {fold("when", I.cal, "When", sumWhen, <>
             <div className="msp-row">
               <span className="msp-lbl">Posts a week</span>
               <span className="msp-step">
@@ -269,9 +285,8 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
               return <button key={d} type="button" className={on ? "is-on" : ""} aria-pressed={on} onClick={() => set({ days: on ? cfg.days.filter((x) => x !== i + 1) : [...cfg.days, i + 1].sort() })}>{d}</button>;
             })}</div>
             <label className="msp-f is-row"><span>At</span><Select value={String(cfg.hour)} onChange={(v) => set({ hour: Number(v) })} aria-label="Hour" options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} /></label>
-          </div>
-          <div className="msp-sec">
-            <h4>What</h4>
+          </>)}
+          {fold("what", I.chat, "What", sumWhat, <>
             <label className="msp-f"><span>What to talk about</span>
               <textarea rows={4} value={cfg.topics ?? ""} onChange={(e) => set({ topics: e.target.value })} placeholder="e.g. Group closing in days, intercompany, reporting for CFOs; our clients' stories; tips for finance teams" /></label>
             <div className="msp-two">
@@ -280,9 +295,8 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
             </div>
             <label className="msp-f"><span>Link to share</span><input value={cfg.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value })} placeholder="https://…" /></label>
             <label className="msp-f"><span>What people should do</span><input value={cfg.cta ?? ""} onChange={(e) => set({ cta: e.target.value })} placeholder="e.g. Book a demo" /></label>
-          </div>
-          <div className="msp-sec">
-            <h4>Look</h4>
+          </>)}
+          {fold("look", I.brush, "Look", sumLook, <>
             <div className="msp-look">
               <div className="msp-seg" role="group" aria-label="Background">
                 <button type="button" className={cfg.look.theme !== "light" ? "is-on" : ""} onClick={() => setLook({ theme: "dark" })}>Dark</button>
@@ -298,12 +312,12 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
               <label className="msp-f"><span>Website on them</span><input value={cfg.look.site ?? ""} onChange={(e) => setLook({ site: e.target.value })} placeholder="yourcompany.com" /></label>
             </div>
             <label className="msp-chk"><input type="checkbox" checked={!!cfg.look.photos} onChange={(e) => setLook({ photos: e.target.checked })} /><span>AI photos instead of designs, when the platform has an image AI</span></label>
+          </>)}
+          <div className={`msp-save ${dirty ? "is-on" : ""}`} aria-hidden={!dirty}>
+            <span>Unsaved changes</span>
+            <button type="button" className="msp-undo" tabIndex={dirty ? 0 : -1} onClick={() => { try { setCfg(JSON.parse(saved)); } catch { /* as it is */ } }}>Undo</button>
+            <button type="button" className="msp-ok" tabIndex={dirty ? 0 : -1} onClick={async () => { if (await save()) w.toast("Saved"); }}>{I.check}Save</button>
           </div>
-          {dirty && (
-            <div className="msp-save">
-              <button type="button" className="gp-go" onClick={async () => { if (await save()) w.toast("Saved"); }}><span>Save changes</span><i>{I.check}</i></button>
-            </div>
-          )}
         </aside>
 
         {/* her posts */}
