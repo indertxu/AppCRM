@@ -39,7 +39,7 @@ const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24
 const I = {
   spark: P(<path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" />),
   check: P(<path d="M5 12.5l4.5 4.5L19 7.5" />), x: P(<path d="M6 6l12 12M18 6 6 18" />), pen: P(<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />),
-  send: P(<path d="M4 12 20 4l-6 16-3-7z" />), back: P(<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />), copy: P(<><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" /></>),
+  send: P(<path d="M4 12 20 4l-6 16-3-7z" />), back: P(<path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />), left: P(<path d="M19 12H5M11 6l-6 6 6 6" />), copy: P(<><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" /></>),
   down: P(<path d="M12 4v11M7 10l5 5 5-5M5 20h14" />), link: P(<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />),
   cal: P(<><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>), clock: P(<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
   eye: P(<><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>),
@@ -504,21 +504,25 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
       <section className="gp-band is-ov msp-band msp-sband" style={stag(0)}>
         <i className="gp-glow" aria-hidden="true" />
         <div className="msp-sid">
-          <button type="button" className="msp-back" onClick={onBack} title="All the series" aria-label="All the series">{I.back}</button>
-          <span>
-            <span className="gp-eyebrow">{I.spark}{`${AGENT.name} · Social · Series`}</span>
-            <input className="msp-name" value={cfg.name} onChange={(e) => set({ name: e.target.value })} aria-label="Name of the series" maxLength={80} />
-          </span>
+          <button type="button" className="mcv-rback msp-sback" onClick={onBack} title="All the series" aria-label="All the series">{I.left}</button>
+          <input className="msp-name" value={cfg.name} onChange={(e) => set({ name: e.target.value })} aria-label="Name of the series" maxLength={80} />
         </div>
-        <div className="gp-kpis">
-          <div className="gp-kpi is-lime" style={stag(1)}><span>To review</span><b>{fmtN(posts.filter(isReview).length)}</b><em>waiting for you</em></div>
-          <div className="gp-kpi" style={stag(2)}><span>Coming up</span><b>{fmtN(posts.filter(isNext).length)}</b><em>scheduled</em></div>
-          <div className="gp-kpi" style={stag(3)}><span>Published</span><b>{fmtN(posts.filter(recent).length)}</b><em>last 30 days</em></div>
-          <div className="msp-run" style={stag(4)}>
+        <div className="gp-kpis" role="tablist" aria-label="Posts">
+          {([["review", "To review", "waiting for you"], ["next", "Coming up", "scheduled"], ["done", "Published", "so far"]] as const).map(([k, l, sub], j) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gp-kpi msp-kf ${tab === k ? "is-lime is-on" : ""}`} style={stag(j + 1)} onClick={() => setTab(k)}>
+              <span>{l}</span><b>{fmtN(posts.filter(inTab(k)).length)}</b><em>{sub}</em>
+            </button>
+          ))}
+          <button type="button" className="msp-hplan" style={stag(4)} disabled={planning || !s.launched_at} onClick={async () => { if (dirty && !(await save())) return; setPlanning(true); await onPlan(s); setPlanning(false); }}
+            title={s.launched_at ? `${AGENT.name} writes the free moments of the week now` : "Launch the series first"}>
+            {planning ? <span className="mg-spin" /> : I.wand}<span>{planning ? "Writing…" : "Plan now"}</span>
+          </button>
+          <div className="msp-run" style={stag(5)}>
             {s.launched_at
-              ? <button type="button" role="switch" aria-checked={isOn} className={`msp-sw ${isOn ? "is-on" : ""}`} onClick={() => void run()}><u /><span>{isOn ? "On" : "Paused"}</span></button>
+              ? <button type="button" role="switch" aria-checked={isOn} className={`msp-hrun ${isOn ? "is-on" : ""}`} onClick={() => void run()} title={s.last_error ?? undefined}>
+                  <i className="msp-hdot" /><span><b>{isOn ? "On" : "Paused"}</b><em>{s.last_error ? "Last plan failed" : isOn ? `${AGENT.name} plans each week` : "Nothing is written"}</em></span><u>{isOn && I.check}</u>
+                </button>
               : <button type="button" className="gp-go is-lime" onClick={() => void run()}><span>Launch</span><i>{I.spark}</i></button>}
-            {s.last_error && <small className="msp-err">{s.last_error}</small>}
           </div>
         </div>
       </section>
@@ -620,13 +624,6 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
         </aside>
 
         <main className="gp-card msp-q" style={stag(2)}>
-          <header className="msp-qh">
-            <PostTabs tab={tab} setTab={setTab} posts={posts} />
-            <button type="button" className="msp-plan" disabled={planning || !s.launched_at} onClick={async () => { if (dirty && !(await save())) return; setPlanning(true); await onPlan(s); setPlanning(false); }}
-              title={s.launched_at ? `${AGENT.name} writes the free moments of the week now` : "Launch the series first"}>
-              {planning ? <span className="mg-spin" /> : I.wand}<span>{planning ? `${AGENT.name} is writing…` : "Plan now"}</span>
-            </button>
-          </header>
           {!shown.length ? <Empty tab={tab} text={!s.launched_at ? `Set the series up on the left and launch it: ${AGENT.name} writes its posts and draws their pictures.` : tab === "review" ? "New posts show up here when she plans the week." : tab === "next" ? "Approved posts wait here for their moment." : "Her posts show up here once they're out."} />
             : <Cards shown={shown} tab={tab} acts={acts} />}
         </main>
