@@ -218,7 +218,7 @@ function usePostActs(w: GrowWorld, reload: () => Promise<void>, seriesOf: (p: Po
 
 /** the posts as cards with their picture, network, time and what can be done in that tab */
 function Cards({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts: Acts; seriesName?: (p: Post) => string | null }) {
-  const { busy, edit, setEdit, update, approve, publishNow, copy } = acts;
+  const { edit, setEdit } = acts;
   return (
     <div className="msp-cards">
               {shown.map((p, k) => {
@@ -237,42 +237,83 @@ function Cards({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts
                         <textarea className="msp-edit" rows={8} value={edit.text} onChange={(e) => setEdit({ id: p.id, text: e.target.value })} autoFocus />
                       ) : <p className="msp-txt">{textOf(p)}</p>}
                       {p.status === "failed" && res?.auto_error && <small className="msp-err">{String(res.auto_error)}</small>}
-                      <div className="msp-acts">
-                        {editing ? (
-                          <>
-                            <button type="button" className="is-main" disabled={busy === p.id} onClick={async () => { if (await update(p, { body: edit.text, variants: { ...(p.variants ?? {}), [n]: { text: edit.text } } })) setEdit(null); }}>{I.check}Save</button>
-                            <button type="button" onClick={() => setEdit(null)}>Cancel</button>
-                          </>
-                        ) : tab === "review" ? (
-                          <>
-                            <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void approve(p)}>{I.check}Approve</button>
-                            <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
-                            {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-                            {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
-                            <button type="button" className="is-x" disabled={busy === p.id} onClick={() => void update(p, { pilot_state: "rejected", status: "cancelled" })} title="Set it aside">{I.x}</button>
-                          </>
-                        ) : tab === "next" ? (
-                          <>
-                            {N.can
-                              ? <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Publish now</button>
-                              : <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })}>{I.check}I posted it</button>}
-                            {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-                            {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
-                            <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
-                            <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
-                          </>
-                        ) : (
-                          <>
-                            {res?.url ? <a className="is-main" href={res.url} target="_blank" rel="noreferrer">{I.link}See it</a> : <span className="msp-muted">{p.status === "failed" ? "Not published" : "Posted by hand"}</span>}
-                            {p.status === "failed" && N.can && <button type="button" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Try again</button>}
-                          </>
-                        )}
-                      </div>
+                      <div className="msp-acts"><PostActs p={p} tab={tab} acts={acts} /></div>
                     </div>
                   </article>
                 );
               })}
             </div>
+  );
+}
+
+/** what you can do with a post, by its tab (the cards and the list share it) */
+function PostActs({ p, tab, acts }: { p: Post; tab: Tab; acts: Acts }) {
+  const { busy, edit, setEdit, update, approve, publishNow, copy } = acts;
+  const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
+  const editing = edit?.id === p.id;
+  return (
+    <>
+    {editing ? (
+      <>
+        <button type="button" className="is-main" disabled={busy === p.id} onClick={async () => { if (await update(p, { body: edit.text, variants: { ...(p.variants ?? {}), [n]: { text: edit.text } } })) setEdit(null); }}>{I.check}Save</button>
+        <button type="button" onClick={() => setEdit(null)}>Cancel</button>
+      </>
+    ) : tab === "review" ? (
+      <>
+        <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void approve(p)}>{I.check}Approve</button>
+        <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
+        {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
+        {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
+        <button type="button" className="is-x" disabled={busy === p.id} onClick={() => void update(p, { pilot_state: "rejected", status: "cancelled" })} title="Set it aside">{I.x}</button>
+      </>
+    ) : tab === "next" ? (
+      <>
+        {N.can
+          ? <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Publish now</button>
+          : <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })}>{I.check}I posted it</button>}
+        {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
+        {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
+        <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
+        <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
+      </>
+    ) : (
+      <>
+        {res?.url ? <a className="is-main" href={res.url} target="_blank" rel="noreferrer">{I.link}See it</a> : <span className="msp-muted">{p.status === "failed" ? "Not published" : "Posted by hand"}</span>}
+        {p.status === "failed" && N.can && <button type="button" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Try again</button>}
+      </>
+    )}
+    </>
+  );
+}
+
+/** the posts as a list: one low row each (picture, text, network, series, when, what to do) */
+function PostList({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts: Acts; seriesName: (p: Post) => string | null }) {
+  const { edit, setEdit } = acts;
+  return (
+    <div className="msp-pl">
+      <div className="msp-pl-h"><span /><span>Post</span><span>Where</span><span>Series</span><span>{tab === "done" ? "Published" : "When"}</span><span /></div>
+      {shown.map((p, k) => {
+        const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
+        const editing = edit?.id === p.id;
+        const t = textOf(p).trim(), cut = t.indexOf("\n");
+        const head = cut > 0 ? t.slice(0, cut) : t, rest = cut > 0 ? t.slice(cut).replace(/\s+/g, " ").trim() : "";
+        const at = p.status === "published" ? p.published_at : p.scheduled_at;
+        return (
+          <div key={p.id} className={`msp-pl-r is-${p.status} ${editing ? "is-edit" : ""}`} style={{ ...stag(k % 14), ["--n" as string]: N.color } as CSSProperties}>
+            <span className="msp-pl-pic">{img ? <a href={img} target="_blank" rel="noreferrer" title="See the picture"><img src={img} alt="" loading="lazy" /></a> : <i>{N.ico}</i>}</span>
+            <span className="msp-pl-t">
+              <b>{head || "—"}</b>
+              {p.status === "failed" && res?.auto_error ? <small className="msp-err">{String(res.auto_error)}</small> : rest && <em>{rest}</em>}
+            </span>
+            <span className="msp-pl-n"><span className="msp-tag"><i>{N.ico}</i>{N.label}</span></span>
+            <span className="msp-pl-s">{seriesName(p) ? <span className="msp-sname">{seriesName(p)}</span> : <em>—</em>}</span>
+            <span className="msp-pl-w"><b>{p.status === "failed" ? "Didn't go out" : when(at)}</b><em>{p.status === "published" ? "published" : p.status === "failed" ? when(p.scheduled_at) : p.status === "scheduled" ? "scheduled" : "planned"}</em></span>
+            <span className="msp-acts msp-pl-a"><PostActs p={p} tab={tab} acts={acts} /></span>
+            {editing && <textarea className="msp-edit msp-pl-ed" rows={6} value={edit.text} onChange={(e) => setEdit({ id: p.id, text: e.target.value })} autoFocus />}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -330,7 +371,7 @@ function Overview({ bar, list, posts, acts, onOpen, onNew, onDelete, onToggle }:
     <div className={`mkx-page mg gp msp is-fit is-${view}`}>
       {bar && createPortal(
         <div className="em-tools mg-tools gp-tools msp-tools">
-          <BarSeg value={view} onChange={setView} options={[{ value: "series", label: <>{I.rows}By series</> }, { value: "posts", label: <>{I.grid}By post</> }]} />
+          <BarSeg value={view} onChange={setView} options={[{ value: "series", label: <>{I.rows}By series</> }, { value: "posts", label: <>{I.chat}By post</> }]} />
           <button type="button" className="gp-newb" onClick={onNew} title="New series" aria-label="New series">{I.plus}</button>
         </div>, bar)}
       <section className="gp-card msp-ov" style={stag(0)}>
@@ -375,7 +416,7 @@ function Overview({ bar, list, posts, acts, onOpen, onNew, onDelete, onToggle }:
             })}
           </div>
         ) : !shown.length ? <Empty tab={tab} text={tab === "review" ? "New posts show up here when Maya plans the week." : tab === "next" ? "Approved posts wait here for their moment." : "Her posts show up here once they're out."} />
-          : <Cards shown={shown} tab={tab} acts={acts} seriesName={nameOf} />}
+          : <PostList shown={shown} tab={tab} acts={acts} seriesName={nameOf} />}
         </div>
       </section>
     </div>
