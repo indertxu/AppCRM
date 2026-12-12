@@ -46,6 +46,8 @@ const I = {
   chev: P(<path d="m6 9 6 6 6-6" />), globe: P(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.8 2.5 14.2 0 17M12 3.5c-2.5 2.8-2.5 14.2 0 17" /></>),
   brush: P(<path d="M14 4l6 6-8.5 8.5a3 3 0 0 1-4.2 0l-1.8-1.8a3 3 0 0 1 0-4.2zM4 20c1.5 0 3-.5 3-2" />), chat: P(<path d="M5 18.5V6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9z" />),
   plan: P(<><path d="M12.5 20.5H6.5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v3.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /><path d="M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" /></>),
+  split: P(<><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M10 4.5v15" /></>),
+  full: P(<><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5" /></>),
   power: P(<><path d="M12 3.5v8" /><path d="M7 6.5a7.5 7.5 0 1 0 10 0" /></>),
   wand: P(<path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />),
   plus: P(<path d="M12 5v14M5 12h14" />), arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), trash: P(<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />), grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>), rows: P(<path d="M4 6h16M4 12h16M4 18h16" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
@@ -473,6 +475,10 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const [open, setOpen] = useState<Net | null>((NETS.find((n) => s.networks[n.k]?.on) ?? NETS[0]).k);
   const [sec, setSec] = useState<"where" | "when" | "what" | "look" | null>(s.launched_at ? null : "where");
   const [planning, setPlanning] = useState(false);
+  /* the set-up beside the posts, or the set-up on the whole page (remembered in this browser) */
+  const [mode, setModeS] = useState<"split" | "full">(() => { try { return localStorage.getItem("msp-series-mode") === "full" ? "full" : "split"; } catch { return "split"; } });
+  const setMode = (m: "split" | "full") => { setModeS(m); try { localStorage.setItem("msp-series-mode", m); } catch { /* private mode */ } };
+  const full = mode === "full";
   const set = (x: Partial<Series>) => setCfg((c) => ({ ...c, ...x }));
   const setNet = (n: Net, x: Partial<NetSet>) => setCfg((c) => ({ ...c, networks: { ...c.networks, [n]: { ...(c.networks[n] ?? {}), ...x } } }));
   const setLook = (x: Partial<Look>) => setCfg((c) => ({ ...c, look: { ...c.look, ...x } }));
@@ -489,8 +495,8 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const run = async () => { if (dirty) { const r = await save(); if (!r) return; await onToggle(r); } else await onToggle(s); };
   /* a folding section of the set-up (a plain function, not a component, so the fields keep their focus) */
   const fold = (k: "where" | "when" | "what" | "look", ico: ReactNode, title: string, sum: ReactNode, body: ReactNode) => (
-    <section className={`msp-acc ${sec === k ? "is-open" : ""}`}>
-      <button type="button" className="msp-acc-h" aria-expanded={sec === k} onClick={() => setSec(sec === k ? null : k)}>
+    <section className={`msp-acc is-${k} ${full || sec === k ? "is-open" : ""}`}>
+      <button type="button" className="msp-acc-h" aria-expanded={full || sec === k} tabIndex={full ? -1 : 0} onClick={() => { if (!full) setSec(sec === k ? null : k); }}>
         <i>{ico}</i><span><b>{title}</b><em>{sum}</em></span><s>{I.chev}</s>
       </button>
       <div className="msp-acc-b"><div className="msp-acc-in">{body}</div></div>
@@ -502,7 +508,11 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const sumWhat = cfg.topics?.trim() ? `${cfg.topics.trim().split(/[\n.;]/)[0].slice(0, 46)} · ${TONES.find((t) => t.value === cfg.tone)?.label ?? cfg.tone}` : "Tell Maya what to talk about";
   const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
   return (
-    <div className="mkx-page mg gp msp">
+    <div className={`mkx-page mg gp msp is-fit is-series is-${mode}`}>
+      {w.bar && createPortal(
+        <div className="em-tools mg-tools gp-tools msp-tools">
+          <BarSeg value={mode} onChange={setMode} options={[{ value: "split", label: <>{I.split}Set-up + posts</> }, { value: "full", label: <>{I.full}Set-up only</> }]} />
+        </div>, w.bar)}
       <section className="gp-band is-ov msp-band msp-sband" style={stag(0)}>
         <div className="msp-sid">
           <button type="button" className="mcv-rback msp-sback" onClick={onBack} title="All the series" aria-label="All the series">{I.left}</button>
@@ -510,7 +520,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
         </div>
         <div className="gp-kpis" role="tablist" aria-label="Posts">
           {([["review", "To review", "waiting for you"], ["next", "Coming up", "scheduled"], ["done", "Published", "so far"]] as const).map(([k, l, sub], j) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gp-kpi msp-kf ${tab === k ? "is-lime is-on" : ""}`} style={stag(j + 1)} onClick={() => setTab(k)}>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gp-kpi msp-kf ${tab === k && !full ? "is-lime is-on" : ""}`} style={stag(j + 1)} onClick={() => { setTab(k); if (full) setMode("split"); }}>
               <span>{l}</span><b>{fmtN(posts.filter(inTab(k)).length)}</b><em>{sub}</em>
             </button>
           ))}
@@ -528,7 +538,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
       </section>
 
       <div className="msp-grid">
-        <aside className="gp-card msp-set" style={stag(1)}>
+        <aside className={`gp-card msp-set ${full ? "is-full" : ""}`} style={stag(1)}>
           {fold("where", I.globe, "Where", sumWhere, <>
             {NETS.map((n) => {
               const s = cfg.networks[n.k] ?? {};
@@ -623,10 +633,12 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
           </div>
         </aside>
 
-        <main className="gp-card msp-q" style={stag(2)}>
+        {!full && (
+          <main className="gp-card msp-q" style={stag(2)}>
           {!shown.length ? <Empty tab={tab} text={!s.launched_at ? `Set the series up on the left and launch it: ${AGENT.name} writes its posts and draws their pictures.` : tab === "review" ? "New posts show up here when she plans the week." : tab === "next" ? "Approved posts wait here for their moment." : "Her posts show up here once they're out."} />
             : <Cards shown={shown} tab={tab} acts={acts} />}
-        </main>
+          </main>
+        )}
       </div>
     </div>
   );
