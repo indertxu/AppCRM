@@ -1,14 +1,16 @@
 /* =====================================================================
-   Maya › Social (Base, 2026-12-11, SQL 208) — Maya writes, designs and publishes the company's posts by herself.
-   Left, the set-up (mk_social_pilot): the networks (LinkedIn, Facebook, Instagram — published by the server — and
-   X / TikTok, prepared for you to post until they can be connected), each with the account to use and its mode:
-   "Show me first" (her posts wait for you) or "Publishes by itself"; the rhythm (posts a week, days, hour); what to
-   talk about, tone, language, link and call to action; the look of her graphics. Launching it is the standing yes
-   to use the AI for it (asked once, here). Right, her posts (marketing_posts, series "maya-pilot"): to review
-   (approve, edit, set aside), coming up (publish now, back to review) and published (with their links).
+   Maya › Social (Base, 2026-12-11, SQL 208 + 209) — Maya writes, designs and publishes the company's posts by herself.
+   Like Campaigns, two levels:
+   · the OVERVIEW — every post SERIES (name, networks, on/off, rhythm, its posts to review / coming up / published, the
+     next one) or every POST (to review · coming up · published, of all the series or one), and "New series";
+   · a SERIES — its set-up in folding sections (Where: LinkedIn, Facebook, Instagram — published by the server — and
+     X / TikTok, prepared for you to post; each with its account and mode "Show me first" / "Publishes by itself" ·
+     When · What · Look) and its posts, with "Plan now". Launching a series is the standing yes to use the AI for it.
+   Series: mk_social_series (one row each); posts: marketing_posts (series "maya-pilot", pilot_series = the series).
    The planning runs on the server every day (ai-gateway pilot_due); "Plan now" asks for it at once.
    ===================================================================== */
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
 import { AGENT } from "./MkAgent";
@@ -20,15 +22,15 @@ type Net = "linkedin" | "facebook" | "instagram" | "x" | "tiktok";
 type Mode = "review" | "auto";
 interface NetSet { on?: boolean; mode?: Mode; account?: string; as?: string; asset?: string }
 interface Look { theme?: "dark" | "light"; accent?: string; brand?: string; site?: string; photos?: boolean }
-interface Pilot {
-  tenant_id?: string; is_on: boolean; networks: Partial<Record<Net, NetSet>>; per_week: number; days: number[]; hour: number;
+interface Series {
+  id: string; name: string; created_at?: string; is_on: boolean; networks: Partial<Record<Net, NetSet>>; per_week: number; days: number[]; hour: number;
   topics: string | null; tone: string; lang: string; link_url: string | null; cta: string | null; look: Look;
   launched_at: string | null; launched_by: string | null; last_plan_at: string | null; last_error: string | null;
 }
 interface Post {
   id: string; title: string | null; body: string; variants: Record<string, { text?: string }> | null; networks: Net[]; media: { url: string; kind?: string }[] | null;
   link_url: string | null; status: string; scheduled_at: string | null; published_at: string | null; results: Record<string, any> | null; pilot_state: string | null;
-  ai_brief: string | null; auto_accounts: Record<string, string> | null;
+  ai_brief: string | null; auto_accounts: Record<string, string> | null; pilot_series: string | null;
 }
 interface Acc { id: string; provider: string; email: string; display_name: string | null; services: string[] | null }
 interface Asset { id: string; account_id: string; kind: string; external_id: string; name: string | null; username: string | null }
@@ -44,7 +46,7 @@ const I = {
   chev: P(<path d="m6 9 6 6 6-6" />), globe: P(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.8 2.5 14.2 0 17M12 3.5c-2.5 2.8-2.5 14.2 0 17" /></>),
   brush: P(<path d="M14 4l6 6-8.5 8.5a3 3 0 0 1-4.2 0l-1.8-1.8a3 3 0 0 1 0-4.2zM4 20c1.5 0 3-.5 3-2" />), chat: P(<path d="M5 18.5V6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9z" />),
   wand: P(<path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />),
-  plus: P(<path d="M12 5v14M5 12h14" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
+  plus: P(<path d="M12 5v14M5 12h14" />), arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), trash: P(<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />), grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>), rows: P(<path d="M4 6h16M4 12h16M4 18h16" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
 };
 /** the networks, with their own colours and marks */
 const NETS: { k: Net; label: string; color: string; can: boolean; ico: ReactNode }[] = [
@@ -62,8 +64,8 @@ const TONES = [
 const LANGS = [{ value: "es", label: "Spanish" }, { value: "en", label: "English" }, { value: "pt", label: "Portuguese" }, { value: "fr", label: "French" }, { value: "de", label: "German" }, { value: "it", label: "Italian" }];
 const ACCENTS = ["#d8f34e", "#12a374", "#2f6fd6", "#f59e0b", "#e4407b"];
 const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-const BLANK: Pilot = {
-  is_on: false, networks: { linkedin: { on: true, mode: "review" } }, per_week: 3, days: [1, 3, 5], hour: 10, topics: "", tone: TONES[0].value, lang: "es",
+const BLANK: Omit<Series, "id"> = {
+  name: "New series", is_on: false, networks: { linkedin: { on: true, mode: "review" } }, per_week: 3, days: [1, 3, 5], hour: 10, topics: "", tone: TONES[0].value, lang: "es",
   link_url: "", cta: "", look: { theme: "dark", accent: ACCENTS[0] }, launched_at: null, launched_by: null, last_plan_at: null, last_error: null,
 };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
@@ -71,98 +73,132 @@ const when = (iso: string | null) => (iso ? new Intl.DateTimeFormat("en-GB", { w
 const netOf = (p: Post): Net => (p.networks?.[0] ?? "linkedin") as Net;
 const textOf = (p: Post) => String(p.variants?.[netOf(p)]?.text ?? p.body ?? "");
 
+const POST_COLS = "id, title, body, variants, networks, media, link_url, status, scheduled_at, published_at, results, pilot_state, ai_brief, auto_accounts, pilot_series";
+type Tab = "review" | "next" | "done";
+const isReview = (p: Post) => p.pilot_state === "review" && p.status === "draft";
+const isNext = (p: Post) => p.status === "scheduled" && p.pilot_state !== "rejected";
+const isDone = (p: Post) => p.status === "published" || p.status === "failed";
+const inTab = (t: Tab) => (t === "review" ? isReview : t === "next" ? isNext : isDone);
+const recent = (p: Post) => p.status === "published" && Date.now() - Date.parse(p.published_at ?? p.scheduled_at ?? "") < 30 * 864e5;
+/** the accounts a series publishes a network with */
+const autoOf = (s: Series | undefined, n: Net): Record<string, string> | null => {
+  const x = s?.networks[n];
+  if (n === "linkedin" && x?.account) return { linkedin: x.account, ...(x.as ? { linkedin_as: x.as } : {}) };
+  if ((n === "facebook" || n === "instagram") && x?.asset) return { [n]: x.asset };
+  return null;
+};
+const rhythm = (s: Series) => `${s.per_week} a week · ${s.days.length ? s.days.map((d) => DAYS[d - 1]).join(" ") : "no days"} · ${hourText(s.hour)}`;
+const netsOf = (s: Series) => NETS.filter((n) => s.networks[n.k]?.on);
+
 export default function MkSocial({ w }: { w: GrowWorld }) {
-  const [cfg, setCfg] = useState<Pilot | null>(null);
-  const [saved, setSaved] = useState<string>("");
+  const [list, setList] = useState<Series[] | null>(null);
   const [missing, setMissing] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [accs, setAccs] = useState<Acc[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
-  const [tab, setTab] = useState<"review" | "next" | "done">("review");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
-  const [open, setOpen] = useState<Net | null>(null);
-  /** the set-up's sections: one open at a time, each with a one-line summary when folded */
-  const [sec, setSec] = useState<"where" | "when" | "what" | "look" | null>("where");
-
+  const [sid, setSid] = useState<string | null>(null);
+  const loadSeries = async () => {
+    const { data, error } = await supabase.from("mk_social_series").select("*").order("created_at", { ascending: true });
+    if (error) { setMissing(true); setList([]); return; }
+    setList(((data ?? []) as any[]).map((x) => ({ ...BLANK, ...x, look: { ...BLANK.look, ...(x.look ?? {}) } }) as Series));
+  };
   const loadPosts = async () => {
-    const { data } = await supabase.from("marketing_posts").select("id, title, body, variants, networks, media, link_url, status, scheduled_at, published_at, results, pilot_state, ai_brief, auto_accounts")
-      .eq("series", "maya-pilot").order("scheduled_at", { ascending: true }).limit(300);
+    const { data } = await supabase.from("marketing_posts").select(POST_COLS).eq("series", "maya-pilot").order("scheduled_at", { ascending: true }).limit(500);
     setPosts((data ?? []) as Post[]);
   };
   useEffect(() => {
-    void (async () => {
-      const { data, error } = await supabase.from("mk_social_pilot").select("*").maybeSingle();
-      if (error) { setMissing(true); setCfg(BLANK); return; }
-      const c = data ? ({ ...BLANK, ...(data as any), look: { ...BLANK.look, ...((data as any).look ?? {}) } } as Pilot) : BLANK;
-      setCfg(c); setSaved(JSON.stringify(c)); setOpen((NETS.find((n) => c.networks[n.k]?.on) ?? NETS[0]).k);
-      const [{ data: a }, { data: s }] = await Promise.all([
-        supabase.from("connected_accounts").select("id, provider, email, display_name, services").in("provider", ["linkedin", "meta"]),
-        supabase.from("connected_assets").select("id, account_id, kind, external_id, name, username").in("kind", ["linkedin_org", "facebook_page", "instagram"]),
-      ]);
-      setAccs((a ?? []) as Acc[]); setAssets((s ?? []) as Asset[]);
-      await loadPosts();
-    })();
-  }, []);
+    void loadSeries(); void loadPosts();
+    void Promise.all([
+      supabase.from("connected_accounts").select("id, provider, email, display_name, services").in("provider", ["linkedin", "meta"]),
+      supabase.from("connected_assets").select("id, account_id, kind, external_id, name, username").in("kind", ["linkedin_org", "facebook_page", "instagram"]),
+    ]).then(([a, s]) => { setAccs((a.data ?? []) as Acc[]); setAssets((s.data ?? []) as Asset[]); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (x: Partial<Pilot>) => setCfg((c) => (c ? { ...c, ...x } : c));
-  const setNet = (n: Net, x: Partial<NetSet>) => setCfg((c) => (c ? { ...c, networks: { ...c.networks, [n]: { ...(c.networks[n] ?? {}), ...x } } } : c));
-  const setLook = (x: Partial<Look>) => setCfg((c) => (c ? { ...c, look: { ...c.look, ...x } } : c));
-  const dirty = !!cfg && JSON.stringify(cfg) !== saved;
-  const save = async (extra: Partial<Pilot> = {}): Promise<boolean> => {
-    if (!cfg) return false;
-    const row = { ...cfg, ...extra, updated_at: new Date().toISOString() } as any;
-    delete row.created_at;
-    const { tenant_id: _t, ...rest } = row;
-    const { data: t } = await supabase.rpc("current_tenant");
-    const { error } = await supabase.from("mk_social_pilot").upsert({ ...rest, tenant_id: t }, { onConflict: "tenant_id" });
-    if (error) { w.toast(error.message); return false; }
-    const next = { ...cfg, ...extra }; setCfg(next); setSaved(JSON.stringify(next)); return true;
+  const saveSeries = async (s: Series, extra: Partial<Series> = {}): Promise<Series | null> => {
+    const row: any = { ...s, ...extra, updated_at: new Date().toISOString() };
+    delete row.id; delete row.created_at; delete row.tenant_id; delete row.created_by;
+    const { error } = await supabase.from("mk_social_series").update(row).eq("id", s.id);
+    if (error) { w.toast(error.message); return null; }
+    const next = { ...s, ...extra };
+    setList((l) => (l ?? []).map((x) => (x.id === s.id ? next : x)));
+    return next;
   };
-  const netsOn = cfg ? NETS.filter((n) => cfg.networks[n.k]?.on) : [];
-  const plan = async (ask = true) => {
-    if (ask && !window.confirm(`${AGENT.name} uses the AI to write the next posts and draw their pictures (within your company's AI allowance). Go ahead?`)) return;
-    setBusy("plan");
-    const { data, error } = await supabase.functions.invoke("ai-gateway", { body: { action: "pilot_plan" } });
-    setBusy(null);
+  const make = async () => {
+    const { data, error } = await supabase.from("mk_social_series").insert({ ...BLANK, name: `Series ${(list?.length ?? 0) + 1}` }).select("*").single();
+    if (error || !data) { w.toast(error?.message ?? "Couldn't create the series."); return; }
+    await loadSeries(); setSid((data as any).id);
+  };
+  const drop = async (s: Series) => {
+    await supabase.from("marketing_posts").update({ status: "cancelled", pilot_state: "rejected" }).eq("pilot_series", s.id).in("status", ["draft", "scheduled"]);
+    const { error } = await supabase.from("mk_social_series").delete().eq("id", s.id);
+    if (error) { w.toast(error.message); return; }
+    await Promise.all([loadSeries(), loadPosts()]); w.toast(`“${s.name}” deleted`);
+  };
+  const plan = async (s: Series, ask = true) => {
+    if (ask && !window.confirm(`${AGENT.name} uses the AI to write the next posts of “${s.name}” and draw their pictures (within your company's AI allowance). Go ahead?`)) return;
+    const { data, error } = await supabase.functions.invoke("ai-gateway", { body: { action: "pilot_plan", series: s.id } });
     const r = data as any;
     if (error || r?.error) { w.toast(r?.error || "Maya couldn't plan the posts now — try again in a moment."); return; }
-    await loadPosts();
+    await Promise.all([loadPosts(), loadSeries()]);
     w.toast(!r?.posts ? `${AGENT.name}'s week is already planned` : r.posts === 1 ? `${AGENT.name} wrote 1 post — have a look` : `${AGENT.name} wrote ${r.posts} posts — have a look`);
-    setTab("review");
   };
-  const launch = async () => {
-    if (!cfg) return;
-    if (!netsOn.length) { w.toast("Switch on at least one network first."); return; }
-    if (!window.confirm(`Launch ${AGENT.name} on social?\n\nShe writes ${cfg.per_week} ${cfg.per_week === 1 ? "post" : "posts"} a week for ${netsOn.map((n) => n.label).join(", ")}, draws their pictures and — where you chose "Publishes by itself" — publishes them. She uses the AI for it, within your company's AI allowance.`)) return;
+  /** on / off — the first time it's the launch: the standing yes to use the AI for this series */
+  const toggle = async (s: Series): Promise<boolean> => {
+    if (s.launched_at) return !!(await saveSeries(s, { is_on: !s.is_on }));
+    const nets = netsOf(s);
+    if (!nets.length) { w.toast("Switch on at least one network first."); setSid(s.id); return false; }
+    if (!window.confirm(`Launch “${s.name}”?\n\n${AGENT.name} writes ${s.per_week} ${s.per_week === 1 ? "post" : "posts"} a week for ${nets.map((n) => n.label).join(", ")}, draws their pictures and — where you chose "Publishes by itself" — publishes them. She uses the AI for it, within your company's AI allowance.`)) return false;
     const { data: u } = await supabase.auth.getUser();
-    if (await save({ is_on: true, launched_at: cfg.launched_at ?? new Date().toISOString(), launched_by: u?.user?.id ?? null })) await plan(false);
+    const done = await saveSeries(s, { is_on: true, launched_at: new Date().toISOString(), launched_by: u?.user?.id ?? null });
+    if (done) await plan(done, false);
+    return !!done;
   };
-  const toggle = async () => { if (!cfg) return; if (!cfg.launched_at) { await launch(); return; } await save({ is_on: !cfg.is_on }); };
+  const acts = usePostActs(w, loadPosts, (p) => list?.find((x) => x.id === p.pilot_series));
 
-  /* her posts */
-  const review = posts.filter((p) => p.pilot_state === "review" && p.status === "draft");
-  const next = posts.filter((p) => p.status === "scheduled" && p.pilot_state !== "rejected");
-  const done = posts.filter((p) => p.status === "published" || p.status === "failed").sort((a, b) => String(b.published_at ?? b.scheduled_at).localeCompare(String(a.published_at ?? a.scheduled_at)));
-  const shown = tab === "review" ? review : tab === "next" ? next : done;
-  const month = done.filter((p) => p.status === "published" && Date.now() - Date.parse(p.published_at ?? p.scheduled_at ?? "") < 30 * 864e5).length;
+  if (list == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Social…</div></div>;
+  const cur = list.find((x) => x.id === sid);
+  if (cur) return <SeriesPage key={cur.id} w={w} s={cur} posts={posts.filter((p) => p.pilot_series === cur.id)} accs={accs} assets={assets} acts={acts}
+    onBack={() => setSid(null)} onSave={saveSeries} onToggle={toggle} onPlan={plan} />;
+  const plus = w.bar && createPortal(<div className="em-tools mg-tools gp-tools"><button type="button" className="gp-newb" onClick={() => void make()} title="New series" aria-label="New series">{I.plus}</button></div>, w.bar);
+  if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Social needs <code>sql/208_base_mk_social_pilot.sql</code> and <code>sql/209_base_mk_social_series.sql</code> in Supabase.</p></div>;
+  if (!list.length) return (
+    <div className="mkx-page mg gp msp">
+      {plus}
+      <section className="gp-band is-intro" style={stag(0)}>
+        <i className="gp-glow" aria-hidden="true" />
+        <div className="gp-intro">
+          <span className="gp-eyebrow">{I.spark}{`${AGENT.name} · Social`}</span>
+          <h3>Posts that publish themselves</h3>
+          <p>A series is a kind of post: what about, where and how often. Maya writes them, draws their pictures and publishes them.</p>
+          <button type="button" className="gp-go is-lime" onClick={() => void make()}><span>New series</span><i>{I.plus}</i></button>
+        </div>
+        <ol className="gp-how">
+          {([[I.globe, "Where", "LinkedIn, Instagram, Facebook…"], [I.chat, "What about", "your topics, your tone"], [I.brush, "Maya writes and draws", "a picture for each post"], [I.send, "It goes out", "after your OK, or by itself"]] as const).map(([ico, t, d], k) => (
+            <li key={t} style={stag(k + 1)}><i>{ico}</i><b>{t}</b><em>{d}</em><u>{k + 1}</u></li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+  return <Overview list={list} posts={posts} acts={acts} plus={plus} onOpen={setSid} onNew={make} onDelete={drop} onToggle={toggle} />;
+}
+
+/* ================================================================== what can be done to a post */
+type Acts = ReturnType<typeof usePostActs>;
+function usePostActs(w: GrowWorld, reload: () => Promise<void>, seriesOf: (p: Post) => Series | undefined) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
   const update = async (p: Post, x: Record<string, unknown>) => {
     setBusy(p.id);
     const { error } = await supabase.from("marketing_posts").update({ ...x, updated_at: new Date().toISOString() }).eq("id", p.id);
     setBusy(null);
     if (error) { w.toast(error.message); return false; }
-    await loadPosts(); return true;
-  };
-  const autoOf = (n: Net): Record<string, string> | null => {
-    const s = cfg?.networks[n];
-    if (n === "linkedin" && s?.account) return { linkedin: s.account, ...(s.as ? { linkedin_as: s.as } : {}) };
-    if ((n === "facebook" || n === "instagram") && s?.asset) return { [n]: s.asset };
-    return null;
+    await reload(); return true;
   };
   const approve = async (p: Post) => {
     const n = netOf(p);
-    const auto = p.auto_accounts ?? autoOf(n);
-    if (NET[n].can && !auto) { w.toast(`Pick the ${NET[n].label} account to publish with, on the left.`); setOpen(n); return; }
+    const auto = p.auto_accounts ?? autoOf(seriesOf(p), n);
+    if (NET[n].can && !auto) { w.toast(`Pick the ${NET[n].label} account to publish with, in the series.`); return; }
     const at = p.scheduled_at && Date.parse(p.scheduled_at) > Date.now() + 60e3 ? p.scheduled_at : new Date(Date.now() + 5 * 60e3).toISOString();
     if (await update(p, NET[n].can ? { status: "scheduled", pilot_state: "approved", auto_accounts: auto, scheduled_at: at } : { status: "scheduled", pilot_state: "approved", scheduled_at: at }))
       w.toast(NET[n].can ? `Approved — it goes out ${when(at)}` : "Approved — it's in Coming up for you to post");
@@ -173,18 +209,203 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
     const { data, error } = await supabase.functions.invoke("marketing-hub", { body: { action: "social_publish", postId: p.id, ...(n !== "linkedin" ? { network: n } : {}) } });
     setBusy(null);
     const r = data as any;
-    if (error || r?.error || r?.ok === false) { w.toast(r?.error || "It couldn't be published now."); await loadPosts(); return; }
-    w.toast(`Published on ${NET[n].label}`); await loadPosts();
+    if (error || r?.error || r?.ok === false) { w.toast(r?.error || "It couldn't be published now."); await reload(); return; }
+    w.toast(`Published on ${NET[n].label}`); await reload();
   };
   const copy = async (p: Post) => { try { await navigator.clipboard.writeText(textOf(p)); w.toast("Text copied"); } catch { w.toast("Couldn't copy — select the text instead."); } };
+  return { busy, edit, setEdit, update, approve, publishNow, copy };
+}
 
+/** the posts as cards with their picture, network, time and what can be done in that tab */
+function Cards({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts: Acts; seriesName?: (p: Post) => string | null }) {
+  const { busy, edit, setEdit, update, approve, publishNow, copy } = acts;
+  return (
+    <div className="msp-cards">
+              {shown.map((p, k) => {
+                const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url;
+                const res = p.results?.[n];
+                const editing = edit?.id === p.id;
+                return (
+                  <article key={p.id} className={`msp-card is-${p.status}`} style={{ ...stag(k % 12), ["--n" as string]: N.color } as CSSProperties}>
+                    <div className="msp-pic">
+                      {img ? <img src={img} alt="" loading="lazy" /> : <span className="msp-noimg">{N.ico}</span>}
+                    </div>
+                    <div className="msp-cb">
+                      <span className="msp-when"><span className="msp-tag"><i>{N.ico}</i>{N.label}</span>{I.clock}{p.status === "published" ? `Published ${when(p.published_at)}` : p.status === "failed" ? "Didn't go out" : when(p.scheduled_at)}</span>
+                      {seriesName?.(p) && <span className="msp-sname">{seriesName(p)}</span>}
+                      {editing ? (
+                        <textarea className="msp-edit" rows={8} value={edit.text} onChange={(e) => setEdit({ id: p.id, text: e.target.value })} autoFocus />
+                      ) : <p className="msp-txt">{textOf(p)}</p>}
+                      {p.status === "failed" && res?.auto_error && <small className="msp-err">{String(res.auto_error)}</small>}
+                      <div className="msp-acts">
+                        {editing ? (
+                          <>
+                            <button type="button" className="is-main" disabled={busy === p.id} onClick={async () => { if (await update(p, { body: edit.text, variants: { ...(p.variants ?? {}), [n]: { text: edit.text } } })) setEdit(null); }}>{I.check}Save</button>
+                            <button type="button" onClick={() => setEdit(null)}>Cancel</button>
+                          </>
+                        ) : tab === "review" ? (
+                          <>
+                            <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void approve(p)}>{I.check}Approve</button>
+                            <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
+                            {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
+                            {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
+                            <button type="button" className="is-x" disabled={busy === p.id} onClick={() => void update(p, { pilot_state: "rejected", status: "cancelled" })} title="Set it aside">{I.x}</button>
+                          </>
+                        ) : tab === "next" ? (
+                          <>
+                            {N.can
+                              ? <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Publish now</button>
+                              : <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })}>{I.check}I posted it</button>}
+                            {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
+                            {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
+                            <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
+                            <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
+                          </>
+                        ) : (
+                          <>
+                            {res?.url ? <a className="is-main" href={res.url} target="_blank" rel="noreferrer">{I.link}See it</a> : <span className="msp-muted">{p.status === "failed" ? "Not published" : "Posted by hand"}</span>}
+                            {p.status === "failed" && N.can && <button type="button" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Try again</button>}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+  );
+}
+
+/** the three tabs of posts, with their counts */
+function PostTabs({ tab, setTab, posts }: { tab: Tab; setTab: (t: Tab) => void; posts: Post[] }) {
+  return (
+    <div className="msp-tabs" role="tablist">
+      {([["review", "To review"], ["next", "Coming up"], ["done", "Published"]] as const).map(([k, l]) => (
+        <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}<u>{posts.filter(inTab(k)).length}</u></button>
+      ))}
+    </div>
+  );
+}
+function Empty({ tab, text }: { tab: Tab; text: string }) {
+  return (
+    <div className="msp-empty">
+      <i>{tab === "review" ? I.check : tab === "next" ? I.cal : I.send}</i>
+      <b>{tab === "review" ? "Nothing waiting for you" : tab === "next" ? "Nothing scheduled" : "Nothing published yet"}</b>
+      <em>{text}</em>
+    </div>
+  );
+}
+
+/* ================================================================== the overview: series or posts */
+function Overview({ list, posts, acts, plus, onOpen, onNew, onDelete, onToggle }: {
+  list: Series[]; posts: Post[]; acts: Acts; plus: ReactNode; onOpen: (id: string) => void; onNew: () => void; onDelete: (s: Series) => Promise<void>; onToggle: (s: Series) => Promise<boolean>;
+}) {
+  const [view, setView] = useState<"series" | "posts">("series");
+  const [tab, setTab] = useState<Tab>("review");
+  const [only, setOnly] = useState("");
+  const [arm, setArm] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const on = list.filter((s) => s.is_on && s.launched_at).length;
+  const pool = only ? posts.filter((p) => p.pilot_series === only) : posts;
+  const shown = pool.filter(inTab(tab)).sort((a, b) => (tab === "done" ? String(b.published_at ?? b.scheduled_at).localeCompare(String(a.published_at ?? a.scheduled_at)) : String(a.scheduled_at).localeCompare(String(b.scheduled_at))));
+  const nameOf = (p: Post) => list.find((s) => s.id === p.pilot_series)?.name ?? null;
+  return (
+    <div className="mkx-page mg gp msp">
+      {plus}
+      <section className="gp-band is-ov msp-band" style={stag(0)}>
+        <i className="gp-glow" aria-hidden="true" />
+        <div className="gp-id">
+          <span className="gp-eyebrow">{I.spark}{`${AGENT.name} · Social`}</span>
+          <h3 className="gp-ov-t">Your post series</h3>
+          <span className={`gp-chip ${on ? "is-on" : ""}`}><i />{list.length === 1 ? `1 series · ${on} on` : `${list.length} series · ${on} on`}</span>
+        </div>
+        <div className="gp-kpis">
+          <div className="gp-kpi is-lime" style={stag(1)}><span>To review</span><b>{fmtN(posts.filter(isReview).length)}</b><em>waiting for you</em></div>
+          <div className="gp-kpi" style={stag(2)}><span>Coming up</span><b>{fmtN(posts.filter(isNext).length)}</b><em>scheduled</em></div>
+          <div className="gp-kpi" style={stag(3)}><span>Published</span><b>{fmtN(posts.filter(recent).length)}</b><em>last 30 days</em></div>
+          <div className="gp-kpi" style={stag(4)}><span>Series on</span><b>{`${on} / ${list.length}`}</b><em>planning by themselves</em></div>
+        </div>
+      </section>
+      <section className="gp-card msp-ov" style={stag(1)}>
+        <header className="msp-qh">
+          <div className="msp-seg msp-view" role="group" aria-label="See">
+            <button type="button" className={view === "series" ? "is-on" : ""} onClick={() => setView("series")}>{I.rows}By series</button>
+            <button type="button" className={view === "posts" ? "is-on" : ""} onClick={() => setView("posts")}>{I.grid}By post</button>
+          </div>
+          {view === "posts" && (
+            <div className="msp-qr">
+              <PostTabs tab={tab} setTab={setTab} posts={pool} />
+              <span className="msp-only"><Select value={only} onChange={setOnly} aria-label="Series" options={[{ value: "", label: "All series" }, ...list.map((s) => ({ value: s.id, label: s.name }))]} /></span>
+            </div>
+          )}
+        </header>
+        {view === "series" ? (
+          <div className="msp-ovl">
+            <div className="msp-ovl-h"><span>Series</span><span>State</span><span>Where</span><span>Posts</span><span>Next post</span><span /></div>
+            {list.map((s) => {
+              const mine = posts.filter((p) => p.pilot_series === s.id);
+              const next = mine.filter(isNext)[0] ?? mine.filter(isReview)[0];
+              const isOn = s.is_on && !!s.launched_at;
+              const open = () => onOpen(s.id);
+              return (
+                <div key={s.id} role="button" tabIndex={0} className={`msp-ovl-r ${isOn ? "is-on" : ""}`} onClick={open} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}>
+                  <span className="msp-ovl-name"><i>{I.spark}</i><span><b>{s.name}</b><em>{s.topics?.trim() ? s.topics.trim().split(/[\n.;]/)[0] : "No topic yet"}</em></span></span>
+                  <span className="msp-ovl-run" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    <button type="button" role="switch" aria-checked={isOn} className={`gp-swb ${isOn ? "is-on" : ""}`} disabled={busy === s.id}
+                      onClick={async () => { setBusy(s.id); await onToggle(s); setBusy(null); }} title={!s.launched_at ? "Launch it" : isOn ? "On — click to pause" : "Paused — click to switch on"}><u /></button>
+                    <span><b>{!s.launched_at ? "Not launched" : isOn ? "On" : "Paused"}</b><em>{rhythm(s)}</em></span>
+                  </span>
+                  <span className="msp-ovl-nets">{netsOf(s).length ? netsOf(s).map((n) => <i key={n.k} title={`${n.label} · ${!n.can ? "you post it" : s.networks[n.k]?.mode === "auto" ? "publishes by itself" : "shown to you first"}`} style={{ ["--n" as string]: n.color } as CSSProperties} className={s.networks[n.k]?.mode === "auto" && n.can ? "is-auto" : ""}>{n.ico}</i>) : <em>None yet</em>}</span>
+                  <span className="gp-ovl-nums msp-ovl-nums">
+                    <span className={mine.some(isReview) ? "is-a" : ""}><b>{fmtN(mine.filter(isReview).length)}</b><small>To review</small></span>
+                    <span><b>{fmtN(mine.filter(isNext).length)}</b><small>Coming up</small></span>
+                    <span><b>{fmtN(mine.filter(recent).length)}</b><small>Published</small></span>
+                  </span>
+                  <span className="gp-ovl-m"><b>{next ? when(next.scheduled_at) : "—"}</b><small>{s.last_error ? <span className="msp-err">{s.last_error}</span> : s.last_plan_at ? `planned ${when(s.last_plan_at)}` : "not planned yet"}</small></span>
+                  <span className="gp-ovl-act">
+                    <button type="button" className={`gp-del ${arm === s.id ? "is-armed" : ""}`} title="Delete this series" aria-label="Delete this series"
+                      onClick={(e) => { e.stopPropagation(); if (arm !== s.id) { setArm(s.id); window.setTimeout(() => setArm((x) => (x === s.id ? null : x)), 3500); return; } void onDelete(s); }}>
+                      {I.trash}{arm === s.id && <span>Delete?</span>}
+                    </button><s>{I.arrow}</s>
+                  </span>
+                </div>
+              );
+            })}
+            <button type="button" className="msp-ovl-new" onClick={onNew}>{I.plus}<span>New series</span></button>
+          </div>
+        ) : !shown.length ? <Empty tab={tab} text={tab === "review" ? "New posts show up here when Maya plans the week." : tab === "next" ? "Approved posts wait here for their moment." : "Her posts show up here once they're out."} />
+          : <Cards shown={shown} tab={tab} acts={acts} seriesName={nameOf} />}
+      </section>
+    </div>
+  );
+}
+
+/* ================================================================== one series: its set-up and its posts */
+function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle, onPlan }: {
+  w: GrowWorld; s: Series; posts: Post[]; accs: Acc[]; assets: Asset[]; acts: Acts; onBack: () => void;
+  onSave: (s: Series, x?: Partial<Series>) => Promise<Series | null>; onToggle: (s: Series) => Promise<boolean>; onPlan: (s: Series, ask?: boolean) => Promise<void>;
+}) {
+  const [cfg, setCfg] = useState<Series>(s);
+  const [saved, setSaved] = useState(JSON.stringify(s));
+  useEffect(() => { setCfg((c) => ({ ...c, is_on: s.is_on, launched_at: s.launched_at, launched_by: s.launched_by, last_plan_at: s.last_plan_at, last_error: s.last_error })); }, [s.is_on, s.launched_at, s.last_plan_at, s.last_error]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [tab, setTab] = useState<Tab>("review");
+  const [open, setOpen] = useState<Net | null>((NETS.find((n) => s.networks[n.k]?.on) ?? NETS[0]).k);
+  const [sec, setSec] = useState<"where" | "when" | "what" | "look" | null>(s.launched_at ? null : "where");
+  const [planning, setPlanning] = useState(false);
+  const set = (x: Partial<Series>) => setCfg((c) => ({ ...c, ...x }));
+  const setNet = (n: Net, x: Partial<NetSet>) => setCfg((c) => ({ ...c, networks: { ...c.networks, [n]: { ...(c.networks[n] ?? {}), ...x } } }));
+  const setLook = (x: Partial<Look>) => setCfg((c) => ({ ...c, look: { ...c.look, ...x } }));
+  const strip = (x: Series) => JSON.stringify({ ...x, is_on: 0, launched_at: 0, launched_by: 0, last_plan_at: 0, last_error: 0 });
+  const dirty = strip(cfg) !== strip(JSON.parse(saved));
+  const save = async () => { const r = await onSave(cfg); if (r) { setSaved(JSON.stringify(r)); w.toast("Saved"); } return r; };
+  const netsOn = netsOf(cfg);
+  const shown = posts.filter(inTab(tab)).sort((a, b) => (tab === "done" ? String(b.published_at ?? b.scheduled_at).localeCompare(String(a.published_at ?? a.scheduled_at)) : String(a.scheduled_at).localeCompare(String(b.scheduled_at))));
   const liAccs = accs.filter((a) => a.provider === "linkedin" && (a.services ?? []).includes("linkedin"));
-  const liPages = assets.filter((s) => s.kind === "linkedin_org");
-  const fbPages = assets.filter((s) => s.kind === "facebook_page");
-  const igAccs = assets.filter((s) => s.kind === "instagram");
-  const counts = useMemo(() => ({ review: review.length, next: next.length, done: done.length }), [review.length, next.length, done.length]);
-
-  if (!cfg) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Social…</div></div>;
+  const liPages = assets.filter((x) => x.kind === "linkedin_org");
+  const fbPages = assets.filter((x) => x.kind === "facebook_page");
+  const igAccs = assets.filter((x) => x.kind === "instagram");
+  const isOn = s.is_on && !!s.launched_at;
+  const run = async () => { if (dirty) { const r = await save(); if (!r) return; await onToggle(r); } else await onToggle(s); };
   /* a folding section of the set-up (a plain function, not a component, so the fields keep their focus) */
   const fold = (k: "where" | "when" | "what" | "look", ico: ReactNode, title: string, sum: ReactNode, body: ReactNode) => (
     <section className={`msp-acc ${sec === k ? "is-open" : ""}`}>
@@ -196,35 +417,34 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
   );
   const autoN = netsOn.filter((n) => n.can && cfg.networks[n.k]?.mode === "auto").length;
   const sumWhere = netsOn.length ? <>{netsOn.map((n) => <i key={n.k} className="msp-dot" style={{ background: n.color }} title={n.label} />)}<span>{netsOn.map((n) => n.label).join(", ")}{autoN ? (autoN === 1 ? " · 1 publishes by itself" : ` · ${autoN} publish by themselves`) : " · shown to you first"}</span></> : "No network on";
-  const sumWhen = `${cfg.per_week} a week · ${cfg.days.length ? cfg.days.map((d) => DAYS[d - 1]).join(" ") : "no days"} · ${hourText(cfg.hour)}`;
+  const sumWhen = rhythm(cfg);
   const sumWhat = cfg.topics?.trim() ? `${cfg.topics.trim().split(/[\n.;]/)[0].slice(0, 46)} · ${TONES.find((t) => t.value === cfg.tone)?.label ?? cfg.tone}` : "Tell Maya what to talk about";
   const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
-  const state = !cfg.launched_at ? "Not launched" : cfg.is_on ? "On" : "Paused";
   return (
     <div className="mkx-page mg gp msp">
-      {missing && <p className="mg-note">{I.warn}Social needs <code>sql/208_base_mk_social_pilot.sql</code> in Supabase.</p>}
-      <section className="gp-band is-ov msp-band" style={stag(0)}>
+      <section className="gp-band is-ov msp-band msp-sband" style={stag(0)}>
         <i className="gp-glow" aria-hidden="true" />
-        <div className="gp-id">
-          <span className="gp-eyebrow">{I.spark}{`${AGENT.name} · Social`}</span>
-          <h3 className="gp-ov-t">Posts that publish themselves</h3>
-          <span className={`gp-chip ${cfg.is_on && cfg.launched_at ? "is-on" : ""}`}><i />{cfg.launched_at ? `${state} · ${netsOn.map((n) => n.label).join(", ") || "no network"}` : state}</span>
+        <div className="msp-sid">
+          <button type="button" className="msp-back" onClick={onBack} title="All the series" aria-label="All the series">{I.back}</button>
+          <span>
+            <span className="gp-eyebrow">{I.spark}{`${AGENT.name} · Social · Series`}</span>
+            <input className="msp-name" value={cfg.name} onChange={(e) => set({ name: e.target.value })} aria-label="Name of the series" maxLength={80} />
+          </span>
         </div>
         <div className="gp-kpis">
-          <div className="gp-kpi is-lime" style={stag(1)}><span>To review</span><b>{fmtN(counts.review)}</b><em>waiting for you</em></div>
-          <div className="gp-kpi" style={stag(2)}><span>Coming up</span><b>{fmtN(counts.next)}</b><em>scheduled</em></div>
-          <div className="gp-kpi" style={stag(3)}><span>Published</span><b>{fmtN(month)}</b><em>last 30 days</em></div>
+          <div className="gp-kpi is-lime" style={stag(1)}><span>To review</span><b>{fmtN(posts.filter(isReview).length)}</b><em>waiting for you</em></div>
+          <div className="gp-kpi" style={stag(2)}><span>Coming up</span><b>{fmtN(posts.filter(isNext).length)}</b><em>scheduled</em></div>
+          <div className="gp-kpi" style={stag(3)}><span>Published</span><b>{fmtN(posts.filter(recent).length)}</b><em>last 30 days</em></div>
           <div className="msp-run" style={stag(4)}>
-            {cfg.launched_at
-              ? <button type="button" role="switch" aria-checked={cfg.is_on} className={`msp-sw ${cfg.is_on ? "is-on" : ""}`} onClick={() => void toggle()}><u /><span>{cfg.is_on ? "On" : "Paused"}</span></button>
-              : <button type="button" className="gp-go is-lime" onClick={() => void launch()}><span>{`Launch ${AGENT.name}`}</span><i>{I.spark}</i></button>}
-            {cfg.last_error && <small className="msp-err">{cfg.last_error}</small>}
+            {s.launched_at
+              ? <button type="button" role="switch" aria-checked={isOn} className={`msp-sw ${isOn ? "is-on" : ""}`} onClick={() => void run()}><u /><span>{isOn ? "On" : "Paused"}</span></button>
+              : <button type="button" className="gp-go is-lime" onClick={() => void run()}><span>Launch</span><i>{I.spark}</i></button>}
+            {s.last_error && <small className="msp-err">{s.last_error}</small>}
           </div>
         </div>
       </section>
 
       <div className="msp-grid">
-        {/* the set-up */}
         <aside className="gp-card msp-set" style={stag(1)}>
           {fold("where", I.globe, "Where", sumWhere, <>
             {NETS.map((n) => {
@@ -315,83 +535,21 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
           </>)}
           <div className={`msp-save ${dirty ? "is-on" : ""}`} aria-hidden={!dirty}>
             <span>Unsaved changes</span>
-            <button type="button" className="msp-undo" tabIndex={dirty ? 0 : -1} onClick={() => { try { setCfg(JSON.parse(saved)); } catch { /* as it is */ } }}>Undo</button>
-            <button type="button" className="msp-ok" tabIndex={dirty ? 0 : -1} onClick={async () => { if (await save()) w.toast("Saved"); }}>{I.check}Save</button>
+            <button type="button" className="msp-undo" tabIndex={dirty ? 0 : -1} onClick={() => { try { setCfg({ ...JSON.parse(saved), is_on: s.is_on, launched_at: s.launched_at }); } catch { /* as it is */ } }}>Undo</button>
+            <button type="button" className="msp-ok" tabIndex={dirty ? 0 : -1} onClick={() => void save()}>{I.check}Save</button>
           </div>
         </aside>
 
-        {/* her posts */}
         <main className="gp-card msp-q" style={stag(2)}>
           <header className="msp-qh">
-            <div className="msp-tabs" role="tablist">
-              {([["review", "To review", counts.review], ["next", "Coming up", counts.next], ["done", "Published", counts.done]] as const).map(([k, l, n]) => (
-                <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}<u>{n}</u></button>
-              ))}
-            </div>
-            <button type="button" className="msp-plan" disabled={busy === "plan" || !cfg.launched_at} onClick={() => void plan()} title={cfg.launched_at ? `${AGENT.name} writes the free moments of the week now` : `Launch ${AGENT.name} first`}>
-              {busy === "plan" ? <span className="mg-spin" /> : I.wand}<span>{busy === "plan" ? `${AGENT.name} is writing…` : "Plan now"}</span>
+            <PostTabs tab={tab} setTab={setTab} posts={posts} />
+            <button type="button" className="msp-plan" disabled={planning || !s.launched_at} onClick={async () => { if (dirty && !(await save())) return; setPlanning(true); await onPlan(s); setPlanning(false); }}
+              title={s.launched_at ? `${AGENT.name} writes the free moments of the week now` : "Launch the series first"}>
+              {planning ? <span className="mg-spin" /> : I.wand}<span>{planning ? `${AGENT.name} is writing…` : "Plan now"}</span>
             </button>
           </header>
-          {!shown.length ? (
-            <div className="msp-empty">
-              <i>{tab === "review" ? I.check : tab === "next" ? I.cal : I.send}</i>
-              <b>{tab === "review" ? "Nothing waiting for you" : tab === "next" ? "Nothing scheduled" : "Nothing published yet"}</b>
-              <em>{!cfg.launched_at ? `Set it up on the left and launch ${AGENT.name}: she writes the posts and draws their pictures.` : tab === "review" ? "New posts show up here when she plans the week." : tab === "next" ? "Approved posts wait here for their moment." : "Her posts show up here once they're out."}</em>
-            </div>
-          ) : (
-            <div className="msp-cards">
-              {shown.map((p, k) => {
-                const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url;
-                const res = p.results?.[n];
-                const editing = edit?.id === p.id;
-                return (
-                  <article key={p.id} className={`msp-card is-${p.status}`} style={{ ...stag(k % 12), ["--n" as string]: N.color } as CSSProperties}>
-                    <div className="msp-pic">
-                      {img ? <img src={img} alt="" loading="lazy" /> : <span className="msp-noimg">{N.ico}</span>}
-                    </div>
-                    <div className="msp-cb">
-                      <span className="msp-when"><span className="msp-tag"><i>{N.ico}</i>{N.label}</span>{I.clock}{p.status === "published" ? `Published ${when(p.published_at)}` : p.status === "failed" ? "Didn't go out" : when(p.scheduled_at)}</span>
-                      {editing ? (
-                        <textarea className="msp-edit" rows={8} value={edit.text} onChange={(e) => setEdit({ id: p.id, text: e.target.value })} autoFocus />
-                      ) : <p className="msp-txt">{textOf(p)}</p>}
-                      {p.status === "failed" && res?.auto_error && <small className="msp-err">{String(res.auto_error)}</small>}
-                      <div className="msp-acts">
-                        {editing ? (
-                          <>
-                            <button type="button" className="is-main" disabled={busy === p.id} onClick={async () => { if (await update(p, { body: edit.text, variants: { ...(p.variants ?? {}), [n]: { text: edit.text } } })) setEdit(null); }}>{I.check}Save</button>
-                            <button type="button" onClick={() => setEdit(null)}>Cancel</button>
-                          </>
-                        ) : tab === "review" ? (
-                          <>
-                            <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void approve(p)}>{I.check}Approve</button>
-                            <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
-                            {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-                            {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
-                            <button type="button" className="is-x" disabled={busy === p.id} onClick={() => void update(p, { pilot_state: "rejected", status: "cancelled" })} title="Set it aside">{I.x}</button>
-                          </>
-                        ) : tab === "next" ? (
-                          <>
-                            {N.can
-                              ? <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Publish now</button>
-                              : <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })}>{I.check}I posted it</button>}
-                            {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-                            {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
-                            <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
-                            <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
-                          </>
-                        ) : (
-                          <>
-                            {res?.url ? <a className="is-main" href={res.url} target="_blank" rel="noreferrer">{I.link}See it</a> : <span className="msp-muted">{p.status === "failed" ? "Not published" : "Posted by hand"}</span>}
-                            {p.status === "failed" && N.can && <button type="button" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Try again</button>}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+          {!shown.length ? <Empty tab={tab} text={!s.launched_at ? `Set the series up on the left and launch it: ${AGENT.name} writes its posts and draws their pictures.` : tab === "review" ? "New posts show up here when she plans the week." : tab === "next" ? "Approved posts wait here for their moment." : "Her posts show up here once they're out."} />
+            : <Cards shown={shown} tab={tab} acts={acts} />}
         </main>
       </div>
     </div>

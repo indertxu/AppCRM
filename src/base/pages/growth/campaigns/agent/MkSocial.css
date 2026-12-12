@@ -152,8 +152,9 @@
 .msp-acc .msp-net.is-on { background: #fff; box-shadow: var(--f-sh); }
 .msp-save { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex: none; margin-top: 4px; padding: 8px 8px 8px 16px; border-radius: 18px;
   background: var(--g-dk); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 14px 26px -14px rgba(7, 37, 25, 0.8);
-  opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity 0.25s, transform 0.35s var(--g-ease); }
-.msp-save.is-on { opacity: 1; transform: none; pointer-events: auto; }
+  opacity: 0; transform: translateY(12px); pointer-events: none; max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; overflow: hidden;
+  transition: opacity 0.25s, transform 0.35s var(--g-ease), max-height 0.35s var(--g-ease), padding 0.35s var(--g-ease), margin 0.35s var(--g-ease); }
+.msp-save.is-on { opacity: 1; transform: none; pointer-events: auto; max-height: 64px; padding-top: 8px; padding-bottom: 8px; margin-top: 4px; }
 .msp-save > span { flex: 1 1 auto; font-size: 13px; font-weight: 650; color: rgba(255, 255, 255, 0.85); }
 .msp-save button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 12px; cursor: pointer; font: 700 13px "Inter", system-ui, sans-serif; }
 .msp-undo { background: rgba(255, 255, 255, 0.1); color: #fff; }
@@ -161,3 +162,50 @@
 .msp-ok { background: var(--g-lm); color: var(--g-lm-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6); }
 .msp-ok svg { width: 15px; height: 15px; }
 @media (prefers-reduced-motion: reduce) { .msp-acc-b, .msp-acc-in, .msp-save, .msp-acc-h > s { transition: none; } }
+
+/* the overview (v3, SQL 209): by series — rows like the campaigns' — or by post */
+.msp .msp-band .gp-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.msp .msp-sband .gp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.msp-ov { gap: 16px; padding: 18px 20px 20px; }
+.msp-qr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.msp-only { width: 220px; }
+.msp-view button { flex: none; padding: 0 14px; }
+.msp-ovl { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin: 0 -6px -6px; border-radius: 22px; background: linear-gradient(180deg, #f3f8f5, #edf4f0); }
+.msp-ovl-h, .msp-ovl-r { display: grid; grid-template-columns: minmax(240px, 1.6fr) minmax(190px, 1fr) 150px minmax(300px, 1.6fr) 170px 96px; align-items: center; gap: 16px; padding: 0 16px 0 18px; }
+.msp-ovl-h { height: 26px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g-mute); white-space: nowrap; }
+.msp-ovl-r { position: relative; min-height: 78px; border-radius: 20px; background: #fff; cursor: pointer;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.06), 0 2px 4px rgba(7, 37, 25, 0.04), 0 12px 24px -18px rgba(7, 37, 25, 0.3); transition: box-shadow 0.2s; }
+.msp-ovl-r:hover { box-shadow: inset 0 1px 0 #fff, 0 0 0 1.5px rgba(18, 163, 116, 0.45), 0 14px 26px -16px rgba(7, 37, 25, 0.38); }
+.msp-ovl-r:focus-visible { outline: none; box-shadow: var(--f-fc); }
+.msp-ovl-r > span { min-width: 0; }
+.msp-ovl-name { display: flex; align-items: center; gap: 13px; }
+.msp-ovl-name > i { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 14px; background: var(--t-bg); color: var(--g-ink2); }
+.msp-ovl-r.is-on .msp-ovl-name > i { background: var(--g-dk); color: var(--g-lm); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 12px -6px rgba(7, 37, 25, 0.55); }
+.msp-ovl-name > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.msp-ovl-name b { font-size: 15px; font-weight: 700; color: var(--g-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msp-ovl-name em, .msp-ovl-run em { font-style: normal; font-size: 12px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msp-ovl-run { display: flex; align-items: center; gap: 10px; }
+.msp-ovl-run > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.msp-ovl-run b { font-size: 13.5px; font-weight: 700; color: var(--g-ink); }
+.msp-ovl-nets { display: flex; align-items: center; gap: 6px; }
+.msp-ovl-nets > i { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: color-mix(in srgb, var(--n) 12%, #fff); color: var(--n); }
+.msp-ovl-nets > i.is-auto::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--g-lm); box-shadow: 0 0 0 2px #fff; }
+.msp-ovl-nets em { font-style: normal; font-size: 12px; color: var(--g-mute); }
+.msp-ovl-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.msp-ovl-r .msp-err { color: #b3261e; text-align: left; }
+.msp-ovl-new { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 1.5px dashed rgba(10, 111, 77, 0.25); border-radius: 18px; background: rgba(255, 255, 255, 0.5);
+  cursor: pointer; font: 650 13.5px "Inter", system-ui, sans-serif; color: var(--g-ink2); transition: background 0.2s, border-color 0.2s, color 0.2s; }
+.msp-ovl-new:hover { background: #fff; border-color: #12a374; color: var(--g-ink); }
+.msp-sname { align-self: flex-start; max-width: 100%; padding: 3px 9px; border-radius: 99px; background: var(--t-bg); font-size: 11.5px; font-weight: 650; color: var(--g-ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1400px) { .msp-ovl-h, .msp-ovl-r { grid-template-columns: minmax(200px, 1.5fr) minmax(170px, 1fr) 120px minmax(240px, 1.4fr) 140px 90px; gap: 12px; } }
+@media (max-width: 1100px) { .msp-ovl-h { display: none; } .msp-ovl-r { grid-template-columns: 1fr auto; padding: 14px; } .msp-ovl-r > .gp-ovl-nums, .msp-ovl-r > .gp-ovl-m, .msp-ovl-r > .msp-ovl-nets { grid-column: 1 / -1; } }
+
+/* a series: back, its name you can type over */
+.msp-sid { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.msp-sid > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.msp-back { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 14px; cursor: pointer; background: rgba(255, 255, 255, 0.12); color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); transition: background 0.2s; }
+.msp-back:hover { background: rgba(255, 255, 255, 0.2); }
+.msp-name { width: 100%; min-width: 0; padding: 4px 8px; margin-left: -8px; border: 0; border-radius: 10px; background: transparent; color: #fff; font: 700 24px/1.2 "Inter", system-ui, sans-serif; letter-spacing: -0.02em; outline: none; transition: background 0.2s; }
+.msp-name:hover { background: rgba(255, 255, 255, 0.08); }
+.msp-name:focus { background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 1.5px rgba(216, 243, 78, 0.6); }

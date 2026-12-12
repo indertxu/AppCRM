@@ -1672,7 +1672,7 @@ async function recPrepare() {
 
 /* ---------------------------------------------------------------------
    Feature: marketing_social_pilot — Maya › Social (Base, SQL 208, 2026-12-11).
-   Maya plans and writes the company's posts by herself: for each free moment of the coming week (mk_social_pilot:
+   Maya plans and writes the company's posts by herself: for each free moment of the coming week (the series:
    posts a week, days, hour — Madrid time) ONE idea, written for every network that is on (LinkedIn, Facebook,
    Instagram, X, TikTok — each in its own way), with ONE brand graphic drawn here: an SVG template (headline · stat ·
    quote · tips) in the company's look, turned into a 1080×1080 PNG (resvg, Inter) and kept in the public bucket
@@ -1681,8 +1681,9 @@ async function recPrepare() {
    Each network gets its own marketing_posts row (series 'maya-pilot', source 'maya'): mode 'auto' → status
    scheduled with the account to publish with (marketing-hub publishes LinkedIn, Facebook and Instagram at the time);
    mode 'review' (and always X / TikTok, not connected yet) → status draft, pilot_state 'review', for you to approve.
-   pilot_due (pg_cron 'marketing-social-pilot' → mk_pilot_due, hourly): the companies whose pilot is on and launched
-   and that weren't planned in the last 20 hours; pilot_plan (the app's "Plan now"). Within the company's AI
+   pilot_due (pg_cron 'marketing-social-pilot' → mk_pilot_due, hourly): the series (mk_social_series, SQL 209 — a
+   company can have several) that are on and launched and weren't planned in the last 20 hours; pilot_plan
+   { series } (the app's "Plan now"). Each post keeps its series (marketing_posts.pilot_series). Within the company's AI
    allowance; tokens metered to whoever launched it ("marketing_social_pilot").
    --------------------------------------------------------------------- */
 const PILOT_NETS = ["linkedin", "facebook", "instagram", "x", "tiktok"] as const;
@@ -1867,8 +1868,9 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
   const nets = PILOT_NETS.filter((n) => cfg.networks?.[n]?.on);
   if (!nets.length) return { planned: 0, posts: 0, error: "No network is switched on." };
   const per = Math.min(14, Math.max(1, Number(cfg.per_week ?? 3)));
+  // the moments this series already has (SQL 209: a company can have several series)
   const { data: mine } = await svc.from("marketing_posts").select("scheduled_at, title, ai_brief, pilot_state, status")
-    .eq("tenant_id", tenant).eq("series", "maya-pilot").gte("scheduled_at", new Date().toISOString()).neq("status", "cancelled").limit(200);
+    .eq("tenant_id", tenant).eq("pilot_series", cfg.id).gte("scheduled_at", new Date().toISOString()).neq("status", "cancelled").limit(200);
   const live = ((mine ?? []) as any[]).filter((p) => p.pilot_state !== "rejected");
   const taken = new Set(live.map((p) => String(p.scheduled_at).slice(0, 10)));
   const inWeek = new Set([...taken].filter((d) => d <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10))).size;
@@ -1887,7 +1889,7 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
   const info = {
     company, website: rs((about as any)?.website, 200) || rs(cfg.link_url, 300),
     what_we_do: rs((about as any)?.about, 1500), who_we_sell_to: rs((about as any)?.customers, 900), mission: rs((about as any)?.mission, 400), goal: rs((about as any)?.goal, 400),
-    topics: rs(cfg.topics, 1500), tone: rs(cfg.tone, 80), link: rs(cfg.link_url, 300) || null, call_to_action: rs(cfg.cta, 200) || null,
+    series: rs(cfg.name, 120), topics: rs(cfg.topics, 1500), tone: rs(cfg.tone, 80), link: rs(cfg.link_url, 300) || null, call_to_action: rs(cfg.cta, 200) || null,
     recent_ideas: ((past ?? []) as any[]).map((p) => rs(p.ai_brief || p.title, 120)).filter(Boolean),
     how_we_write: ((voice ?? []) as any[]).map((p) => rs(p.variants?.linkedin?.text ?? p.body, 700)).filter(Boolean),
   };
@@ -1919,32 +1921,32 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
       const { error } = await svc.from("marketing_posts").insert({
         tenant_id: tenant, title: rs(idea?.graphic?.title || idea?.angle, 160), body: text, variants: { [n]: { text } }, networks: [n],
         media: url ? [{ url, kind: "image", by: kind }] : [], link_url: idea?.use_link && n !== "instagram" && cfg.link_url ? String(cfg.link_url) : null,
-        status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: slots[i], series: "maya-pilot", source: "maya",
+        status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: slots[i], series: "maya-pilot", pilot_series: cfg.id, source: "maya",
         ai_brief: rs(idea?.angle, 300) + (idea?.video_script ? `\n\nVideo: ${rs(idea.video_script, 1200)}` : ""), created_by: user,
         auto_accounts: Object.keys(acct).length ? acct : null,
       });
       if (!error) posts++;
     }
   }
-  await svc.from("mk_social_pilot").update({ last_plan_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() }).eq("tenant_id", tenant);
+  await svc.from("mk_social_series").update({ last_plan_at: new Date().toISOString(), last_error: null }).eq("id", cfg.id);
   return { planned, posts };
 }
 async function pilotDue() {
   const svc = createClient(URL, SVC_KEY);
   const since = new Date(Date.now() - 20 * 3600e3).toISOString();
-  const { data: due } = await svc.from("mk_social_pilot").select("*").eq("is_on", true).not("launched_at", "is", null)
+  const { data: due } = await svc.from("mk_social_series").select("*").eq("is_on", true).not("launched_at", "is", null)
     .or(`last_plan_at.is.null,last_plan_at.lt.${since}`).limit(3);
   const done: any[] = [];
   for (const cfg of (due ?? []) as any[]) {
     const user = cfg.launched_by;
     const { data: allow } = await svc.rpc("ai_allowance_for", { p_tenant: cfg.tenant_id });
-    if (!(allow as any)?.allowed) { await svc.from("mk_social_pilot").update({ last_plan_at: new Date().toISOString(), last_error: "The AI is off or this month's allowance is used up." }).eq("tenant_id", cfg.tenant_id); continue; }
+    if (!(allow as any)?.allowed) { await svc.from("mk_social_series").update({ last_plan_at: new Date().toISOString(), last_error: "The AI is off or this month's allowance is used up." }).eq("id", cfg.id); continue; }
     const m: Spend[] = [];
-    try { done.push({ tenant: cfg.tenant_id, ...(await pilotPlan(svc, cfg, m, user)) }); }
+    try { done.push({ series: cfg.id, ...(await pilotPlan(svc, cfg, m, user)) }); }
     catch (e) {
       const msg = String((e as Error)?.message ?? e).slice(0, 300);
-      await svc.from("mk_social_pilot").update({ last_plan_at: new Date().toISOString(), last_error: msg }).eq("tenant_id", cfg.tenant_id);
-      done.push({ tenant: cfg.tenant_id, error: msg });
+      await svc.from("mk_social_series").update({ last_plan_at: new Date().toISOString(), last_error: msg }).eq("id", cfg.id);
+      done.push({ series: cfg.id, error: msg });
     } finally {
       if (m.length && user) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: cfg.tenant_id, user_id: user, feature: "marketing_social_pilot", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
     }
@@ -2073,8 +2075,8 @@ Deno.serve(async (req) => {
     }
     if (action === "pilot_plan") {
       feature = "marketing_social_pilot";
-      const { data: cfg } = await asUser.from("mk_social_pilot").select("*").maybeSingle();
-      if (!cfg) return json({ error: "Set up Maya › Social first." }, 400);
+      const { data: cfg } = await asUser.from("mk_social_series").select("*").eq("id", String(b?.series ?? "")).maybeSingle();
+      if (!cfg) return json({ error: "That series isn't there any more." }, 400);
       return json(await pilotPlan(createClient(URL, SVC_KEY), cfg, meter, uid));
     }
     if (action === "mk_agent") {
