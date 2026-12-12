@@ -180,7 +180,7 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
       </section>
     </div>
   );
-  return <Overview list={list} posts={posts} acts={acts} plus={plus} onOpen={setSid} onNew={make} onDelete={drop} onToggle={toggle} />;
+  return <Overview list={list} posts={posts} acts={acts} onOpen={setSid} onNew={make} onDelete={drop} onToggle={toggle} />;
 }
 
 /* ================================================================== what can be done to a post */
@@ -297,8 +297,8 @@ function Empty({ tab, text }: { tab: Tab; text: string }) {
 }
 
 /* ================================================================== the overview: series or posts */
-function Overview({ list, posts, acts, plus, onOpen, onNew, onDelete, onToggle }: {
-  list: Series[]; posts: Post[]; acts: Acts; plus: ReactNode; onOpen: (id: string) => void; onNew: () => void; onDelete: (s: Series) => Promise<void>; onToggle: (s: Series) => Promise<boolean>;
+function Overview({ list, posts, acts, onOpen, onNew, onDelete, onToggle }: {
+  list: Series[]; posts: Post[]; acts: Acts; onOpen: (id: string) => void; onNew: () => void; onDelete: (s: Series) => Promise<void>; onToggle: (s: Series) => Promise<boolean>;
 }) {
   const [view, setView] = useState<"series" | "posts">("series");
   const [tab, setTab] = useState<Tab>("review");
@@ -309,36 +309,34 @@ function Overview({ list, posts, acts, plus, onOpen, onNew, onDelete, onToggle }
   const pool = only ? posts.filter((p) => p.pilot_series === only) : posts;
   const shown = pool.filter(inTab(tab)).sort((a, b) => (tab === "done" ? String(b.published_at ?? b.scheduled_at).localeCompare(String(a.published_at ?? a.scheduled_at)) : String(a.scheduled_at).localeCompare(String(b.scheduled_at))));
   const nameOf = (p: Post) => list.find((s) => s.id === p.pilot_series)?.name ?? null;
+  const stat = (n: ReactNode, l: string, cls = "") => <span className={`msp-st ${cls}`}><b>{n}</b><em>{l}</em></span>;
   return (
-    <div className="mkx-page mg gp msp">
-      {plus}
-      <section className="gp-band is-ov msp-band" style={stag(0)}>
-        <i className="gp-glow" aria-hidden="true" />
-        <div className="gp-id">
-          <span className="gp-eyebrow">{I.spark}{`${AGENT.name} · Social`}</span>
-          <h3 className="gp-ov-t">Your post series</h3>
-          <span className={`gp-chip ${on ? "is-on" : ""}`}><i />{list.length === 1 ? `1 series · ${on} on` : `${list.length} series · ${on} on`}</span>
-        </div>
-        <div className="gp-kpis">
-          <div className="gp-kpi is-lime" style={stag(1)}><span>To review</span><b>{fmtN(posts.filter(isReview).length)}</b><em>waiting for you</em></div>
-          <div className="gp-kpi" style={stag(2)}><span>Coming up</span><b>{fmtN(posts.filter(isNext).length)}</b><em>scheduled</em></div>
-          <div className="gp-kpi" style={stag(3)}><span>Published</span><b>{fmtN(posts.filter(recent).length)}</b><em>last 30 days</em></div>
-          <div className="gp-kpi" style={stag(4)}><span>Series on</span><b>{`${on} / ${list.length}`}</b><em>planning by themselves</em></div>
-        </div>
-      </section>
-      <section className="gp-card msp-ov" style={stag(1)}>
-        <header className="msp-qh">
+    <div className="mkx-page mg gp msp is-fit">
+      <section className="gp-card msp-ov" style={stag(0)}>
+        <header className="msp-top">
+          <div className="msp-tt">
+            <i>{I.spark}</i>
+            <span><small>{`${AGENT.name} · Social`}</small><b>Post series</b></span>
+          </div>
+          <div className="msp-stats">
+            {stat(fmtN(posts.filter(isReview).length), "to review", posts.some(isReview) ? "is-lime" : "")}
+            {stat(fmtN(posts.filter(isNext).length), "coming up")}
+            {stat(fmtN(posts.filter(recent).length), "published · 30 d")}
+            {stat(`${on}/${list.length}`, "series on", on ? "is-on" : "")}
+          </div>
           <div className="msp-seg msp-view" role="group" aria-label="See">
             <button type="button" className={view === "series" ? "is-on" : ""} onClick={() => setView("series")}>{I.rows}By series</button>
             <button type="button" className={view === "posts" ? "is-on" : ""} onClick={() => setView("posts")}>{I.grid}By post</button>
           </div>
-          {view === "posts" && (
-            <div className="msp-qr">
-              <PostTabs tab={tab} setTab={setTab} posts={pool} />
-              <span className="msp-only"><Select value={only} onChange={setOnly} aria-label="Series" options={[{ value: "", label: "All series" }, ...list.map((s) => ({ value: s.id, label: s.name }))]} /></span>
-            </div>
-          )}
+          <button type="button" className="msp-new" onClick={onNew}>{I.plus}<span>New series</span></button>
         </header>
+        {view === "posts" && (
+          <div className="msp-sub">
+            <PostTabs tab={tab} setTab={setTab} posts={pool} />
+            <span className="msp-only"><Select value={only} onChange={setOnly} aria-label="Series" options={[{ value: "", label: "All series" }, ...list.map((s) => ({ value: s.id, label: s.name }))]} /></span>
+          </div>
+        )}
+        <div className="msp-scroll">
         {view === "series" ? (
           <div className="msp-ovl">
             <div className="msp-ovl-h"><span>Series</span><span>State</span><span>Where</span><span>Posts</span><span>Next post</span><span /></div>
@@ -371,10 +369,10 @@ function Overview({ list, posts, acts, plus, onOpen, onNew, onDelete, onToggle }
                 </div>
               );
             })}
-            <button type="button" className="msp-ovl-new" onClick={onNew}>{I.plus}<span>New series</span></button>
           </div>
         ) : !shown.length ? <Empty tab={tab} text={tab === "review" ? "New posts show up here when Maya plans the week." : tab === "next" ? "Approved posts wait here for their moment." : "Her posts show up here once they're out."} />
           : <Cards shown={shown} tab={tab} acts={acts} seriesName={nameOf} />}
+        </div>
       </section>
     </div>
   );
