@@ -339,8 +339,6 @@
    the three numbers ARE the post filter (the chosen one lime), Plan now and the on / paused switch sit beside them */
 .msp .msp-sband .gp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; align-items: center; }
 .msp .msp-sid { gap: 14px; }
-.msp-sband .mcv-rback.msp-sback { width: 40px; height: 40px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 18px -10px rgba(3, 20, 13, 0.9); }
-.msp-sband .mcv-rback.msp-sback:hover { background: #1b3a2e; box-shadow: inset 0 0 0 1px rgba(216, 243, 78, 0.5), 0 10px 18px -10px rgba(3, 20, 13, 0.9); }
 .msp-sband .msp-name { flex: 1; font-size: 20px; }
 /* numbers as tabs */
 .msp .msp-band button.msp-kf { border: 0; margin: 0; text-align: left; font: inherit; color: #fff; cursor: pointer; }
@@ -370,3 +368,34 @@
 .mg.gp.msp { padding-top: 0; }
 /* no header in the posts card any more: the cards start at the top */
 .msp-q { padding-top: 18px; }
+
+/* the series header v3 (2026-12-12): light, like the campaigns' rail and the overview card — white raised card,
+   the same round dark back (lime arrow) as campaigns, dark name, the numbers as the overview rows' soft tiles (the chosen one lime),
+   plan / on as soft square tiles; no dark band any more */
+.msp .gp-band.msp-sband { color: var(--g-ink); background: linear-gradient(180deg, #fff 0%, #fbfdfc 100%);
+  box-shadow: 0 1px 2px rgba(7, 37, 25, 0.04), 0 12px 32px -18px rgba(7, 37, 25, 0.22), inset 0 0 0 1px rgba(10, 60, 40, 0.04); padding: 12px 12px 12px 16px; }
+.msp-sband .msp-name { color: var(--g-ink); font-weight: 700; }
+.msp-sband .msp-name:hover { background: #f1f5f3; }
+.msp-sband .msp-name:focus { background: #fff; box-shadow: var(--f-fc); }
+.msp .msp-sband .gp-kpi, .msp-sband .msp-hico { background: linear-gradient(180deg, #f6faf8, #eef5f1); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.07), 0 1px 2px rgba(7, 37, 25, 0.04);
+  transform: none; transition: box-shadow 0.25s var(--g-ease), background 0.25s var(--g-ease); }
+.msp .msp-sband .gp-kpi::before { display: none; }
+.msp .msp-sband .gp-kpi:hover { transform: none; }
+.msp .msp-sband button.msp-kf { color: var(--g-ink); }
+.msp .msp-sband .gp-kpi > span { color: var(--g-ink2); }
+.msp .msp-sband .gp-kpi > em { color: var(--g-mute); }
+.msp .msp-sband .gp-kpi > b { font-weight: 500; }
+.msp .msp-sband button.msp-kf:not(.is-on):hover, .msp-sband .msp-hico:hover:not(:disabled) { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(18, 163, 116, 0.45), 0 6px 14px -10px rgba(7, 37, 25, 0.3); }
+.msp .msp-sband button.msp-kf:not(.is-on):hover > span { color: var(--g-ink); }
+.msp .msp-sband .gp-kpi.is-lime { background: linear-gradient(150deg, #efffa6 0%, var(--g-lm) 70%, var(--g-lm2) 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 10px 18px -12px rgba(110, 140, 0, 0.7); color: var(--g-lm-ink); }
+.msp .msp-sband .gp-kpi.is-lime > span, .msp .msp-sband .gp-kpi.is-lime > em { color: rgba(28, 36, 0, 0.66); }
+.msp-sband .msp-hico { color: var(--g-ink2); }
+.msp-sband .msp-hplan svg { color: #0c6b4b; }
+.msp-sband .msp-hplan .mg-spin { border-color: rgba(10, 60, 40, 0.15); border-top-color: #12a374; }
+.msp-sband .msp-hrun { color: #9aa7a1; }
+.msp-sband .msp-hrun.is-on { color: #0c875f; }
+.msp-sband .msp-hrun.is-on svg { filter: none; }
+.msp-sband .msp-hdot { background: #c5cfca; }
+.msp-sband .msp-hrun.is-on .msp-hdot { background: #12b57f; box-shadow: 0 0 0 3px rgba(18, 181, 127, 0.18); animation: mspPulse2 2.4s ease-in-out infinite; }
+@keyframes mspPulse2 { 50% { box-shadow: 0 0 0 6px rgba(18, 181, 127, 0.05); } }
+.msp-sband .msp-hico:focus-visible, .msp .msp-sband button.msp-kf:focus-visible { box-shadow: var(--f-fc); }

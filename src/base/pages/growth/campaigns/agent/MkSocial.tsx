@@ -504,7 +504,6 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   return (
     <div className="mkx-page mg gp msp">
       <section className="gp-band is-ov msp-band msp-sband" style={stag(0)}>
-        <i className="gp-glow" aria-hidden="true" />
         <div className="msp-sid">
           <button type="button" className="mcv-rback msp-sback" onClick={onBack} title="All the series" aria-label="All the series">{I.left}</button>
           <input className="msp-name" value={cfg.name} onChange={(e) => set({ name: e.target.value })} aria-label="Name of the series" maxLength={80} />
