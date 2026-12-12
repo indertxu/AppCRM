@@ -251,7 +251,7 @@
 /* by post as a list (2026-12-12): one low row per post — small picture, the opening line + the rest on one line,
    network, series, when, and the same actions as the cards; editing opens the text under the row */
 .msp-pl { display: flex; flex-direction: column; gap: 8px; }
-.msp-pl-h, .msp-pl-r { display: grid; grid-template-columns: 52px minmax(260px, 1fr) 128px minmax(150px, 220px) 150px 270px; align-items: center; column-gap: 16px; padding: 0 12px 0 10px; }
+.msp-pl-h, .msp-pl-r { display: grid; grid-template-columns: 52px minmax(260px, 1fr) 128px minmax(150px, 220px) 150px 230px; align-items: center; column-gap: 16px; padding: 0 12px 0 10px; }
 .msp-pl-h { position: sticky; top: 0; z-index: 2; height: 30px; margin-bottom: -2px; border-radius: 12px; background: linear-gradient(180deg, #fff 70%, rgba(255, 255, 255, 0));
   font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g-mute); white-space: nowrap; }
 .msp-pl-r { min-height: 68px; padding-top: 8px; padding-bottom: 8px; border-radius: 18px; background: #fff; box-shadow: var(--f-sh); transition: box-shadow 0.18s; box-sizing: border-box; }
@@ -277,7 +277,7 @@
 .msp-pl-a .is-main { flex: 0 0 auto; padding: 0 12px; }
 .msp-pl-a .msp-muted { font-size: 12px; }
 .msp-pl-ed { grid-column: 2 / -1; min-height: 120px; margin-top: 10px; }
-@media (max-width: 1400px) { .msp-pl-h, .msp-pl-r { grid-template-columns: 52px minmax(200px, 1fr) 118px minmax(120px, 170px) 136px 270px; column-gap: 12px; } }
+@media (max-width: 1400px) { .msp-pl-h, .msp-pl-r { grid-template-columns: 52px minmax(200px, 1fr) 118px minmax(120px, 170px) 136px 230px; column-gap: 12px; } }
 @media (max-width: 1150px) { .msp-pl-h { display: none; } .msp-pl-r { grid-template-columns: 52px minmax(0, 1fr) auto; } .msp-pl-r > :is(.msp-pl-n, .msp-pl-s) { display: none; } .msp-pl-a { grid-column: 2 / -1; justify-content: flex-start; margin-top: 8px; } }
 /* the actions line up row to row: always the same buttons in the same places, the main one a fixed width */
 .msp-pl-a .is-main { width: 122px; padding: 0 10px; }
@@ -331,3 +331,7 @@
 @keyframes mspSure { from { opacity: 0; clip-path: inset(0 0 0 100% round 999px); } to { opacity: 1; clip-path: inset(0 0 0 0 round 999px); } }
 .msp-card .msp-sure { flex: 1 1 auto; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { .msp-pl-ed, .msp-tabs-ink, .msp-sure { transition: none; animation: none; } }
+/* the main action is just its icon in the list; hovering it unrolls its name to the left (2026-12-12) */
+.msp-pl-a .is-main.is-ico { width: auto; min-width: 34px; height: 34px; padding: 0 9.5px; gap: 0; border-radius: 999px; transition: background 0.2s, box-shadow 0.25s var(--g-ease); }
+.msp-pl-a .is-main.is-ico > span { display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; transition: max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+.msp-pl-a .is-main.is-ico:hover > span, .msp-pl-a .is-main.is-ico:focus-visible > span { max-width: 110px; opacity: 1; margin: 0 3px 0 7px; }

@@ -252,13 +252,14 @@ function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts
   const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
   const editing = edit?.id === p.id;
   const [sure, setSure] = useState(false);
+  const ico = all ? "is-ico" : "";
   useEffect(() => { if (!sure) return; const t = window.setTimeout(() => setSure(false), 4000); return () => window.clearTimeout(t); }, [sure]);
   const pen = !all && <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>;
   const cp = (all || !N.can) && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>;
   const dl = img ? <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a> : all && <button type="button" disabled title="No picture">{I.down}</button>;
   if (sure) return (
     <span className="msp-sure" role="alertdialog" aria-label="Discard this post?">
-      <em>Discard this post?</em>
+      <em>{all ? "Discard?" : "Discard this post?"}</em>
       <button type="button" className="is-txt is-no" onClick={() => setSure(false)}>Keep</button>
       <button type="button" className="is-txt is-yes" disabled={busy === p.id} onClick={() => { setSure(false); void update(p, { pilot_state: "rejected", status: "cancelled" }); }}>{I.x}Discard</button>
     </span>
@@ -272,21 +273,21 @@ function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts
       </>
     ) : tab === "review" ? (
       <>
-        <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void approve(p)}>{I.check}Approve</button>
+        <button type="button" className={`is-main ${ico}`} disabled={busy === p.id} onClick={() => void approve(p)} title="Approve" aria-label="Approve">{I.check}<span>Approve</span></button>
         {pen}{cp}{dl}
         <button type="button" className="is-x" disabled={busy === p.id} onClick={() => setSure(true)} title="Discard">{I.x}</button>
       </>
     ) : tab === "next" ? (
       <>
         {N.can
-          ? <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Publish now</button>
-          : <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })}>{I.check}I posted it</button>}
+          ? <button type="button" className={`is-main ${ico}`} disabled={busy === p.id} onClick={() => void publishNow(p)} title="Publish now" aria-label="Publish now">{I.send}<span>Publish now</span></button>
+          : <button type="button" className={`is-main ${ico}`} disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })} title="I posted it" aria-label="I posted it">{I.check}<span>I posted it</span></button>}
         {cp}{dl}{pen}
         <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
       </>
     ) : (
       <>
-        {res?.url ? <a className="is-main" href={res.url} target="_blank" rel="noreferrer">{I.link}See it</a> : <span className="msp-muted">{p.status === "failed" ? "Not published" : "Posted by hand"}</span>}
+        {res?.url ? <a className={`is-main ${ico}`} href={res.url} target="_blank" rel="noreferrer" title="See it" aria-label="See it">{I.link}<span>See it</span></a> : <span className="msp-muted">{p.status === "failed" ? "Not published" : "Posted by hand"}</span>}
         {p.status === "failed" && N.can && <button type="button" className="is-txt" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Try again</button>}
       </>
     )}
