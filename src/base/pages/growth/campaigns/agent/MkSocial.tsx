@@ -45,6 +45,8 @@ const I = {
   eye: P(<><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>),
   chev: P(<path d="m6 9 6 6 6-6" />), globe: P(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.8 2.5 14.2 0 17M12 3.5c-2.5 2.8-2.5 14.2 0 17" /></>),
   brush: P(<path d="M14 4l6 6-8.5 8.5a3 3 0 0 1-4.2 0l-1.8-1.8a3 3 0 0 1 0-4.2zM4 20c1.5 0 3-.5 3-2" />), chat: P(<path d="M5 18.5V6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9z" />),
+  plan: P(<><path d="M12.5 20.5H6.5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v3.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /><path d="M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" /></>),
+  power: P(<><path d="M12 3.5v8" /><path d="M7 6.5a7.5 7.5 0 1 0 10 0" /></>),
   wand: P(<path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />),
   plus: P(<path d="M12 5v14M5 12h14" />), arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), trash: P(<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />), grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>), rows: P(<path d="M4 6h16M4 12h16M4 18h16" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
 };
@@ -513,17 +515,16 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
               <span>{l}</span><b>{fmtN(posts.filter(inTab(k)).length)}</b><em>{sub}</em>
             </button>
           ))}
-          <button type="button" className="msp-hplan" style={stag(4)} disabled={planning || !s.launched_at} onClick={async () => { if (dirty && !(await save())) return; setPlanning(true); await onPlan(s); setPlanning(false); }}
-            title={s.launched_at ? `${AGENT.name} writes the free moments of the week now` : "Launch the series first"}>
-            {planning ? <span className="mg-spin" /> : I.wand}<span>{planning ? "Writing…" : "Plan now"}</span>
+          <button type="button" className="msp-hico msp-hplan" style={stag(4)} disabled={planning || !s.launched_at} onClick={async () => { if (dirty && !(await save())) return; setPlanning(true); await onPlan(s); setPlanning(false); }}
+            title={planning ? `${AGENT.name} is writing…` : s.launched_at ? `Plan now: ${AGENT.name} writes this week's free moments` : "Launch the series first"} aria-label="Plan now">
+            {planning ? <span className="mg-spin" /> : I.plan}
           </button>
-          <div className="msp-run" style={stag(5)}>
-            {s.launched_at
-              ? <button type="button" role="switch" aria-checked={isOn} className={`msp-hrun ${isOn ? "is-on" : ""}`} onClick={() => void run()} title={s.last_error ?? undefined}>
-                  <i className="msp-hdot" /><span><b>{isOn ? "On" : "Paused"}</b><em>{s.last_error ? "Last plan failed" : isOn ? `${AGENT.name} plans each week` : "Nothing is written"}</em></span><u>{isOn && I.check}</u>
-                </button>
-              : <button type="button" className="gp-go is-lime" onClick={() => void run()}><span>Launch</span><i>{I.spark}</i></button>}
-          </div>
+          {s.launched_at
+            ? <button type="button" role="switch" aria-checked={isOn} className={`msp-hico msp-hrun ${isOn ? "is-on" : ""} ${s.last_error ? "is-err" : ""}`} style={stag(5)} onClick={() => void run()}
+                title={s.last_error ? `Last plan failed: ${s.last_error}` : isOn ? `On: ${AGENT.name} plans each week. Click to pause` : "Paused: nothing is written. Click to turn on"} aria-label={isOn ? "On" : "Paused"}>
+                {I.power}<i className="msp-hdot" />
+              </button>
+            : <button type="button" className="gp-go is-lime" style={stag(5)} onClick={() => void run()}><span>Launch</span><i>{I.spark}</i></button>}
         </div>
       </section>
 
