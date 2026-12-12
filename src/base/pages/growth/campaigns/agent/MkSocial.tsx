@@ -247,7 +247,7 @@ function Cards({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts
 }
 
 /** what you can do with a post, by its tab (the cards and the list share it) */
-function PostActs({ p, tab, acts }: { p: Post; tab: Tab; acts: Acts }) {
+function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts; all?: boolean }) {
   const { busy, edit, setEdit, update, approve, publishNow, copy } = acts;
   const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
   const editing = edit?.id === p.id;
@@ -256,14 +256,14 @@ function PostActs({ p, tab, acts }: { p: Post; tab: Tab; acts: Acts }) {
     {editing ? (
       <>
         <button type="button" className="is-main" disabled={busy === p.id} onClick={async () => { if (await update(p, { body: edit.text, variants: { ...(p.variants ?? {}), [n]: { text: edit.text } } })) setEdit(null); }}>{I.check}Save</button>
-        <button type="button" onClick={() => setEdit(null)}>Cancel</button>
+        <button type="button" className="is-txt" onClick={() => setEdit(null)}>Cancel</button>
       </>
     ) : tab === "review" ? (
       <>
         <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void approve(p)}>{I.check}Approve</button>
         <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
-        {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-        {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
+        {(all || !N.can) && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
+        {img ? <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a> : all && <button type="button" disabled title="No picture">{I.down}</button>}
         <button type="button" className="is-x" disabled={busy === p.id} onClick={() => void update(p, { pilot_state: "rejected", status: "cancelled" })} title="Set it aside">{I.x}</button>
       </>
     ) : tab === "next" ? (
@@ -271,15 +271,15 @@ function PostActs({ p, tab, acts }: { p: Post; tab: Tab; acts: Acts }) {
         {N.can
           ? <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Publish now</button>
           : <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })}>{I.check}I posted it</button>}
-        {!N.can && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-        {img && <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a>}
+        {(all || !N.can) && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
+        {img ? <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a> : all && <button type="button" disabled title="No picture">{I.down}</button>}
         <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
         <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
       </>
     ) : (
       <>
         {res?.url ? <a className="is-main" href={res.url} target="_blank" rel="noreferrer">{I.link}See it</a> : <span className="msp-muted">{p.status === "failed" ? "Not published" : "Posted by hand"}</span>}
-        {p.status === "failed" && N.can && <button type="button" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Try again</button>}
+        {p.status === "failed" && N.can && <button type="button" className="is-txt" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Try again</button>}
       </>
     )}
     </>
@@ -308,7 +308,7 @@ function PostList({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; a
             <span className="msp-pl-n"><span className="msp-tag"><i>{N.ico}</i>{N.label}</span></span>
             <span className="msp-pl-s">{seriesName(p) ? <span className="msp-sname">{seriesName(p)}</span> : <em>—</em>}</span>
             <span className="msp-pl-w"><b>{p.status === "failed" ? "Didn't go out" : when(at)}</b><em>{p.status === "published" ? "published" : p.status === "failed" ? when(p.scheduled_at) : p.status === "scheduled" ? "scheduled" : "planned"}</em></span>
-            <span className="msp-acts msp-pl-a"><PostActs p={p} tab={tab} acts={acts} /></span>
+            <span className="msp-acts msp-pl-a"><PostActs p={p} tab={tab} acts={acts} all /></span>
             {editing && <textarea className="msp-edit msp-pl-ed" rows={6} value={edit.text} onChange={(e) => setEdit({ id: p.id, text: e.target.value })} autoFocus />}
           </div>
         );
