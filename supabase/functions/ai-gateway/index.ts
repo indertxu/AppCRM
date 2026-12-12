@@ -1764,7 +1764,7 @@ function pilotSvg(g: any, look: any = {}): string {
   let body = "";
   const kicker = g?.kicker ? (() => {
     const t = String(g.kicker).toUpperCase().slice(0, 30);
-    return `<rect x="${X}" y="104" width="${Math.round(t.length * 17.5 + 48)}" height="52" rx="26" fill="${acc}"/><text x="${X + 24}" y="139" font-size="26" font-weight="700" letter-spacing="2" fill="${accInk}">${pilotEsc(t)}</text>`;
+    return `<rect x="${X}" y="104" width="${Math.round(t.length * 19.5 + 52)}" height="52" rx="26" fill="${acc}"/><text x="${X + 24}" y="139" font-size="26" font-weight="700" letter-spacing="2" fill="${accInk}">${pilotEsc(t)}</text>`;
   })() : "";
   const t = String(g?.template ?? "headline");
   if (t === "stat" && g?.stat) {
