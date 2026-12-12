@@ -9,7 +9,7 @@
    Series: mk_social_series (one row each); posts: marketing_posts (series "maya-pilot", pilot_series = the series).
    The planning runs on the server every day (ai-gateway pilot_due); "Plan now" asks for it at once.
    ===================================================================== */
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -180,7 +180,7 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
       </section>
     </div>
   );
-  return <Overview list={list} posts={posts} acts={acts} onOpen={setSid} onNew={make} onDelete={drop} onToggle={toggle} />;
+  return <Overview bar={w.bar} list={list} posts={posts} acts={acts} onOpen={setSid} onNew={make} onDelete={drop} onToggle={toggle} />;
 }
 
 /* ================================================================== what can be done to a post */
@@ -296,40 +296,44 @@ function Empty({ tab, text }: { tab: Tab; text: string }) {
   );
 }
 
+/** The bar's segmented control, like the other pages' (its dark "ink" slides to the chosen one). */
+function BarSeg<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+  const wrap = useRef<HTMLDivElement | null>(null);
+  const [ink, setInk] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = wrap.current?.querySelector<HTMLElement>(`[data-v="${value}"]`);
+    if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth });
+  }, [value]);
+  return (
+    <div ref={wrap} className="mk-seg msp-bseg" role="tablist">
+      {ink && <i className="mk-seg-ink" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} />}
+      {options.map((o) => (
+        <button key={o.value} type="button" role="tab" data-v={o.value} aria-selected={value === o.value} className={value === o.value ? "is-on" : ""} onClick={() => onChange(o.value)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
 /* ================================================================== the overview: series or posts */
-function Overview({ list, posts, acts, onOpen, onNew, onDelete, onToggle }: {
-  list: Series[]; posts: Post[]; acts: Acts; onOpen: (id: string) => void; onNew: () => void; onDelete: (s: Series) => Promise<void>; onToggle: (s: Series) => Promise<boolean>;
+function Overview({ bar, list, posts, acts, onOpen, onNew, onDelete, onToggle }: {
+  bar?: HTMLElement | null; list: Series[]; posts: Post[]; acts: Acts; onOpen: (id: string) => void; onNew: () => void; onDelete: (s: Series) => Promise<void>; onToggle: (s: Series) => Promise<boolean>;
 }) {
   const [view, setView] = useState<"series" | "posts">("series");
   const [tab, setTab] = useState<Tab>("review");
   const [only, setOnly] = useState("");
   const [arm, setArm] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const on = list.filter((s) => s.is_on && s.launched_at).length;
   const pool = only ? posts.filter((p) => p.pilot_series === only) : posts;
   const shown = pool.filter(inTab(tab)).sort((a, b) => (tab === "done" ? String(b.published_at ?? b.scheduled_at).localeCompare(String(a.published_at ?? a.scheduled_at)) : String(a.scheduled_at).localeCompare(String(b.scheduled_at))));
   const nameOf = (p: Post) => list.find((s) => s.id === p.pilot_series)?.name ?? null;
-  const stat = (n: ReactNode, l: string, cls = "") => <span className={`msp-st ${cls}`}><b>{n}</b><em>{l}</em></span>;
   return (
-    <div className="mkx-page mg gp msp is-fit">
+    <div className={`mkx-page mg gp msp is-fit is-${view}`}>
+      {bar && createPortal(
+        <div className="em-tools mg-tools gp-tools msp-tools">
+          <BarSeg value={view} onChange={setView} options={[{ value: "series", label: <>{I.rows}By series</> }, { value: "posts", label: <>{I.grid}By post</> }]} />
+          <button type="button" className="gp-newb" onClick={onNew} title="New series" aria-label="New series">{I.plus}</button>
+        </div>, bar)}
       <section className="gp-card msp-ov" style={stag(0)}>
-        <header className="msp-top">
-          <div className="msp-tt">
-            <i>{I.spark}</i>
-            <span><small>{`${AGENT.name} · Social`}</small><b>Post series</b></span>
-          </div>
-          <div className="msp-stats">
-            {stat(fmtN(posts.filter(isReview).length), "to review", posts.some(isReview) ? "is-lime" : "")}
-            {stat(fmtN(posts.filter(isNext).length), "coming up")}
-            {stat(fmtN(posts.filter(recent).length), "published · 30 d")}
-            {stat(`${on}/${list.length}`, "series on", on ? "is-on" : "")}
-          </div>
-          <div className="msp-seg msp-view" role="group" aria-label="See">
-            <button type="button" className={view === "series" ? "is-on" : ""} onClick={() => setView("series")}>{I.rows}By series</button>
-            <button type="button" className={view === "posts" ? "is-on" : ""} onClick={() => setView("posts")}>{I.grid}By post</button>
-          </div>
-          <button type="button" className="msp-new" onClick={onNew}>{I.plus}<span>New series</span></button>
-        </header>
         {view === "posts" && (
           <div className="msp-sub">
             <PostTabs tab={tab} setTab={setTab} posts={pool} />
