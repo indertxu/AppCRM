@@ -282,3 +282,52 @@
 /* the actions line up row to row: always the same buttons in the same places, the main one a fixed width */
 .msp-pl-a .is-main { width: 122px; padding: 0 10px; }
 .msp-pl-a > button:not(.is-main, .is-txt), .msp-pl-a > a:not(.is-main, .is-txt) { width: 32px; padding: 0; flex: none; }
+/* the list, more finished (2026-12-12): round controls, click a row to edit (opens smoothly under it), discard asks twice,
+   tabs with a sliding pill, the overview card no longer tilts on hover (it is the whole page) */
+.msp.is-fit .gp-card:hover { transform: none; }
+.msp.is-fit .gp-card::after { display: none; }
+.msp-tabs { position: relative; isolation: isolate; gap: 2px; padding: 4px; border-radius: 999px; }
+.msp-tabs button { position: relative; height: 36px; padding: 0 12px 0 16px; border-radius: 999px; transition: color 0.3s var(--g-ease); }
+.msp-tabs button u { transition: background 0.3s var(--g-ease), color 0.3s var(--g-ease); }
+.msp-tabs.has-ink button.is-on { background: none; box-shadow: none; }
+.msp-tabs button:not(.is-on):hover { color: var(--g-ink); }
+.msp-tabs-ink { position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 0; border-radius: 999px; background: var(--g-dk);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 12px -6px rgba(7, 37, 25, 0.55); transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), width 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
+.msp-only .sel-trigger { height: 44px !important; border-radius: 999px !important; padding-left: 18px !important; }
+/* rows */
+.msp-pl { gap: 8px; }
+.msp-pl-r { position: relative; transition: box-shadow 0.25s var(--g-ease), background 0.25s var(--g-ease); }
+.msp-pl-r.is-click { cursor: pointer; }
+.msp-pl-r.is-click:hover { background: linear-gradient(180deg, #fff, #f8fcf9); }
+.msp-pl-r:focus-visible { outline: none; box-shadow: var(--f-hv), 0 0 0 3px rgba(216, 243, 78, 0.55); }
+.msp-pl-r.is-edit { background: #fff; box-shadow: inset 0 0 0 1.5px rgba(18, 163, 116, 0.6), 0 14px 30px -18px rgba(7, 37, 25, 0.35); cursor: default; }
+.msp-pl-pic { transition: box-shadow 0.25s var(--g-ease); }
+.msp-pl-pic img { transition: transform 0.5s var(--g-ease); }
+.msp-pl-r:hover .msp-pl-pic img { transform: scale(1.06); }
+.msp-pl-t b { transition: color 0.2s; }
+.msp-pl-r.is-click:hover .msp-pl-t b { color: #0c6b4b; }
+/* the editor folds open under the row */
+.msp-pl-ed { grid-column: 2 / -1; display: grid; grid-template-rows: 0fr; min-height: 0; margin: 0; opacity: 0; transition: grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, margin 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+.msp-pl-ed > div { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.msp-pl-r.is-edit .msp-pl-ed { grid-template-rows: 1fr; opacity: 1; margin-top: 10px; }
+.msp-pl-ed .msp-edit { min-height: 128px; margin: 2px; width: calc(100% - 4px); border-radius: 16px; }
+.msp-pl-cnt { display: flex; justify-content: space-between; padding: 0 6px 2px; font-size: 11.5px; color: var(--g-mute); }
+.msp-pl-cnt em { font-style: normal; color: var(--g-faint, #a6b0ab); }
+/* round actions */
+.msp-pl-a > button, .msp-pl-a > a { border-radius: 999px; transition: background 0.2s var(--g-ease), color 0.2s var(--g-ease), box-shadow 0.25s var(--g-ease); }
+.msp-pl-a > button:not(.is-main, .is-txt), .msp-pl-a > a:not(.is-main, .is-txt) { width: 34px; height: 34px; }
+.msp-pl-a .is-main { width: 124px; height: 34px; border-radius: 999px; }
+.msp-pl-a .is-txt { height: 34px; padding: 0 14px; border-radius: 999px; }
+.msp-pl-a > button:disabled:not(.is-main) { opacity: 0.4; }
+/* discard: asks first */
+.msp-sure { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 4px 0 14px; border-radius: 999px; background: #fdecea; animation: mspSure 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.msp-sure em { font-style: normal; font-size: 12.5px; font-weight: 650; color: #8c1d16; white-space: nowrap; }
+.msp-sure button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer; font: 650 12px "Inter", system-ui, sans-serif; transition: background 0.2s, box-shadow 0.2s; }
+.msp-sure button svg { width: 13px; height: 13px; }
+.msp-sure .is-no { background: #fff; color: var(--g-ink2); }
+.msp-sure .is-no:hover { background: #f4f6f5; }
+.msp-sure .is-yes { background: #c62a20; color: #fff; box-shadow: 0 6px 12px -6px rgba(140, 29, 22, 0.7); }
+.msp-sure .is-yes:hover { background: #b3261e; }
+@keyframes mspSure { from { opacity: 0; clip-path: inset(0 0 0 100% round 999px); } to { opacity: 1; clip-path: inset(0 0 0 0 round 999px); } }
+.msp-card .msp-sure { flex: 1 1 auto; justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .msp-pl-ed, .msp-tabs-ink, .msp-sure { transition: none; animation: none; } }

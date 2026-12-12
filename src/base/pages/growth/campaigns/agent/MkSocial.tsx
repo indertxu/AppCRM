@@ -246,11 +246,23 @@ function Cards({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts
   );
 }
 
-/** what you can do with a post, by its tab (the cards and the list share it) */
+/** what you can do with a post, by its tab (the cards and the list share it). Setting a post aside asks twice. */
 function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts; all?: boolean }) {
   const { busy, edit, setEdit, update, approve, publishNow, copy } = acts;
   const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
   const editing = edit?.id === p.id;
+  const [sure, setSure] = useState(false);
+  useEffect(() => { if (!sure) return; const t = window.setTimeout(() => setSure(false), 4000); return () => window.clearTimeout(t); }, [sure]);
+  const pen = !all && <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>;
+  const cp = (all || !N.can) && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>;
+  const dl = img ? <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a> : all && <button type="button" disabled title="No picture">{I.down}</button>;
+  if (sure) return (
+    <span className="msp-sure" role="alertdialog" aria-label="Discard this post?">
+      <em>Discard this post?</em>
+      <button type="button" className="is-txt is-no" onClick={() => setSure(false)}>Keep</button>
+      <button type="button" className="is-txt is-yes" disabled={busy === p.id} onClick={() => { setSure(false); void update(p, { pilot_state: "rejected", status: "cancelled" }); }}>{I.x}Discard</button>
+    </span>
+  );
   return (
     <>
     {editing ? (
@@ -261,19 +273,15 @@ function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts
     ) : tab === "review" ? (
       <>
         <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void approve(p)}>{I.check}Approve</button>
-        <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
-        {(all || !N.can) && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-        {img ? <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a> : all && <button type="button" disabled title="No picture">{I.down}</button>}
-        <button type="button" className="is-x" disabled={busy === p.id} onClick={() => void update(p, { pilot_state: "rejected", status: "cancelled" })} title="Set it aside">{I.x}</button>
+        {pen}{cp}{dl}
+        <button type="button" className="is-x" disabled={busy === p.id} onClick={() => setSure(true)} title="Discard">{I.x}</button>
       </>
     ) : tab === "next" ? (
       <>
         {N.can
           ? <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void publishNow(p)}>{I.send}Publish now</button>
           : <button type="button" className="is-main" disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })}>{I.check}I posted it</button>}
-        {(all || !N.can) && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>}
-        {img ? <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a> : all && <button type="button" disabled title="No picture">{I.down}</button>}
-        <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>
+        {cp}{dl}{pen}
         <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
       </>
     ) : (
@@ -286,43 +294,70 @@ function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts
   );
 }
 
-/** the posts as a list: one low row each (picture, text, network, series, when, what to do) */
-function PostList({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts: Acts; seriesName: (p: Post) => string | null }) {
+/** one post of the list: a low row; a click anywhere on it (but its buttons) opens the text right under it */
+function PostRow({ p, k, tab, acts, series }: { p: Post; k: number; tab: Tab; acts: Acts; series: string | null }) {
   const { edit, setEdit } = acts;
+  const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
+  const editing = edit?.id === p.id;
+  const canEdit = tab !== "done";
+  const ta = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => { if (editing) window.setTimeout(() => { const t = ta.current; if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); } }, 60); }, [editing]);
+  const t = textOf(p).trim(), cut = t.indexOf("\n");
+  const head = cut > 0 ? t.slice(0, cut) : t, rest = cut > 0 ? t.slice(cut).replace(/\s+/g, " ").trim() : "";
+  const at = p.status === "published" ? p.published_at : p.scheduled_at;
+  const open = () => { if (canEdit && !editing) setEdit({ id: p.id, text: textOf(p) }); };
+  const val = editing ? edit.text : textOf(p);
   return (
-    <div className="msp-pl">
-      <div className="msp-pl-h"><span /><span>Post</span><span>Where</span><span>Series</span><span>{tab === "done" ? "Published" : "When"}</span><span /></div>
-      {shown.map((p, k) => {
-        const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
-        const editing = edit?.id === p.id;
-        const t = textOf(p).trim(), cut = t.indexOf("\n");
-        const head = cut > 0 ? t.slice(0, cut) : t, rest = cut > 0 ? t.slice(cut).replace(/\s+/g, " ").trim() : "";
-        const at = p.status === "published" ? p.published_at : p.scheduled_at;
-        return (
-          <div key={p.id} className={`msp-pl-r is-${p.status} ${editing ? "is-edit" : ""}`} style={{ ...stag(k % 14), ["--n" as string]: N.color } as CSSProperties}>
-            <span className="msp-pl-pic">{img ? <a href={img} target="_blank" rel="noreferrer" title="See the picture"><img src={img} alt="" loading="lazy" /></a> : <i>{N.ico}</i>}</span>
-            <span className="msp-pl-t">
-              <b>{head || "—"}</b>
-              {p.status === "failed" && res?.auto_error ? <small className="msp-err">{String(res.auto_error)}</small> : rest && <em>{rest}</em>}
-            </span>
-            <span className="msp-pl-n"><span className="msp-tag"><i>{N.ico}</i>{N.label}</span></span>
-            <span className="msp-pl-s">{seriesName(p) ? <span className="msp-sname">{seriesName(p)}</span> : <em>—</em>}</span>
-            <span className="msp-pl-w"><b>{p.status === "failed" ? "Didn't go out" : when(at)}</b><em>{p.status === "published" ? "published" : p.status === "failed" ? when(p.scheduled_at) : p.status === "scheduled" ? "scheduled" : "planned"}</em></span>
-            <span className="msp-acts msp-pl-a"><PostActs p={p} tab={tab} acts={acts} all /></span>
-            {editing && <textarea className="msp-edit msp-pl-ed" rows={6} value={edit.text} onChange={(e) => setEdit({ id: p.id, text: e.target.value })} autoFocus />}
+    <div className={`msp-pl-r is-${p.status} ${editing ? "is-edit" : ""} ${canEdit ? "is-click" : ""}`} style={{ ...stag(k % 14), ["--n" as string]: N.color } as CSSProperties}
+      onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a, textarea, .msp-pl-ed")) open(); }}
+      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); if (e.key === "Escape" && editing) setEdit(null); }}
+      tabIndex={canEdit ? 0 : undefined} title={canEdit && !editing ? "Click to edit" : undefined}>
+      <span className="msp-pl-pic">{img ? <a href={img} target="_blank" rel="noreferrer" title="See the picture"><img src={img} alt="" loading="lazy" /></a> : <i>{N.ico}</i>}</span>
+      <span className="msp-pl-t">
+        <b>{head || "—"}</b>
+        {p.status === "failed" && res?.auto_error ? <small className="msp-err">{String(res.auto_error)}</small> : rest && <em>{rest}</em>}
+      </span>
+      <span className="msp-pl-n"><span className="msp-tag"><i>{N.ico}</i>{N.label}</span></span>
+      <span className="msp-pl-s">{series ? <span className="msp-sname">{series}</span> : <em>—</em>}</span>
+      <span className="msp-pl-w"><b>{p.status === "failed" ? "Didn't go out" : when(at)}</b><em>{p.status === "published" ? "published" : p.status === "failed" ? when(p.scheduled_at) : p.status === "scheduled" ? "scheduled" : "planned"}</em></span>
+      <span className="msp-acts msp-pl-a"><PostActs p={p} tab={tab} acts={acts} all /></span>
+      {canEdit && (
+        <div className="msp-pl-ed" aria-hidden={!editing}>
+          <div>
+            <textarea ref={ta} className="msp-edit" rows={6} value={val} readOnly={!editing} tabIndex={editing ? 0 : -1}
+              onChange={(e) => setEdit({ id: p.id, text: e.target.value })} aria-label="Post text" />
+            <span className="msp-pl-cnt">{`${val.length.toLocaleString("en-GB")} characters`}<em>Esc to close</em></span>
           </div>
-        );
-      })}
+        </div>
+      )}
     </div>
   );
 }
 
-/** the three tabs of posts, with their counts */
-function PostTabs({ tab, setTab, posts }: { tab: Tab; setTab: (t: Tab) => void; posts: Post[] }) {
+/** the posts as a list: one low row each (picture, text, network, series, when, what to do) */
+function PostList({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts: Acts; seriesName: (p: Post) => string | null }) {
   return (
-    <div className="msp-tabs" role="tablist">
-      {([["review", "To review"], ["next", "Coming up"], ["done", "Published"]] as const).map(([k, l]) => (
-        <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}<u>{posts.filter(inTab(k)).length}</u></button>
+    <div className="msp-pl" key={tab}>
+      <div className="msp-pl-h"><span /><span>Post</span><span>Where</span><span>Series</span><span>{tab === "done" ? "Published" : "When"}</span><span /></div>
+      {shown.map((p, k) => <PostRow key={p.id} p={p} k={k} tab={tab} acts={acts} series={seriesName(p)} />)}
+    </div>
+  );
+}
+
+/** the three tabs of posts, with their counts; the dark pill slides to the chosen one */
+function PostTabs({ tab, setTab, posts }: { tab: Tab; setTab: (t: Tab) => void; posts: Post[] }) {
+  const wrap = useRef<HTMLDivElement | null>(null);
+  const [ink, setInk] = useState<{ x: number; w: number } | null>(null);
+  const counts = (["review", "next", "done"] as const).map((k) => posts.filter(inTab(k)).length);
+  useLayoutEffect(() => {
+    const el = wrap.current?.querySelector<HTMLElement>(`[data-t="${tab}"]`);
+    if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth });
+  }, [tab, counts.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={`msp-tabs ${ink ? "has-ink" : ""}`} role="tablist" ref={wrap}>
+      {ink && <i className="msp-tabs-ink" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} />}
+      {([["review", "To review"], ["next", "Coming up"], ["done", "Published"]] as const).map(([k, l], j) => (
+        <button key={k} type="button" role="tab" data-t={k} aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{l}<u>{counts[j]}</u></button>
       ))}
     </div>
   );
@@ -378,7 +413,7 @@ function Overview({ bar, list, posts, acts, onOpen, onNew, onDelete, onToggle }:
         {view === "posts" && (
           <div className="msp-sub">
             <PostTabs tab={tab} setTab={setTab} posts={pool} />
-            <span className="msp-only"><Select value={only} onChange={setOnly} aria-label="Series" options={[{ value: "", label: "All series" }, ...list.map((s) => ({ value: s.id, label: s.name }))]} /></span>
+            <span className="msp-only" data-sel-modern=""><Select value={only} onChange={setOnly} aria-label="Series" options={[{ value: "", label: "All series" }, ...list.map((s) => ({ value: s.id, label: s.name }))]} /></span>
           </div>
         )}
         <div className="msp-scroll">
