@@ -69,10 +69,9 @@
 .msp-sw8 button { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(7, 37, 25, 0.15); transition: box-shadow 0.18s; }
 .msp-sw8 button.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0b3a2b; }
 .msp-prev { position: relative; display: flex; flex-direction: column; gap: 6px; aspect-ratio: 16 / 7; padding: 16px 18px; border-radius: 16px; overflow: hidden; }
-.msp-prev.is-dark { background: radial-gradient(240px 160px at 95% 0%, color-mix(in srgb, var(--a) 40%, transparent), transparent 70%), linear-gradient(135deg, #0b3a2b, #05190f); color: #fff; }
-.msp-prev.is-light { background: radial-gradient(240px 160px at 95% 0%, color-mix(in srgb, var(--a) 26%, transparent), transparent 70%), linear-gradient(135deg, #f3f7f4, #e6efe9); color: #0b241a; }
-.msp-prev small { align-self: flex-start; padding: 3px 9px; border-radius: 99px; background: var(--a); color: #1c2400; font-size: 9.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
-.msp-prev.is-light small { color: #fff; }
+.msp-prev.is-dark { background: radial-gradient(240px 160px at 95% 0%, color-mix(in srgb, var(--a) 40%, transparent), transparent 70%), linear-gradient(135deg, var(--bg, #0b3a2b), var(--bg2, #05190f)); color: var(--ink, #fff); transition: background 0.3s, color 0.3s; }
+.msp-prev.is-light { background: radial-gradient(240px 160px at 95% 0%, color-mix(in srgb, var(--a) 26%, transparent), transparent 70%), linear-gradient(135deg, var(--bg, #f3f7f4), var(--bg2, #e6efe9)); color: var(--ink, #0b241a); }
+.msp-prev small { align-self: flex-start; padding: 3px 9px; border-radius: 99px; background: var(--a); color: var(--ai, #1c2400); font-size: 9.5px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
 .msp-prev b { font-size: 17px; font-weight: 750; line-height: 1.2; letter-spacing: -0.02em; max-width: 80%; }
 .msp-prev em { margin-top: auto; font-style: normal; font-size: 11px; font-weight: 600; opacity: 0.75; }
 .msp-chk { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--g-ink2); cursor: pointer; }
@@ -432,3 +431,66 @@
   .msp-set.is-full > .msp-acc.is-look { grid-column: 3; grid-row: 1 / span 2; }
   .msp-set.is-full > .msp-save { grid-row: 3; }
 }
+
+/* 2026-12-13: back with a calm hover, the topic box grows, what people should do = up to three in priority, your own colours */
+.msp-sband .mcv-rback.msp-sback { position: relative; isolation: isolate; transition: box-shadow 0.3s var(--g-ease); }
+.msp-sband .mcv-rback.msp-sback::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: radial-gradient(120% 160% at 100% 0%, #24503f 0%, #13302a 55%, #0b1d16 100%); opacity: 0; transition: opacity 0.3s var(--g-ease); }
+.msp-sband .mcv-rback.msp-sback:hover { background: radial-gradient(120% 160% at 100% 0%, #1b3a2e 0%, #0e211a 55%, #07120e 100%); box-shadow: 0 0 0 3px rgba(216, 243, 78, 0.28), 0 10px 18px -10px rgba(3, 20, 13, 0.9); }
+.msp-sband .mcv-rback.msp-sback:hover::before { opacity: 1; }
+.msp-sband .mcv-rback.msp-sback svg { transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+.msp-sband .mcv-rback.msp-sback:hover svg { transform: translateX(-2px); }
+.msp-sband .mcv-rback.msp-sback:active { transform: none; }
+.msp-sband .mcv-rback.msp-sback:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(216, 243, 78, 0.6); }
+/* the topic */
+.msp-auto { position: relative; display: block; }
+.msp-auto textarea { display: block; width: 100%; min-height: 96px; max-height: 280px; resize: none; overflow-y: auto; scrollbar-width: none; padding-bottom: 26px !important; line-height: 1.5; transition: box-shadow 0.2s, height 0.18s ease; box-sizing: border-box; }
+.msp-auto textarea::-webkit-scrollbar { display: none; }
+.msp-auto small { position: absolute; right: 12px; bottom: 8px; font-size: 10.5px; color: #a6b5ad; font-variant-numeric: tabular-nums; pointer-events: none; }
+.msp-fh { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--g-mute); }
+/* what people should do */
+.msp-ctas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.msp-cta { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 58px; padding: 9px 12px 9px 9px; border: 0; border-radius: 16px; background: #fff; box-shadow: var(--f-sh);
+  text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; box-sizing: border-box; transition: box-shadow 0.22s var(--g-ease), background 0.25s var(--g-ease), color 0.25s var(--g-ease); }
+.msp-cta:hover:not(.is-on):not(.is-full) { box-shadow: var(--f-hv); }
+.msp-cta.is-full { opacity: 0.5; cursor: not-allowed; }
+.msp-cta > i { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px; background: #eef6f1; color: #0a6f4d; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.08); transition: background 0.25s, color 0.25s; }
+.msp-cta > i svg { width: 18px; height: 18px; }
+.msp-cta > span, .msp-cta > button { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.msp-cta b { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msp-cta em { font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msp-cta.is-on { background: radial-gradient(130% 160% at 100% 0%, #1b3a2e 0%, #0e211a 50%, #07120e 100%); color: #fff; box-shadow: 0 12px 24px -16px rgba(4, 32, 22, 0.9); }
+.msp-cta.is-on em { color: rgba(255, 255, 255, 0.6); }
+.msp-cta.is-on > i { background: linear-gradient(150deg, #efffa6, var(--g-lm) 55%, var(--g-lm2)); color: #0a1712; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+.msp-cta > u { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 800; text-decoration: none; box-sizing: border-box; animation: mspPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.msp-cta > u.is-p1 { background: var(--g-lm); color: #1c2400; }
+.msp-cta > u.is-p2 { background: rgba(255, 255, 255, 0.9); color: #0b241a; }
+.msp-cta > u.is-p3 { background: rgba(255, 255, 255, 0.22); color: #fff; }
+@keyframes mspPop { from { opacity: 0; transform: scale(0.6); } }
+.msp-cta.is-own { cursor: default; }
+.msp-cta.is-own > button { padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.msp-cta.is-own > button:disabled { opacity: 0.5; cursor: not-allowed; }
+.msp-cta.is-own > input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: #f3f6f4; color: var(--g-ink); font: 600 13px "Inter", system-ui, sans-serif; outline: none; box-shadow: none !important; }
+.msp-cta.is-own.is-on > input { background: rgba(255, 255, 255, 0.1); color: #fff; margin-right: 22px; }
+.msp-cta.is-own.is-on > input::placeholder { color: rgba(255, 255, 255, 0.5); }
+/* colours */
+.msp-look .msp-seg button { white-space: nowrap; }
+.msp-cols { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.msp-cl { font-size: 12px; font-weight: 650; color: var(--g-ink2); }
+.msp-sw8 { align-items: center; }
+.msp-sw8 button, .msp-cpick { transition: box-shadow 0.2s var(--g-ease); }
+.msp-sw8 button:hover:not(.is-on), .msp-cpick:hover:not(.is-on) { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), 0 0 0 3px rgba(18, 163, 116, 0.25); }
+.msp-cpick { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; overflow: hidden; color: var(--g-ink2);
+  background: conic-gradient(from 0deg, #ff5f6d, #ffc371, #d8f34e, #12a374, #2f6fd6, #a855f7, #ff5f6d); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(7, 37, 25, 0.15); }
+.msp-cpick:not(.is-on) svg { width: 13px; height: 13px; padding: 2px; border-radius: 50%; background: #fff; }
+.msp-cpick.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0b3a2b; }
+.msp-cpick input, .msp-cf-sw input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.msp-cust { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; animation: mspFull 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.msp-cf { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px 10px 7px 7px; border-radius: 14px; background: #fff; box-shadow: var(--f-sh); transition: box-shadow 0.2s; }
+.msp-cf:hover, .msp-cf:focus-within { box-shadow: var(--f-hv); }
+.msp-cf-sw { position: relative; width: 30px; height: 30px; flex: none; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1); cursor: pointer; overflow: hidden; }
+.msp-cf-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.msp-cf-t em { font-style: normal; font-size: 10.5px; font-weight: 650; color: var(--g-mute); white-space: nowrap; }
+.msp-cf-t input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none !important; font: 600 12.5px ui-monospace, "SF Mono", Menlo, monospace; color: var(--g-ink); text-transform: lowercase; outline: none; }
+.msp-set:not(.is-full) .msp-cust { grid-template-columns: minmax(0, 1fr); }
+.msp-set.is-full > .msp-save { height: 0; box-sizing: border-box; transition: opacity 0.25s, transform 0.35s var(--g-ease), height 0.35s var(--g-ease), padding 0.35s var(--g-ease), margin 0.35s var(--g-ease); }
+.msp-set.is-full > .msp-save.is-on { height: 52px; }

@@ -21,7 +21,9 @@ import "./MkSocial.css";
 type Net = "linkedin" | "facebook" | "instagram" | "x" | "tiktok";
 type Mode = "review" | "auto";
 interface NetSet { on?: boolean; mode?: Mode; account?: string; as?: string; asset?: string }
-interface Look { theme?: "dark" | "light"; accent?: string; brand?: string; site?: string; photos?: boolean }
+interface Look { theme?: "dark" | "light" | "custom"; accent?: string; brand?: string; site?: string; photos?: boolean;
+  /** your own colours (theme custom; the pictures read them as they are: background, its second tone, text, text on the accent) */
+  bg?: string; bg2?: string; ink?: string; accentInk?: string }
 interface Series {
   id: string; name: string; created_at?: string; is_on: boolean; networks: Partial<Record<Net, NetSet>>; per_week: number; days: number[]; hour: number;
   topics: string | null; tone: string; lang: string; link_url: string | null; cta: string | null; look: Look;
@@ -48,6 +50,11 @@ const I = {
   plan: P(<><path d="M12.5 20.5H6.5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3v3.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /><path d="M18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" /></>),
   split: P(<><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M10 4.5v15" /></>),
   full: P(<><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M7.5 9h9M7.5 12.5h9M7.5 16h5" /></>),
+  doc: P(<><path d="M7 3.5h7l4 4v13H7z" /><path d="M14 3.5v4h4M10 12h5M10 15.5h5" /></>),
+  ticket: P(<><path d="M4 8.5V6.5h16v2a2.5 2.5 0 0 0 0 5v2H4v-2a2.5 2.5 0 0 0 0-5z" /><path d="M10 6.5v11" strokeDasharray="2 2" /></>),
+  heart: P(<path d="M12 19.5s-7-4.3-7-9.3A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.2c0 5-7 9.3-7 9.3z" />),
+  cart: P(<><path d="M4 5h2l2 10h9.5l2-7H7" /><circle cx="9.5" cy="19" r="1.2" /><circle cx="16.5" cy="19" r="1.2" /></>),
+  dots: P(<><circle cx="6.5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="17.5" cy="12" r="1" /></>),
   power: P(<><path d="M12 3.5v8" /><path d="M7 6.5a7.5 7.5 0 1 0 10 0" /></>),
   wand: P(<path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />),
   plus: P(<path d="M12 5v14M5 12h14" />), arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), trash: P(<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />), grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>), rows: P(<path d="M4 6h16M4 12h16M4 18h16" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
@@ -67,6 +74,28 @@ const TONES = [
 ];
 const LANGS = [{ value: "es", label: "Spanish" }, { value: "en", label: "English" }, { value: "pt", label: "Portuguese" }, { value: "fr", label: "French" }, { value: "de", label: "German" }, { value: "it", label: "Italian" }];
 const ACCENTS = ["#d8f34e", "#12a374", "#2f6fd6", "#f59e0b", "#e4407b"];
+const HEX6 = /^#[0-9a-f]{6}$/i;
+/** dark text on a light colour, white on a dark one */
+const inkOn = (c: string) => { const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#1c2400" : "#ffffff"; };
+/** the colours a picture is drawn with — the same defaults as the pictures themselves (ai-gateway pilotSvg) */
+function palette(l: Look) {
+  const light = l.theme === "light", custom = l.theme === "custom";
+  const pick = (v: string | undefined, d: string) => (custom && v && HEX6.test(v) ? v : d);
+  const acc = l.accent && HEX6.test(l.accent) ? l.accent : light ? "#12a374" : "#d8f34e";
+  return { bg: pick(l.bg, light ? "#f3f7f4" : "#0b3a2b"), bg2: pick(l.bg2, light ? "#e6efe9" : "#05190f"), ink: pick(l.ink, light ? "#0b241a" : "#ffffff"), acc, accInk: inkOn(acc) };
+}
+/** what people should do: up to three, in order of priority (stored readable in cta: "1. Book a demo · 2. Visit the website") */
+const CTAS: { k: string; label: string; ico: ReactNode; hint: string }[] = [
+  { k: "demo", label: "Book a demo", ico: I.cal, hint: "To your booking page" },
+  { k: "web", label: "Visit the website", ico: I.link, hint: "The link you share" },
+  { k: "read", label: "Read or download", ico: I.doc, hint: "A guide, a case, a video" },
+  { k: "event", label: "Sign up to an event", ico: I.ticket, hint: "A webinar or a meeting" },
+  { k: "talk", label: "Comment or write to us", ico: I.chat, hint: "Start a conversation" },
+  { k: "follow", label: "Follow us", ico: I.heart, hint: "Grow the audience" },
+  { k: "buy", label: "Buy or ask for a price", ico: I.cart, hint: "Product or pricing page" },
+];
+const ctaParse = (t: string | null): string[] => (t ?? "").split(/\s*·\s*|\n/).map((x) => x.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean).slice(0, 3);
+const ctaJoin = (l: string[]) => l.map((x, i) => `${i + 1}. ${x}`).join(" · ");
 const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const BLANK: Omit<Series, "id"> = {
   name: "New series", is_on: false, networks: { linkedin: { on: true, mode: "review" } }, per_week: 3, days: [1, 3, 5], hour: 10, topics: "", tone: TONES[0].value, lang: "es",
@@ -377,6 +406,41 @@ function Empty({ tab, text }: { tab: Tab; text: string }) {
   );
 }
 
+/** a text box that grows with what you write (no handle to drag), with a quiet count */
+function AutoText({ value, onChange, placeholder, max }: { value: string; onChange: (v: string) => void; placeholder?: string; max: number }) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => { const t = ref.current; if (!t) return; t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight + 2, 280)}px`; }, [value]);
+  return (
+    <span className="msp-auto">
+      <textarea ref={ref} rows={3} value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      <small>{`${value.length.toLocaleString("en-GB")} / ${max.toLocaleString("en-GB")}`}</small>
+    </span>
+  );
+}
+
+/** a round swatch that opens the colour picker */
+function ColorPick({ value, onChange, on, label }: { value: string; onChange: (c: string) => void; on: boolean; label: string }) {
+  return (
+    <label className={`msp-cpick ${on ? "is-on" : ""}`} title={label} style={on ? { background: value } : undefined}>
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />{!on && I.plus}
+    </label>
+  );
+}
+
+/** a colour with its name: the swatch opens the picker, the hex can be typed */
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (c: string) => void }) {
+  const [txt, setTxt] = useState(value);
+  useEffect(() => setTxt(value), [value]);
+  return (
+    <label className="msp-cf">
+      <span className="msp-cf-sw" style={{ background: value }}><input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} /></span>
+      <span className="msp-cf-t"><em>{label}</em>
+        <input value={txt} maxLength={7} spellCheck={false} onChange={(e) => { const v = e.target.value.trim(); setTxt(v); const h = v.startsWith("#") ? v : `#${v}`; if (HEX6.test(h)) onChange(h.toLowerCase()); }} onBlur={() => setTxt(value)} aria-label={`${label} · hex`} />
+      </span>
+    </label>
+  );
+}
+
 /** The bar's segmented control, like the other pages' (its dark "ink" slides to the chosen one). */
 function BarSeg<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -506,7 +570,13 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const sumWhere = netsOn.length ? <>{netsOn.map((n) => <i key={n.k} className="msp-dot" style={{ background: n.color }} title={n.label} />)}<span>{netsOn.map((n) => n.label).join(", ")}{autoN ? (autoN === 1 ? " · 1 publishes by itself" : ` · ${autoN} publish by themselves`) : " · shown to you first"}</span></> : "No network on";
   const sumWhen = rhythm(cfg);
   const sumWhat = cfg.topics?.trim() ? `${cfg.topics.trim().split(/[\n.;]/)[0].slice(0, 46)} · ${TONES.find((t) => t.value === cfg.tone)?.label ?? cfg.tone}` : "Tell Maya what to talk about";
-  const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
+  const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : cfg.look.theme === "custom" ? "Your colours" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
+  const pal = palette(cfg.look);
+  const ctas = ctaParse(cfg.cta);
+  const known = new Set(CTAS.map((c) => c.label));
+  const own = ctas.find((x) => !known.has(x)) ?? null;
+  const [ownOn, setOwnOn] = useState(false);
+  const toggleCta = (label: string) => { const has = ctas.includes(label); if (!has && ctas.length >= 3) return; set({ cta: ctaJoin(has ? ctas.filter((x) => x !== label) : [...ctas, label]) }); };
   return (
     <div className={`mkx-page mg gp msp is-fit is-series is-${mode}`}>
       {w.bar && createPortal(
@@ -601,23 +671,63 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
           </>)}
           {fold("what", I.chat, "What", sumWhat, <>
             <label className="msp-f"><span>What to talk about</span>
-              <textarea rows={4} value={cfg.topics ?? ""} onChange={(e) => set({ topics: e.target.value })} placeholder="e.g. Group closing in days, intercompany, reporting for CFOs; our clients' stories; tips for finance teams" /></label>
+              <AutoText value={cfg.topics ?? ""} onChange={(v) => set({ topics: v })} max={1500} placeholder="e.g. Group closing in days, intercompany, reporting for CFOs; our clients' stories; tips for finance teams" /></label>
             <div className="msp-two">
               <label className="msp-f"><span>Tone</span><Select value={cfg.tone} onChange={(v) => set({ tone: v })} options={TONES} aria-label="Tone" /></label>
               <label className="msp-f"><span>Language</span><Select value={cfg.lang} onChange={(v) => set({ lang: v })} options={LANGS} aria-label="Language" /></label>
             </div>
             <label className="msp-f"><span>Link to share</span><input value={cfg.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value })} placeholder="https://…" /></label>
-            <label className="msp-f"><span>What people should do</span><input value={cfg.cta ?? ""} onChange={(e) => set({ cta: e.target.value })} placeholder="e.g. Book a demo" /></label>
+            <div className="msp-f">
+              <span>What people should do <small className="msp-fh">{ctas.length ? "in this order" : "pick up to 3, in order"}</small></span>
+              <div className="msp-ctas" role="group" aria-label="What people should do">
+                {CTAS.map((c) => {
+                  const k = ctas.indexOf(c.label);
+                  return (
+                    <button key={c.k} type="button" aria-pressed={k >= 0} className={`msp-cta ${k >= 0 ? "is-on" : ""} ${k < 0 && ctas.length >= 3 ? "is-full" : ""}`} onClick={() => toggleCta(c.label)} title={k < 0 && ctas.length >= 3 ? "Three already: take one out first" : c.hint}>
+                      <i>{c.ico}</i><span><b>{c.label}</b><em>{c.hint}</em></span>{k >= 0 && <u className={`is-p${k + 1}`}>{k + 1}</u>}
+                    </button>
+                  );
+                })}
+                {(() => {
+                  const k = own ? ctas.indexOf(own) : -1, open = ownOn || !!own;
+                  return (
+                    <div className={`msp-cta is-own ${k >= 0 ? "is-on" : ""} ${open ? "is-open" : ""}`}>
+                      <i>{I.dots}</i>
+                      {open
+                        ? <input value={own ?? ""} autoFocus={ownOn && !own} maxLength={60} placeholder="Something else…" aria-label="Something else"
+                            onChange={(e) => { const v = e.target.value.replace(/·/g, ""); const rest = ctas.filter((x) => x !== own); set({ cta: ctaJoin(v.trim() ? (own ? ctas.map((x) => (x === own ? v : x)) : [...rest, v].slice(0, 3)) : rest) }); }}
+                            onBlur={() => { if (!own) setOwnOn(false); }} />
+                        : <button type="button" disabled={ctas.length >= 3} onClick={() => setOwnOn(true)}><b>Something else</b><em>Write your own</em></button>}
+                      {k >= 0 && <u className={`is-p${k + 1}`}>{k + 1}</u>}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
           </>)}
           {fold("look", I.brush, "Look", sumLook, <>
             <div className="msp-look">
               <div className="msp-seg" role="group" aria-label="Background">
-                <button type="button" className={cfg.look.theme !== "light" ? "is-on" : ""} onClick={() => setLook({ theme: "dark" })}>Dark</button>
+                <button type="button" className={!cfg.look.theme || cfg.look.theme === "dark" ? "is-on" : ""} onClick={() => setLook({ theme: "dark" })}>Dark</button>
                 <button type="button" className={cfg.look.theme === "light" ? "is-on" : ""} onClick={() => setLook({ theme: "light" })}>Light</button>
+                <button type="button" className={cfg.look.theme === "custom" ? "is-on" : ""} onClick={() => setLook({ theme: "custom", bg: cfg.look.bg ?? pal.bg, bg2: cfg.look.bg2 ?? pal.bg2, ink: cfg.look.ink ?? pal.ink })}>Your colours</button>
               </div>
-              <span className="msp-sw8">{ACCENTS.map((c) => <button key={c} type="button" className={cfg.look.accent === c ? "is-on" : ""} style={{ background: c }} onClick={() => setLook({ accent: c })} aria-label={c} />)}</span>
             </div>
-            <div className={`msp-prev is-${cfg.look.theme === "light" ? "light" : "dark"}`} style={{ ["--a" as string]: cfg.look.accent ?? ACCENTS[0] } as CSSProperties} aria-hidden="true">
+            <div className="msp-cols">
+              <span className="msp-cl">Accent</span>
+              <span className="msp-sw8">
+                {ACCENTS.map((c) => <button key={c} type="button" className={cfg.look.accent === c ? "is-on" : ""} style={{ background: c }} onClick={() => setLook({ accent: c, accentInk: inkOn(c) })} aria-label={c} title={c} />)}
+                <ColorPick value={pal.acc} on={!ACCENTS.includes(cfg.look.accent ?? ACCENTS[0])} onChange={(c) => setLook({ accent: c, accentInk: inkOn(c) })} label="Your own accent" />
+              </span>
+            </div>
+            {cfg.look.theme === "custom" && (
+              <div className="msp-cust">
+                <ColorField label="Background" value={pal.bg} onChange={(c) => setLook({ bg: c })} />
+                <ColorField label="Second tone" value={pal.bg2} onChange={(c) => setLook({ bg2: c })} />
+                <ColorField label="Text" value={pal.ink} onChange={(c) => setLook({ ink: c })} />
+              </div>
+            )}
+            <div className={`msp-prev is-${cfg.look.theme === "light" ? "light" : "dark"}`} style={{ ["--a" as string]: pal.acc, ["--ai" as string]: pal.accInk, ["--bg" as string]: pal.bg, ["--bg2" as string]: pal.bg2, ["--ink" as string]: pal.ink } as CSSProperties} aria-hidden="true">
               <small>{(cfg.topics || "Your topic").split(/[,.;\n]/)[0].slice(0, 22)}</small><b>{`${AGENT.name} draws a picture like this for each post`}</b><em>{cfg.look.brand || w.me.company}</em>
             </div>
             <div className="msp-two">
