@@ -707,3 +707,13 @@ i.is-pub { background: #12a374; } i.is-sch { background: #2f6fd6; } i.is-rev { b
 .msp-rp-m u.is-rate { background: #0b3a2b; color: #d8f34e; }
 .msp-rp-m u.is-st { background: transparent; color: var(--g-mute); padding: 0; font-weight: 500; }
 @media (max-width: 1400px) { .msp-rks { grid-template-columns: repeat(2, minmax(0, 1fr)); } .msp-rk.is-top { grid-column: 1 / -1; } }
+/* the numbers, the legend and the week nav on one line */
+.msp-rks { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.35fr) auto; }
+.msp-rk { padding: 0 12px; gap: 10px; }
+.msp-rk > i { width: 36px; height: 36px; border-radius: 12px; }
+.msp-rnav { flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; }
+.msp-rleg { gap: 10px; padding: 0 4px 0 0; flex-wrap: nowrap; }
+.msp-rleg em { font-size: 11px; gap: 5px; white-space: nowrap; }
+.msp-rleg i { width: 8px; height: 8px; }
+.msp-rbtn button { height: 30px; min-width: 30px; }
+@media (max-width: 1400px) { .msp-rks { grid-template-columns: repeat(3, minmax(0, 1fr)); } .msp-rk.is-top { grid-column: auto; } .msp-rnav { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; } }

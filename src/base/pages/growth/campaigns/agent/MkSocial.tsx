@@ -447,17 +447,16 @@ function Roadmap({ posts }: { posts: Post[] }) {
     <section className="gp-card msp-road" style={stag(1)}>
       <div className="msp-rks">
         {stat(1, I.send, "Published", fmtN(pub.length), `${fmtN(live.filter((p) => p.status !== "published" && at(p) >= now).length)} coming up`)}
-        {stat(2, I.eye, "Impressions", meas.length ? kfmt(impr) : "—", meas.length ? `${fmtN(meas.length)} posts measured at 48 h` : "measured 48 h after each post")}
-        {stat(3, I.spark, "Engagement rate", rates.length ? pct(rates.reduce((a, b) => a + b, 0) / rates.length) : "—", rates.length ? "average per post · interactions ÷ impressions" : "needs impressions (Facebook, Instagram, company pages)", "is-lime")}
-        {stat(4, I.chat, "Interactions", meas.length ? kfmt(inter) : "—", "reactions, comments, shares, saves, clicks")}
+        {stat(2, I.eye, "Impressions", meas.length ? kfmt(impr) : "—", meas.length ? `${fmtN(meas.length)} posts at 48 h` : "at 48 h per post")}
+        {stat(3, I.spark, "Engagement rate", rates.length ? pct(rates.reduce((a, b) => a + b, 0) / rates.length) : "—", rates.length ? "average per post" : "needs impressions", "is-lime")}
+        {stat(4, I.chat, "Interactions", meas.length ? kfmt(inter) : "—", "reactions, comments, shares")}
         <div className="msp-rk is-top" style={stag(5)}>
           {top ? <>
             <span className="msp-rk-pic">{top.p.media?.[0]?.url ? <img src={top.p.media[0].url} alt="" /> : NET[netOf(top.p)].ico}</span>
             <span><em>Best post</em><b>{(textOf(top.p).split("\n")[0] || "—").slice(0, 60)}</b><small>{`${NET[netOf(top.p)].label} · ${erOf(top.x!.m) != null ? pct(erOf(top.x!.m)!) : `${fmtN(engOf(top.x!.m))} interactions`}`}</small></span>
-          </> : <><i>{I.check}</i><span><em>Best post</em><b>—</b><small>once posts are measured</small></span></>}
+          </> : <><i>{I.check}</i><span><em>Best post</em><b>—</b><small>when posts are measured</small></span></>}
         </div>
-      </div>
-      <div className="msp-rnav">
+        <div className="msp-rnav">
         <span className="msp-rleg">
           <em><i className="is-pub" />Published</em><em><i className="is-sch" />Scheduled</em><em><i className="is-rev" />To review</em><em><i className="is-fail" />Didn't go out</em>
         </span>
@@ -466,6 +465,7 @@ function Roadmap({ posts }: { posts: Post[] }) {
           <button type="button" onClick={() => { const el = board.current?.querySelector<HTMLElement>(".msp-rw.is-now"); if (el && board.current) board.current.scrollTo({ left: el.offsetLeft - board.current.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" }); }}>This week</button>
           <button type="button" onClick={() => nudge(1)} aria-label="Later">{I.chevr}</button>
         </span>
+        </div>
       </div>
       <div className="msp-rboard" ref={board}>
         {weeks.map((t, wi) => {
