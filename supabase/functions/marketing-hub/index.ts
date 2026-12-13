@@ -554,12 +554,43 @@ async function publishMeta(post: any, net: "facebook" | "instagram", assetId: st
 }
 
 /** Publish one post's LinkedIn part with an account; writes the outcome on the post. */
-/* ---- reactions to the published posts (SQL 210): Maya's best time reads results.<net>.stats = { likes, comments, shares, at } ----
-   Each social_due run refreshes a few posts published in the last 60 days whose numbers are missing or older than 6 hours. */
+/* ---- measuring the posts (SQL 210/211) for Maya's best time ----
+   Each published post is measured ONCE per network, at the same age — about 48 h after it went out (between 48 h and 14 days;
+   the age is kept, the model only uses posts measured by 96 h): impressions (or reach / views) and engagement (reactions,
+   comments, shares, saves, clicks) into results.<net>.m48. LinkedIn gives impressions only for company pages
+   (organizationalEntityShareStatistics); as a person, just reactions and comments. Once a day per company the followers'
+   countries (Instagram follower demographics) go to mk_social_series.audience, for the audience's time zone. */
+async function liGet(token: string, path: string): Promise<any> {
+  let last = "";
+  for (const v of LI_VERSIONS) {
+    const res = await fetch(`${LI}${path}`, { headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": v, "X-Restli-Protocol-Version": "2.0.0" } });
+    if (res.status === 426) continue;
+    const j: any = await res.json().catch(() => ({}));
+    if (res.ok) return j;
+    last = j?.message || `LinkedIn ${res.status}`;
+    if (res.status !== 400) break;
+  }
+  throw new Error(last || "LinkedIn didn't answer");
+}
+/** the first of these Meta insight metrics that the post gives (they are being renamed: views ← impressions) */
+async function metaInsight(id: string, token: string, metrics: string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const m of metrics) {
+    try {
+      const r = await fetch(`${FBG}/${encodeURIComponent(id)}/insights?metric=${m}&access_token=${encodeURIComponent(token)}`);
+      const j: any = await r.json().catch(() => ({}));
+      if (!r.ok || j?.error) continue;
+      const row = (j.data ?? [])[0];
+      const v = Number(row?.values?.[0]?.value ?? row?.total_value?.value ?? NaN);
+      if (Number.isFinite(v)) out[m] = v;
+    } catch { /* that metric isn't there */ }
+  }
+  return out;
+}
 async function postStats(max = 8): Promise<number> {
-  const since = new Date(Date.now() - 60 * 864e5).toISOString(), stale = Date.now() - 6 * 3600e3;
+  const now = Date.now(), since = new Date(now - 14 * 864e5).toISOString(), until = new Date(now - 48 * 3600e3).toISOString();
   const { data } = await admin.from("marketing_posts").select("id, tenant_id, networks, results, auto_accounts, published_at")
-    .eq("status", "published").gte("published_at", since).not("auto_accounts", "is", null).order("published_at", { ascending: false }).limit(120);
+    .eq("status", "published").gte("published_at", since).lte("published_at", until).not("auto_accounts", "is", null).order("published_at", { ascending: true }).limit(150);
   let done = 0;
   for (const post of (data ?? []) as any[]) {
     if (done >= max) break;
@@ -567,21 +598,24 @@ async function postStats(max = 8): Promise<number> {
     let touched = false;
     for (const n of ["linkedin", "facebook", "instagram"] as const) {
       const r = results[n];
-      if (!r?.auto_at || !post.auto_accounts?.[n]) continue;
-      if (r.stats?.at && new Date(r.stats.at).getTime() > stale) continue;
-      if (r.stats_tried && new Date(r.stats_tried).getTime() > stale) continue;
-      const now = new Date().toISOString();
+      if (!r?.auto_at || !post.auto_accounts?.[n] || r.m48) continue;
+      const age = (now - new Date(r.auto_at).getTime()) / 3600e3;
+      if (age < 48 || (r.m48_tried && now - new Date(r.m48_tried).getTime() < 6 * 3600e3)) continue;
+      const at = new Date().toISOString();
       try {
-        let st: { likes: number; comments: number; shares: number } | null = null;
+        let m: Record<string, number | null> | null = null;
         if (n === "linkedin" && r.urn) {
-          const { token } = await accountAndToken(String(post.auto_accounts.linkedin));
-          for (const v of LI_VERSIONS) {
-            const res = await fetch(`${LI}/rest/socialActions/${encodeURIComponent(String(r.urn))}`, { headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": v, "X-Restli-Protocol-Version": "2.0.0" } });
-            if (res.status === 426 || res.status === 400) continue;
-            const j: any = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(j?.message || `LinkedIn ${res.status}`);
-            st = { likes: Number(j?.likesSummary?.totalLikes ?? 0), comments: Number(j?.commentsSummary?.aggregatedTotalComments ?? j?.commentsSummary?.totalFirstLevelComments ?? 0), shares: 0 };
-            break;
+          const { token } = await accountAndToken(String(r.auto_account ?? post.auto_accounts.linkedin));
+          const sa = await liGet(token, `/rest/socialActions/${encodeURIComponent(String(r.urn))}`);
+          m = { impressions: null, likes: Number(sa?.likesSummary?.totalLikes ?? 0), comments: Number(sa?.commentsSummary?.aggregatedTotalComments ?? sa?.commentsSummary?.totalFirstLevelComments ?? 0), shares: 0, clicks: 0, saves: 0 };
+          const org = String(post.auto_accounts.linkedin_as ?? "").replace(/\D/g, "");
+          if (org) {
+            try {
+              const kind = String(r.urn).startsWith("urn:li:share:") ? "shares" : "ugcPosts";
+              const st = await liGet(token, `/rest/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=${encodeURIComponent(`urn:li:organization:${org}`)}&${kind}=List(${encodeURIComponent(String(r.urn))})`);
+              const t = st?.elements?.[0]?.totalShareStatistics;
+              if (t) m = { impressions: Number(t.impressionCount ?? 0) || null, likes: Number(t.likeCount ?? m.likes), comments: Number(t.commentCount ?? m.comments), shares: Number(t.shareCount ?? 0), clicks: Number(t.clickCount ?? 0), saves: 0 };
+            } catch { /* no page statistics with this sign-in: reactions only */ }
           }
         } else if ((n === "facebook" || n === "instagram") && r.id) {
           const { token } = await metaTarget(String(post.auto_accounts[n]), post.tenant_id, n);
@@ -589,18 +623,44 @@ async function postStats(max = 8): Promise<number> {
           const res = await fetch(`${FBG}/${encodeURIComponent(String(r.id))}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`);
           const j: any = await res.json().catch(() => ({}));
           if (!res.ok || j?.error) throw new Error(j?.error?.message || `Meta ${res.status}`);
-          st = n === "instagram"
-            ? { likes: Number(j.like_count ?? 0), comments: Number(j.comments_count ?? 0), shares: 0 }
-            : { likes: Number(j.reactions?.summary?.total_count ?? 0), comments: Number(j.comments?.summary?.total_count ?? 0), shares: Number(j.shares?.count ?? 0) };
+          if (n === "instagram") {
+            const ins = await metaInsight(String(r.id), token, ["views", "impressions", "reach", "saved", "shares"]);
+            m = { impressions: ins.views ?? ins.impressions ?? null, reach: ins.reach ?? null, likes: Number(j.like_count ?? 0), comments: Number(j.comments_count ?? 0), shares: ins.shares ?? 0, saves: ins.saved ?? 0, clicks: 0 };
+          } else {
+            const ins = await metaInsight(String(r.id), token, ["post_impressions", "post_media_view", "post_impressions_unique", "post_clicks"]);
+            m = { impressions: ins.post_impressions ?? ins.post_media_view ?? null, reach: ins.post_impressions_unique ?? null, likes: Number(j.reactions?.summary?.total_count ?? 0), comments: Number(j.comments?.summary?.total_count ?? 0), shares: Number(j.shares?.count ?? 0), clicks: ins.post_clicks ?? 0, saves: 0 };
+          }
         }
-        if (st) { results[n] = { ...r, stats: { ...st, at: now }, stats_tried: now, stats_error: null }; touched = true; }
+        if (m) { results[n] = { ...r, m48: { ...m, age_h: Math.round(age), at }, m48_tried: at, m48_error: null }; touched = true; }
       } catch (e) {
-        results[n] = { ...r, stats_tried: now, stats_error: errMsg(e) }; touched = true;
+        results[n] = { ...r, m48_tried: at, m48_error: errMsg(e) }; touched = true;
       }
     }
     if (touched) { await admin.from("marketing_posts").update({ results }).eq("id", post.id); done++; }
   }
   return done;
+}
+/** once a day, one company: its Instagram followers by country → every series of the company (audience) */
+async function audienceRefresh(): Promise<number> {
+  const old = new Date(Date.now() - 864e5).toISOString();
+  const { data } = await admin.from("mk_social_series").select("id, tenant_id, networks, audience").not("networks->instagram->>asset", "is", null)
+    .or(`audience.is.null,audience->>at.lt.${old}`).limit(1);
+  const s = ((data ?? []) as any[])[0];
+  if (!s) return 0;
+  const at = new Date().toISOString();
+  let audience: any = { countries: null, source: "instagram", at };
+  try {
+    const { id, token } = await metaTarget(String(s.networks.instagram.asset), s.tenant_id, "instagram");
+    const r = await fetch(`${FBG}/${encodeURIComponent(id)}/insights?metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=country&access_token=${encodeURIComponent(token)}`);
+    const j: any = await r.json().catch(() => ({}));
+    if (!r.ok || j?.error) throw new Error(j?.error?.message || `Meta ${r.status}`);
+    const rows = j?.data?.[0]?.total_value?.breakdowns?.[0]?.results ?? [];
+    const countries: Record<string, number> = {};
+    for (const x of rows) { const k = String(x?.dimension_values?.[0] ?? "").toUpperCase(); if (k) countries[k] = Number(x?.value ?? 0); }
+    audience = { countries: Object.keys(countries).length ? countries : null, source: "instagram", at };
+  } catch (e) { audience = { countries: null, source: "instagram", at, error: errMsg(e) }; }
+  await admin.from("mk_social_series").update({ audience }).eq("tenant_id", s.tenant_id);
+  return 1;
 }
 
 async function publishLinkedIn(post: any, accountId: string): Promise<{ ok: boolean; url?: string; error?: string }> {
@@ -1640,10 +1700,11 @@ Deno.serve(async (req) => {
           if (fresh) Object.assign(post, fresh);
         }
       }
-      // and the reactions to what went out (Maya's best time, SQL 210) — never let it stop the publishing
-      let stats = 0;
+      // and the 48 h measure of what went out + the followers' countries (Maya's best time, SQL 210/211) — never stopping the publishing
+      let stats = 0, audience = 0;
       try { stats = await postStats(); } catch { /* next run */ }
-      return json({ done: out.length, out, stats });
+      try { audience = await audienceRefresh(); } catch { /* tomorrow */ }
+      return json({ done: out.length, out, stats, audience });
     }
 
     if (action === "wf_due") {

@@ -631,3 +631,12 @@ body:has(.msp) .sel-pop .sel-search input { height: 38px; border: 0; border-radi
 .msp-best-why > button:hover:not(:disabled) { box-shadow: var(--pill), 0 0 0 2px rgba(18, 163, 116, 0.3); }
 .msp-best-why > button svg { width: 15px; height: 15px; }
 .msp-best-why .mg-spin { width: 14px; height: 14px; }
+/* best time v2: confidence */
+.msp-best-days span { flex-direction: column; gap: 0; line-height: 1.1; height: 40px; }
+.msp-best-days span small { font-size: 9.5px; font-weight: 700; opacity: 0.7; }
+.msp-best-r { grid-template-columns: 30px auto minmax(0, 1fr) auto auto; }
+.msp-best-r s { padding: 4px 9px; border-radius: 999px; background: #eef3f0; color: var(--g-mute); font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.msp-best-r s.is-mid { background: #f3f9df; color: #5b7300; }
+.msp-best-r s.is-hi { background: #dff5e9; color: #0c7a55; }
+.msp-best-why > span { display: flex; flex-direction: column; gap: 3px; }
+.msp-best-why > span > em { font-style: normal; font-size: 11px; color: var(--g-mute); }

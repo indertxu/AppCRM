@@ -1862,8 +1862,15 @@ function pilotSlots(cfg: any, taken: Set<string>, want: number): string[] {
   }
   return out;
 }
-/* ---- the best time to publish (SQL 210): from the reactions to the company's own posts, else B2B benchmarks ----
-   Benchmarks are Europe/Madrid local time, weekdays 1 = Monday … 7 = Sunday; the weights rank the days. */
+/* ---- the best time to publish v2 (SQL 210/211): a small Bayesian model per network, learnt from your own posts ----
+   Each post is measured once, about 48 h after it went out (marketing-hub writes results.<net>.m48): engagement (reactions,
+   comments, shares, saves, clicks) divided by impressions — or, where a network gives no impressions (LinkedIn as a person),
+   engagement alone. To keep the topic and the picture out of it, each post is compared with the median of its own series
+   (log of the ratio). The score of a moment = a day effect + an hour effect (in the AUDIENCE's time zone); both start from
+   B2B benchmarks (the prior) and every measured post moves them — little at first, more as posts pile up (normal-normal
+   shrinkage, fitted by back-fitting). Planning draws from that uncertainty (Thompson sampling): mostly the best moment,
+   sometimes another one that might be better, so it keeps learning and corrects itself. Times are local to the audience:
+   Instagram followers by country (marketing-hub, daily), else the countries of the CRM companies, else Madrid. */
 const PILOT_BEST: Record<string, { days: Record<number, number>; hour: number }> = {
   linkedin: { days: { 2: 1, 3: 1, 4: 0.95, 1: 0.6, 5: 0.5, 6: 0.1, 7: 0.1 }, hour: 9 },
   facebook: { days: { 3: 1, 4: 0.95, 5: 0.85, 2: 0.8, 1: 0.65, 6: 0.3, 7: 0.25 }, hour: 11 },
@@ -1871,58 +1878,163 @@ const PILOT_BEST: Record<string, { days: Record<number, number>; hour: number }>
   x: { days: { 2: 1, 3: 1, 4: 0.95, 1: 0.7, 5: 0.6, 6: 0.2, 7: 0.2 }, hour: 10 },
   tiktok: { days: { 2: 1, 4: 1, 5: 0.9, 3: 0.85, 1: 0.6, 6: 0.55, 7: 0.5 }, hour: 18 },
 };
-const PILOT_MIN_SAMPLES = 8;   // posts with reactions a network needs before its own numbers count
-/** Madrid's offset from UTC on a day (1 in winter, 2 in summer: last Sunday of March → last Sunday of October) */
-function madridOffset(iso: string): number {
-  const y = Number(iso.slice(0, 4)), md = Number(iso.slice(5, 7)) - 1, dd = Number(iso.slice(8, 10));
-  const lastSun = (m: number) => { const e = new Date(Date.UTC(y, m + 1, 0)); return e.getUTCDate() - e.getUTCDay(); };
-  return (md > 2 && md < 9) || (md === 2 && dd >= lastSun(2)) || (md === 9 && dd < lastSun(9)) ? 2 : 1;
+const PILOT_HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+const PILOT_DAYS = [1, 2, 3, 4, 5, 6, 7];
+const TZ_OF: Record<string, string> = {
+  ES: "Europe/Madrid", PT: "Europe/Lisbon", GB: "Europe/London", IE: "Europe/Dublin", FR: "Europe/Paris", DE: "Europe/Berlin", IT: "Europe/Rome",
+  NL: "Europe/Amsterdam", BE: "Europe/Brussels", LU: "Europe/Luxembourg", CH: "Europe/Zurich", AT: "Europe/Vienna", DK: "Europe/Copenhagen",
+  SE: "Europe/Stockholm", NO: "Europe/Oslo", FI: "Europe/Helsinki", PL: "Europe/Warsaw", CZ: "Europe/Prague", GR: "Europe/Athens", RO: "Europe/Bucharest",
+  US: "America/New_York", CA: "America/Toronto", MX: "America/Mexico_City", CO: "America/Bogota", PE: "America/Lima", CL: "America/Santiago",
+  AR: "America/Argentina/Buenos_Aires", BR: "America/Sao_Paulo", UY: "America/Montevideo", EC: "America/Guayaquil", AE: "Asia/Dubai", IN: "Asia/Kolkata",
+};
+/** minutes the zone is ahead of UTC at that instant */
+function tzOffsetMin(tz: string, t: number): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(new Date(t)).filter((x) => x.type !== "literal").map((x) => [x.type, Number(x.value)]));
+  return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute) - Math.floor(t / 60000) * 60000) / 60000);
 }
-function madridAt(day: string, hour: number): string {
-  return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), hour - madridOffset(day), 0, 0)).toISOString();
+/** that day and hour in the zone, as a UTC timestamp */
+function localToUtc(day: string, hour: number, tz: string): string {
+  const guess = Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), hour, 0, 0);
+  let t = guess - tzOffsetMin(tz, guess) * 60000;
+  t = guess - tzOffsetMin(tz, t) * 60000;            // once more across a clock change
+  return new Date(t).toISOString();
 }
-/** The days (as many as the rhythm needs, max 7) and the hour per network with the most reactions. */
-async function pilotBest(svc: any, tenant: string, nets: string[], per: number) {
-  const since = new Date(Date.now() - 180 * 864e5).toISOString();
-  const { data } = await svc.from("marketing_posts").select("networks, published_at, results").eq("tenant_id", tenant).eq("status", "published").gte("published_at", since).limit(600);
-  const hours: Record<string, number> = {}, samples: Record<string, number> = {};
-  const dayScore: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
-  let own = 0;
-  for (const n of nets) {
-    const bench = PILOT_BEST[n] ?? PILOT_BEST.linkedin;
-    const pts: { d: number; h: number; v: number }[] = [];
-    for (const p of (data ?? []) as any[]) {
-      const st = p.results?.[n]?.stats, at = p.results?.[n]?.auto_at || p.published_at;
-      if (!st || !at || !(p.networks ?? []).includes(n)) continue;
-      const iso = new Date(at).toISOString(), off = madridOffset(iso);
-      const local = new Date(new Date(at).getTime() + off * 3600e3);
-      pts.push({ d: ((local.getUTCDay() + 6) % 7) + 1, h: local.getUTCHours(), v: Number(st.likes ?? 0) + 2 * Number(st.comments ?? 0) + 3 * Number(st.shares ?? 0) });
+/** weekday (1 = Monday) and hour of an instant in the zone, and its local date */
+function localParts(t: number, tz: string): { d: number; h: number; day: string } {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", weekday: "short" })
+    .formatToParts(new Date(t)).filter((x) => x.type !== "literal").map((x) => [x.type, x.value]));
+  const d = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }[String(p.weekday)] ?? 1;
+  return { d, h: Number(p.hour) % 24, day: `${p.year}-${p.month}-${p.day}` };
+}
+/** the audience's time zone: Instagram followers (marketing-hub), else the CRM companies' countries, else Madrid */
+async function pilotAudience(svc: any, cfg: any): Promise<{ tz: string; country: string | null; source: "instagram" | "crm" | "default"; share: number }> {
+  const pick = (c: Record<string, number>) => {
+    const tot = Object.values(c).reduce((a, b) => a + b, 0);
+    const top = Object.entries(c).filter(([k]) => TZ_OF[k.toUpperCase()]).sort((a, b) => b[1] - a[1])[0];
+    return top && tot ? { country: top[0].toUpperCase(), share: top[1] / tot } : null;
+  };
+  const ig = cfg.audience?.countries && Date.now() - new Date(cfg.audience.at ?? 0).getTime() < 14 * 864e5 ? pick(cfg.audience.countries) : null;
+  if (ig) return { tz: TZ_OF[ig.country], country: ig.country, source: "instagram", share: ig.share };
+  const { data } = await svc.from("companies").select("country").eq("tenant_id", cfg.tenant_id).not("country", "is", null).limit(5000);
+  const cnt: Record<string, number> = {};
+  for (const r of (data ?? []) as any[]) { const k = String(r.country ?? "").trim().toUpperCase().slice(0, 2); if (k) cnt[k] = (cnt[k] ?? 0) + 1; }
+  const crm = pick(cnt);
+  if (crm) return { tz: TZ_OF[crm.country], country: crm.country, source: "crm", share: crm.share };
+  return { tz: "Europe/Madrid", country: null, source: "default", share: 0 };
+}
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; };
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+type NetModel = { a: Record<number, [number, number]>; b: Record<number, [number, number]>; n: number; rate: boolean };
+/** fit one network: posterior mean and variance of each day effect and hour effect (log scale, relative to the series' median) */
+function pilotFit(net: string, obs: { d: number; h: number; y: number }[]): NetModel {
+  const bench = PILOT_BEST[net] ?? PILOT_BEST.linkedin;
+  const ld = PILOT_DAYS.map((d) => 0.6 * Math.log(Math.max(0.1, bench.days[d] ?? 0.1)));   // log weights, softened
+  const cd = ld.reduce((a, b) => a + b, 0) / ld.length;
+  const lh = PILOT_HOURS.map((h) => Math.max(-0.5, -0.03 * (h - bench.hour) ** 2));          // a soft bump round the benchmark hour
+  const ch = lh.reduce((a, b) => a + b, 0) / lh.length;
+  const TAU = 0.4, SIG = 0.7;                                   // prior spread of an effect; noise of one post (log scale)
+  const a: Record<number, [number, number]> = {}, b: Record<number, [number, number]> = {};
+  PILOT_DAYS.forEach((d, i) => { a[d] = [ld[i] - cd, TAU * TAU]; });
+  PILOT_HOURS.forEach((h, i) => { b[h] = [lh[i] - ch, TAU * TAU]; });
+  const prA = Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v[0]])), prB = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v[0]]));
+  let c = 0;                                                    // the level of this company's posts vs their series (≈ 0)
+  for (let it = 0; it < 12 && obs.length; it++) {
+    c = obs.reduce((s, o) => s + o.y - a[o.d][0] - b[o.h][0], 0) / (obs.length + (SIG * SIG));
+    for (const d of PILOT_DAYS) {
+      const r = obs.filter((o) => o.d === d).map((o) => o.y - c - b[o.h][0]);
+      const prec = 1 / (TAU * TAU) + r.length / (SIG * SIG);
+      a[d] = [(prA[d] / (TAU * TAU) + r.reduce((s, x) => s + x, 0) / (SIG * SIG)) / prec, 1 / prec];
     }
-    samples[n] = pts.length;
-    const mine = pts.length >= PILOT_MIN_SAMPLES;
-    if (mine) own++;
-    // the hour: the best average among hours with at least two posts (else the benchmark)
-    let hour = bench.hour;
-    if (mine) {
-      const by: Record<number, number[]> = {};
-      for (const x of pts) (by[x.h] ??= []).push(x.v);
-      let best = -1;
-      for (const [h, vs] of Object.entries(by)) { if (vs.length < 2) continue; const m = vs.reduce((a, b) => a + b, 0) / vs.length; if (m > best) { best = m; hour = Number(h); } }
+    for (const h of PILOT_HOURS) {
+      const r = obs.filter((o) => o.h === h).map((o) => o.y - c - a[o.d][0]);
+      const prec = 1 / (TAU * TAU) + r.length / (SIG * SIG);
+      b[h] = [(prB[h] / (TAU * TAU) + r.reduce((s, x) => s + x, 0) / (SIG * SIG)) / prec, 1 / prec];
     }
-    hours[n] = Math.min(21, Math.max(7, hour));
-    // the days: the benchmark's weight, mixed half and half with the network's own averages when it has enough posts
-    const avg: Record<number, number> = {};
-    if (mine) {
-      const by: Record<number, number[]> = {};
-      for (const x of pts) (by[x.d] ??= []).push(x.v);
-      const means = Object.fromEntries(Object.entries(by).map(([d, vs]) => [d, vs.reduce((a, b) => a + b, 0) / vs.length]));
-      const top = Math.max(1, ...Object.values(means) as number[]);
-      for (const d of [1, 2, 3, 4, 5, 6, 7]) avg[d] = means[d] != null ? (means[d] as number) / top : 0;
-    }
-    for (const d of [1, 2, 3, 4, 5, 6, 7]) dayScore[d] += mine ? 0.5 * (bench.days[d] ?? 0) + 0.5 * avg[d] : (bench.days[d] ?? 0);
   }
-  const days = Object.entries(dayScore).sort((a, b) => b[1] - a[1]).slice(0, Math.min(7, Math.max(1, per))).map(([d]) => Number(d)).sort((a, b) => a - b);
-  return { days, hours, basis: own === nets.length && own > 0 ? "yours" : own > 0 ? "mixed" : "benchmarks", samples, at: new Date().toISOString() };
+  return { a, b, n: obs.length, rate: false };
+}
+/** the measured posts of the company per network, as (weekday, hour, log score vs its series' median) in the audience's zone */
+async function pilotObs(svc: any, tenant: string, nets: string[], tz: string) {
+  const since = new Date(Date.now() - 365 * 864e5).toISOString();
+  const { data } = await svc.from("marketing_posts").select("networks, published_at, results, pilot_series, series").eq("tenant_id", tenant).eq("status", "published").gte("published_at", since).limit(1500);
+  const out: Record<string, { d: number; h: number; y: number }[]> = {}, rated: Record<string, boolean> = {};
+  for (const n of nets) {
+    const rows: { g: string; t: number; v: number; rate: boolean }[] = [];
+    for (const p of (data ?? []) as any[]) {
+      const m = p.results?.[n]?.m48, at = p.results?.[n]?.auto_at;
+      if (!m || !at || !(p.networks ?? []).includes(n) || Number(m.age_h ?? 0) > 96) continue;
+      const eng = Number(m.likes ?? 0) + Number(m.comments ?? 0) + Number(m.shares ?? 0) + Number(m.saves ?? 0) + Number(m.clicks ?? 0);
+      const den = Number(m.impressions ?? 0) || Number(m.reach ?? 0);
+      rows.push({ g: String(p.pilot_series ?? p.series ?? "other"), t: new Date(at).getTime(), v: den > 0 ? eng / den : eng, rate: den > 0 });
+    }
+    // rates where the network gives impressions, counts otherwise — never mixed within one network
+    const useRate = rows.filter((r) => r.rate).length >= Math.max(1, rows.length / 2);
+    const keep = rows.filter((r) => r.rate === useRate);
+    rated[n] = useRate;
+    const all = median(keep.map((r) => r.v));
+    const byG: Record<string, number[]> = {};
+    for (const r of keep) (byG[r.g] ??= []).push(r.v);
+    out[n] = keep.map((r) => {
+      const base = (byG[r.g].length >= 3 ? median(byG[r.g]) : all) || 1e-9;
+      const lp = localParts(r.t, tz);
+      const h = PILOT_HOURS.reduce((best, x) => (Math.abs(x - lp.h) < Math.abs(best - lp.h) ? x : best), PILOT_HOURS[0]);
+      const y = useRate ? Math.log((r.v + 1e-4) / (base + 1e-4)) : Math.log((r.v + 1) / (base + 1));
+      return { d: lp.d, h, y: Math.max(-2, Math.min(2, y)) };
+    });
+  }
+  return { obs: out, rated };
+}
+/** the model for a series: per network fit, the audience's zone, what to show (means + confidence) and a Thompson draw to plan with */
+async function pilotModel(svc: any, cfg: any, nets: string[], per: number) {
+  const aud = await pilotAudience(svc, cfg);
+  const { obs, rated } = await pilotObs(svc, cfg.tenant_id, nets, aud.tz);
+  const models: Record<string, NetModel> = {};
+  for (const n of nets) models[n] = { ...pilotFit(n, obs[n] ?? []), rate: !!rated[n] };
+  const k = Math.min(7, Math.max(1, per));
+  const topDays = (score: Record<number, number>) => Object.entries(score).sort((x, y) => y[1] - x[1]).slice(0, k).map(([d]) => Number(d)).sort((x, y) => x - y);
+  const draw = () => {
+    const sa: Record<string, Record<number, number>> = {}, sb: Record<string, Record<number, number>> = {};
+    for (const n of nets) {
+      // X and TikTok are posted by hand and never measured: trying other moments there would teach nothing — keep their best guess
+      const ex = n === "x" || n === "tiktok" ? 0 : 1;
+      sa[n] = Object.fromEntries(PILOT_DAYS.map((d) => [d, models[n].a[d][0] + ex * Math.sqrt(models[n].a[d][1]) * gauss()]));
+      sb[n] = Object.fromEntries(PILOT_HOURS.map((h) => [h, models[n].b[h][0] + ex * Math.sqrt(models[n].b[h][1]) * gauss()]));
+    }
+    const score: Record<number, number> = Object.fromEntries(PILOT_DAYS.map((d) => [d, nets.reduce((s, n) => s + sa[n][d], 0)]));
+    const hours: Record<string, number> = Object.fromEntries(nets.map((n) => [n, Number(Object.entries(sb[n]).sort((x, y) => y[1] - x[1])[0][0])]));
+    return { days: topDays(score), hours };
+  };
+  // what to show: the moments with the best mean, and how sure — the share of 2,000 draws in which each one wins
+  const meanScore: Record<number, number> = Object.fromEntries(PILOT_DAYS.map((d) => [d, nets.reduce((s, n) => s + models[n].a[d][0], 0)]));
+  const days = topDays(meanScore);
+  const hours: Record<string, number> = Object.fromEntries(nets.map((n) => [n, Number(Object.entries(models[n].b).sort((x, y) => y[1][0] - x[1][0])[0][0])]));
+  const dayHits: Record<number, number> = {}, hourHits: Record<string, number> = {};
+  const N = 2000;
+  for (let i = 0; i < N; i++) {
+    const t = draw();
+    for (const d of t.days) if (days.includes(d)) dayHits[d] = (dayHits[d] ?? 0) + 1;
+    for (const n of nets) if (t.hours[n] === hours[n]) hourHits[n] = (hourHits[n] ?? 0) + 1;
+  }
+  const samples = Object.fromEntries(nets.map((n) => [n, models[n].n]));
+  const tot = Object.values(samples).reduce((s, x) => s + x, 0), least = Math.min(...nets.map((n) => models[n].n));
+  const best = {
+    v: 2, days, hours, samples,
+    conf: { days: Object.fromEntries(days.map((d) => [d, Math.round(((dayHits[d] ?? 0) / N) * 100)])), hours: Object.fromEntries(nets.map((n) => [n, Math.round(((hourHits[n] ?? 0) / N) * 100)])) },
+    rated: Object.fromEntries(nets.map((n) => [n, models[n].rate])),
+    basis: tot === 0 ? "benchmarks" : least >= 20 ? "yours" : "learning",
+    tz: aud.tz, country: aud.country, tz_source: aud.source, at: new Date().toISOString(),
+  };
+  return { best, draw };
+}
+/** the free local days of the next two weeks on the chosen weekdays */
+function pilotDaysTz(days: number[], taken: Set<string>, want: number, tz: string): string[] {
+  const out: string[] = [];
+  for (let k = 1; k <= 14 && out.length < want; k++) {
+    const lp = localParts(Date.now() + k * 864e5, tz);
+    if (days.includes(lp.d) && !taken.has(lp.day) && !out.includes(lp.day)) out.push(lp.day);
+  }
+  return out;
 }
 
 /** Plan one company's next posts (the free moments of the week, or the week after). */
@@ -1939,9 +2051,11 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
   const inWeek = new Set([...taken].filter((d) => d <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10))).size;
   const want = Math.max(0, per - inWeek) || (taken.size < per * 2 ? per : 0);
   // the best time (SQL 210): Maya picks the days and each network's hour, and keeps what she chose on the series
-  const best = cfg.timing === "best" ? await pilotBest(svc, tenant, nets, per) : null;
-  if (best) await svc.from("mk_social_series").update({ best }).eq("id", cfg.id);
-  const slots = pilotSlots(best ? { ...cfg, days: best.days, hour: best.hours[nets[0]] ?? 10 } : cfg, taken, want);
+  // the best time (SQL 210/211): the model shows its best guess on the series and plans with a Thompson draw (explores a little)
+  const bm = cfg.timing === "best" ? await pilotModel(svc, cfg, nets, per) : null;
+  const pick = bm ? bm.draw() : null;
+  if (bm) await svc.from("mk_social_series").update({ best: bm.best }).eq("id", cfg.id);
+  const slots = bm && pick ? pilotDaysTz(pick.days, taken, want, bm.best.tz) : pilotSlots(cfg, taken, want);
   if (!slots.length) return { planned: 0, posts: 0 };
   const [{ data: about }, { data: tn }, { data: past }, { data: voice }] = await Promise.all([
     svc.from("company_about").select("website, about, customers, mission, goal").eq("tenant_id", tenant).maybeSingle(),
@@ -1987,7 +2101,7 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
       const { error } = await svc.from("marketing_posts").insert({
         tenant_id: tenant, title: rs(idea?.graphic?.title || idea?.angle, 160), body: text, variants: { [n]: { text } }, networks: [n],
         media: url ? [{ url, kind: "image", by: kind }] : [], link_url: idea?.use_link && n !== "instagram" && cfg.link_url ? String(cfg.link_url) : null,
-        status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: best ? madridAt(slots[i].slice(0, 10), best.hours[n] ?? 10) : slots[i], series: "maya-pilot", pilot_series: cfg.id, source: "maya",
+        status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: bm && pick ? localToUtc(slots[i], pick.hours[n] ?? 10, bm.best.tz) : slots[i], series: "maya-pilot", pilot_series: cfg.id, source: "maya",
         ai_brief: rs(idea?.angle, 300) + (idea?.video_script ? `\n\nVideo: ${rs(idea.video_script, 1200)}` : ""), created_by: user,
         auto_accounts: Object.keys(acct).length ? acct : null,
       });
@@ -2090,7 +2204,7 @@ Deno.serve(async (req) => {
       const { data: cfg } = await asUser.from("mk_social_series").select("*").eq("id", String(b?.series ?? "")).maybeSingle();
       if (!cfg) return json({ error: "That series isn't there any more." }, 400);
       const nets = PILOT_NETS.filter((n) => (cfg as any).networks?.[n]?.on);
-      const best = await pilotBest(createClient(URL, SVC_KEY), (cfg as any).tenant_id, nets.length ? nets : ["linkedin"], Math.min(14, Math.max(1, Number((cfg as any).per_week ?? 3))));
+      const { best } = await pilotModel(createClient(URL, SVC_KEY), cfg, nets.length ? nets : ["linkedin"], Math.min(14, Math.max(1, Number((cfg as any).per_week ?? 3))));
       await asUser.from("mk_social_series").update({ best }).eq("id", (cfg as any).id);
       return json({ best });
     }

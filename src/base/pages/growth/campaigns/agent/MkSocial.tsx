@@ -31,7 +31,13 @@ interface Series {
   /** SQL 210: by hand (days + hour) or the best time Maya works out; best = what she chose last */
   timing?: "manual" | "best"; best?: Best | null;
 }
-interface Best { days: number[]; hours: Partial<Record<Net, number>>; basis: "yours" | "mixed" | "benchmarks"; samples?: Partial<Record<Net, number>>; at?: string }
+/** SQL 210/211, ai-gateway pilotModel: the best guess (days, each network's hour in the audience's zone), how sure (% of draws it wins),
+ *  how many measured posts, whether they're rates (engagement / impressions), and where the audience is */
+interface Best {
+  v?: number; days: number[]; hours: Partial<Record<Net, number>>; basis: "yours" | "learning" | "mixed" | "benchmarks"; samples?: Partial<Record<Net, number>>; at?: string;
+  conf?: { days: Record<string, number>; hours: Partial<Record<Net, number>> }; rated?: Partial<Record<Net, boolean>>;
+  tz?: string; country?: string | null; tz_source?: "instagram" | "crm" | "default";
+}
 interface Post {
   id: string; title: string | null; body: string; variants: Record<string, { text?: string }> | null; networks: Net[]; media: { url: string; kind?: string }[] | null;
   link_url: string | null; status: string; scheduled_at: string | null; published_at: string | null; results: Record<string, any> | null; pilot_state: string | null;
@@ -771,16 +777,21 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
               const on = netsOf(cfg).map((n) => n.k);
               const b = cfg.best && cfg.best.days?.length ? cfg.best : benchBest(on.length ? on : ["linkedin"], cfg.per_week);
               const fresh = !!cfg.best?.at;
+              const place = b.country ? (new Intl.DisplayNames(["en"], { type: "region" }).of(b.country) ?? b.country) : null;
               return (
                 <div className="msp-best">
-                  <div className="msp-best-days">{DAYS.map((d, i) => <span key={d} className={b.days.includes(i + 1) ? "is-on" : ""}>{d}</span>)}</div>
+                  <div className="msp-best-days">{DAYS.map((d, i) => {
+                    const pick = b.days.includes(i + 1), p = b.conf?.days?.[String(i + 1)];
+                    return <span key={d} className={pick ? "is-on" : ""} title={pick && p != null ? `${p} % sure it's among the best days` : undefined}>{d}{pick && p != null && <small>{`${p}%`}</small>}</span>;
+                  })}</div>
                   <div className="msp-best-l">
                     {(on.length ? on : (["linkedin"] as Net[])).map((k) => {
-                      const N = NET[k], h = b.hours[k] ?? BENCH[k].hour, n = b.samples?.[k] ?? 0;
+                      const N = NET[k], h = b.hours[k] ?? BENCH[k].hour, n = b.samples?.[k] ?? 0, p = b.conf?.hours?.[k];
                       return (
                         <div key={k} className="msp-best-r" style={{ ["--n" as string]: N.color } as CSSProperties}>
                           <i>{N.ico}</i><b>{N.label}</b>
-                          <em>{n >= 8 ? `from ${fmtN(n)} of your posts` : "benchmark"}</em>
+                          <em>{n ? `${fmtN(n)} post${n === 1 ? "" : "s"} measured${b.rated?.[k] ? " · per impression" : " · reactions"}` : (k === "x" || k === "tiktok") ? "benchmark · posted by hand" : "benchmark · nothing measured yet"}</em>
+                          {p != null && k !== "x" && k !== "tiktok" && <s className={p >= 60 ? "is-hi" : p >= 35 ? "is-mid" : ""} title="How sure Maya is that this is the best hour">{`${p}% sure`}</s>}
                           <u>{hourText(h)}</u>
                         </div>
                       );
@@ -788,10 +799,12 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
                   </div>
                   <p className="msp-best-why">
                     {I.spark}
-                    <span>{b.basis === "yours" ? `${AGENT.name} uses the days and hours your posts got the most reactions.`
-                      : b.basis === "mixed" ? `${AGENT.name} mixes your own reactions with B2B benchmarks where a network has fewer than 8 posts.`
-                      : `B2B benchmarks for now — ${AGENT.name} switches to your own numbers once a network has 8 posts with reactions.`}
-                      {fresh && ` · ${new Date(cfg.best!.at!).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}</span>
+                    <span>
+                      {b.basis === "yours" ? `${AGENT.name} plans from your own posts: each one measured at 48 h, against the others of its series.`
+                        : b.basis === "learning" || b.basis === "mixed" ? `Learning: B2B benchmarks adjusted by each post measured at 48 h. ${AGENT.name} mostly posts at the best moment and sometimes tries another, to keep learning.`
+                        : `B2B benchmarks to start with. From the first post measured at 48 h, ${AGENT.name} adjusts them and sometimes tries another moment, to learn what works for you.`}
+                      <em>{`Times for ${place ?? "Spain"} (${b.tz ?? "Europe/Madrid"})${b.tz_source === "instagram" ? " · where your Instagram followers are" : b.tz_source === "crm" ? " · where most of your CRM companies are" : ""}${fresh ? ` · ${new Date(cfg.best!.at!).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}`}</em>
+                    </span>
                     <button type="button" onClick={() => void figure()} disabled={figuring} title="Work it out again now">{figuring ? <span className="mg-spin" /> : I.loop}</button>
                   </p>
                 </div>
