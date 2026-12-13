@@ -520,3 +520,93 @@
 .msp-mp-own button { display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 14px; border: 0; border-radius: 11px; background: #0b3a2b; color: #fff; font: 700 12.5px "Inter", system-ui, sans-serif; cursor: pointer; }
 .msp-mp-own button svg { width: 14px; height: 14px; color: #d8f34e; }
 .msp-mp-own button:disabled, .msp-mp-own input:disabled { opacity: 0.45; cursor: default; }
+
+/* ===================================================================== v4 polish (2026-12-13 c)
+   softer, rounder and with more relief: pill fields and selects, 24–26 px cards, layered shadows that lift a little on hover,
+   a lime-green ring on focus, round segments and days, a proper drop-down for the selects, and calm entrance motion. */
+.msp {
+  --r-f: 999px; --r-c: 26px;
+  --f-sh: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 60, 40, 0.075), 0 1px 2px rgba(7, 37, 25, 0.05), 0 8px 18px -12px rgba(7, 37, 25, 0.26);
+  --f-hv: inset 0 1px 0 #fff, 0 0 0 1px rgba(18, 163, 116, 0.42), 0 2px 4px rgba(7, 37, 25, 0.06), 0 14px 26px -14px rgba(7, 37, 25, 0.34);
+  --f-fc: inset 0 1px 0 #fff, 0 0 0 1.5px #12a374, 0 0 0 5px rgba(18, 163, 116, 0.14), 0 10px 22px -14px rgba(7, 37, 25, 0.3);
+  --t-bg: linear-gradient(180deg, #edf3ef, #f3f7f5); --t-sh: inset 0 1px 3px rgba(7, 37, 25, 0.08), inset 0 0 0 1px rgba(10, 40, 25, 0.04);
+  --pill: inset 0 1px 0 #fff, 0 1px 2px rgba(7, 37, 25, 0.1), 0 6px 12px -6px rgba(7, 37, 25, 0.28);
+  --ez: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* sections */
+.msp-acc { border-radius: var(--r-c); transition: background 0.3s var(--ez), box-shadow 0.3s var(--ez); }
+.msp-acc.is-open { background: linear-gradient(180deg, #fff 0%, #fcfefd 100%); box-shadow: var(--f-sh); }
+.msp-acc:not(.is-open):hover { box-shadow: var(--f-hv); background: #fff; }
+.msp-acc-h { border-radius: var(--r-c); padding: 12px 14px 12px 12px; }
+.msp-acc-h > i { width: 40px; height: 40px; border-radius: 14px; transition: background 0.3s var(--ez), color 0.3s var(--ez), box-shadow 0.3s var(--ez); }
+.msp-acc-h > i svg { width: 18px; height: 18px; }
+.msp-acc-h > s { border-radius: 50%; }
+.msp-acc.is-open .msp-acc-in { padding: 4px 14px 16px; gap: 12px; }
+.msp-set.is-full > .msp-acc { animation: mspRise 0.55s var(--ez) both; }
+.msp-set.is-full > .msp-acc.is-when { animation-delay: 0.05s; }
+.msp-set.is-full > .msp-acc.is-what { animation-delay: 0.1s; }
+.msp-set.is-full > .msp-acc.is-look { animation-delay: 0.15s; }
+@keyframes mspRise { from { opacity: 0; transform: translateY(12px) scale(0.99); } }
+/* networks */
+.msp-net { border-radius: 22px; transition: background 0.3s var(--ez), box-shadow 0.3s var(--ez), transform 0.3s var(--ez); }
+.msp-net-h { border-radius: 22px; padding: 10px 14px 10px 10px; }
+.msp-acc .msp-net:not(.is-on):hover { background: #fff; box-shadow: var(--f-hv); }
+.msp-acc .msp-net.is-on:hover { box-shadow: var(--f-hv); }
+.msp-nb { width: 38px; height: 38px; border-radius: 13px; }
+.msp-net-b { gap: 12px; padding: 2px 14px 14px; }
+/* fields */
+.msp-f > span { font-size: 12px; font-weight: 650; color: var(--g-ink2); padding-left: 4px; }
+.msp-f input, .msp-f textarea { min-height: 46px; padding: 11px 18px; border-radius: var(--r-f); background: #fff; box-shadow: var(--f-sh); transition: box-shadow 0.25s var(--ez), background 0.25s; }
+.msp-f textarea, .msp-grow textarea { border-radius: 22px; padding: 14px 18px; }
+.msp-f input:hover, .msp-f textarea:hover { box-shadow: var(--f-hv); }
+.msp-f input:focus, .msp-f textarea:focus { box-shadow: var(--f-fc); }
+/* the app's selects, inside Social: pill, same relief as the fields */
+.msp .sel-trigger { height: 46px !important; min-height: 46px; padding: 0 16px 0 18px !important; border: 0 !important; border-radius: var(--r-f) !important; background: #fff !important; box-shadow: var(--f-sh) !important;
+  font: 500 14px "Inter", system-ui, sans-serif !important; color: var(--g-ink) !important; transition: box-shadow 0.25s var(--ez) !important; }
+.msp .sel-trigger:hover:not(:disabled) { box-shadow: var(--f-hv) !important; }
+.msp .sel-trigger.is-open { box-shadow: var(--f-fc) !important; }
+.msp .sel-trigger svg { color: #12a374; transition: transform 0.35s var(--ez); }
+/* their drop-down (it opens on the page body; styled only while Social is on screen) */
+body:has(.msp) .sel-pop { padding: 8px; border: 0; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.07), 0 28px 56px -24px rgba(7, 37, 25, 0.5), 0 10px 20px -12px rgba(7, 37, 25, 0.22);
+  scrollbar-width: none; transform-origin: top center; animation: mspDrop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; font-family: "Inter", system-ui, sans-serif; }
+body:has(.msp) .sel-pop::-webkit-scrollbar { display: none; }
+body:has(.msp) .sel-pop .sel-option { min-height: 38px; padding: 0 12px; border-radius: 12px; font-size: 13px; color: #0b241a; transition: background 0.15s, color 0.15s; }
+body:has(.msp) .sel-pop .sel-option:hover, body:has(.msp) .sel-pop .sel-option.is-hi:not(.is-sel) { background: #f1f7f3; }
+body:has(.msp) .sel-pop .sel-option.is-sel { background: #0b3a2b; color: #fff; font-weight: 650; }
+body:has(.msp) .sel-pop .sel-option.is-sel svg { color: #d8f34e; }
+body:has(.msp) .sel-pop .sel-search input { height: 38px; border: 0; border-radius: 999px; background: #f3f7f5; padding: 0 14px; box-shadow: none; }
+/* segments, days, steps: round */
+.msp-seg { padding: 4px; border-radius: var(--r-f); }
+.msp-seg button { height: 36px; border-radius: var(--r-f); transition: background 0.25s var(--ez), color 0.25s, box-shadow 0.25s var(--ez); }
+.msp-seg button:hover:not(.is-on) { background: rgba(255, 255, 255, 0.6); }
+.msp-days { gap: 6px; }
+.msp-days button { height: 38px; border-radius: var(--r-f); transition: background 0.25s var(--ez), color 0.25s, box-shadow 0.25s var(--ez); }
+.msp-days button:not(.is-on):hover { background: #fff; color: var(--g-ink); box-shadow: var(--f-hv); }
+.msp-step { padding: 4px; border-radius: var(--r-f); }
+.msp-step button { width: 34px; height: 34px; border-radius: 50%; transition: box-shadow 0.2s, color 0.2s; }
+.msp-step button:hover { box-shadow: var(--pill), 0 0 0 2px rgba(18, 163, 116, 0.3); color: #0c6b4b; }
+/* what people should do, colours, preview */
+.msp-mp { min-height: 46px; padding: 7px 14px 7px 8px; border-radius: 24px; box-shadow: var(--f-sh); transition: box-shadow 0.25s var(--ez); }
+.msp-mp.is-empty { padding-left: 12px; }
+.msp-mp-c { height: 32px; }
+.msp-mp > s { width: 28px; height: 28px; border-radius: 50%; color: #12a374; transition: transform 0.35s var(--ez), background 0.2s; }
+.msp-mp:hover > s { background: #eef6f1; }
+.msp-mp-pop { border-radius: 22px; padding: 10px; }
+.msp-mp-o { min-height: 50px; border-radius: 14px; }
+.msp-mp-own input, .msp-mp-own button { border-radius: 999px; }
+.msp-cf { border-radius: 20px; padding: 8px 12px 8px 8px; transition: box-shadow 0.25s var(--ez); }
+.msp-cf-sw { border-radius: 50%; }
+.msp-prev { border-radius: 22px; box-shadow: 0 18px 34px -20px rgba(7, 37, 25, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.msp-hint.is-warn { border-radius: 14px; }
+/* the network switch */
+.msp .gp-swb { transition: box-shadow 0.25s var(--ez); }
+.msp .gp-swb:hover { box-shadow: 0 0 0 4px rgba(18, 163, 116, 0.14); border-radius: 999px; }
+/* save bar: rounder */
+.msp-save { border-radius: 24px; }
+.msp-save button { border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .msp-set.is-full > .msp-acc, body:has(.msp) .sel-pop { animation: none; } }
+/* the post cards and the list rows follow: rounder, lift a little on hover */
+.msp-pc { border-radius: var(--r-c); transition: box-shadow 0.3s var(--ez), transform 0.35s var(--ez); }
+.msp-pc:hover { transform: translateY(-2px); }
+.msp-pl-r { border-radius: 22px; }
+.msp-pl-pic { border-radius: 15px; }
