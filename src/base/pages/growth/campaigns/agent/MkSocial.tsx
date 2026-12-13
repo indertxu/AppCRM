@@ -465,7 +465,7 @@ function Roadmap({ posts }: { posts: Post[] }) {
         </> : (
           <div className="msp-rk is-wait" style={stag(3)}>
             <i>{I.clock}</i>
-            <span><em>The numbers</em><b>Impressions, engagement rate and the best post appear here</b><small>Each post is measured 48 h after it goes out by itself (LinkedIn, Facebook, Instagram).</small></span>
+            <span><b>Impressions, engagement rate and the best post appear 48 h after each post goes out</b></span>
           </div>
         )}
         <div className="msp-rnav">
