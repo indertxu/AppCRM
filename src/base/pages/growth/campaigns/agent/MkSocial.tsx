@@ -420,24 +420,31 @@ function Roadmap({ posts }: { posts: Post[] }) {
   const board = useRef<HTMLDivElement | null>(null);
   const live = posts.filter((p) => p.status !== "cancelled" && (p.published_at || p.scheduled_at));
   const at = (p: Post) => new Date(p.published_at ?? p.scheduled_at!).getTime();
-  const now = Date.now(), thisWeek = monday(now);
-  const first = Math.min(thisWeek - 5 * 7 * 864e5, ...live.map((p) => monday(at(p))));
-  const last = Math.max(thisWeek + 2 * 7 * 864e5, ...live.map((p) => monday(at(p))));
-  const weeks: number[] = [];
-  for (let t = first; t <= last && weeks.length < 40; t = monday(t + 8 * 864e5)) weeks.push(t);
+  const now = Date.now(), thisWeek = monday(now), W = 7 * 864e5;
+  const byWeek = (t: number) => live.filter((p) => monday(at(p)) === t).sort((a, b) => at(a) - at(b));
+  // the weeks that have posts, this week and the next; a run of empty past weeks folds into one thin gap
+  const has = new Set(live.map((p) => monday(at(p))));
+  const lo = Math.min(thisWeek, ...has), hi = Math.max(thisWeek + W, ...has);
+  type Col = { kind: "week"; t: number } | { kind: "gap"; n: number; t: number };
+  const cols: Col[] = [];
+  for (let t = lo, guard = 0; t <= hi && guard < 120; t = monday(t + 8 * 864e5), guard++) {
+    if (has.has(t) || t >= thisWeek) { cols.push({ kind: "week", t }); continue; }
+    const last = cols[cols.length - 1];
+    if (last?.kind === "gap") last.n++; else cols.push({ kind: "gap", n: 1, t });
+  }
   const pub = live.filter((p) => p.status === "published");
   const meas = pub.map((p) => m48Of(p)).filter((x): x is { n: Net; m: M48 } => !!x);
   const rates = meas.map((x) => erOf(x.m)).filter((x): x is number => x != null);
   const impr = meas.reduce((s, x) => s + (Number(x.m.impressions ?? 0) || Number(x.m.reach ?? 0)), 0);
   const inter = meas.reduce((s, x) => s + engOf(x.m), 0);
   const top = pub.map((p) => ({ p, x: m48Of(p) })).filter((r) => r.x).sort((a, b) => ((erOf(b.x!.m) ?? 0) - (erOf(a.x!.m) ?? 0)) || (engOf(b.x!.m) - engOf(a.x!.m)))[0];
-  const byWeek = (t: number) => live.filter((p) => monday(at(p)) === t).sort((a, b) => at(a) - at(b));
   const weekRate = (t: number) => { const r = byWeek(t).map((p) => m48Of(p)).map((x) => (x ? erOf(x.m) : null)).filter((x): x is number => x != null); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
-  const maxRate = Math.max(0.0001, ...weeks.map((t) => weekRate(t) ?? 0));
-  useEffect(() => {
+  const maxRate = Math.max(0.0001, ...cols.map((c) => (c.kind === "week" ? weekRate(c.t) ?? 0 : 0)));
+  const toNow = (smooth: boolean) => {
     const el = board.current?.querySelector<HTMLElement>(".msp-rw.is-now");
-    if (el && board.current) board.current.scrollLeft = Math.max(0, el.offsetLeft - board.current.clientWidth / 2 + el.offsetWidth / 2);
-  }, []);
+    if (el && board.current) board.current.scrollTo({ left: Math.max(0, el.offsetLeft - board.current.clientWidth / 2 + el.offsetWidth / 2), behavior: smooth ? "smooth" : "auto" });
+  };
+  useEffect(() => { toNow(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const nudge = (dir: number) => board.current?.scrollBy({ left: dir * 560, behavior: "smooth" });
   const fmtWeek = (t: number) => { const a = new Date(t), b = new Date(t + 6 * 864e5); const m = (d: Date) => d.toLocaleDateString("en-GB", { month: "short" }); return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${m(b)}` : `${a.getDate()} ${m(a)} – ${b.getDate()} ${m(b)}`; };
   const stat = (k: number, ico: ReactNode, label: string, v: string, sub: string, cls = "") => (
@@ -445,60 +452,72 @@ function Roadmap({ posts }: { posts: Post[] }) {
   );
   return (
     <section className="gp-card msp-road" style={stag(1)}>
-      <div className="msp-rks">
-        {stat(1, I.send, "Published", fmtN(pub.length), `${fmtN(live.filter((p) => p.status !== "published" && at(p) >= now).length)} coming up`)}
-        {stat(2, I.eye, "Impressions", meas.length ? kfmt(impr) : "—", meas.length ? `${fmtN(meas.length)} posts at 48 h` : "at 48 h per post")}
-        {stat(3, I.spark, "Engagement rate", rates.length ? pct(rates.reduce((a, b) => a + b, 0) / rates.length) : "—", rates.length ? "average per post" : "needs impressions", "is-lime")}
-        {stat(4, I.chat, "Interactions", meas.length ? kfmt(inter) : "—", "reactions, comments, shares")}
-        <div className="msp-rk is-top" style={stag(5)}>
-          {top ? <>
-            <span className="msp-rk-pic">{top.p.media?.[0]?.url ? <img src={top.p.media[0].url} alt="" /> : NET[netOf(top.p)].ico}</span>
-            <span><em>Best post</em><b>{(textOf(top.p).split("\n")[0] || "—").slice(0, 60)}</b><small>{`${NET[netOf(top.p)].label} · ${erOf(top.x!.m) != null ? pct(erOf(top.x!.m)!) : `${fmtN(engOf(top.x!.m))} interactions`}`}</small></span>
-          </> : <><i>{I.check}</i><span><em>Best post</em><b>—</b><small>when posts are measured</small></span></>}
-        </div>
+      <div className={`msp-rks ${meas.length ? "" : "is-wait"}`}>
+        {meas.length ? <>
+          {stat(3, I.eye, "Impressions", kfmt(impr), `${fmtN(meas.length)} posts at 48 h`)}
+          {stat(4, I.spark, "Engagement rate", rates.length ? pct(rates.reduce((a, b) => a + b, 0) / rates.length) : "—", rates.length ? "average per post" : "needs impressions", "is-lime")}
+          {stat(5, I.heart, "Interactions", kfmt(inter), "at 48 h")}
+          {top && (
+            <div className="msp-rk is-top" style={stag(6)}>
+              <span className="msp-rk-pic">{top.p.media?.[0]?.url ? <img src={top.p.media[0].url} alt="" /> : NET[netOf(top.p)].ico}</span>
+              <span><em>Best post</em><b>{(textOf(top.p).split("\n")[0] || "—").slice(0, 60)}</b><small>{`${NET[netOf(top.p)].label} · ${erOf(top.x!.m) != null ? pct(erOf(top.x!.m)!) : `${fmtN(engOf(top.x!.m))} interactions`}`}</small></span>
+            </div>
+          )}
+        </> : (
+          <div className="msp-rk is-wait" style={stag(3)}>
+            <i>{I.clock}</i>
+            <span><em>The numbers</em><b>Impressions, engagement rate and the best post appear here</b><small>Each post is measured 48 h after it goes out by itself (LinkedIn, Facebook, Instagram).</small></span>
+          </div>
+        )}
         <div className="msp-rnav">
-        <span className="msp-rleg">
-          <em><i className="is-pub" />Published</em><em><i className="is-sch" />Scheduled</em><em><i className="is-rev" />To review</em><em><i className="is-fail" />Didn't go out</em>
-        </span>
-        <span className="msp-rbtn">
-          <button type="button" onClick={() => nudge(-1)} aria-label="Earlier">{I.chevl}</button>
-          <button type="button" onClick={() => { const el = board.current?.querySelector<HTMLElement>(".msp-rw.is-now"); if (el && board.current) board.current.scrollTo({ left: el.offsetLeft - board.current.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" }); }}>This week</button>
-          <button type="button" onClick={() => nudge(1)} aria-label="Later">{I.chevr}</button>
-        </span>
+          <span className="msp-rbtn">
+            <button type="button" onClick={() => nudge(-1)} aria-label="Earlier">{I.chevl}</button>
+            <button type="button" onClick={() => toNow(true)}>This week</button>
+            <button type="button" onClick={() => nudge(1)} aria-label="Later">{I.chevr}</button>
+          </span>
+          <span className="msp-rleg"><em><i className="is-pub" />Published</em><em><i className="is-sch" />Scheduled</em><em><i className="is-rev" />To review</em><em><i className="is-fail" />Failed</em></span>
         </div>
       </div>
       <div className="msp-rboard" ref={board}>
-        {weeks.map((t, wi) => {
-          const items = byWeek(t), r = weekRate(t), isNow = t === thisWeek, future = t > thisWeek;
+        {cols.map((c, wi) => {
+          if (c.kind === "gap") return (
+            <div key={`g${c.t}`} className="msp-rgap" style={{ animationDelay: `${Math.min(wi, 12) * 30}ms` }} title={`${c.n} week${c.n === 1 ? "" : "s"} without posts`}>
+              <span>{`${c.n} wk`}</span>
+            </div>
+          );
+          const t = c.t, items = byWeek(t), r = weekRate(t), isNow = t === thisWeek, future = t > thisWeek;
           return (
-            <div key={t} className={`msp-rw ${isNow ? "is-now" : ""} ${future ? "is-future" : ""}`} style={{ animationDelay: `${Math.min(wi, 12) * 30}ms` }}>
+            <div key={t} className={`msp-rw ${isNow ? "is-now" : ""} ${future ? "is-future" : ""} ${items.length ? "" : "is-empty"}`} style={{ animationDelay: `${Math.min(wi, 12) * 30}ms` }}>
               <header>
-                <span><b>{isNow ? "This week" : fmtWeek(t)}</b><em>{items.length ? `${items.length} post${items.length === 1 ? "" : "s"}${r != null ? ` · ${pct(r)}` : ""}` : future ? "nothing planned yet" : "no posts"}</em></span>
-                <i className="msp-rbar" title={r != null ? `Average engagement rate ${pct(r)}` : undefined}><u style={{ height: `${r != null ? Math.max(8, (r / maxRate) * 100) : 0}%` }} /></i>
+                <span><b>{isNow ? "This week" : fmtWeek(t)}</b>
+                  <em>{items.length ? `${items.length} post${items.length === 1 ? "" : "s"}${r != null ? ` · ${pct(r)}` : ""}` : future ? "nothing planned" : "no posts"}</em></span>
+                {r != null && <i className="msp-rbar" title={`Average engagement rate ${pct(r)}`}><u style={{ height: `${Math.max(10, (r / maxRate) * 100)}%` }} /></i>}
               </header>
-              <div className="msp-rl">
-                {items.map((p) => {
-                  const n = netOf(p), N = NET[n], x = m48Of(p), img = p.media?.find((m) => m.url)?.url;
-                  const st = p.status === "published" ? "pub" : p.status === "failed" ? "fail" : p.status === "scheduled" ? "sch" : "rev";
-                  const rate = x ? erOf(x.m) : null;
-                  return (
-                    <article key={p.id} className={`msp-rp is-${st}`} style={{ ["--n" as string]: N.color } as CSSProperties} title={textOf(p).slice(0, 280)}>
-                      <span className="msp-rp-pic">{img ? <img src={img} alt="" loading="lazy" /> : <i>{N.ico}</i>}<s>{N.ico}</s></span>
-                      <span className="msp-rp-t">
-                        <b>{(textOf(p).split("\n")[0] || "—").slice(0, 90)}</b>
-                        <em>{new Date(at(p)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} · {new Date(at(p)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</em>
-                      </span>
-                      <span className="msp-rp-m">
-                        {x ? <>
-                          {(Number(x.m.impressions ?? 0) || Number(x.m.reach ?? 0)) > 0 && <u title="Impressions at 48 h">{I.eye}{kfmt(Number(x.m.impressions ?? 0) || Number(x.m.reach ?? 0))}</u>}
-                          <u title="Interactions at 48 h">{I.heart}{kfmt(engOf(x.m))}</u>
-                          {rate != null && <u className="is-rate" title="Engagement rate at 48 h">{pct(rate)}</u>}
-                        </> : <u className="is-st">{st === "pub" ? "numbers at 48 h" : st === "sch" ? "scheduled" : st === "fail" ? "didn't go out" : "to review"}</u>}
-                      </span>
-                    </article>
-                  );
-                })}
-              </div>
+              {items.length > 0 && (
+                <div className="msp-rl">
+                  {items.map((p) => {
+                    const n = netOf(p), N = NET[n], x = m48Of(p), img = p.media?.find((m) => m.url)?.url;
+                    const st = p.status === "published" ? "pub" : p.status === "failed" ? "fail" : p.status === "scheduled" ? "sch" : "rev";
+                    const rate = x ? erOf(x.m) : null, seen = x ? (Number(x.m.impressions ?? 0) || Number(x.m.reach ?? 0)) : 0;
+                    return (
+                      <article key={p.id} className={`msp-rp is-${st}`} style={{ ["--n" as string]: N.color } as CSSProperties} title={textOf(p).slice(0, 280)}>
+                        <span className="msp-rp-pic">{img ? <img src={img} alt="" loading="lazy" /> : <i>{N.ico}</i>}<s>{N.ico}</s></span>
+                        <span className="msp-rp-t">
+                          <b>{(textOf(p).split("\n")[0] || "—").slice(0, 90)}</b>
+                          <em><i />{new Date(at(p)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} · {new Date(at(p)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</em>
+                        </span>
+                        {x && (
+                          <span className="msp-rp-m">
+                            {seen > 0 && <u title="Impressions at 48 h">{I.eye}{kfmt(seen)}</u>}
+                            <u title="Interactions at 48 h">{I.heart}{kfmt(engOf(x.m))}</u>
+                            {rate != null && <u className="is-rate" title="Engagement rate at 48 h">{pct(rate)}</u>}
+                          </span>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}

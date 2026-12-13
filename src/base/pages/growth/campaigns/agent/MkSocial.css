@@ -717,3 +717,33 @@ i.is-pub { background: #12a374; } i.is-sch { background: #2f6fd6; } i.is-rev { b
 .msp-rleg i { width: 8px; height: 8px; }
 .msp-rbtn button { height: 30px; min-width: 30px; }
 @media (max-width: 1400px) { .msp-rks { grid-template-columns: repeat(3, minmax(0, 1fr)); } .msp-rk.is-top { grid-column: auto; } .msp-rnav { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; } }
+/* Timeline v2 (2026-12-13 b): sparse data looks right — columns only as tall as their posts, empty weeks narrow,
+   runs of empty past weeks fold into a thin gap, no empty bars, a single hint tile until there are numbers */
+.msp-rks { grid-template-columns: repeat(2, minmax(0, 0.8fr)) repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) auto; align-items: stretch; }
+.msp-rks.is-wait { grid-template-columns: minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 3fr) auto; }
+.msp-rk.is-wait { background: linear-gradient(180deg, #f6faf8, #eff6f2); box-shadow: var(--t-sh); }
+.msp-rk.is-wait > i { background: #fff; box-shadow: var(--pill); }
+.msp-rk.is-wait b { font-size: 13.5px; font-weight: 700; letter-spacing: 0; }
+.msp-rnav { gap: 6px; }
+.msp-rboard { display: flex; align-items: flex-start; gap: 12px; }
+.msp-rw { flex: 0 0 272px; max-height: 100%; box-sizing: border-box; }
+.msp-rw.is-empty { flex-basis: 150px; padding-bottom: 12px; }
+.msp-rw.is-empty > header { padding-bottom: 2px; }
+.msp-rw.is-future { background-image: none; box-shadow: inset 0 0 0 1.5px #dfe8e3; }
+.msp-rgap { flex: 0 0 34px; align-self: stretch; display: grid; place-items: center; max-height: 100%; border-radius: 999px;
+  background: repeating-linear-gradient(180deg, #dfe8e3 0 6px, transparent 6px 12px) center / 2px 100% no-repeat; animation: mspRise 0.5s var(--ez) both; }
+.msp-rgap span { padding: 6px 4px; border-radius: 999px; background: #fff; box-shadow: var(--f-sh); font-size: 10.5px; font-weight: 700; color: var(--g-mute); writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.msp-rp::after { display: none; }
+.msp-rp-t { padding-right: 0; }
+.msp-rp-t em { display: inline-flex; align-items: center; gap: 6px; }
+.msp-rp-t em i { width: 7px; height: 7px; border-radius: 50%; background: #c5cfca; flex: none; }
+.msp-rp.is-pub .msp-rp-t em i { background: #12a374; } .msp-rp.is-sch .msp-rp-t em i { background: #2f6fd6; }
+.msp-rp.is-rev .msp-rp-t em i { background: #f0a020; } .msp-rp.is-fail .msp-rp-t em i { background: #d64545; }
+.msp-rp { grid-template-rows: auto; align-items: center; }
+.msp-rp:has(.msp-rp-m) { grid-template-rows: auto auto; }
+.msp-rp-pic { grid-row: 1 / -1; }
+@media (max-width: 1400px) { .msp-rks, .msp-rks.is-wait { grid-template-columns: repeat(2, minmax(0, 1fr)); } .msp-rk.is-wait, .msp-rk.is-top { grid-column: 1 / -1; } }
+/* the header above already counts published / to review / coming up: here only the numbers that come from measuring */
+.msp-rks { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr) auto; }
+.msp-rks.is-wait { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 1400px) { .msp-rks, .msp-rks.is-wait { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
