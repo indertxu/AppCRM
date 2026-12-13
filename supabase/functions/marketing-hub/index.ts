@@ -554,6 +554,55 @@ async function publishMeta(post: any, net: "facebook" | "instagram", assetId: st
 }
 
 /** Publish one post's LinkedIn part with an account; writes the outcome on the post. */
+/* ---- reactions to the published posts (SQL 210): Maya's best time reads results.<net>.stats = { likes, comments, shares, at } ----
+   Each social_due run refreshes a few posts published in the last 60 days whose numbers are missing or older than 6 hours. */
+async function postStats(max = 8): Promise<number> {
+  const since = new Date(Date.now() - 60 * 864e5).toISOString(), stale = Date.now() - 6 * 3600e3;
+  const { data } = await admin.from("marketing_posts").select("id, tenant_id, networks, results, auto_accounts, published_at")
+    .eq("status", "published").gte("published_at", since).not("auto_accounts", "is", null).order("published_at", { ascending: false }).limit(120);
+  let done = 0;
+  for (const post of (data ?? []) as any[]) {
+    if (done >= max) break;
+    const results = { ...(post.results ?? {}) };
+    let touched = false;
+    for (const n of ["linkedin", "facebook", "instagram"] as const) {
+      const r = results[n];
+      if (!r?.auto_at || !post.auto_accounts?.[n]) continue;
+      if (r.stats?.at && new Date(r.stats.at).getTime() > stale) continue;
+      if (r.stats_tried && new Date(r.stats_tried).getTime() > stale) continue;
+      const now = new Date().toISOString();
+      try {
+        let st: { likes: number; comments: number; shares: number } | null = null;
+        if (n === "linkedin" && r.urn) {
+          const { token } = await accountAndToken(String(post.auto_accounts.linkedin));
+          for (const v of LI_VERSIONS) {
+            const res = await fetch(`${LI}/rest/socialActions/${encodeURIComponent(String(r.urn))}`, { headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": v, "X-Restli-Protocol-Version": "2.0.0" } });
+            if (res.status === 426 || res.status === 400) continue;
+            const j: any = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(j?.message || `LinkedIn ${res.status}`);
+            st = { likes: Number(j?.likesSummary?.totalLikes ?? 0), comments: Number(j?.commentsSummary?.aggregatedTotalComments ?? j?.commentsSummary?.totalFirstLevelComments ?? 0), shares: 0 };
+            break;
+          }
+        } else if ((n === "facebook" || n === "instagram") && r.id) {
+          const { token } = await metaTarget(String(post.auto_accounts[n]), post.tenant_id, n);
+          const fields = n === "instagram" ? "like_count,comments_count" : "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares";
+          const res = await fetch(`${FBG}/${encodeURIComponent(String(r.id))}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`);
+          const j: any = await res.json().catch(() => ({}));
+          if (!res.ok || j?.error) throw new Error(j?.error?.message || `Meta ${res.status}`);
+          st = n === "instagram"
+            ? { likes: Number(j.like_count ?? 0), comments: Number(j.comments_count ?? 0), shares: 0 }
+            : { likes: Number(j.reactions?.summary?.total_count ?? 0), comments: Number(j.comments?.summary?.total_count ?? 0), shares: Number(j.shares?.count ?? 0) };
+        }
+        if (st) { results[n] = { ...r, stats: { ...st, at: now }, stats_tried: now, stats_error: null }; touched = true; }
+      } catch (e) {
+        results[n] = { ...r, stats_tried: now, stats_error: errMsg(e) }; touched = true;
+      }
+    }
+    if (touched) { await admin.from("marketing_posts").update({ results }).eq("id", post.id); done++; }
+  }
+  return done;
+}
+
 async function publishLinkedIn(post: any, accountId: string): Promise<{ ok: boolean; url?: string; error?: string }> {
   const text = String(post.variants?.linkedin?.text ?? "").trim() || String(post.body ?? "");
   const link = post.link_url ? String(post.link_url).trim() : null;           // its card, even when the text also has it
@@ -1591,7 +1640,10 @@ Deno.serve(async (req) => {
           if (fresh) Object.assign(post, fresh);
         }
       }
-      return json({ done: out.length, out });
+      // and the reactions to what went out (Maya's best time, SQL 210) — never let it stop the publishing
+      let stats = 0;
+      try { stats = await postStats(); } catch { /* next run */ }
+      return json({ done: out.length, out, stats });
     }
 
     if (action === "wf_due") {

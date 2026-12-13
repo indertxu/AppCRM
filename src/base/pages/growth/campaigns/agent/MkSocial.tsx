@@ -28,7 +28,10 @@ interface Series {
   id: string; name: string; created_at?: string; is_on: boolean; networks: Partial<Record<Net, NetSet>>; per_week: number; days: number[]; hour: number;
   topics: string | null; tone: string; lang: string; link_url: string | null; cta: string | null; look: Look;
   launched_at: string | null; launched_by: string | null; last_plan_at: string | null; last_error: string | null;
+  /** SQL 210: by hand (days + hour) or the best time Maya works out; best = what she chose last */
+  timing?: "manual" | "best"; best?: Best | null;
 }
+interface Best { days: number[]; hours: Partial<Record<Net, number>>; basis: "yours" | "mixed" | "benchmarks"; samples?: Partial<Record<Net, number>>; at?: string }
 interface Post {
   id: string; title: string | null; body: string; variants: Record<string, { text?: string }> | null; networks: Net[]; media: { url: string; kind?: string }[] | null;
   link_url: string | null; status: string; scheduled_at: string | null; published_at: string | null; results: Record<string, any> | null; pilot_state: string | null;
@@ -55,6 +58,7 @@ const I = {
   heart: P(<path d="M12 19.5s-7-4.3-7-9.3A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.2c0 5-7 9.3-7 9.3z" />),
   cart: P(<><path d="M4 5h2l2 10h9.5l2-7H7" /><circle cx="9.5" cy="19" r="1.2" /><circle cx="16.5" cy="19" r="1.2" /></>),
   dots: P(<><circle cx="6.5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="17.5" cy="12" r="1" /></>),
+  loop: P(<><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" /><path d="M20 20v-4h-4" /></>),
   power: P(<><path d="M12 3.5v8" /><path d="M7 6.5a7.5 7.5 0 1 0 10 0" /></>),
   wand: P(<path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />),
   plus: P(<path d="M12 5v14M5 12h14" />), arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), trash: P(<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />), grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>), rows: P(<path d="M4 6h16M4 12h16M4 18h16" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
@@ -120,7 +124,24 @@ const autoOf = (s: Series | undefined, n: Net): Record<string, string> | null =>
   if ((n === "facebook" || n === "instagram") && x?.asset) return { [n]: x.asset };
   return null;
 };
-const rhythm = (s: Series) => `${s.per_week} a week · ${s.days.length ? s.days.map((d) => DAYS[d - 1]).join(" ") : "no days"} · ${hourText(s.hour)}`;
+const rhythm = (s: Series) => (s.timing === "best"
+  ? `${s.per_week} a week · best time`
+  : `${s.per_week} a week · ${s.days.length ? s.days.map((d) => DAYS[d - 1]).join(" ") : "no days"} · ${hourText(s.hour)}`);
+/** B2B benchmarks for the best time (Madrid time; the same table as ai-gateway's PILOT_BEST): weights per weekday, the hour */
+const BENCH: Record<Net, { days: Record<number, number>; hour: number }> = {
+  linkedin: { days: { 2: 1, 3: 1, 4: 0.95, 1: 0.6, 5: 0.5, 6: 0.1, 7: 0.1 }, hour: 9 },
+  facebook: { days: { 3: 1, 4: 0.95, 5: 0.85, 2: 0.8, 1: 0.65, 6: 0.3, 7: 0.25 }, hour: 11 },
+  instagram: { days: { 2: 1, 3: 1, 4: 0.9, 1: 0.75, 5: 0.7, 6: 0.35, 7: 0.3 }, hour: 12 },
+  x: { days: { 2: 1, 3: 1, 4: 0.95, 1: 0.7, 5: 0.6, 6: 0.2, 7: 0.2 }, hour: 10 },
+  tiktok: { days: { 2: 1, 4: 1, 5: 0.9, 3: 0.85, 1: 0.6, 6: 0.55, 7: 0.5 }, hour: 18 },
+};
+/** what the best time looks like before Maya has worked it out on the server: the benchmarks for the networks that are on */
+function benchBest(nets: Net[], per: number): Best {
+  const score: Record<number, number> = {};
+  for (const d of [1, 2, 3, 4, 5, 6, 7]) score[d] = nets.reduce((a, n) => a + (BENCH[n].days[d] ?? 0), 0);
+  const days = Object.entries(score).sort((a, b) => b[1] - a[1]).slice(0, Math.min(7, Math.max(1, per))).map(([d]) => Number(d)).sort((a, b) => a - b);
+  return { days, hours: Object.fromEntries(nets.map((n) => [n, BENCH[n].hour])), basis: "benchmarks" };
+}
 const netsOf = (s: Series) => NETS.filter((n) => s.networks[n.k]?.on);
 
 export default function MkSocial({ w }: { w: GrowWorld }) {
@@ -611,10 +632,22 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const [mode, setModeS] = useState<"split" | "full">(() => { try { return localStorage.getItem("msp-series-mode") === "full" ? "full" : "split"; } catch { return "split"; } });
   const setMode = (m: "split" | "full") => { setModeS(m); try { localStorage.setItem("msp-series-mode", m); } catch { /* private mode */ } };
   const full = mode === "full";
+  const [figuring, setFiguring] = useState(false);
+  /** work the best time out on the server now (no AI): reactions to your posts, else the benchmarks */
+  const figure = async () => {
+    if (dirty && !(await save())) return;
+    setFiguring(true);
+    const { data, error } = await supabase.functions.invoke("ai-gateway", { body: { action: "pilot_best", series: s.id } });
+    setFiguring(false);
+    const b = (data as { best?: Best; error?: string } | null);
+    if (error || !b?.best) { w.toast(b?.error ?? "Couldn't work it out now — Maya does it when she plans."); return; }
+    setCfg((c) => ({ ...c, best: b.best }));
+    setSaved((x) => { try { return JSON.stringify({ ...JSON.parse(x), best: b.best }); } catch { return x; } });
+  };
   const set = (x: Partial<Series>) => setCfg((c) => ({ ...c, ...x }));
   const setNet = (n: Net, x: Partial<NetSet>) => setCfg((c) => ({ ...c, networks: { ...c.networks, [n]: { ...(c.networks[n] ?? {}), ...x } } }));
   const setLook = (x: Partial<Look>) => setCfg((c) => ({ ...c, look: { ...c.look, ...x } }));
-  const strip = (x: Series) => JSON.stringify({ ...x, is_on: 0, launched_at: 0, launched_by: 0, last_plan_at: 0, last_error: 0 });
+  const strip = (x: Series) => JSON.stringify({ ...x, is_on: 0, launched_at: 0, launched_by: 0, last_plan_at: 0, last_error: 0, best: 0 });
   const dirty = strip(cfg) !== strip(JSON.parse(saved));
   const save = async () => { const r = await onSave(cfg); if (r) { setSaved(JSON.stringify(r)); w.toast("Saved"); } return r; };
   const netsOn = netsOf(cfg);
@@ -728,11 +761,50 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
                 <button type="button" onClick={() => set({ per_week: Math.min(14, cfg.per_week + 1) })} aria-label="More">{I.plus}</button>
               </span>
             </div>
-            <div className="msp-days">{DAYS.map((d, i) => {
-              const on = cfg.days.includes(i + 1);
-              return <button key={d} type="button" className={on ? "is-on" : ""} aria-pressed={on} onClick={() => set({ days: on ? cfg.days.filter((x) => x !== i + 1) : [...cfg.days, i + 1].sort() })}>{d}</button>;
-            })}</div>
-            <label className="msp-f is-row"><span>At</span><Select value={String(cfg.hour)} onChange={(v) => set({ hour: Number(v) })} aria-label="Hour" options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} /></label>
+            {"timing" in cfg && (
+              <div className="msp-seg msp-tseg" role="group" aria-label="When to publish">
+                <button type="button" className={cfg.timing !== "best" ? "is-on" : ""} onClick={() => set({ timing: "manual" })}>{I.clock}I choose</button>
+                <button type="button" className={cfg.timing === "best" ? "is-on" : ""} onClick={() => set({ timing: "best" })}>{I.spark}Best time</button>
+              </div>
+            )}
+            {cfg.timing === "best" ? (() => {
+              const on = netsOf(cfg).map((n) => n.k);
+              const b = cfg.best && cfg.best.days?.length ? cfg.best : benchBest(on.length ? on : ["linkedin"], cfg.per_week);
+              const fresh = !!cfg.best?.at;
+              return (
+                <div className="msp-best">
+                  <div className="msp-best-days">{DAYS.map((d, i) => <span key={d} className={b.days.includes(i + 1) ? "is-on" : ""}>{d}</span>)}</div>
+                  <div className="msp-best-l">
+                    {(on.length ? on : (["linkedin"] as Net[])).map((k) => {
+                      const N = NET[k], h = b.hours[k] ?? BENCH[k].hour, n = b.samples?.[k] ?? 0;
+                      return (
+                        <div key={k} className="msp-best-r" style={{ ["--n" as string]: N.color } as CSSProperties}>
+                          <i>{N.ico}</i><b>{N.label}</b>
+                          <em>{n >= 8 ? `from ${fmtN(n)} of your posts` : "benchmark"}</em>
+                          <u>{hourText(h)}</u>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="msp-best-why">
+                    {I.spark}
+                    <span>{b.basis === "yours" ? `${AGENT.name} uses the days and hours your posts got the most reactions.`
+                      : b.basis === "mixed" ? `${AGENT.name} mixes your own reactions with B2B benchmarks where a network has fewer than 8 posts.`
+                      : `B2B benchmarks for now — ${AGENT.name} switches to your own numbers once a network has 8 posts with reactions.`}
+                      {fresh && ` · ${new Date(cfg.best!.at!).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}</span>
+                    <button type="button" onClick={() => void figure()} disabled={figuring} title="Work it out again now">{figuring ? <span className="mg-spin" /> : I.loop}</button>
+                  </p>
+                </div>
+              );
+            })() : (
+              <>
+                <div className="msp-days">{DAYS.map((d, i) => {
+                  const on = cfg.days.includes(i + 1);
+                  return <button key={d} type="button" className={on ? "is-on" : ""} aria-pressed={on} onClick={() => set({ days: on ? cfg.days.filter((x) => x !== i + 1) : [...cfg.days, i + 1].sort() })}>{d}</button>;
+                })}</div>
+                <label className="msp-f is-row"><span>At</span><Select value={String(cfg.hour)} onChange={(v) => set({ hour: Number(v) })} aria-label="Hour" options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} /></label>
+              </>
+            )}
           </>)}
           {fold("what", I.chat, "What", sumWhat, <>
             <label className="msp-f"><span>What to talk about</span>

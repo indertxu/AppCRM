@@ -610,3 +610,24 @@ body:has(.msp) .sel-pop .sel-search input { height: 38px; border: 0; border-radi
 .msp-pc:hover { transform: translateY(-2px); }
 .msp-pl-r { border-radius: 22px; }
 .msp-pl-pic { border-radius: 15px; }
+/* when: by hand or the best time (SQL 210) */
+.msp-tseg button svg { width: 15px; height: 15px; }
+.msp-tseg button.is-on svg { color: #12a374; }
+.msp-best { display: flex; flex-direction: column; gap: 10px; animation: mspFull 0.35s var(--ez) both; }
+.msp-best-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.msp-best-days span { display: grid; place-items: center; height: 34px; border-radius: 999px; background: var(--t-bg); box-shadow: var(--t-sh); font: 700 12px "Inter", system-ui, sans-serif; color: #a3b3ab; }
+.msp-best-days span.is-on { background: linear-gradient(150deg, #efffa6 0%, #d8f34e 60%, #b9e02a 100%); color: #1c2400; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 6px 12px -8px rgba(150, 190, 0, 0.8); }
+.msp-best-l { display: flex; flex-direction: column; gap: 6px; }
+.msp-best-r { display: grid; grid-template-columns: 30px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 8px 7px 7px; border-radius: 999px; background: #fff; box-shadow: var(--f-sh); }
+.msp-best-r > i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--n); color: #fff; }
+.msp-best-r > i svg { width: 14px; height: 14px; }
+.msp-best-r b { font-size: 13px; font-weight: 700; color: var(--g-ink); }
+.msp-best-r em { font-style: normal; font-size: 11.5px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msp-best-r u { padding: 5px 12px; border-radius: 999px; background: #0b3a2b; color: #d8f34e; font: 700 12.5px "Inter", system-ui, sans-serif; text-decoration: none; font-variant-numeric: tabular-nums; }
+.msp-best-why { display: flex; align-items: center; gap: 9px; margin: 0; padding: 10px 8px 10px 14px; border-radius: 18px; background: #f2f8f4; font-size: 12px; line-height: 1.45; color: var(--g-ink2); }
+.msp-best-why > svg { width: 15px; height: 15px; flex: none; color: #12a374; }
+.msp-best-why > span { flex: 1; min-width: 0; }
+.msp-best-why > button { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 0; border-radius: 50%; background: #fff; color: #0c6b4b; cursor: pointer; box-shadow: var(--pill); transition: box-shadow 0.2s; }
+.msp-best-why > button:hover:not(:disabled) { box-shadow: var(--pill), 0 0 0 2px rgba(18, 163, 116, 0.3); }
+.msp-best-why > button svg { width: 15px; height: 15px; }
+.msp-best-why .mg-spin { width: 14px; height: 14px; }

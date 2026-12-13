@@ -1862,6 +1862,69 @@ function pilotSlots(cfg: any, taken: Set<string>, want: number): string[] {
   }
   return out;
 }
+/* ---- the best time to publish (SQL 210): from the reactions to the company's own posts, else B2B benchmarks ----
+   Benchmarks are Europe/Madrid local time, weekdays 1 = Monday … 7 = Sunday; the weights rank the days. */
+const PILOT_BEST: Record<string, { days: Record<number, number>; hour: number }> = {
+  linkedin: { days: { 2: 1, 3: 1, 4: 0.95, 1: 0.6, 5: 0.5, 6: 0.1, 7: 0.1 }, hour: 9 },
+  facebook: { days: { 3: 1, 4: 0.95, 5: 0.85, 2: 0.8, 1: 0.65, 6: 0.3, 7: 0.25 }, hour: 11 },
+  instagram: { days: { 2: 1, 3: 1, 4: 0.9, 1: 0.75, 5: 0.7, 6: 0.35, 7: 0.3 }, hour: 12 },
+  x: { days: { 2: 1, 3: 1, 4: 0.95, 1: 0.7, 5: 0.6, 6: 0.2, 7: 0.2 }, hour: 10 },
+  tiktok: { days: { 2: 1, 4: 1, 5: 0.9, 3: 0.85, 1: 0.6, 6: 0.55, 7: 0.5 }, hour: 18 },
+};
+const PILOT_MIN_SAMPLES = 8;   // posts with reactions a network needs before its own numbers count
+/** Madrid's offset from UTC on a day (1 in winter, 2 in summer: last Sunday of March → last Sunday of October) */
+function madridOffset(iso: string): number {
+  const y = Number(iso.slice(0, 4)), md = Number(iso.slice(5, 7)) - 1, dd = Number(iso.slice(8, 10));
+  const lastSun = (m: number) => { const e = new Date(Date.UTC(y, m + 1, 0)); return e.getUTCDate() - e.getUTCDay(); };
+  return (md > 2 && md < 9) || (md === 2 && dd >= lastSun(2)) || (md === 9 && dd < lastSun(9)) ? 2 : 1;
+}
+function madridAt(day: string, hour: number): string {
+  return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), hour - madridOffset(day), 0, 0)).toISOString();
+}
+/** The days (as many as the rhythm needs, max 7) and the hour per network with the most reactions. */
+async function pilotBest(svc: any, tenant: string, nets: string[], per: number) {
+  const since = new Date(Date.now() - 180 * 864e5).toISOString();
+  const { data } = await svc.from("marketing_posts").select("networks, published_at, results").eq("tenant_id", tenant).eq("status", "published").gte("published_at", since).limit(600);
+  const hours: Record<string, number> = {}, samples: Record<string, number> = {};
+  const dayScore: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+  let own = 0;
+  for (const n of nets) {
+    const bench = PILOT_BEST[n] ?? PILOT_BEST.linkedin;
+    const pts: { d: number; h: number; v: number }[] = [];
+    for (const p of (data ?? []) as any[]) {
+      const st = p.results?.[n]?.stats, at = p.results?.[n]?.auto_at || p.published_at;
+      if (!st || !at || !(p.networks ?? []).includes(n)) continue;
+      const iso = new Date(at).toISOString(), off = madridOffset(iso);
+      const local = new Date(new Date(at).getTime() + off * 3600e3);
+      pts.push({ d: ((local.getUTCDay() + 6) % 7) + 1, h: local.getUTCHours(), v: Number(st.likes ?? 0) + 2 * Number(st.comments ?? 0) + 3 * Number(st.shares ?? 0) });
+    }
+    samples[n] = pts.length;
+    const mine = pts.length >= PILOT_MIN_SAMPLES;
+    if (mine) own++;
+    // the hour: the best average among hours with at least two posts (else the benchmark)
+    let hour = bench.hour;
+    if (mine) {
+      const by: Record<number, number[]> = {};
+      for (const x of pts) (by[x.h] ??= []).push(x.v);
+      let best = -1;
+      for (const [h, vs] of Object.entries(by)) { if (vs.length < 2) continue; const m = vs.reduce((a, b) => a + b, 0) / vs.length; if (m > best) { best = m; hour = Number(h); } }
+    }
+    hours[n] = Math.min(21, Math.max(7, hour));
+    // the days: the benchmark's weight, mixed half and half with the network's own averages when it has enough posts
+    const avg: Record<number, number> = {};
+    if (mine) {
+      const by: Record<number, number[]> = {};
+      for (const x of pts) (by[x.d] ??= []).push(x.v);
+      const means = Object.fromEntries(Object.entries(by).map(([d, vs]) => [d, vs.reduce((a, b) => a + b, 0) / vs.length]));
+      const top = Math.max(1, ...Object.values(means) as number[]);
+      for (const d of [1, 2, 3, 4, 5, 6, 7]) avg[d] = means[d] != null ? (means[d] as number) / top : 0;
+    }
+    for (const d of [1, 2, 3, 4, 5, 6, 7]) dayScore[d] += mine ? 0.5 * (bench.days[d] ?? 0) + 0.5 * avg[d] : (bench.days[d] ?? 0);
+  }
+  const days = Object.entries(dayScore).sort((a, b) => b[1] - a[1]).slice(0, Math.min(7, Math.max(1, per))).map(([d]) => Number(d)).sort((a, b) => a - b);
+  return { days, hours, basis: own === nets.length && own > 0 ? "yours" : own > 0 ? "mixed" : "benchmarks", samples, at: new Date().toISOString() };
+}
+
 /** Plan one company's next posts (the free moments of the week, or the week after). */
 async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Promise<{ planned: number; posts: number; error?: string }> {
   const tenant = cfg.tenant_id;
@@ -1875,7 +1938,10 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
   const taken = new Set(live.map((p) => String(p.scheduled_at).slice(0, 10)));
   const inWeek = new Set([...taken].filter((d) => d <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10))).size;
   const want = Math.max(0, per - inWeek) || (taken.size < per * 2 ? per : 0);
-  const slots = pilotSlots(cfg, taken, want);
+  // the best time (SQL 210): Maya picks the days and each network's hour, and keeps what she chose on the series
+  const best = cfg.timing === "best" ? await pilotBest(svc, tenant, nets, per) : null;
+  if (best) await svc.from("mk_social_series").update({ best }).eq("id", cfg.id);
+  const slots = pilotSlots(best ? { ...cfg, days: best.days, hour: best.hours[nets[0]] ?? 10 } : cfg, taken, want);
   if (!slots.length) return { planned: 0, posts: 0 };
   const [{ data: about }, { data: tn }, { data: past }, { data: voice }] = await Promise.all([
     svc.from("company_about").select("website, about, customers, mission, goal").eq("tenant_id", tenant).maybeSingle(),
@@ -1921,7 +1987,7 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
       const { error } = await svc.from("marketing_posts").insert({
         tenant_id: tenant, title: rs(idea?.graphic?.title || idea?.angle, 160), body: text, variants: { [n]: { text } }, networks: [n],
         media: url ? [{ url, kind: "image", by: kind }] : [], link_url: idea?.use_link && n !== "instagram" && cfg.link_url ? String(cfg.link_url) : null,
-        status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: slots[i], series: "maya-pilot", pilot_series: cfg.id, source: "maya",
+        status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: best ? madridAt(slots[i].slice(0, 10), best.hours[n] ?? 10) : slots[i], series: "maya-pilot", pilot_series: cfg.id, source: "maya",
         ai_brief: rs(idea?.angle, 300) + (idea?.video_script ? `\n\nVideo: ${rs(idea.video_script, 1200)}` : ""), created_by: user,
         auto_accounts: Object.keys(acct).length ? acct : null,
       });
@@ -2017,6 +2083,16 @@ Deno.serve(async (req) => {
     if (action === "status") {
       const { data: allow } = await asUser.rpc("ai_allowance");
       return json({ allowance: allow ?? null, has_key: !!KEY, model });
+    }
+
+    // Maya › Social (SQL 210): work out the best time for a series now (no AI) and keep it on the series
+    if (action === "pilot_best") {
+      const { data: cfg } = await asUser.from("mk_social_series").select("*").eq("id", String(b?.series ?? "")).maybeSingle();
+      if (!cfg) return json({ error: "That series isn't there any more." }, 400);
+      const nets = PILOT_NETS.filter((n) => (cfg as any).networks?.[n]?.on);
+      const best = await pilotBest(createClient(URL, SVC_KEY), (cfg as any).tenant_id, nets.length ? nets : ["linkedin"], Math.min(14, Math.max(1, Number((cfg as any).per_week ?? 3))));
+      await asUser.from("mk_social_series").update({ best }).eq("id", (cfg as any).id);
+      return json({ best });
     }
 
     if (action === "test") {
