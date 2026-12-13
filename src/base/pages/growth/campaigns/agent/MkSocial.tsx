@@ -65,6 +65,8 @@ const I = {
   cart: P(<><path d="M4 5h2l2 10h9.5l2-7H7" /><circle cx="9.5" cy="19" r="1.2" /><circle cx="16.5" cy="19" r="1.2" /></>),
   dots: P(<><circle cx="6.5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="17.5" cy="12" r="1" /></>),
   loop: P(<><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" /><path d="M20 20v-4h-4" /></>),
+  road: P(<><path d="M4 7h10M4 12h16M4 17h7" /><circle cx="17" cy="7" r="2" /><circle cx="14" cy="17" r="2" /></>),
+  chevl: P(<path d="M15 6l-6 6 6 6" />), chevr: P(<path d="M9 6l6 6-6 6" />),
   power: P(<><path d="M12 3.5v8" /><path d="M7 6.5a7.5 7.5 0 1 0 10 0" /></>),
   wand: P(<path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />),
   plus: P(<path d="M12 5v14M5 12h14" />), arrow: P(<path d="M5 12h14M13 6l6 6-6 6" />), trash: P(<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />), grid: P(<><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>), rows: P(<path d="M4 6h16M4 12h16M4 18h16" />), minus: P(<path d="M5 12h14" />), warn: P(<><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5M12 17.5v.01" /></>),
@@ -405,6 +407,106 @@ function PostList({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; a
   );
 }
 
+/* ================================================================== the timeline: the series week by week, with how each post did */
+interface M48 { impressions?: number | null; reach?: number | null; likes?: number; comments?: number; shares?: number; saves?: number; clicks?: number; age_h?: number }
+const m48Of = (p: Post): { n: Net; m: M48 } | null => { const n = netOf(p), m = p.results?.[n]?.m48 as M48 | undefined; return m ? { n, m } : null; };
+const engOf = (m: M48) => (m.likes ?? 0) + (m.comments ?? 0) + (m.shares ?? 0) + (m.saves ?? 0) + (m.clicks ?? 0);
+const erOf = (m: M48) => { const d = Number(m.impressions ?? 0) || Number(m.reach ?? 0); return d > 0 ? engOf(m) / d : null; };
+const pct = (x: number) => `${(x * 100).toLocaleString("en-GB", { maximumFractionDigits: x < 0.1 ? 1 : 0 })}%`;
+const kfmt = (x: number) => (x >= 10000 ? `${Math.round(x / 1000)}k` : x >= 1000 ? `${(x / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })}k` : fmtN(x));
+const monday = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+
+function Roadmap({ posts }: { posts: Post[] }) {
+  const board = useRef<HTMLDivElement | null>(null);
+  const live = posts.filter((p) => p.status !== "cancelled" && (p.published_at || p.scheduled_at));
+  const at = (p: Post) => new Date(p.published_at ?? p.scheduled_at!).getTime();
+  const now = Date.now(), thisWeek = monday(now);
+  const first = Math.min(thisWeek - 5 * 7 * 864e5, ...live.map((p) => monday(at(p))));
+  const last = Math.max(thisWeek + 2 * 7 * 864e5, ...live.map((p) => monday(at(p))));
+  const weeks: number[] = [];
+  for (let t = first; t <= last && weeks.length < 40; t = monday(t + 8 * 864e5)) weeks.push(t);
+  const pub = live.filter((p) => p.status === "published");
+  const meas = pub.map((p) => m48Of(p)).filter((x): x is { n: Net; m: M48 } => !!x);
+  const rates = meas.map((x) => erOf(x.m)).filter((x): x is number => x != null);
+  const impr = meas.reduce((s, x) => s + (Number(x.m.impressions ?? 0) || Number(x.m.reach ?? 0)), 0);
+  const inter = meas.reduce((s, x) => s + engOf(x.m), 0);
+  const top = pub.map((p) => ({ p, x: m48Of(p) })).filter((r) => r.x).sort((a, b) => ((erOf(b.x!.m) ?? 0) - (erOf(a.x!.m) ?? 0)) || (engOf(b.x!.m) - engOf(a.x!.m)))[0];
+  const byWeek = (t: number) => live.filter((p) => monday(at(p)) === t).sort((a, b) => at(a) - at(b));
+  const weekRate = (t: number) => { const r = byWeek(t).map((p) => m48Of(p)).map((x) => (x ? erOf(x.m) : null)).filter((x): x is number => x != null); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
+  const maxRate = Math.max(0.0001, ...weeks.map((t) => weekRate(t) ?? 0));
+  useEffect(() => {
+    const el = board.current?.querySelector<HTMLElement>(".msp-rw.is-now");
+    if (el && board.current) board.current.scrollLeft = Math.max(0, el.offsetLeft - board.current.clientWidth / 2 + el.offsetWidth / 2);
+  }, []);
+  const nudge = (dir: number) => board.current?.scrollBy({ left: dir * 560, behavior: "smooth" });
+  const fmtWeek = (t: number) => { const a = new Date(t), b = new Date(t + 6 * 864e5); const m = (d: Date) => d.toLocaleDateString("en-GB", { month: "short" }); return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${m(b)}` : `${a.getDate()} ${m(a)} – ${b.getDate()} ${m(b)}`; };
+  const stat = (k: number, ico: ReactNode, label: string, v: string, sub: string, cls = "") => (
+    <div className={`msp-rk ${cls}`} style={stag(k)}><i>{ico}</i><span><em>{label}</em><b>{v}</b><small>{sub}</small></span></div>
+  );
+  return (
+    <section className="gp-card msp-road" style={stag(1)}>
+      <div className="msp-rks">
+        {stat(1, I.send, "Published", fmtN(pub.length), `${fmtN(live.filter((p) => p.status !== "published" && at(p) >= now).length)} coming up`)}
+        {stat(2, I.eye, "Impressions", meas.length ? kfmt(impr) : "—", meas.length ? `${fmtN(meas.length)} posts measured at 48 h` : "measured 48 h after each post")}
+        {stat(3, I.spark, "Engagement rate", rates.length ? pct(rates.reduce((a, b) => a + b, 0) / rates.length) : "—", rates.length ? "average per post · interactions ÷ impressions" : "needs impressions (Facebook, Instagram, company pages)", "is-lime")}
+        {stat(4, I.chat, "Interactions", meas.length ? kfmt(inter) : "—", "reactions, comments, shares, saves, clicks")}
+        <div className="msp-rk is-top" style={stag(5)}>
+          {top ? <>
+            <span className="msp-rk-pic">{top.p.media?.[0]?.url ? <img src={top.p.media[0].url} alt="" /> : NET[netOf(top.p)].ico}</span>
+            <span><em>Best post</em><b>{(textOf(top.p).split("\n")[0] || "—").slice(0, 60)}</b><small>{`${NET[netOf(top.p)].label} · ${erOf(top.x!.m) != null ? pct(erOf(top.x!.m)!) : `${fmtN(engOf(top.x!.m))} interactions`}`}</small></span>
+          </> : <><i>{I.check}</i><span><em>Best post</em><b>—</b><small>once posts are measured</small></span></>}
+        </div>
+      </div>
+      <div className="msp-rnav">
+        <span className="msp-rleg">
+          <em><i className="is-pub" />Published</em><em><i className="is-sch" />Scheduled</em><em><i className="is-rev" />To review</em><em><i className="is-fail" />Didn't go out</em>
+        </span>
+        <span className="msp-rbtn">
+          <button type="button" onClick={() => nudge(-1)} aria-label="Earlier">{I.chevl}</button>
+          <button type="button" onClick={() => { const el = board.current?.querySelector<HTMLElement>(".msp-rw.is-now"); if (el && board.current) board.current.scrollTo({ left: el.offsetLeft - board.current.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" }); }}>This week</button>
+          <button type="button" onClick={() => nudge(1)} aria-label="Later">{I.chevr}</button>
+        </span>
+      </div>
+      <div className="msp-rboard" ref={board}>
+        {weeks.map((t, wi) => {
+          const items = byWeek(t), r = weekRate(t), isNow = t === thisWeek, future = t > thisWeek;
+          return (
+            <div key={t} className={`msp-rw ${isNow ? "is-now" : ""} ${future ? "is-future" : ""}`} style={{ animationDelay: `${Math.min(wi, 12) * 30}ms` }}>
+              <header>
+                <span><b>{isNow ? "This week" : fmtWeek(t)}</b><em>{items.length ? `${items.length} post${items.length === 1 ? "" : "s"}${r != null ? ` · ${pct(r)}` : ""}` : future ? "nothing planned yet" : "no posts"}</em></span>
+                <i className="msp-rbar" title={r != null ? `Average engagement rate ${pct(r)}` : undefined}><u style={{ height: `${r != null ? Math.max(8, (r / maxRate) * 100) : 0}%` }} /></i>
+              </header>
+              <div className="msp-rl">
+                {items.map((p) => {
+                  const n = netOf(p), N = NET[n], x = m48Of(p), img = p.media?.find((m) => m.url)?.url;
+                  const st = p.status === "published" ? "pub" : p.status === "failed" ? "fail" : p.status === "scheduled" ? "sch" : "rev";
+                  const rate = x ? erOf(x.m) : null;
+                  return (
+                    <article key={p.id} className={`msp-rp is-${st}`} style={{ ["--n" as string]: N.color } as CSSProperties} title={textOf(p).slice(0, 280)}>
+                      <span className="msp-rp-pic">{img ? <img src={img} alt="" loading="lazy" /> : <i>{N.ico}</i>}<s>{N.ico}</s></span>
+                      <span className="msp-rp-t">
+                        <b>{(textOf(p).split("\n")[0] || "—").slice(0, 90)}</b>
+                        <em>{new Date(at(p)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} · {new Date(at(p)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</em>
+                      </span>
+                      <span className="msp-rp-m">
+                        {x ? <>
+                          {(Number(x.m.impressions ?? 0) || Number(x.m.reach ?? 0)) > 0 && <u title="Impressions at 48 h">{I.eye}{kfmt(Number(x.m.impressions ?? 0) || Number(x.m.reach ?? 0))}</u>}
+                          <u title="Interactions at 48 h">{I.heart}{kfmt(engOf(x.m))}</u>
+                          {rate != null && <u className="is-rate" title="Engagement rate at 48 h">{pct(rate)}</u>}
+                        </> : <u className="is-st">{st === "pub" ? "numbers at 48 h" : st === "sch" ? "scheduled" : st === "fail" ? "didn't go out" : "to review"}</u>}
+                      </span>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /** the three tabs of posts, with their counts; the dark pill slides to the chosen one */
 function PostTabs({ tab, setTab, posts }: { tab: Tab; setTab: (t: Tab) => void; posts: Post[] }) {
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -635,8 +737,9 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const [sec, setSec] = useState<"where" | "when" | "what" | "look" | null>(s.launched_at ? null : "where");
   const [planning, setPlanning] = useState(false);
   /* the set-up beside the posts, or the set-up on the whole page (remembered in this browser) */
-  const [mode, setModeS] = useState<"split" | "full">(() => { try { return localStorage.getItem("msp-series-mode") === "full" ? "full" : "split"; } catch { return "split"; } });
-  const setMode = (m: "split" | "full") => { setModeS(m); try { localStorage.setItem("msp-series-mode", m); } catch { /* private mode */ } };
+  type Mode = "split" | "full" | "road";
+  const [mode, setModeS] = useState<Mode>(() => { try { const v = localStorage.getItem("msp-series-mode"); return v === "full" || v === "road" ? v : "split"; } catch { return "split"; } });
+  const setMode = (m: Mode) => { setModeS(m); try { localStorage.setItem("msp-series-mode", m); } catch { /* private mode */ } };
   const full = mode === "full";
   const [figuring, setFiguring] = useState(false);
   /** work the best time out on the server now (no AI): reactions to your posts, else the benchmarks */
@@ -685,7 +788,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
     <div className={`mkx-page mg gp msp is-fit is-series is-${mode}`}>
       {w.bar && createPortal(
         <div className="em-tools mg-tools gp-tools msp-tools">
-          <BarSeg value={mode} onChange={setMode} options={[{ value: "split", label: <>{I.split}Set-up + posts</> }, { value: "full", label: <>{I.full}Set-up only</> }]} />
+          <BarSeg value={mode} onChange={setMode} options={[{ value: "split", label: <>{I.split}Set-up + posts</> }, { value: "full", label: <>{I.full}Set-up only</> }, { value: "road", label: <>{I.road}Timeline</> }]} />
         </div>, w.bar)}
       <section className="gp-band is-ov msp-band msp-sband" style={stag(0)}>
         <div className="msp-sid">
@@ -694,7 +797,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
         </div>
         <div className="gp-kpis" role="tablist" aria-label="Posts">
           {([["review", "To review", "waiting for you"], ["next", "Coming up", "scheduled"], ["done", "Published", "so far"]] as const).map(([k, l, sub], j) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gp-kpi msp-kf ${tab === k && !full ? "is-lime is-on" : ""}`} style={stag(j + 1)} onClick={() => { setTab(k); if (full) setMode("split"); }}>
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={`gp-kpi msp-kf ${tab === k && mode === "split" ? "is-lime is-on" : ""}`} style={stag(j + 1)} onClick={() => { setTab(k); if (mode !== "split") setMode("split"); }}>
               <span>{l}</span><b>{fmtN(posts.filter(inTab(k)).length)}</b><em>{sub}</em>
             </button>
           ))}
@@ -711,6 +814,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
         </div>
       </section>
 
+      {mode === "road" ? <Roadmap posts={posts} /> : (
       <div className="msp-lay">
         <aside className={`gp-card msp-set ${full ? "is-full" : ""}`} style={stag(1)}>
           {fold("where", I.globe, "Where", sumWhere, <>
@@ -877,6 +981,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
           </main>
         )}
       </div>
+      )}
     </div>
   );
 }
