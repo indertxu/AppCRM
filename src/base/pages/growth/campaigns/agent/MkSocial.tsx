@@ -259,7 +259,7 @@ function Cards({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts
                 const res = p.results?.[n];
                 const editing = edit?.id === p.id;
                 return (
-                  <article key={p.id} className={`msp-card is-${p.status}`} style={{ ...stag(k % 12), ["--n" as string]: N.color } as CSSProperties}>
+                  <article key={p.id} className={`msp-pc is-${p.status}`} style={{ ...stag(k % 12), ["--n" as string]: N.color } as CSSProperties}>
                     <div className="msp-pic">
                       {img ? <img src={img} alt="" loading="lazy" /> : <span className="msp-noimg">{N.ico}</span>}
                     </div>
@@ -383,10 +383,14 @@ function PostTabs({ tab, setTab, posts }: { tab: Tab; setTab: (t: Tab) => void; 
   const wrap = useRef<HTMLDivElement | null>(null);
   const [ink, setInk] = useState<{ x: number; w: number } | null>(null);
   const counts = (["review", "next", "done"] as const).map((k) => posts.filter(inTab(k)).length);
-  useLayoutEffect(() => {
-    const el = wrap.current?.querySelector<HTMLElement>(`[data-t="${tab}"]`);
-    if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth });
-  }, [tab, counts.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const measure = () => { const el = wrap.current?.querySelector<HTMLElement>(`[data-t="${tab}"]`); if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth }); };
+  useLayoutEffect(measure, [tab, counts.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!wrap.current || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure());
+    wrap.current.querySelectorAll("button").forEach((b) => ro.observe(b));
+    return () => ro.disconnect();
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={`msp-tabs ${ink ? "has-ink" : ""}`} role="tablist" ref={wrap}>
       {ink && <i className="msp-tabs-ink" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} />}
@@ -406,12 +410,70 @@ function Empty({ tab, text }: { tab: Tab; text: string }) {
   );
 }
 
+/** what people should do: a drop-down that picks up to three, numbered in the order picked; your own one at the foot */
+function CtaPick({ value, onChange }: { value: string[]; onChange: (l: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState("");
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
+  const btn = useRef<HTMLButtonElement | null>(null), pop = useRef<HTMLDivElement | null>(null);
+  const known = new Set(CTAS.map((c) => c.label));
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect(); if (!r) return;
+    const below = window.innerHeight - r.bottom, h = 430;
+    setPos(below < h && r.top > below ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 6 } : { left: r.left, width: r.width, top: r.bottom + 6 });
+  };
+  useLayoutEffect(() => { if (open) place(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { const t = e.target as Node; if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const move = (e: Event) => { if (!pop.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
+    window.addEventListener("resize", place); document.addEventListener("scroll", move, true);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); window.removeEventListener("resize", place); document.removeEventListener("scroll", move, true); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (l: string) => { const k = value.indexOf(l); if (k < 0 && value.length >= 3) return; onChange(k >= 0 ? value.filter((x) => x !== l) : [...value, l]); };
+  const addOwn = () => { const v = own.replace(/·/g, "").trim(); if (!v || value.length >= 3 || value.includes(v)) return; onChange([...value, v]); setOwn(""); };
+  const rows = [...CTAS, ...value.filter((x) => !known.has(x)).map((x) => ({ k: `own:${x}`, label: x, ico: I.pen, hint: "Your own" }))];
+  return (
+    <>
+      <button ref={btn} type="button" className={`msp-mp ${open ? "is-open" : ""} ${value.length ? "" : "is-empty"}`} onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
+        <span className="msp-mp-v">
+          {value.length
+            ? value.map((x, i) => <span key={x} className="msp-mp-c"><u className={`is-p${i + 1}`}>{i + 1}</u>{x}</span>)
+            : <em>Choose what they should do</em>}
+        </span>
+        <s>{I.chev}</s>
+      </button>
+      {open && pos && createPortal(
+        <div ref={pop} className={`msp-mp-pop ${pos.bottom != null ? "is-up" : ""}`} style={{ left: pos.left, width: Math.max(pos.width, 320), top: pos.top, bottom: pos.bottom }} role="listbox" aria-multiselectable="true">
+          <p className="msp-mp-h">{value.length >= 3 ? "Three chosen — take one out to change" : "The order you pick them in is the priority"}</p>
+          <div className="msp-mp-l">
+            {rows.map((c) => {
+              const k = value.indexOf(c.label), off = k < 0 && value.length >= 3;
+              return (
+                <button key={c.k} type="button" role="option" aria-selected={k >= 0} disabled={off} className={`msp-mp-o ${k >= 0 ? "is-on" : ""}`} onClick={() => toggle(c.label)}>
+                  <i>{c.ico}</i><span><b>{c.label}</b><em>{c.hint}</em></span>
+                  <u className={k >= 0 ? `is-p${k + 1}` : ""}>{k >= 0 ? k + 1 : ""}</u>
+                </button>
+              );
+            })}
+          </div>
+          <form className="msp-mp-own" onSubmit={(e) => { e.preventDefault(); addOwn(); }}>
+            <input value={own} onChange={(e) => setOwn(e.target.value)} maxLength={60} placeholder="Something else…" disabled={value.length >= 3} aria-label="Something else" />
+            <button type="submit" disabled={!own.trim() || value.length >= 3}>{I.plus}Add</button>
+          </form>
+        </div>, document.body)}
+    </>
+  );
+}
+
 /** a text box that grows with what you write (no handle to drag), with a quiet count */
 function AutoText({ value, onChange, placeholder, max }: { value: string; onChange: (v: string) => void; placeholder?: string; max: number }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   useLayoutEffect(() => { const t = ref.current; if (!t) return; t.style.height = "auto"; t.style.height = `${Math.min(t.scrollHeight + 2, 280)}px`; }, [value]);
   return (
-    <span className="msp-auto">
+    <span className="msp-grow">
       <textarea ref={ref} rows={3} value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
       <small>{`${value.length.toLocaleString("en-GB")} / ${max.toLocaleString("en-GB")}`}</small>
     </span>
@@ -445,10 +507,16 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 function BarSeg<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
   const wrap = useRef<HTMLDivElement | null>(null);
   const [ink, setInk] = useState<{ x: number; w: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = wrap.current?.querySelector<HTMLElement>(`[data-v="${value}"]`);
-    if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth });
-  }, [value]);
+  const measure = () => { const el = wrap.current?.querySelector<HTMLElement>(`[data-v="${value}"]`); if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth }); };
+  useLayoutEffect(measure, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* the labels change size after the first paint (the translation, the fonts): measure again whenever a button does */
+  useEffect(() => {
+    if (!wrap.current || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure());
+    wrap.current.querySelectorAll("button").forEach((b) => ro.observe(b));
+    void document.fonts?.ready.then(() => measure());
+    return () => ro.disconnect();
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={wrap} className="mk-seg msp-bseg" role="tablist">
       {ink && <i className="mk-seg-ink" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} />}
@@ -573,10 +641,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : cfg.look.theme === "custom" ? "Your colours" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
   const pal = palette(cfg.look);
   const ctas = ctaParse(cfg.cta);
-  const known = new Set(CTAS.map((c) => c.label));
-  const own = ctas.find((x) => !known.has(x)) ?? null;
-  const [ownOn, setOwnOn] = useState(false);
-  const toggleCta = (label: string) => { const has = ctas.includes(label); if (!has && ctas.length >= 3) return; set({ cta: ctaJoin(has ? ctas.filter((x) => x !== label) : [...ctas, label]) }); };
+
   return (
     <div className={`mkx-page mg gp msp is-fit is-series is-${mode}`}>
       {w.bar && createPortal(
@@ -607,7 +672,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
         </div>
       </section>
 
-      <div className="msp-grid">
+      <div className="msp-lay">
         <aside className={`gp-card msp-set ${full ? "is-full" : ""}`} style={stag(1)}>
           {fold("where", I.globe, "Where", sumWhere, <>
             {NETS.map((n) => {
@@ -655,7 +720,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
             })}
           </>)}
           {fold("when", I.cal, "When", sumWhen, <>
-            <div className="msp-row">
+            <div className="msp-wrow">
               <span className="msp-lbl">Posts a week</span>
               <span className="msp-step">
                 <button type="button" onClick={() => set({ per_week: Math.max(1, cfg.per_week - 1) })} aria-label="Fewer">{I.minus}</button>
@@ -678,31 +743,8 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
             </div>
             <label className="msp-f"><span>Link to share</span><input value={cfg.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value })} placeholder="https://…" /></label>
             <div className="msp-f">
-              <span>What people should do <small className="msp-fh">{ctas.length ? "in this order" : "pick up to 3, in order"}</small></span>
-              <div className="msp-ctas" role="group" aria-label="What people should do">
-                {CTAS.map((c) => {
-                  const k = ctas.indexOf(c.label);
-                  return (
-                    <button key={c.k} type="button" aria-pressed={k >= 0} className={`msp-cta ${k >= 0 ? "is-on" : ""} ${k < 0 && ctas.length >= 3 ? "is-full" : ""}`} onClick={() => toggleCta(c.label)} title={k < 0 && ctas.length >= 3 ? "Three already: take one out first" : c.hint}>
-                      <i>{c.ico}</i><span><b>{c.label}</b><em>{c.hint}</em></span>{k >= 0 && <u className={`is-p${k + 1}`}>{k + 1}</u>}
-                    </button>
-                  );
-                })}
-                {(() => {
-                  const k = own ? ctas.indexOf(own) : -1, open = ownOn || !!own;
-                  return (
-                    <div className={`msp-cta is-own ${k >= 0 ? "is-on" : ""} ${open ? "is-open" : ""}`}>
-                      <i>{I.dots}</i>
-                      {open
-                        ? <input value={own ?? ""} autoFocus={ownOn && !own} maxLength={60} placeholder="Something else…" aria-label="Something else"
-                            onChange={(e) => { const v = e.target.value.replace(/·/g, ""); const rest = ctas.filter((x) => x !== own); set({ cta: ctaJoin(v.trim() ? (own ? ctas.map((x) => (x === own ? v : x)) : [...rest, v].slice(0, 3)) : rest) }); }}
-                            onBlur={() => { if (!own) setOwnOn(false); }} />
-                        : <button type="button" disabled={ctas.length >= 3} onClick={() => setOwnOn(true)}><b>Something else</b><em>Write your own</em></button>}
-                      {k >= 0 && <u className={`is-p${k + 1}`}>{k + 1}</u>}
-                    </div>
-                  );
-                })()}
-              </div>
+              <span>What people should do <small className="msp-fh">up to 3, in order of priority</small></span>
+              <CtaPick value={ctas} onChange={(l) => set({ cta: ctaJoin(l) })} />
             </div>
           </>)}
           {fold("look", I.brush, "Look", sumLook, <>
