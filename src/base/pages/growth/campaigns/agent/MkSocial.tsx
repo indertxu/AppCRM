@@ -422,16 +422,12 @@ function Roadmap({ posts }: { posts: Post[] }) {
   const at = (p: Post) => new Date(p.published_at ?? p.scheduled_at!).getTime();
   const now = Date.now(), thisWeek = monday(now), W = 7 * 864e5;
   const byWeek = (t: number) => live.filter((p) => monday(at(p)) === t).sort((a, b) => at(a) - at(b));
-  // the weeks that have posts, this week and the next; a run of empty past weeks folds into one thin gap
-  const has = new Set(live.map((p) => monday(at(p))));
-  const lo = Math.min(thisWeek, ...has), hi = Math.max(thisWeek + W, ...has);
-  type Col = { kind: "week"; t: number } | { kind: "gap"; n: number; t: number };
+  // every week, without holes: 8 back and 3 ahead at least, further if the posts go further (up to a year)
+  const has = live.map((p) => monday(at(p)));
+  const lo = Math.max(thisWeek - 52 * W, Math.min(thisWeek - 8 * W, ...has)), hi = Math.min(thisWeek + 12 * W, Math.max(thisWeek + 3 * W, ...has));
+  type Col = { kind: "week"; t: number };
   const cols: Col[] = [];
-  for (let t = lo, guard = 0; t <= hi && guard < 120; t = monday(t + 8 * 864e5), guard++) {
-    if (has.has(t) || t >= thisWeek) { cols.push({ kind: "week", t }); continue; }
-    const last = cols[cols.length - 1];
-    if (last?.kind === "gap") last.n++; else cols.push({ kind: "gap", n: 1, t });
-  }
+  for (let t = lo, guard = 0; t <= hi && guard < 70; t = monday(t + 8 * 864e5), guard++) cols.push({ kind: "week", t });
   const pub = live.filter((p) => p.status === "published");
   const meas = pub.map((p) => m48Of(p)).filter((x): x is { n: Net; m: M48 } => !!x);
   const rates = meas.map((x) => erOf(x.m)).filter((x): x is number => x != null);
@@ -440,12 +436,15 @@ function Roadmap({ posts }: { posts: Post[] }) {
   const top = pub.map((p) => ({ p, x: m48Of(p) })).filter((r) => r.x).sort((a, b) => ((erOf(b.x!.m) ?? 0) - (erOf(a.x!.m) ?? 0)) || (engOf(b.x!.m) - engOf(a.x!.m)))[0];
   const weekRate = (t: number) => { const r = byWeek(t).map((p) => m48Of(p)).map((x) => (x ? erOf(x.m) : null)).filter((x): x is number => x != null); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
   const maxRate = Math.max(0.0001, ...cols.map((c) => (c.kind === "week" ? weekRate(c.t) ?? 0 : 0)));
+  /* whole columns only: the board shows an exact number of weeks and snaps to them; this week sits second from the right */
   const toNow = (smooth: boolean) => {
-    const el = board.current?.querySelector<HTMLElement>(".msp-rw.is-now");
-    if (el && board.current) board.current.scrollTo({ left: Math.max(0, el.offsetLeft - board.current.clientWidth / 2 + el.offsetWidth / 2), behavior: smooth ? "smooth" : "auto" });
+    const b = board.current, el = b?.querySelector<HTMLElement>(".msp-rw.is-now");
+    if (!b || !el) return;
+    const step = el.offsetWidth + 12, fit = Math.max(1, Math.round((b.clientWidth + 12) / step));
+    b.scrollTo({ left: Math.max(0, el.offsetLeft - b.offsetLeft - (fit - 2) * step), behavior: smooth ? "smooth" : "auto" });
   };
   useEffect(() => { toNow(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const nudge = (dir: number) => board.current?.scrollBy({ left: dir * 560, behavior: "smooth" });
+  const nudge = (dir: number) => { const b = board.current; if (b) b.scrollBy({ left: dir * (b.clientWidth + 12), behavior: "smooth" }); };
   const fmtWeek = (t: number) => { const a = new Date(t), b = new Date(t + 6 * 864e5); const m = (d: Date) => d.toLocaleDateString("en-GB", { month: "short" }); return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${m(b)}` : `${a.getDate()} ${m(a)} – ${b.getDate()} ${m(b)}`; };
   const stat = (k: number, ico: ReactNode, label: string, v: string, sub: string, cls = "") => (
     <div className={`msp-rk ${cls}`} style={stag(k)}><i>{ico}</i><span><em>{label}</em><b>{v}</b><small>{sub}</small></span></div>
@@ -475,24 +474,19 @@ function Roadmap({ posts }: { posts: Post[] }) {
             <button type="button" onClick={() => toNow(true)}>This week</button>
             <button type="button" onClick={() => nudge(1)} aria-label="Later">{I.chevr}</button>
           </span>
-          <span className="msp-rleg"><em><i className="is-pub" />Published</em><em><i className="is-sch" />Scheduled</em><em><i className="is-rev" />To review</em><em><i className="is-fail" />Failed</em></span>
         </div>
       </div>
       <div className="msp-rboard" ref={board}>
         {cols.map((c, wi) => {
-          if (c.kind === "gap") return (
-            <div key={`g${c.t}`} className="msp-rgap" style={{ animationDelay: `${Math.min(wi, 12) * 30}ms` }} title={`${c.n} week${c.n === 1 ? "" : "s"} without posts`}>
-              <span>{`${c.n} wk`}</span>
-            </div>
-          );
           const t = c.t, items = byWeek(t), r = weekRate(t), isNow = t === thisWeek, future = t > thisWeek;
           return (
             <div key={t} className={`msp-rw ${isNow ? "is-now" : ""} ${future ? "is-future" : ""} ${items.length ? "" : "is-empty"}`} style={{ animationDelay: `${Math.min(wi, 12) * 30}ms` }}>
               <header>
-                <span><b>{isNow ? "This week" : fmtWeek(t)}</b>
-                  <em>{items.length ? `${items.length} post${items.length === 1 ? "" : "s"}${r != null ? ` · ${pct(r)}` : ""}` : future ? "nothing planned" : "no posts"}</em></span>
+                <span><b>{fmtWeek(t)}{isNow && <small>This week</small>}</b>
+                  {items.length > 0 && <em>{`${items.length} post${items.length === 1 ? "" : "s"}${r != null ? ` · ${pct(r)}` : ""}`}</em>}</span>
                 {r != null && <i className="msp-rbar" title={`Average engagement rate ${pct(r)}`}><u style={{ height: `${Math.max(10, (r / maxRate) * 100)}%` }} /></i>}
               </header>
+              {!items.length && <p className="msp-rnone">{future ? "Nothing planned" : "No posts"}</p>}
               {items.length > 0 && (
                 <div className="msp-rl">
                   {items.map((p) => {
@@ -504,7 +498,7 @@ function Roadmap({ posts }: { posts: Post[] }) {
                         <span className="msp-rp-pic">{img ? <img src={img} alt="" loading="lazy" /> : <i>{N.ico}</i>}<s>{N.ico}</s></span>
                         <span className="msp-rp-t">
                           <b>{(textOf(p).split("\n")[0] || "—").slice(0, 90)}</b>
-                          <em><i />{new Date(at(p)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} · {new Date(at(p)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</em>
+                          <em><i title={st === "pub" ? "Published" : st === "sch" ? "Scheduled" : st === "fail" ? "Didn't go out" : "To review"} />{new Date(at(p)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" })} · {new Date(at(p)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</em>
                         </span>
                         {x && (
                           <span className="msp-rp-m">
