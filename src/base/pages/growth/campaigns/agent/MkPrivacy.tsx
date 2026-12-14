@@ -9,7 +9,7 @@
        requests (access, erasure, objection, retention)
    A help, not legal advice: the page says so.
    ===================================================================== */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type MouseEvent as RME, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
@@ -175,6 +175,7 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
   const [nc, setNc] = useState({ email: "", basis: "consent", source: "" });
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("resp");
+  const [dir, setDir] = useState(1);
   const load = async () => {
     const r = await supabase.from("mk_privacy").select("*").maybeSingle();
     if (r.error) { setMissing(/does not exist|schema cache/i.test(r.error.message)); setPv(blankPv()); return; }
@@ -227,17 +228,29 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
   const nOk = camps.filter((c) => lias[c.id]?.status === "approved").length;
   const nRules = (pv.block_personal ? 1 : 0) + (pv.block_no_company ? 1 : 0) + pv.block_sources.length + pv.block_countries.length + pv.consent_countries.length;
   type Tone = "ok" | "off" | "warn" | "n";
+  const company = pv.controller_name?.trim() || w.me.company || "";
   const respOk = !!(pv.controller_name?.trim() && pv.privacy_email?.trim());
   const TABS: { k: string; n: string; ico: ReactNode; t: string; sub: string; st: [Tone, string] }[] = [
     { k: "resp", n: "Controller", ico: I.user, t: "Who is responsible", sub: "Shown in every e-mail's notice and on each person's page", st: respOk ? ["ok", "Complete"] : ["warn", "Missing"] },
     { k: "notice", n: "E-mail notice", ico: I.mail, t: "The notice in every e-mail", sub: "GDPR art. 14: who writes, why, where the address came from, and a link to their data", st: pv.notice_on ? ["ok", "On"] : ["off", "Off"] },
     { k: "keep", n: "Retention", ico: I.clock, t: "How long prospects are kept", sub: "Found people who never replied are erased by themselves", st: pv.retention_on ? ["ok", `${pv.retention_months} months`] : ["off", "Off"] },
-    { k: "block", n: "Exclusions", ico: I.stop, t: "Who never gets an e-mail", sub: "Checked before each e-mail; a skipped one says why", st: nRules ? ["ok", `${nRules} rules`] : ["off", "Off"] },
+    { k: "block", n: "Exclusions", ico: I.stop, t: "Who never gets an e-mail", sub: "Checked before each e-mail; a skipped one says why", st: nRules ? ["ok", nRules === 1 ? "1 rule" : `${nRules} rules`] : ["off", "Off"] },
     { k: "lia", n: "Legitimate interest", ico: I.scale, t: "Legitimate interest per campaign", sub: "The assessment behind writing to people who didn't ask — a campaign can't launch without it", st: camps.length ? [nOk === camps.length ? "ok" : "warn", `${nOk}/${camps.length}`] : ["off", "—"] },
     { k: "cons", n: "Consents", ico: I.ok, t: "Consents", sub: "People who said yes, or with a contract — they pass the consent countries", st: ["n", fmtN(cons.length)] },
     { k: "dsr", n: "Requests", ico: I.list, t: "Requests", sub: "What people asked for on their page, and what retention erased", st: ["n", fmtN(dsr.length)] },
   ];
-  const cur = TABS.find((x) => x.k === tab) ?? TABS[0];
+  const curI = Math.max(0, TABS.findIndex((x) => x.k === tab));
+  const cur = TABS[curI];
+  const pick = (k: string) => { const j = TABS.findIndex((x) => x.k === k); if (j === curI) return; setDir(j > curI ? 1 : -1); setTab(k); };
+  /* a soft light follows the pointer over the cards and the rows (CSS reads --mx --my) */
+  const light = (e: RME) => {
+    const t = e.target as HTMLElement;
+    for (const el of [t.closest<HTMLElement>(".mpv-lit"), t.closest<HTMLElement>(".mpv-card")]) {
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${Math.round(e.clientX - r.left)}px`); el.style.setProperty("--my", `${Math.round(e.clientY - r.top)}px`);
+    }
+  };
   const sw = (on: boolean, onClick: () => void, label: string) => (
     <button type="button" role="switch" aria-checked={on} aria-label={label} className={`mpv-sw ${on ? "is-on" : ""}`} onClick={onClick}><u /></button>
   );
@@ -245,7 +258,7 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
     <label className={`mpv-f ${wide ? "is-wide" : ""}`}><span>{label}</span>
       <span className="mpv-in"><i>{ico}</i><input value={pv[k] ?? ""} onChange={(e) => set({ [k]: e.target.value || null } as Partial<PrivacyRow>)} placeholder={ph} /></span></label>
   );
-  const row = (label: string, ctl: ReactNode, hint?: string) => <div className="mpv-line"><span><b>{label}</b>{hint && <em>{hint}</em>}</span>{ctl}</div>;
+  const row = (label: string, ctl: ReactNode, hint?: string) => <div className="mpv-line mpv-lit"><span><b>{label}</b>{hint && <em>{hint}</em>}</span>{ctl}</div>;
   const chips = (k: "block_countries" | "consent_countries", ph: string) => (
     <div className="mpv-chips">
       {pv[k].map((c) => <button key={c} type="button" className="mpv-chip" onClick={() => tog(k, c)} title="Remove"><em aria-hidden="true">{flag(c)}</em>{cName(c)}<s>{I.x}</s></button>)}
@@ -253,50 +266,95 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
         options={COUNTRIES.filter((c) => !pv[k].includes(c)).map((c) => ({ value: c, label: `${flag(c)}  ${cName(c)}` }))} /></span>
     </div>
   );
+  const box = (title: string, body: ReactNode, cls = "") => <div className={`mpv-box ${cls}`}><b className="mpv-box-t">{title}</b>{body}</div>;
   const kindTxt: Record<string, string> = { access: "Downloaded their data", erase: "Erased their data", object: "Asked for no more e-mails", retention: "Retention: erased automatically" };
   const kindIco: Record<string, ReactNode> = { access: I.down, erase: I.trash, object: I.stop, retention: I.clock };
-  const content = (() => {
-    switch (cur.k) {
-      case "resp": return (
+  const mail = (
+    <div className={`mpv-mail ${pv.notice_on ? "" : "is-off"}`}>
+      <div className="mpv-mail-top"><s /><s /><s /><em>{company || "—"}</em></div>
+      <div className="mpv-mail-b">
+        <i style={{ width: "92%" }} /><i style={{ width: "78%" }} /><i style={{ width: "86%" }} /><i style={{ width: "40%" }} />
+        <p>{noticeEs[0]}<a>aquí</a>{noticeEs[1]}</p>
+      </div>
+    </div>
+  );
+  let main: ReactNode = null, aside: ReactNode = null;
+  switch (cur.k) {
+    case "resp":
+      main = (
         <div className="mpv-form">
-          {fld("Company (controller)", I.building, "controller_name", w.me.company, true)}
+          {fld("Company (controller)", I.building, "controller_name", w.me.company || "Company name", true)}
           {fld("Address", I.pin, "controller_address", "Street, city, country", true)}
           {fld("Privacy e-mail", I.at, "privacy_email", "privacy@…")}
           {fld("Data protection officer", I.shield, "dpo_email", "dpo@… (if you have one)")}
           {fld("Privacy policy", I.link, "policy_url", "https://…/privacy", true)}
         </div>
       );
-      case "notice": return (
+      aside = box("Where it shows", (
+        <div className="mpv-page">
+          <div className="mpv-page-h"><i>{I.shield}</i><span><em>Your data</em><b>{company || "—"}</b></span></div>
+          <div className="mpv-page-b">
+            <span className="mpv-sk" style={{ width: "70%" }} /><span className="mpv-sk" style={{ width: "48%" }} />
+            <div className="mpv-page-a"><u>{I.down}Download</u><u>{I.stop}No more e-mails</u><u className="is-red">{I.trash}Erase</u></div>
+            <dl>
+              <dt>Controller</dt><dd>{company || "—"}</dd>
+              <dt>Address</dt><dd>{pv.controller_address || "—"}</dd>
+              <dt>Privacy e-mail</dt><dd>{pv.privacy_email || "—"}</dd>
+            </dl>
+          </div>
+        </div>
+      ), "is-preview");
+      break;
+    case "notice":
+      main = (
         <>
           {row("Add it under every campaign and workflow e-mail", sw(pv.notice_on, () => set({ notice_on: !pv.notice_on }), "Notice"))}
-          <div className={`mpv-mail ${pv.notice_on ? "" : "is-off"}`} aria-hidden={!pv.notice_on}>
-            <div className="mpv-mail-top"><s /><s /><s /><em>{pv.controller_name || w.me.company}</em></div>
-            <div className="mpv-mail-b">
-              <i style={{ width: "92%" }} /><i style={{ width: "78%" }} /><i style={{ width: "40%" }} />
-              <p>{noticeEs[0]}<a>aquí</a>{noticeEs[1]}</p>
-            </div>
-          </div>
+          {box("What it says", (
+            <ul className="mpv-checks">
+              {["Who is responsible", "Why: legitimate interest (GDPR art. 6.1.f)", "Where the address came from, and when", "A link to see, download or erase their data", pv.privacy_email ? "The privacy e-mail" : "The privacy e-mail, if you set one"].map((t, j) => (
+                <li key={t} className={pv.notice_on && (j < 4 || pv.privacy_email) ? "is-on" : ""}><i>{pv.notice_on && (j < 4 || pv.privacy_email) ? I.ok : I.minus}</i>{t}</li>
+              ))}
+            </ul>
+          ))}
         </>
       );
-      case "keep": return (
+      aside = box("How it looks", mail, "is-preview");
+      break;
+    case "keep": {
+      const m = pv.retention_months;
+      main = (
         <>
           {row("Erase them after", <span className="mpv-ctl">
-            <span className="mpv-step"><button type="button" onClick={() => set({ retention_months: Math.max(1, pv.retention_months - 1) })} aria-label="Fewer">{I.minus}</button><b>{`${pv.retention_months} months`}</b><button type="button" onClick={() => set({ retention_months: Math.min(60, pv.retention_months + 1) })} aria-label="More">{I.plus}</button></span>
+            <span className="mpv-step"><button type="button" onClick={() => set({ retention_months: Math.max(1, m - 1) })} aria-label="Fewer">{I.minus}</button><b>{`${m} months`}</b><button type="button" onClick={() => set({ retention_months: Math.min(60, m + 1) })} aria-label="More">{I.plus}</button></span>
             {sw(pv.retention_on, () => set({ retention_on: !pv.retention_on }), "Retention")}
           </span>)}
           <p className="mpv-hint">{pv.retention_on
-            ? `Every night: prospects found over ${pv.retention_months} months ago and not in the CRM, and contacts that came from them with no reply, no click, no consent and no company relationship that counts. ${preview ? `Today that's ${fmtN(preview.prospects)} prospects and ${fmtN(preview.contacts)} contacts.` : ""}`
+            ? `Every night: prospects found over ${m} months ago and not in the CRM, and contacts that came from them with no reply, no click, no consent and no company relationship that counts. ${preview ? `Today that's ${fmtN(preview.prospects)} prospects and ${fmtN(preview.contacts)} contacts.` : ""}`
             : "Off: nothing is erased by itself. Switch it on once you've chosen the period."}
             {pv.last_retention && ` Last run ${new Date(pv.last_retention.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}: ${fmtN(pv.last_retention.prospects)} prospects, ${fmtN(pv.last_retention.contacts)} contacts.`}</p>
         </>
       );
-      case "block": return (
+      aside = box("How it works", (
+        <div className={`mpv-tl ${pv.retention_on ? "" : "is-off"}`}>
+          <div className="mpv-tl-bar">
+            <i className="is-a">{I.search}</i>
+            <span>{Array.from({ length: Math.min(m, 24) }, (_, j) => <s key={`${m}-${j}`} style={{ animationDelay: `${j * 0.025}s` }} />)}</span>
+            <i className="is-b">{I.trash}</i>
+          </div>
+          <div className="mpv-tl-l"><em>Found</em><b>{`${m} months`}</b><em>Erased</em></div>
+          <div className="mpv-tl-keep"><em>Never erased:</em>{["Replied", "Clicked", "Consent", "Company relationship"].map((t) => <u key={t}>{I.ok}{t}</u>)}</div>
+        </div>
+      ), "is-preview");
+      break;
+    }
+    case "block": {
+      main = (
         <>
           {row("Personal addresses (Gmail, Hotmail, Yahoo…)", sw(pv.block_personal, () => set({ block_personal: !pv.block_personal }), "Personal addresses"))}
           {row("People without a company", sw(pv.block_no_company, () => set({ block_no_company: !pv.block_no_company }), "No company"))}
           {row("Found with", <span className="mpv-src">{SOURCES.map(([k, l]) => <button key={k} type="button" className={pv.block_sources.includes(k) ? "is-off" : ""} onClick={() => tog("block_sources", k)} title={pv.block_sources.includes(k) ? "Blocked — click to allow" : "Allowed — click to block"}>{pv.block_sources.includes(k) ? I.stop : I.ok}{l}</button>)}</span>)}
-          <div className="mpv-sub"><b>Countries never written to</b>{chips("block_countries", "Add a country")}</div>
-          <div className="mpv-sub">
+          <div className="mpv-sub mpv-lit"><b>Countries never written to</b>{chips("block_countries", "Add a country")}</div>
+          <div className="mpv-sub mpv-lit">
             <b>Only with consent or an existing relationship</b>
             <em>Spain's LSSI (art. 21) asks for prior consent for commercial e-mail unless there's a relationship. Contacts in these countries only get e-mails if they're in Consents or their company has one of the relationships below.</em>
             {chips("consent_countries", "Add a country")}
@@ -304,19 +362,47 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
           </div>
         </>
       );
-      case "lia": return camps.length ? (
+      const steps: [boolean, string][] = [
+        [pv.block_personal, "Personal address"],
+        [pv.block_sources.length > 0, "Blocked source"],
+        [pv.block_countries.length > 0, "Blocked country"],
+        [pv.block_no_company, "No company"],
+        [pv.consent_countries.length > 0, "Consent country without consent"],
+      ];
+      aside = box("The check before each e-mail", (
+        <>
+          <ol className="mpv-flow">{steps.map(([on, t], j) => <li key={t} className={on ? "is-on" : ""} style={{ animationDelay: `${0.05 * j}s` }}><i>{j + 1}</i><span>{t}</span><u>{on ? "On" : "Off"}</u></li>)}</ol>
+          <p className="mpv-hint">If one matches, the e-mail is skipped and says why.</p>
+        </>
+      ), "is-preview");
+      break;
+    }
+    case "lia": {
+      const R = 34, C = 2 * Math.PI * R, f = camps.length ? nOk / camps.length : 0;
+      main = camps.length ? (
         <div className="mpv-list">{camps.map((c) => {
           const l = lias[c.id];
           return (
-            <button key={c.id} type="button" className="mpv-li" onClick={() => setLiaFor(c)}>
+            <button key={c.id} type="button" className="mpv-li mpv-lit" onClick={() => setLiaFor(c)}>
+              <i className="mpv-av" aria-hidden="true">{(c.name.trim()[0] ?? "·").toUpperCase()}</i>
               <span><b>{c.name}</b><em><s className={`mpv-dot is-${c.status}`} />{c.status === "active" ? "On" : c.status === "paused" ? "Paused" : "Not launched"}</em></span>
               <u className={l?.status === "approved" ? "is-ok" : l ? "is-draft" : ""}>{l?.status === "approved" ? <>{I.ok}{`Approved · ${l.approved_name ?? ""}`}</> : l ? "Draft" : "To do"}</u>
               <span className="mpv-chev">{I.chev}</span>
             </button>
           );
         })}</div>
-      ) : <p className="mpv-hint">No Maya campaigns yet.</p>;
-      case "cons": return (
+      ) : <p className="mpv-empty"><i>{I.scale}</i>No Maya campaigns yet.</p>;
+      if (camps.length) aside = box("Approved", (
+        <div className="mpv-ring">
+          <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r={R} /><circle cx="40" cy="40" r={R} className="is-v" style={{ strokeDasharray: `${f * C} ${C}` }} /></svg>
+          <b>{`${nOk}/${camps.length}`}</b>
+          <p className="mpv-hint">Open a campaign to read and approve its assessment.</p>
+        </div>
+      ), "is-preview");
+      break;
+    }
+    case "cons":
+      main = (
         <>
           <form className="mpv-cadd" onSubmit={(e) => { e.preventDefault(); void addConsent(); }}>
             <span className="mpv-in"><i>{I.at}</i><input value={nc.email} onChange={(e) => setNc({ ...nc, email: e.target.value })} placeholder="email@company.com" aria-label="E-mail" /></span>
@@ -325,43 +411,50 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
             <button type="submit" className="mpv-b is-main" aria-label="Add">{I.plus}</button>
           </form>
           {cons.length ? <div className="mpv-list">{cons.slice(0, 200).map((c) => (
-            <div key={c.id} className="mpv-ci"><span><b>{c.email}</b><em>{`${c.basis === "contract" ? "Contract" : "Consent"}${c.source ? ` · ${c.source}` : ""} · ${new Date(c.given_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`}</em></span>
+            <div key={c.id} className="mpv-ci mpv-lit"><i className={`mpv-av is-${c.basis}`} aria-hidden="true">{c.email[0]?.toUpperCase()}</i>
+              <span><b>{c.email}</b><em>{`${c.basis === "contract" ? "Contract" : "Consent"}${c.source ? ` · ${c.source}` : ""} · ${new Date(c.given_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`}</em></span>
               <button type="button" onClick={() => void dropConsent(c.id)} aria-label="Remove">{I.x}</button></div>
-          ))}</div> : <p className="mpv-hint">No consents yet.</p>}
+          ))}</div> : <p className="mpv-empty"><i>{I.ok}</i>No consents yet.</p>}
         </>
       );
-      default: return dsr.length ? <div className="mpv-list">{dsr.map((d) => (
-        <div key={d.id} className={`mpv-ci is-${d.kind}`}><i className="mpv-kd" aria-hidden="true">{kindIco[d.kind] ?? I.list}</i>
+      break;
+    default:
+      main = dsr.length ? <div className="mpv-list">{dsr.map((d) => (
+        <div key={d.id} className={`mpv-ci mpv-lit is-${d.kind}`}><i className="mpv-kd" aria-hidden="true">{kindIco[d.kind] ?? I.list}</i>
           <span><b>{kindTxt[d.kind] ?? d.kind}</b>
           <em>{`${d.email ?? `${fmtN(Number(d.detail?.prospects ?? 0))} prospects · ${fmtN(Number(d.detail?.contacts ?? 0))} contacts`} · ${new Date(d.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}</em></span></div>
-      ))}</div> : <p className="mpv-hint">None yet. Each request is kept here as a record.</p>;
-    }
-  })();
+      ))}</div> : <p className="mpv-empty"><i>{I.list}</i>None yet. Each request is kept here as a record.</p>;
+  }
   return (
     <div className="mkx-page mg gp mpv">
       {missing && <div className="mpv-warn">{I.warn}<span>Privacy needs <b>sql/212_base_mk_privacy.sql</b> in Supabase — until then nothing here is saved or checked.</span></div>}
-      <div className="mpv-shell">
-        <nav className="gp-card mpv-rail" aria-label="Privacy">
+      <div className="mpv-shell" onMouseMove={light}>
+        <nav className="mpv-card mpv-rail" aria-label="Privacy">
           <div className="mpv-brand"><i>{I.shield}</i><span><b>Privacy</b><em>{`GDPR and LSSI for ${AGENT.name}`}</em></span></div>
           <div className="mpv-nav">
-            <s className="mpv-ind" aria-hidden="true" style={{ transform: `translateY(${Math.max(0, TABS.findIndex((x) => x.k === cur.k)) * 54}px)` }} />
+            <s className="mpv-ind" aria-hidden="true" style={{ transform: `translateY(${curI * 54}px)` }} />
             {TABS.map((x) => (
-              <button key={x.k} type="button" className={x.k === cur.k ? "is-on" : ""} onClick={() => setTab(x.k)} aria-current={x.k === cur.k ? "page" : undefined}>
+              <button key={x.k} type="button" className={x.k === cur.k ? "is-on" : ""} onClick={() => pick(x.k)} aria-current={x.k === cur.k ? "page" : undefined}>
                 <i>{x.ico}</i><span>{x.n}</span><u className={`is-${x.st[0]}`}>{x.st[1]}</u>
               </button>
             ))}
           </div>
           <p className="mpv-legal"><i>{I.scale}</i><span>A help to comply — not legal advice: have a lawyer review it.</span></p>
         </nav>
-        <section className="gp-card mpv-panel">
-          <header key={`h-${cur.k}`}>
-            <i>{cur.ico}</i>
-            <span><b>{cur.t}</b><em>{cur.sub}</em></span>
-            {dirty && <span className="mpv-save"><em>Unsaved changes</em>
+        <section className="mpv-card mpv-panel">
+          <header>
+            <i key={`i-${cur.k}`}>{cur.ico}</i>
+            <span key={`t-${cur.k}`} className={dir > 0 ? "is-dn" : "is-up"}><b>{cur.t}</b><em>{cur.sub}</em></span>
+            {dirty && <span className="mpv-save"><em><s />Unsaved changes</em>
               <button type="button" className="mpv-b" onClick={() => { try { setPv(JSON.parse(saved)); } catch { /* as it is */ } }}>Undo</button>
               <button type="button" className="mpv-b is-main" disabled={busy} onClick={() => void save()}>{I.ok}Save</button></span>}
           </header>
-          <div className="mpv-pb" key={cur.k}>{content}</div>
+          <div className={`mpv-pb ${dir > 0 ? "is-dn" : "is-up"}`} key={`b-${cur.k}`}>
+            <div className={`mpv-split ${aside ? "" : "is-one"}`}>
+              <div className="mpv-main">{main}</div>
+              {aside && <aside className="mpv-aside">{aside}</aside>}
+            </div>
+          </div>
         </section>
       </div>
       {liaFor && <LiaModal series={liaFor} company={pv.controller_name || w.me.company} pv={pv} onClose={() => setLiaFor(null)} onSaved={(l) => { setLias((x) => ({ ...x, [l.series_id]: l })); setLiaFor(null); w.toast(l.status === "approved" ? "Approved" : "Saved"); }} />}
