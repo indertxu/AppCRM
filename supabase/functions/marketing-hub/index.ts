@@ -1067,6 +1067,7 @@ async function wfAdvance(wf: any, flow: WfNode[], r: any, tpls: Map<string, any>
       else {
         const { data: un } = await admin.from("marketing_unsubscribes").select("id").eq("tenant_id", wf.tenant_id).ilike("email", to).limit(1);
         if ((un ?? []).length) skip = "Unsubscribed.";
+        else skip = await pvGate(wf.tenant_id, to, r.contact_id ?? null);           // privacy (SQL 212)
       }
       if (!skip) {
         // an interrupted run doesn't send the same step twice
@@ -1092,7 +1093,8 @@ async function wfAdvance(wf: any, flow: WfNode[], r: any, tpls: Map<string, any>
           const pixel = `<img src="${wfTrackUrl("o", sid)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">`;
           // a reply in the same thread: "RE: <first subject>", answering the one before, the earlier ones quoted below
           const tr = n.thread ? await wfThreadOf(wf, flow, tpls, r.id, sid, sidAt).catch(() => null) : null;
-          const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b;max-width:640px">${pre}${body}${pixel}${tr?.quote ?? ""}</div>`;
+          const notice = await pvNotice(wf.tenant_id, sid, to, r.contact_id ?? null, body).catch(() => "");
+          const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b;max-width:640px">${pre}${body}${notice}${pixel}${tr?.quote ?? ""}</div>`;
           const own = wfFill(String(t.subject ?? t.name ?? ""), vals, false).replace(/\s+/g, " ").trim() || "(no subject)";
           const subject = tr?.subject ?? own;
           // every workflow e-mail carries its own Message-ID and starts (or continues) an Outlook conversation
@@ -1564,6 +1566,52 @@ async function recStats(cid: string) {
 }
 
 /** 2 · sends the queued e-mails of one server campaign (until the time box or the budget runs out) */
+/* ---- privacy (SQL 212): who may get a cold e-mail, and the GDPR art. 14 notice on each one ----
+   mk_privacy_gate says why an e-mail must not go (personal address, blocked country / source, a country where only consent
+   or an existing relationship allows it…). The notice says who writes, why, where the address came from (Lusha, Apollo,
+   Hunter, an import, the CRM) and links to the person's own page (the app's /d/<send>): see, download, erase, object. */
+const PV_SRC: Record<string, [string, string]> = {
+  lusha: ["Lusha, un directorio de datos profesionales", "Lusha, a business contact directory"],
+  apollo: ["Apollo, un directorio de datos profesionales", "Apollo, a business contact directory"],
+  hunter: ["Hunter, que recoge direcciones profesionales publicadas en la web", "Hunter, which collects business addresses published on the web"],
+  import: ["una lista de contactos importada", "an imported contact list"],
+  crm: ["nuestro registro de contactos profesionales", "our record of business contacts"],
+};
+const pvCache = new Map<string, any>();
+async function pvSettings(tenant: string): Promise<any> {
+  if (pvCache.has(tenant)) return pvCache.get(tenant);
+  const [{ data: pv }, { data: tn }] = await Promise.all([
+    admin.from("mk_privacy").select("*").eq("tenant_id", tenant).maybeSingle(),
+    admin.from("tenants").select("name").eq("id", tenant).maybeSingle(),
+  ]);
+  const v = { ...(pv ?? { notice_on: true }), tenant_name: (tn as any)?.name ?? "" };
+  pvCache.set(tenant, v);
+  return v;
+}
+/** null = it may go; otherwise why not. A missing SQL 212 never stops sending. */
+async function pvGate(tenant: string, email: string, contact: string | null): Promise<string | null> {
+  const { data, error } = await admin.rpc("mk_privacy_gate", { p_tenant: tenant, p_email: email, p_contact: contact });
+  return error ? null : ((data as string | null) || null);
+}
+/** the art. 14 line under the e-mail (empty when switched off) */
+async function pvNotice(tenant: string, sendId: string, email: string, contact: string | null, body: string): Promise<string> {
+  const pv = await pvSettings(tenant);
+  if (pv.notice_on === false) return "";
+  const { data: src } = await admin.rpc("mk_privacy_source", { p_tenant: tenant, p_email: email, p_contact: contact });
+  const es = /\b(que|para|con|los|las|una|nuestro|equipo|saludos|gracias|hola)\b/i.test(body.replace(/<[^>]+>/g, " "));
+  const k = String((src as any)?.source ?? "crm");
+  const from = (PV_SRC[k] ?? PV_SRC.crm)[es ? 0 : 1];
+  const at = (src as any)?.at ? new Date((src as any).at).toLocaleDateString(es ? "es-ES" : "en-GB", { month: "long", year: "numeric" }) : "";
+  const who = wfEsc(String(pv.controller_name || pv.tenant_name || ""));
+  const link = pv.app_url ? `${String(pv.app_url).replace(/\/$/, "")}/d/${sendId}` : "";
+  const mail = pv.privacy_email ? wfEsc(String(pv.privacy_email)) : "";
+  const a = (u: string, t: string) => `<a href="${wfAttr(u)}" style="color:#8a948f">${t}</a>`;
+  const txt = es
+    ? `${who ? `${who} es responsable de tus datos. ` : ""}Te escribimos por tu puesto profesional, con base en el interés legítimo (art. 6.1.f RGPD). Obtuvimos tu dirección de ${wfEsc(from)}${at ? `, en ${at}` : ""}. ${link ? `Puedes ver qué datos tenemos, descargarlos, pedir que los borremos u oponerte ${a(link, "aquí")}` : mail ? `Para ver, borrar u oponerte a tus datos escribe a ${a(`mailto:${mail}`, mail)}` : "Para ver, borrar u oponerte a tus datos responde a este correo"}${link && mail ? `, o escribir a ${a(`mailto:${mail}`, mail)}` : ""}.`
+    : `${who ? `${who} is responsible for your data. ` : ""}We write to you about your professional role, on the basis of legitimate interest (GDPR art. 6.1.f). We got your address from ${wfEsc(from)}${at ? `, in ${at}` : ""}. ${link ? `You can see what we hold, download it, have it erased or object ${a(link, "here")}` : mail ? `To see, erase or object to your data write to ${a(`mailto:${mail}`, mail)}` : "To see, erase or object to your data reply to this e-mail"}${link && mail ? `, or write to ${a(`mailto:${mail}`, mail)}` : ""}.`;
+  return `<p style="margin:14px 0 0;font-size:11px;line-height:1.5;color:#8a948f">${txt}</p>`;
+}
+
 async function recSend(c: any, lim: { budget: number; deadline: number }, stats: any) {
   // e-mails a crashed run claimed and never finished go back to the queue
   await admin.from("marketing_sends").update({ status: "queued", claimed_at: null }).eq("campaign_id", c.id).eq("status", "claimed").lt("claimed_at", new Date(Date.now() - 10 * 60_000).toISOString());
@@ -1591,6 +1639,9 @@ async function recSend(c: any, lim: { budget: number; deadline: number }, stats:
     const to = String(row.email ?? "").trim();
     const { data: un } = await admin.from("marketing_unsubscribes").select("id").eq("tenant_id", c.tenant_id).ilike("email", to).limit(1);
     if ((un ?? []).length || !okAddr(to)) { await admin.from("marketing_sends").update({ status: "skipped", error: (un ?? []).length ? "Unsubscribed." : "No e-mail address." }).eq("id", row.id); stats.skipped++; continue; }
+    // privacy (SQL 212): who may not get it, said on the send
+    const why = await pvGate(c.tenant_id, to, row.contact_id ?? null);
+    if (why) { await admin.from("marketing_sends").update({ status: "skipped", error: why }).eq("id", row.id); stats.skipped++; continue; }
     const vals = { ...(row.merge ?? {}), unsubscribe_url: wfTrackUrl("u", row.id), unsubscribe_email: "" } as Record<string, string>;
     const links: string[] = [];
     let body = String(c.body_html ?? "");
@@ -1602,7 +1653,8 @@ async function recSend(c: any, lim: { budget: number; deadline: number }, stats:
     body = wfFill(body, vals, true);
     const pre = c.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${wfAttr(wfFill(c.preheader, vals, false))}</div>` : "";
     const pixel = c.track_opens !== false ? `<img src="${wfTrackUrl("o", row.id)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : "";
-    const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b">${pre}${body}${pixel}</div>`;
+    const notice = await pvNotice(c.tenant_id, row.id, to, row.contact_id ?? null, body).catch(() => "");
+    const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.6;color:#1b1f1b">${pre}${body}${notice}${pixel}</div>`;
     const subject = wfFill(String(c.subject ?? c.name ?? ""), vals, false).replace(/\s+/g, " ").trim() || "(no subject)";
     const res = await wfSend(sender, to, subject, html);
     if (res.ok) {
@@ -1708,6 +1760,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "wf_due") {
+      pvCache.clear();
       const key = req.headers.get("x-cs-cron") ?? "";
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!key || !(k as any)?.key || key !== (k as any).key) return json({ error: "Not allowed" }, 401);
@@ -1715,6 +1768,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "rec_due") {
+      pvCache.clear();
       const key = req.headers.get("x-cs-cron") ?? "";
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!key || !(k as any)?.key || key !== (k as any).key) return json({ error: "Not allowed" }, 401);

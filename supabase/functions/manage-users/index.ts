@@ -477,6 +477,8 @@ async function handleApi(req: Request, route: string): Promise<Response> {
      GET ?mk=c&s=<send id>&u=<url>      a tracked link → records, then redirects
      GET ?mk=u&s=<send id>              the unsubscribe page
      GET ?mk=ping                       lets the app check tracking is deployed
+     GET ?mk=pj|pd&s=<send id>          privacy (SQL 212): what we hold on the person (pd: as a file, logged)
+     POST ?mk=pe|po&s=<send id>         privacy: erase the person / object (no more e-mails)
    Writes through public.mk_track() (64_marketing_hub.sql). A click only
    redirects to an address that is really in that campaign's e-mail.
    ===================================================================== */
@@ -528,6 +530,30 @@ h1{margin:0 0 8px;font-size:22px}p{margin:0 0 22px;color:#5a7d6d;line-height:1.5
 button{border:0;border-radius:12px;padding:13px 22px;font-size:15px;font-weight:600;color:#fff;background:#0a6f4d;cursor:pointer}</style></head>
 <body><form class="c" method="post"><h1>¿Darte de baja?</h1><p>Dejarás de recibir nuestras comunicaciones comerciales por correo.</p><button type="submit">Sí, darme de baja</button></form></body></html>`,
       { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  // privacy (SQL 212) — the person's own page in the app (/d/<send>) reads and acts through these; the send id is the key,
+  // as for the unsubscribe link. pj: what we hold · pd: the same as a file (logged as an access request)
+  // pe: erase everything (POST) · po: object = no more e-mails (POST)
+  if (mk === "pj" || mk === "pd") {
+    if (!ok) return json({ error: "Not found" }, 404);
+    const { data, error } = await admin.rpc("mk_privacy_info", { p_send: send });
+    if (error || !data) return json({ error: "Not found" }, 404);
+    if (mk === "pd") {
+      await admin.rpc("mk_privacy_log", { p_send: send, p_kind: "access" }).then(() => {}, () => {});
+      return new Response(JSON.stringify({ exported_at: new Date().toISOString(), ...(data as any) }, null, 2), {
+        status: 200, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Content-Disposition": 'attachment; filename="my-data.json"', "Cache-Control": "no-store" } });
+    }
+    return json(data);
+  }
+  if ((mk === "pe" || mk === "po") && req.method === "POST") {
+    if (!ok) return json({ error: "Not found" }, 404);
+    if (mk === "po") {
+      await admin.rpc("mk_track", { p_send: send, p_kind: "unsubscribe", p_url: null, p_ua: ua });
+      await admin.rpc("mk_privacy_log", { p_send: send, p_kind: "object" }).then(() => {}, () => {});
+      return json({ ok: true });
+    }
+    const { data, error } = await admin.rpc("mk_privacy_erase", { p_send: send, p_via: "page" });
+    return error ? json({ error: error.message }, 500) : json(data);
   }
   return json({ error: "Unknown" }, 404);
 }

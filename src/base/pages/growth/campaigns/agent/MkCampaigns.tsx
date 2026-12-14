@@ -19,6 +19,7 @@ import {
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqStep, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
+import { LiaModal, type PrivacyRow } from "./MkPrivacy";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -475,6 +476,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const [selR, setSelR] = useState<number | null>(null);
   const [busy, setBusy] = useState<null | "save" | "write" | "improve" | "on">(null);
   const [err, setErr] = useState<string | null>(null);
+  /* privacy (SQL 212): a campaign launches only with its legitimate-interest assessment approved */
+  const [lia, setLia] = useState<{ open: boolean; pv: PrivacyRow | null; then: boolean }>({ open: false, pv: null, then: false });
   const [ask, setAsk] = useState<null | "write" | "new" | "variant">(null);
   const [imp, setImp] = useState<string | null>(null);
   const [sq, setSq] = useState<SeqStat[]>([]);
@@ -641,6 +644,13 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       const probe = { ...d, maya: { ...m, list_ids: ids.length ? ids : m.list_ids } } as Camp;
       const why = notReady(probe, w, false);
       if (why) { setErr(why); return; }
+      // the legitimate-interest assessment first (no SQL 212 yet: no check)
+      const { data: la, error: le } = await supabase.from("mk_lia").select("status").eq("series_id", d.id).maybeSingle();
+      if (!le && (la as { status?: string } | null)?.status !== "approved") {
+        const { data: pvr } = await supabase.from("mk_privacy").select("*").maybeSingle();
+        setLia({ open: true, pv: (pvr as PrivacyRow | null) ?? null, then: true });
+        return;
+      }
       const has1 = !!seq.steps[0]?.variants.some(varOk);
       const first = recNext(campSchedule(m, madridToday()) as SeriesSchedule, Date.now());
       if (!window.confirm(`Launch “${d.name}”?\n\n${has1 ? `${AGENT.name} writes` : `${AGENT.name} writes e-mail 1 now and`} each “everyone again” e-mail when its time comes, with the AI — you see them all in The e-mails, to read, change or ask for changes.\n\nFirst send ${first ? fmtSend(first) : "soon"}: e-mail 1 to everyone the mailboxes can take (${fmtN(Math.max(1, senders.length) * (m.sender_cap ?? 40))} a day), then every day at ${hourText(m.hour)} the new people${m.again ? `; a new e-mail for everyone ${againText(m)}` : ""}.`)) return;
@@ -914,6 +924,9 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
 
   return (
     <div className={`mkx-page mg gp is-steps gc mcv is-a is-${step} ${jb === "on" ? "is-jb" : ""}`} ref={pageRef}>
+      {lia.open && <LiaModal series={{ id: d.id, name: d.name, lang: d.lang, maya: d.maya }} company={w.me.company} pv={lia.pv}
+        onClose={() => setLia({ open: false, pv: null, then: false })}
+        onSaved={(l) => { const go = lia.then && l.status === "approved"; setLia({ open: false, pv: null, then: false }); w.toast(l.status === "approved" ? "Approved" : "Saved"); if (go) void flip(); }} />}
       {w.bar && createPortal(tools, w.bar)}
       {/* the rail: the campaign, its four steps with what you chose, then Maya's e-mails and on / off */}
       <aside className="mcv-rail2" style={stag(0)}>
