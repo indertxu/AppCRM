@@ -344,16 +344,18 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
         <nav className="gp-card mpv-rail" aria-label="Privacy">
           <div className="mpv-brand"><i>{I.shield}</i><span><b>Privacy</b><em>{`GDPR and LSSI for ${AGENT.name}`}</em></span></div>
           <div className="mpv-nav">
+            <s className="mpv-ind" aria-hidden="true" style={{ transform: `translateY(${Math.max(0, TABS.findIndex((x) => x.k === cur.k)) * 54}px)` }} />
             {TABS.map((x) => (
               <button key={x.k} type="button" className={x.k === cur.k ? "is-on" : ""} onClick={() => setTab(x.k)} aria-current={x.k === cur.k ? "page" : undefined}>
                 <i>{x.ico}</i><span>{x.n}</span><u className={`is-${x.st[0]}`}>{x.st[1]}</u>
               </button>
             ))}
           </div>
-          <p className="mpv-legal">A help to comply — not legal advice: have a lawyer review it.</p>
+          <p className="mpv-legal"><i>{I.scale}</i><span>A help to comply — not legal advice: have a lawyer review it.</span></p>
         </nav>
         <section className="gp-card mpv-panel">
-          <header>
+          <header key={`h-${cur.k}`}>
+            <i>{cur.ico}</i>
             <span><b>{cur.t}</b><em>{cur.sub}</em></span>
             {dirty && <span className="mpv-save"><em>Unsaved changes</em>
               <button type="button" className="mpv-b" onClick={() => { try { setPv(JSON.parse(saved)); } catch { /* as it is */ } }}>Undo</button>
