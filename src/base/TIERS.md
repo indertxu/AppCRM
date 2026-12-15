@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **218** (217 Base = sql/217_base_mk_dm.sql, 216 Base = sql/216_base_mk_social_improve.sql, 215 Base = sql/215_base_mk_send_times.sql, 214 Base = sql/214_base_mk_mail_conv.sql, 213 Base = sql/213_base_mk_linkedin.sql, 212 Base = sql/212_base_mk_privacy.sql, 211 Base = sql/211_base_mk_social_audience.sql, 210 Base = sql/210_base_mk_social_timing.sql, 204 Base = sql/204_base_contacts_match.sql, 203 Base = sql/203_base_mk_prospect_engine2.sql, 202 Base = sql/202_base_mk_maya_overview.sql, 201 Base = sql/201_base_mk_campaign_people.sql, 200 Base = sql/200_base_mk_lists_countries.sql, 199 Base = sql/199_base_mk_sender_today.sql, 198 Base = sql/198_base_mk_lists_people.sql, 197 Base = sql/197_base_mk_campaign_rounds.sql, 196 Base = sql/196_base_mk_campaign_sequence.sql, 195 Base = sql/195_base_booking_pages.sql, 194 Base = sql/194_base_mk_campaign_lists.sql, 193 Base = sql/193_base_mk_maya_campaigns.sql (191 superseded, never apply), 192 Base = sql/192_base_mk_prospect_schedule.sql, 191 Base = sql/191_base_mk_outreach.sql, written, not applied yet, 190 Base = sql/190_base_mk_icp_suggest.sql, 189 Base = sql/189_base_company_about.sql, 188 Base = sql/188_base_mk_prospect_find_companies.sql, 187 Base = sql/187_base_mk_prospect_sources.sql, 186 Base = sql/186_base_mk_prospect_per_run.sql, 185 Enterprise = sql/185_mk_prospecting.sql, 184 Enterprise = sql/184_mk_series_forms.sql, 183 Base = src/base/sql/183_base_mk_autopilot.sql, 182 Enterprise = sql/182_mk_recurring.sql, 181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **219** (218 Enterprise = sql/218_meeting_join_url.sql, 217 Base = sql/217_base_mk_dm.sql, 216 Base = sql/216_base_mk_social_improve.sql, 215 Base = sql/215_base_mk_send_times.sql, 214 Base = sql/214_base_mk_mail_conv.sql, 213 Base = sql/213_base_mk_linkedin.sql, 212 Base = sql/212_base_mk_privacy.sql, 211 Base = sql/211_base_mk_social_audience.sql, 210 Base = sql/210_base_mk_social_timing.sql, 204 Base = sql/204_base_contacts_match.sql, 203 Base = sql/203_base_mk_prospect_engine2.sql, 202 Base = sql/202_base_mk_maya_overview.sql, 201 Base = sql/201_base_mk_campaign_people.sql, 200 Base = sql/200_base_mk_lists_countries.sql, 199 Base = sql/199_base_mk_sender_today.sql, 198 Base = sql/198_base_mk_lists_people.sql, 197 Base = sql/197_base_mk_campaign_rounds.sql, 196 Base = sql/196_base_mk_campaign_sequence.sql, 195 Base = sql/195_base_booking_pages.sql, 194 Base = sql/194_base_mk_campaign_lists.sql, 193 Base = sql/193_base_mk_maya_campaigns.sql (191 superseded, never apply), 192 Base = sql/192_base_mk_prospect_schedule.sql, 191 Base = sql/191_base_mk_outreach.sql, written, not applied yet, 190 Base = sql/190_base_mk_icp_suggest.sql, 189 Base = sql/189_base_company_about.sql, 188 Base = sql/188_base_mk_prospect_find_companies.sql, 187 Base = sql/187_base_mk_prospect_sources.sql, 186 Base = sql/186_base_mk_prospect_per_run.sql, 185 Enterprise = sql/185_mk_prospecting.sql, 184 Enterprise = sql/184_mk_series_forms.sql, 183 Base = src/base/sql/183_base_mk_autopilot.sql, 182 Enterprise = sql/182_mk_recurring.sql, 181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -337,6 +337,357 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - 2026-12-09 · Base chat · App only (no SQL, no function change). Campaigns: **The e-mails is no longer a step** — you launch with 1 (goal & who) and 2 (sending). Launching (On switch) asks once, in the confirm, for the AI: Maya writes e-mail 1 right then (client campWrite, saved with its translations) and `seq.auto` is forced on, so ai-gateway seq_prepare writes each next follow-up / round when its time comes. `notReady` no longer needs e-mail 1 inside the campaign (from the list: "Open the campaign to launch it — Maya writes e-mail 1 then"). The third button of the stepper ("The e-mails", spark icon, never "done") opens a list + detail: left, every e-mail (written ones with day, sent / replied, versions; the next follow-up Maya will write; the "everyone again" rounds with their date and state); right, the one you picked shown with real people and the language chips (Edit → the fields; "Ask Maya" → the change bar; another angle; another version A/B; Give my OK for rounds; remove). Not written yet → what Maya will do and when, with "Write it myself" / "Maya, write it now". Launched campaigns open on The e-mails. "E-mails per person" (Up to N) and "Try two versions" (A/B) moved to Sending › When it goes; the "Maya writes & learns" switch and "Add a follow-up" are gone. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +28.
 
 - 2026-12-09 · Base chat · App only (no SQL). Campaigns › Sending: the page no longer moves when you click a field, a dropdown or type — CampView snapshots the scroll of every container around the page (and the window) on mousedown/focusin/keydown/click and puts it back (rAF, 60 ms, 260 ms), so a dropdown's scrollIntoView or a focus can't shift the hub. "How it goes out" now uses the same rows as "When it goes": Mailboxes is one row with an "Add a mailbox…" select (first option "New sending mailbox…" opens the SMTP box, which now has a close ×); each mailbox is a sub-row with a × to remove it; "Each mailbox, at most a day" is a sub-row; the language counts moved into the hint of "Maya writes in"; Signature has Text/HTML in the control column and the editor fills the rest of the card, bottom level with the left card. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +4 s, +2 p.
+
+### 2026-12-15 23:55 · Enterprise · Deal meetings: Teams or Google Meet, in Outlook and Google Calendar
+- files: src/components/pages/sales/sales/salesApi.ts, src/components/api/calendarPush.ts, src/components/pages/sales/trackings/TrackingDetail.tsx, DealModern.css, src/components/pages/homepage/shared/HomeCalendar.tsx, i18n en/es (+25 strings; de/nl untouched), sql/218_meeting_join_url.sql
+- a deal meeting now has four kinds: Teams · Google Meet · Call · In person (`MeetingKind` gains "meet"). One calendar invites and holds the call, as on the Calendar page: Teams → Outlook makes the Teams link and invites (the Google copy keeps only the time); Google Meet → the first Google calendar makes the Meet link and e-mails the people (Outlook keeps only the time); call / in person → Outlook when connected, else Google
+- `syncMeetingToOutlook(id, extraText?)` now syncs both calendars (Outlook first, then `pushEntryToGoogle`); invited = @-mentions in the description + the meeting's tags (a mention in the name is a tag; before, name mentions were never invited) + the raw name while its tags are saved. Result gains outlook / google / link / meetSkipped. `deleteMeeting` also removes the Google events (invitees told); a meeting deleted in Outlook loses its Google events too
+- calendarPush.ts: `pushEntryToGoogle(entryId, over?)` takes optional attendees / subject / description and returns { meetUrl, targets, written } (old callers unchanged)
+- composer: Teams by default when Outlook is connected, else Google Meet; a kind whose calendar isn't connected is shown dimmed with where to connect it; button "Schedule with Teams / with Google Meet / and add to calendar" ("Schedule" when the card is narrow); status line says where it went and which link was made. Scheduled meeting: "Join Teams" / "Join Meet" chip while it's to come; calendar chip says Outlook / Google / Outlook + Google; editing a meeting shows the four kinds as a grid (2×2 when narrow)
+- HomeCalendar: "meet" entries get their colour, label and icon (they showed none)
+- **DB**: SQL **218** = `sql/218_meeting_join_url.sql` (`calendar_entries.join_url text`, additive; **applied** 2026-12-15 — the Supabase migration is named 217_meeting_join_url because 217 was claimed by Base at the same minute)
+- **PORT?** src/components/pages/homepage/shared/HomeCalendar.tsx (meet kind maps)
+- deploy: written to the Mac; user to commit. No edge function change
+
+### 2026-12-15 23:40 · Enterprise · Deal Activity: meeting composer finish + scheduled meetings redone
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (MeetingItem), DealModern.css
+- composer: its parts rise in one after the other; the kind is one pill that slides to the pick (Teams / Call / In person); a caret blinks after the name in the preview while the name is typed; the day tile tilts toward the pointer and a light passes over it once the meeting is ready; invitees spread on hover; filled fields keep a firmer border
+- a scheduled meeting (Up next / History): the day tile coloured by how near it is (lime today/tomorrow, mint later, grey done, a pulse while it runs), a first chip saying how far off it is ("Today", "Tomorrow", "In N days", "In progress" with a live dot — texts already in the dictionaries), the date in the app's language, the kind chips keep their colours; the card rises with a lime ring on hover, the tile tilts, the chips lift in turn, edit / delete slide in as round buttons (delete turns red)
+- checked on the harness deal: two meetings scheduled (tomorrow, in 8 days), hover state; type check at the baseline
+- tags: none
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 23:20 · Enterprise · Deal Activity: the meeting composer redone (live preview)
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, DealModern.css; src/components/framework/i18n/en.json + es.json (4 new texts appended, aligned)
+- option D of the "Activity meeting composer" canvas: on top a live preview of the meeting (a lime day block that flips when the day changes — "Pick a day" while empty —, the name, time + length + kind, and everyone @-mentioned in the name or description as avatars + names, popping in), a "Preview" badge that turns lime and a ring that pulses once when the meeting is ready; under it the name and description fields (both @), the day/time row, the kind as a 3-way segmented control, and a foot with Discard + a wide "Schedule and add to Outlook" that lights up (with a sweep) once it has a name, a day and a valid time; Enter in the name schedules when ready. The old × / reveal-on-typing is gone for meetings
+- i18n: de.json / nl.json are shorter than en.json (older), so nothing was appended there (it would misalign); the i18n script should pick these texts up
+- checked on the harness deal: empty and filled states, two mentions → two invitees, ready state; no overflow; type check at the baseline
+- tags: none
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 23:00 · Enterprise · Deal Activity: @ in the meeting name; mention pills sit on the line
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, src/components/framework/MentionInput.css
+- Meeting: the name field was a plain input, so typing @ there offered nobody (only the description had mentions). It is a MentionInput now; the name is stored and sent to Outlook as plain "@Name" and the people named in the name or the description are invited (persistFromText on both)
+- read-only mention pills (.mt-pill, MentionText — notes, tasks, meetings, tickets…) sat low against the text: inline-flex with a fixed height and vertical-align -0.2em. Now an inline-block on the text's baseline (the name lines up with the words around it, the pill reaches evenly above and below), the initial / photo centred on the name
+- checked on a fixture note (three pills, wrapped lines) and the meeting composer (@ in the name offers the team, pill inserted); type check at the baseline
+- tags: PORT? — MentionInput.css is shared: src/base pages that import framework/MentionInput get the aligned pills too (no API change)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 22:45 · Enterprise · Deal page: adjusting starts and ends the board where the page does
+- files: src/components/pages/sales/trackings/DealModern.css
+- cards pulled to the bottom while adjusting ended short on the page: (1) the floating "Top bar" pill pushed the board 48px down while adjusting (the dock has the same Slim/Standard/Tall) — hidden; (2) the adjusting dock sat over the bottom of the screen, hiding the last rows and the "End of your screen" marker — it now sits over the deal's header (top: 24px; its add-card menu opens downwards); (3) the page kept a 40px foot under the board — 16px
+- checked: board top 221 / last card 910 both adjusting and on the page, marker at 918 in view; no page scroll
+- tags: none
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 15:40 · Enterprise · Marketing › Overview: the cards under the figures, finished
+- files: src/components/pages/contacts/MarketingOverview.css (one block at the end)
+- card icons take their own colour (soft tint of the card's --c) instead of identical pine circles
+- Last campaigns: each rate is OPEN/CLICK + figure over a slim 6px track (the figure used to sit on its bar), legend dropped
+- E-mail funnel: four tiles that fill the card (the rows used to float far apart in a tall card): name + conversion chip, big figure, a centred bar that narrows step by step; the first tile pine, joined by a thin line
+- Needs you / Latest opt-outs: denser rows (three to-dos fit a short card), opt-out icons on pink, dates as chips
+- Sends by week: faint guide lines, rounder bars with a hover lift, the last week lime
+- checked on a fixture with the same markup and the figures of the user's screenshot
+- tags: none
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 12:25 · Enterprise · Deal page: row height from the screen only
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx
+- the board was saved fine (prefs.dealBoard had the new caps), but the previous entry worked the row height out from how many rows the layout used, so stretching a card past the screen made every row shorter the next time the page opened: it never looked as it was left. Now the row height comes from the screen only: DK_SCREEN_ROWS = 20 rows fill the height under the top bar (28–60px); a layout within 20 rows never scrolls, a longer one does, and adjusting shows "End of your screen" at row 20 (BoardKit.screenRows)
+- checked: same row height (35px at 1913×972) on the page, while adjusting and after Done with a longer layout; a stretched card has the same height adjusting and on the page; type check at the baseline
+- tags: none
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 12:10 · Enterprise · Deal page: the board fits the screen; cards fill their size
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, DealModern.css
+- with cards at their given size the page scrolled a little when the layout was meant to fill the screen (fixed row height ≈ window/24). Now the row height is worked out so the rows the layout uses fill the space under the top bar (30–46px; ResizeObserver on the scroll area, hero size, layout); a longer layout keeps 30px rows and scrolls. Fixed while adjusting, so adjusting and the page match
+- Documents with no files: the drop area fills the card (bigger icon and line when the card isn't short); Close probability on a low card (<330px): each estimate on one line, footnote hidden
+- checked at 1913×972 with the real layout: no page scroll (was 119px); 800px high: 30px rows, scrolls; type check at the baseline
+- tags: none
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 11:55 · Enterprise · Deal page: cards keep exactly the size you give them
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx
+- the user wants free sizing: the previous entry still fitted each card to what it holds (up to its size) and gave opened cards a minimum height, so a card pulled bigger snapped back. Now a card is exactly the size given (cap; older boards: h), on the page and while adjusting; what it holds scrolls inside; only a folded card is just its header (the cards under it move up). DK_OPEN_MIN removed (unused)
+- checked: Documents pulled to 7×13 stays 530px after release and on the page after Done; adjusting vs page identical; type check back at the baseline
+- tags: none
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 11:40 · Enterprise · Deal page: adjusting shows the page as it will look
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx, DealModern.css; src/components/pages/homepage/HomePage.tsx (BoardItem.cap, BoardKit.size — optional, the home is unchanged)
+- before: while adjusting, every card was drawn at its full given size, always expanded, with the adjusting bar over its header; on the page the cards shrink to what they hold and the ones under them move up, so the two looked nothing alike
+- now adjusting draws the cards exactly as the page does (same fit, same flow, folded when they open folded, their own headers); the board is kept as it looks (x, y, w, drawn h, with fractions) plus cap = the size given (what you pull an edge to / pick): a card grows with its contents up to its cap and the cards under it follow. Older saved boards (no cap) read their h as the cap: unchanged until adjusted. The size button reads w×cap
+- the adjusting bar only shows on the card under the pointer (always on touch screens); a thin outline marks the cards
+- checked on a harness deal with the real layout of inder@empower.com: card rects identical adjusting vs page (but for the top-bar strip), resize sets the cap, move + Done gives the same page; type check unchanged
+- tags: PORT? (src/base has its own HomePage/HomeBoard copy; only the optional fields were added here)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 10:55 · Enterprise · Billing › Invoices: lists load progressively
+- files: src/components/pages/management/BillingPanel.tsx (useBnProgressive, settled class), BillingModern.css
+- opening Paid (123 invoices) blocked the page for ~2.8s on a 4× slowed CPU (one 1.4s stretch): every row rendered and animated at once. To bill, Sent/Paid and History now paint 20 rows first and the next 20 as the end of the list comes within 700px (IntersectionObserver in the page's scroll area, a quiet placeholder row while it comes); it starts over on tab, Delivered/Scheduled, month or search. Rows past the 12th also use content-visibility
+- after the opening cascade (1.6s) rows from a tab switch rise in at once (no 0.5s wait, no blur); later batches the same
+- measured: Paid switch 0.54s total / 0.45s max blocked (was 2.8s / 1.4s); scrolling reaches all 123; type check unchanged
+- tags: none (Billing is Enterprise-only)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 10:30 · Enterprise · Billing: sliding tabs
+- files: src/components/pages/management/ManagementPage.tsx (useSlidePills), BillingModern.css
+- Services/Licenses and Invoices/Workflows/Blueprints/Issuing companies used to swap their highlight instantly; now every tab group on Billing (those two plus To bill/Sent/Paid/History and Delivered/Scheduled/Both) has one pill measured on the real tab (--sl/--sr written by useSlidePills, ResizeObserver + MutationObserver), gliding with a spring where the edge in the direction of travel leads and the other follows (data-dir), so it stretches and settles. The two control groups used fixed-width translateX pills; same pills, now measured
+- icon-only view tabs (≤1500px) unfold their label as they are picked and the pill follows the unfolding; text colour crossfades as the pill arrives; reduced motion respected
+- checked: pill edges match the picked tab to the pixel after every switch (four groups); type check adds no errors
+- tags: none (Billing is Enterprise-only)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 09:30 · Enterprise · Billing: motion, light and hover finish
+- files: src/components/pages/management/BillingModern.css (one block at the end)
+- entrance in order (bar → figures → controls → bills), each settling out of a soft blur, bills staggered
+- figures: the cursor light and gentle tilt are back (bnSpot already writes --mx/--my/--rx/--ry; the restyle had switched them off), the light takes each card's colour; deeper shadow and the icon / value react on hover; Overdue's icon is red with a slow ping while something is late
+- bills: lime light under the cursor, 1.5px lime ring and lift, logo turns, amount grows a touch, the chevron becomes an ink arrow that slides; press sinks; keyboard focus ring
+- header and controls: inactive tabs get a white chip on hover, icons nudge (month arrows outward, Saved days wiggles, Filters turns, Excel "downloads"), badges pop when a tab is picked, springy presses; the invoice sheet's parts rise in, figures / tiles / activity react on hover
+- reduced motion respected; checked at 1280/1440/1913 with no overflow
+- tags: none (Billing is Enterprise-only)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 08:58 · Enterprise · Data: Top Doctors entries moved from Enrique to Nacho / Antonio
+- calendar_entries, Konsolidator tenant, Top Doctors project (e0c16784…), all confirmed, asked by the user: 21 Sept 2026 (0.5d, dd228935…) and 23 Sept (0.5d, 403017ab…) → Ignacio Vidal; 22 Sept (1d, b38eff46…) → Antonio Gonzalez. Before: Enrique Antolín (e088cdd5…)
+- nothing hung off them (no invites, actuals, splits, shipments, Outlook/Google events, billing period or invoice); no overlap with the new owners' entries
+- tags: DB (data only)
+- deploy: applied in Supabase
+
+### 2026-12-15 08:45 · Enterprise · Management › Team: bars hug their groove
+- files: src/components/pages/management/ManagementPage.tsx, MgmtRelief.css
+- the coloured pill sat 3px inside a 14px track, which left too much air; now 2px inside a 12px track (the pill stays 8px tall) so it hugs the groove
+- tags: none (Management is Enterprise-only)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-15 00:10 · Enterprise · Management › Team: rounder cards, bars inside their groove
+- files: src/components/pages/management/ManagementPage.tsx, MgmtRelief.css
+- consultant cards: radius 24 → 30px
+- target bars: the delivered part and the planned stretch are now one pill (.mgtm-bar) inset 3px inside the 14px track, rounded at both ends and clipping its two parts; before, the planned stripes started with a square edge when nothing was delivered yet and both parts filled the whole groove instead of sitting in it. Ticks stay on top
+- checked at 1280/1440/1913: nothing outside its track; type check at the baseline
+- tags: none (Management is Enterprise-only)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-14 23:58 · Enterprise · Management › Team shows profile photos
+- files: src/components/pages/management/ManagementPage.tsx, ConsultantModal.tsx, MgmtRelief.css
+- the Team tab drew initials only (the consultant cards' square, the "On target" beads and the consultant detail modal never used framework/avatars); they now use PicOr with the person's id and name, so whoever set a photo shows it, the rest keep their initials
+- a bead with a photo keeps its status (below / met / high) as a coloured ring
+- type check at the baseline
+- tags: none (Management is Enterprise-only)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-14 23:50 · Enterprise · One Actions button on every page
+- files: src/components/framework/ActionsMenu.css
+- the header Actions button looked different on each page (lime circle on Home, ink 44px on Tickets, a pill that grew an "Actions" label on Marketing, other dot colours and hovers on Clients/Projects/Sales/Deal); one block at the end of ActionsMenu.css now fixes its look everywhere: 46px pine circle, four lime dots folding into an × while open, the same hover / open / focus states. It wins over the pages' own rules (`:not(#am-x)` adds an id's weight, plus !important); where the button sits (margin, order) is still each page's
+- checked on Home, Tickets, Clients, Customer success, Projects, Companies, Contacts, Marketing and Sales: identical size, shape, colours and hover
+- tags: PORT? (src/base/framework/ActionsMenu.tsx uses its own copy of the CSS)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-14 23:40 · Enterprise · Calendar lanes stay whole while scrolling
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- scrolling the week cut the lanes at the top and bottom of the view (square edges, a stray white block over the hours); now the grid is cut to the lanes' rounded shapes by a CSS mask drawn from where the day columns are laid out (laneRef + ResizeObserver; hours + Monday one card, each other day its own, a thin track for the scrollbar), so every lane keeps its rounded corners and only what's inside moves
+- today's ring is one overlay laid over its lane (cvl-today-ring), fixed while the hours scroll; the header's and the column's own rings are off
+- checked at 1280/1440/1913 scrolled top / middle / bottom, after changing week and after Week ⇄ Month (no flicker); type check at the baseline
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-14 23:15 · Enterprise · Calendar lanes: scrolling, hours inside Monday's card, floating logos
+- files: src/components/pages/calendar/CalendarModern.css
+- scrolling the week: today's ring, the now line and entries no longer ride over the sticky day headers (headers z 40); a lane clips what would poke past its rounded corners (off-hours shading, long entries)
+- the hours column and Monday's lane are one card now (white hours, the card's rounded corners on the hours' side, faint hour lines through it)
+- Atebiz cube, Outlook and Google logos float on the entry with no white tile behind (a soft drop shadow keeps them clear on coloured cards); month chips too
+- checked at 1280/1440/1913, scrolled and not, a week with and without today
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-14 23:00 · Enterprise · Calendar: week grid "A · Lanes"
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the design picked from the "Calendar grid" canvas: each day is its own white lane on the page's soft ground, 8px apart, its header and hours one rounded card; the day's number in a circle (today's in the app's green), today's lane ringed in green (drawn above the entries); the hours sit on the ground in the gutter and the current hour gets a green pill (cal-time.is-now, only on the week holding today); the now line and its time in green; lunch hatched in soft amber; entries a little rounder
+- the sales calendar (.sc) is untouched; month view unchanged
+- checked at 1280/1440/1913, header and date picker fine; type check at the baseline
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-14 22:40 · Enterprise · Rename Next → Atebiz: the cube now carries an A; CRM entries show it on the Calendar
+- files: src/components/login/LoginPage.tsx, index.html, public/favicon.svg, public/favicon-32.png, public/apple-touch-icon.png, src/components/pages/homepage/shared/HomeTodo.tsx, src/components/pages/superadmin/SuperAdminHome.tsx, src/components/pages/settings/AccountSettings.tsx, src/components/pages/superadmin/SuperAdminBilling.tsx, src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the logo is the same isometric cube with the A of Atebiz on its left face instead of the N (flat NextCube, the login's 3D cube and its faint back face, the favicon and both PNG icons re-rendered); the export keeps its name NextCube so Base's import still works
+- product name: tab title "Atebiz", login title "Atebiz" and "New to Atebiz?", superadmin brand, the in-app notification channel, the e-mail header, the billing history's platform side; left as they were: "by Next Finance" / "© Next Finance" (company), nextcrm.atebiz.com
+- Calendar: every CRM entry has the cube in a small white tile before its title (greyed when cancelled); Outlook / Google keep their own logos
+- tags: KERNEL (LoginPage: visual only, same exports) · PORT? (Base: src/base keeps its own "Next" texts and icons; it imports NextCube, so it gets the A)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-13 23:20 · Enterprise · Public privacy policy and terms pages (for Google's consent screen)
+- files: public/privacy.html, public/terms.html (new)
+- static pages served by Vercel before the SPA rewrite: https://nextcrm.atebiz.com/privacy.html and /terms.html. Google won't let the OAuth app (project next-514221) leave "Testing" without a home page and a privacy policy on the Branding page; in Testing every Google sign-in dies after 7 days
+- the privacy page lists the Google permissions Next asks for (profile, calendar.events, gmail.send/readonly, Ads and Analytics read-only), what each is for, the Limited Use statement, storage, retention and how to disconnect
+- deploy: written to the Mac · user to commit (the pages go live with the deploy) · then fill Branding and Publish app
+
+### 2026-12-13 05:55 · Enterprise · Calendar: Google sign-in expiring — one-click "Sign in again"; root cause noted
+- files: src/components/pages/calendar/CalendarPage.tsx
+- why it keeps asking: both Google accounts fail with "Token has been expired or revoked" ~7 days after each sign-in (53131499…: signed in 12-02 10:02, last good refresh 12-08 22:44). That is Google's rule for OAuth apps left in "Testing" publishing status: refresh tokens die after 7 days. Our code already asks for offline access and refreshes on the server. The fix is in Google Cloud Console (OAuth consent screen / Audience → Publish app), after which one more sign-in lasts
+- meanwhile the Calendar's sources menu says "Google signed you out" and offers "Sign in again" (pop-up, same account and services, login hint) instead of a useless "Retry"
+- tags: PORT? (src/base calendar uses its own googleCalendar.ts)
+- deploy: written to the Mac · user to commit · user to publish the Google OAuth app
+
+### 2026-12-13 05:40 · Enterprise · Calendar: the green header card redesigned, roomier
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the card is wider (min 340px, 300 under 1360): a white calendar leaf on the left (month over the week number; year over the month in month view) that flips in on change and tilts on hover; "Week 50" larger with its dates and a small chevron hinting at the picker; the arrows joined in one glass pill pushed to the right; a big faint week / month number watermarked in the card
+- checked at 1280/1440/1913 (week, month, away with Today), no overflow; the picker still opens from the card's left edge
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-13 05:25 · Enterprise · Calendar: no back button in the header
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the round back arrow (→ Home) is gone from the green header card; the side rail is how you move between pages. The week / month label now starts the card and its date picker drops from the card's left edge
+- checked at 1280/1440/1913, no overflow; type check stays at the baseline
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-13 05:15 · Enterprise · Calendar: no flicker at the end of Week ⇄ Month
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- the entry motion of the days was switched off only while the transition ran (a class on <html>); when it was removed the days replayed their rise from transparent, a flash right after the zoom. Now the view a switch draws is marked (calmAt → .is-calm on its keyed month / week containers) and never replays; the next navigation mounts fresh containers that animate as usual
+- measured frame by frame: before, the week replayed for ~0.5s after the transition; now nothing animates after it, both ways
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-13 05:00 · Enterprise · Calendar: calmer Week ⇄ Month switch, Outlook / Google logos on their events
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- Week/Month: the button stays indigo in both views; its word rolls up/down like a counter and the icon turns a quarter; the calendar zooms out into the month and back into the week through the browser's view transition (switchView → applyView), with the slide and card pop-in off while it runs; instant with reduced motion or no view transitions
+- Outlook / Google events: the logo now always shows in a small white tile at the start of the card (before, a Teams/Meet call button hid it); a proper Outlook mark (blue tile with the O and envelope) replaces the plain envelope; month chips of outside events start with the logo too
+- checked at 1280/1440/1913; type check stays at the baseline
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-13 03:45 · Enterprise · Calendar: no marketing calendar in the Calendar page
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarMarketing.tsx
+- the marketing switch is gone from the Calendar header; the page never shows the marketing calendar, even if it was left on before, and no longer reads marketing items in the background
+- useCalendarMarketing takes an optional 4th argument `enabled` (default true): the sales calendar keeps its switch as before
+- checked at 1280/1440/1913 with the old "on" setting saved: no switch, the work calendar shows
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-13 03:35 · Enterprise · Calendar: Log work pop-up bigger
+- files: src/components/pages/calendar/BookingModern.css
+- the steps pop-up grows from 1120 × 720 to up to 1400 × 920 (24px from the window edges on smaller screens), rail 330px (280 under 1100px wide)
+- checked at 1280×800, 1440×900, 1913×1000 through every step, nothing off screen
+- tags: PORT? (src/base calendar, if it uses BookingModal)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 04:45 · Enterprise · Calendar: Log work — clean focus on fields
+- files: src/components/pages/calendar/BookingModern.css
+- clicking into a field drew a second ring inside its box (the search on Client & project showed a box inside the box): the focus ring now belongs to the button or the field's own box only; the bare input inside a search / time / amount box stays plain; the search box turns white with a soft green halo and its magnifier goes green
+- checked: client search, name, notes, keyboard focus on buttons
+- tags: PORT? (src/base calendar, if it uses BookingModal)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 04:35 · Enterprise · Calendar: Log work pop-ups restyled ("aurora")
+- files: src/components/pages/calendar/BookingModern.css
+- same flow and markup, a new finish for "What kind of job is this?" and the steps: a soft mint · lavender · sky canvas with glows, a frosted rail, white panel; the app's greens with indigo as second colour (no lime, no near-black)
+- motion: the pop-up rises in, options and rail steps arrive one after another, the current step's number pulses, each step's content glides in from the side it came from, ticks pop, cards lift with a glow of their colour, the progress bar (green → indigo) shimmers, Continue has a light sweep; the billable card in a living green gradient
+- picked cards tinted with a ring; How / Repeat picked in green; fields with a soft green focus ring; reduced motion turns it all off
+- checked at 1280×800, 1440×900, 1913×1000 through every step, nothing off screen
+- tags: PORT? (src/base calendar, if it uses BookingModal)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 04:20 · Enterprise · Calendar: the week / month picker works again, with months and years
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- clicking "Week 50" / "December" opened the picker inside the green card, which clipped it (rh536 gave the card overflow hidden for its light sweep): the card no longer clips, the sweep stays inside by itself; the picker drops from the card's left edge
+- the label is as wide as its text (no empty space on its right) in week and month
+- the picker (JumpPicker, also used by the sales calendar) has levels: its title goes days → months → years; in month view it opens on the months of the year, so you pick a month (or a year, then a month) in one or two clicks; the year arrows move a year (twelve on the years grid)
+- checked at 1280/1440/1913: picking a week, a month and another year's month
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 04:10 · Enterprise · Calendar: confirmed entries stand out
+- files: src/components/pages/calendar/CalendarModern.css
+- an entry you confirmed in the CRM (took place) is now filled with its colour, white text and a white tick badge that pops in; one still to confirm keeps a light wash with a thin outline of its colour; cancelled stays grey and struck through; month chips follow (filled, white dot)
+- Outlook / Teams replies (accepted/declined) are untouched: this is only the CRM's own confirmed / planned / cancelled
+- checked in week and month views, all six work-type colours
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 04:00 · Enterprise · Calendar: quieter header icons, notifications use the full height
+- files: src/components/pages/calendar/CalendarModern.css
+- Marketing, other calendars, notifications and settings are soft grey circles again (dark grey icon, a lift on hover) instead of rose / blue / amber
+- the notifications popover drops down to 20px above the bottom of the window (was capped at 720px); invitations and replies share that height, each scrolling on its own (replies no longer capped at 280px)
+- checked at window heights 700/954/1200 and widths 1280/1440/1913
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 03:50 · Enterprise · Calendar: the booked line fills its card
+- files: src/components/pages/calendar/CalendarModern.css
+- "Booked this week" and its bar now take the whole free width of the middle header card (no empty space on its right); with Marketing on, the figures keep their place
+- checked at 1280/1440/1913, no overflow
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 03:45 · Enterprise · Calendar: header in three cards, new colours and motion
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- three cards: where you are (back · week · arrows · Today) / the view and how much is booked / people, other calendars, alerts, settings and To-do (the white card was split in two)
+- palette: no more lime and black — the first card in the app's deep greens (white text, glass arrows, mint Today), the Week/Month button indigo (sky blue on Month), the booked bar mint→emerald, each round icon in its own soft colour (marketing rose, calendars blue, alerts amber, settings slate), To-do emerald
+- motion: the cards rise in one after the other, the green card's light sweeps across on hover, the confirmed bar shimmers, buttons lift with a coloured shadow and press on click, focus rings in green; all off with reduced motion
+- checked at 1280/1440/1913, no overflow; week and month
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 03:30 · Enterprise · Calendar: header redone — one Week/Month button, the booked bar across the free space
+- files: src/components/pages/calendar/CalendarPage.tsx, CalendarModern.css
+- Week/Month is one black button that shows the view you're on and flips to the other on click (W / M keys still work), instead of the two-option switch
+- the booked bar moved from the lime card into the white card and stretches across its free width (up to 860px): "Booked this week" picker, the confirmed days (wide screens), the figure, an 8px bar; Today sits in the lime card next to the arrows (white pill, still only when away)
+- header 64px tall (was 88, then 56), bigger type and controls again (week 23px, 38–46px circles and pills); checked at 1280/1440/1913, no overflow, month view and the Counting list fine
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 03:10 · Enterprise · Calendar: slimmer header
+- files: src/components/pages/calendar/CalendarModern.css
+- the header goes from 88px to 56px tall with less margin around it (about 40px more for the calendar): same lime and white cards, smaller back/arrow circles, Week/Month and Today pills, icons and To-do; the line under the booked bar ("x% of your target · …d confirmed") is hidden; booked and confirmed days stay in its tooltip, the bar shows the share
+- checked at 1280/1440/1913, no overflow; month view and the Counting list open fine
+- tags: PORT? (src/base calendar)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-12 02:50 · Enterprise · Deals: wrongly filled phase dates on lost deals removed
+- data only: the 298 phase dates that moving to Lost had filled in on 66 lost deals (same timestamp as their Lost date) were deleted from tracking_phase_events, after the user's OK; a copy is in bk_lost_gap_events_20261212 (RLS on, no policies) to restore if ever needed
+- tags: DB
+- deploy: applied in Supabase
+
+### 2026-12-12 02:40 · Enterprise · Deals: a lost deal stays where it was in the phase tracker
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx
+- moving a deal to Lost filled every phase between where it was and Lost (they all showed ✓ and got a date, and the funnel counted the deal as having reached them); now Lost only stamps the phase it was lost in (if it had no date) and drops a Won date; Won still fills every phase before it
+- the tracker on a lost deal: ✓ up to the furthest phase it really entered, the rest (and Won) blank, Lost ✕
+- data: the dates wrongly filled on 66 lost deals (298 rows in tracking_phase_events, same timestamp as their Lost date) are to be removed, backed up first in bk_lost_gap_events_20261212 — pending the user's OK in Supabase
+- tags: DB · PORT? (src/base sales tracker, if it has one)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 12:40 · Enterprise · Marketing › Social: post editor rebuilt from scratch
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- new layout in the calendar header's language: a lime card with back, the post's name and its status/date; a white bar with the networks as circles, "Post as" (black = chosen), delete, Idea/Draft, Save, Publish now and a black Schedule
+- left: one big white writing card (text, pictures, link, Picture/Link/AI pills, character count) and a When card with two weeks of days as capsules (lime = chosen day, dots = other posts), time, "Another date" (month calendar inline), No date, folder, series; right: the live preview (desktop/phone)
+- the AI box is light now; under 1180px the preview hides and the bar wraps; checked at 1024/1280/1440/1889, no overflow
+- tags: PORT? (src/base marketing)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 12:05 · Enterprise · Marketing › Social: post editor — the text box was empty, the preview cut off
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- a one-network post whose words were only in that network's own text (imports, AI series: variants.linkedin, body empty) opened with an empty box while the preview showed the text; now that text becomes the post's text when the editor opens (it's what goes out), so the box shows it
+- the preview starts at the top (it could open scrolled past the post's header and text) and a tall picture shows whole at up to 460px (contained, not cropped); a thin scrollbar shows when the card is taller
+- Where it goes: Folder and "Post on LinkedIn as" side by side, wider author cards (the page's name no longer cut)
+- tags: PORT? (src/base marketing)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 11:45 · Enterprise · Marketing › Social: the post editor redone as one page
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- PostEditor (class pe pe3, styles pe3-*): no more numbered steps that open and close. A slim top line holds close · status (Scheduled · Tue 15 Dec · 10:00, coloured by state) · the post's name · delete · Idea/Draft · Save · Publish now · Schedule (black). Below, the form is four light cards on one scroll — Where it goes (smaller network chips, folder, post as), The post, Picture/video/link (one compact row; the links row no longer stretched 300px tall), When (the day as a button that opens the month right under the line, time, quick picks, Clear, Series; "Goes out by itself on LinkedIn" as a badge). The preview sits on a light panel (it was dark) with network and computer/phone switches and when/who under it; below 1180px the preview hides
+- Schedule with no day opens the month and scrolls to it; errors show as a dismissible line under the top
+- checked at 1024 / 1280 / 1440 / 1913 with a scheduled LinkedIn post and the month open: nothing overflows
+- tags: PORT? (src/base marketing)
+- deploy: written to the Mac · user to commit
+
+### 2026-12-11 11:10 · Enterprise · Marketing › Social: Schedule = it goes out by itself; the post's When calendar redone
+- files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css
+- scheduling a LinkedIn post now always gives it the sign-in for its author (liAutoFor: the page it names, the first page you run, or your profile) when LinkedIn is connected — no second step. The editor's "go out by itself / by hand" switch is gone (a plain line says it goes out by itself, when it was published, or why it didn't); the one-click bar from 10:30 is gone too (every scheduled LinkedIn post already had its sign-in; 10/12 and 15/12 went out by themselves at 11:00)
+- the post's When calendar: white day cards on a soft tray, the picked day ringed in lime (it was a dark cell with the hover tooltip clipped inside it, text on text), today's number in a pine dot, posts as small chips, this post's chip in lime, past days faded, a lift on hover; the hover tooltip is off on this big calendar (the chips already say it)
+- tags: PORT? (src/base marketing)
+- deploy: written to the Mac · user to commit
 
 ### 2026-12-11 10:30 · Enterprise · Marketing › Social: why LinkedIn posts didn't go out by themselves, and the fix
 - files: src/components/pages/contacts/ContactExport.tsx, MarketingOverview.css

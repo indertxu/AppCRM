@@ -213,13 +213,13 @@ export function Feed({ events, fresh, viewer }: { events: BillingEvent[]; fresh:
     <ol className="sab-feed">
       {events.slice(0, 30).map((e) => {
         const t = eventText(e);
-        const who = e.actor_name ?? (e.side === "next" ? "Next" : "The company");
+        const who = e.actor_name ?? (e.side === "next" ? "Atebiz" : "The company");
         return (
           <li key={e.id} className={`is-${e.side} ${fresh.has(e.id) ? "is-new" : ""}`}>
             <span className="sab-feed-dot" aria-hidden="true">{e.kind.startsWith("invoice") ? <FileText size={13} /> : <Building2 size={13} />}</span>
             <div>
               <p><b>{who}</b> {t.what}{t.detail && <em> — {t.detail}</em>}</p>
-              <small><span className={`sab-side is-${e.side}`}>{e.side === "next" ? "Next" : viewer === "next" ? "Company" : "Your company"}</span> {billingAgo(e.created_at)}{fresh.has(e.id) && <i className="sab-new">New</i>}</small>
+              <small><span className={`sab-side is-${e.side}`}>{e.side === "next" ? "Atebiz" : viewer === "next" ? "Company" : "Your company"}</span> {billingAgo(e.created_at)}{fresh.has(e.id) && <i className="sab-new">New</i>}</small>
             </div>
           </li>
         );

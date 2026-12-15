@@ -30,7 +30,7 @@ interface Item {
   start: number;         // minutes after midnight
   end: number;
   kind: "meeting" | "work" | "outlook";
-  meetingKind: "teams" | "phone" | "in_person" | null;
+  meetingKind: "teams" | "meet" | "phone" | "in_person" | null;
   title: string;
   sub: string | null;
   color: string;
@@ -49,8 +49,8 @@ const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.get
 const hhmm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const hours = (min: number) => { const h = min / 60; return h === 0 ? "0h" : `${+h.toFixed(1)}h`; };
 const plain = (t: string | null | undefined) => mentionsToPlain(t ?? "").replace(/\s+/g, " ").trim();
-const MEETING_COLOR = { teams: "#5b6ee1", phone: "#e0a43c", in_person: "#12b57f" } as const;
-const MEETING_LABEL = { teams: "Teams", phone: "Call", in_person: "In person" } as const;
+const MEETING_COLOR = { teams: "#5b6ee1", meet: "#1a9aa8", phone: "#e0a43c", in_person: "#12b57f" } as const;
+const MEETING_LABEL = { teams: "Teams", meet: "Google Meet", phone: "Call", in_person: "In person" } as const;
 
 /**
  * The next five days this person normally works, from today. Weekdays they
@@ -468,6 +468,7 @@ export default function HomeCalendar({ userId, hoursPerDay }: { userId: string; 
 
 const KIND_ICON: Record<string, string> = {
   teams: "M15 10l5-3v10l-5-3M3 7h12v10H3z",
+  meet: "M15 10.5l6-3.5v10l-6-3.5M3 7h12v10H3z M9 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   phone: "M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z",
   in_person: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z M12 10m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0",
   work: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",

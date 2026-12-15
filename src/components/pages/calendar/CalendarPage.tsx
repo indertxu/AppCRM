@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { flushSync } from "react-dom";
+import { NextCube } from "../../login/LoginPage";
 import BookingModal, { repeatDates, repeatLabel, sameRule, REPEAT_AHEAD_DAYS, type RepeatRule, type BookingValue, type CalTargets } from "./BookingModal";
 import CalendarSettingsModal, { type WorkTypeDef, type Targets } from "./CalendarSettingsModal";
 import { useAuth } from "../../api/AuthProvider";
 import InvitesTray from "./InvitesTray";
-import { useCalendarMarketing, MarketingSwitch, MarketingStats, MarketingCalendar } from "./CalendarMarketing";
+import { useCalendarMarketing, MarketingStats, MarketingCalendar } from "./CalendarMarketing";
 import SharedBookingView from "./SharedBookingView";
 import { type Summon, loadMyInvites, syncInvites, loadAttendees, loadMyReplies,
   type InviteCard, type Attendee } from "./invitesApi";
@@ -17,7 +19,7 @@ import {
 import { loadRoles } from "../settings/blueprintsApi";
 // every entry also goes to your Google calendars (and Google Meet / invites when Google is the one that invites)
 import { syncEntryEverywhere as syncCalendarEntry, googleEventsOf, removeGoogleEvents } from "../../api/calendarPush";
-import { entriesGoneOutside } from "../../api/connectedAccounts";
+import { entriesGoneOutside, addAccount, listAccounts } from "../../api/connectedAccounts";
 import ActualModal, { type ActualValue } from "./ActualModal";
 import { supabase } from "../../api/supabase";
 import { connectOutlook, deleteEntryFromOutlook, useOutlookEvents, outlookOnDay, outlookNotLogged, outlookTime, callName, openCall, placeOf, cleanPreview, OUTLOOK_EVENTS_SQL, OUTLOOK_EVENTS_EVENT, respondOutlookEvent, type EventAnswer, type OutlookEvent } from "../../api/outlookSync";
@@ -143,7 +145,12 @@ const GGlyph = ({ s = 13 }: { s?: number }) => (
 );
 /** Outlook's mark, drawn bare: an envelope in the colour around it. */
 const OlMark = ({ s = 13 }: { s?: number }) => (
-  <svg viewBox="0 0 16 16" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M1.5 4h13v9h-13z" /><path d="M1.5 4.3l6.5 4.9 6.5-4.9" /></svg>
+  <svg viewBox="0 0 16 16" width={s} height={s} aria-hidden="true">
+    <rect x="5" y="3" width="10.5" height="10" rx="1.6" fill="#28a8ea" />
+    <path d="M5.4 4.4l5.1 3.9 4.6-3.9" fill="none" stroke="#fff" strokeWidth="1" strokeLinejoin="round" opacity="0.85" />
+    <rect x="0.5" y="2" width="9" height="12" rx="2" fill="#0f6cbd" />
+    <ellipse cx="5" cy="8" rx="2.15" ry="2.7" fill="none" stroke="#fff" strokeWidth="1.55" />
+  </svg>
 );
 /** Google's mark, drawn bare: the four-colour G (no tile, no circle). */
 const GMark = ({ s = 13 }: { s?: number }) => (
@@ -422,6 +429,8 @@ export function JumpPicker({ value, mode = "week", onPick, onClose }: {
 }) {
   const [anchor, setAnchor] = useState(() => new Date(value.getFullYear(), value.getMonth(), 1));
   const [dirA, setDirA] = useState<1 | -1>(1);
+  // days (pick a week / day) · months (pick a month of a year) · years (pick a year): the title steps up a level
+  const [level, setLevel] = useState<"days" | "months" | "years">(mode === "month" ? "months" : "days");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const off = (e: MouseEvent) => { if (ref.current && !ref.current.parentElement?.contains(e.target as Node)) onClose(); };
@@ -435,17 +444,49 @@ export function JumpPicker({ value, mode = "week", onPick, onClose }: {
   const rows = Array.from({ length: 6 }, (_, r) => cells.slice(r * 7, r * 7 + 7)).filter((r, i) => i < 5 || r[0].getMonth() === anchor.getMonth());
   const now = new Date();
   const selWeek = startOfWeek(value).getTime();
-  const shift = (n: 1 | -1) => { setDirA(n); setAnchor((a) => new Date(a.getFullYear(), a.getMonth() + n, 1)); };
+  const shift = (n: 1 | -1) => {
+    setDirA(n);
+    setAnchor((a) => level === "days" ? new Date(a.getFullYear(), a.getMonth() + n, 1)
+      : new Date(a.getFullYear() + n * (level === "years" ? 12 : 1), a.getMonth(), 1));
+  };
   const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const y0 = anchor.getFullYear() - (anchor.getFullYear() % 12);
+  const pickMonth = (m: number) => {
+    const d = new Date(anchor.getFullYear(), m, 1);
+    if (mode === "month") { onPick(d); onClose(); return; }
+    setAnchor(d); setLevel("days");
+  };
   return (
-    <div className="cv-jump" ref={ref} role="dialog" aria-label="Jump to date">
+    <div className={`cv-jump is-${level}`} ref={ref} role="dialog" aria-label="Jump to date">
       <div className="cv-jump-head">
-        <button type="button" onClick={() => shift(-1)} aria-label="Previous month">‹</button>
-        <b key={`${anchor.getFullYear()}-${anchor.getMonth()}`} className={dirA === 1 ? "is-next" : "is-prev"}>
-          {MONTH_NAMES[anchor.getMonth()]} <em>{anchor.getFullYear()}</em>
-        </b>
-        <button type="button" onClick={() => shift(1)} aria-label="Next month">›</button>
+        <button type="button" onClick={() => shift(-1)} aria-label={level === "days" ? "Previous month" : level === "months" ? "Previous year" : "Earlier years"}>‹</button>
+        <button type="button" key={`${level}-${anchor.getFullYear()}-${anchor.getMonth()}`} className={`cv-jump-title ${dirA === 1 ? "is-next" : "is-prev"}`}
+          disabled={level === "years"} onClick={() => setLevel(level === "days" ? "months" : "years")}
+          title={level === "days" ? "Pick a month" : level === "months" ? "Pick a year" : undefined}>
+          {level === "days" ? <>{MONTH_NAMES[anchor.getMonth()]} <em>{anchor.getFullYear()}</em></> : level === "months" ? <>{anchor.getFullYear()}</> : <>{y0} – {y0 + 11}</>}
+          {level !== "years" && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>}
+        </button>
+        <button type="button" onClick={() => shift(1)} aria-label={level === "days" ? "Next month" : level === "months" ? "Next year" : "Later years"}>›</button>
       </div>
+      {level === "months" && (
+        <div key={`mo-${anchor.getFullYear()}`} className={`cv-jump-mo ${dirA === 1 ? "is-next" : "is-prev"}`}>
+          {MONTH_NAMES.map((n, m) => (
+            <button type="button" key={n} onClick={() => pickMonth(m)}
+              className={`${value.getFullYear() === anchor.getFullYear() && value.getMonth() === m ? "is-on" : ""} ${now.getFullYear() === anchor.getFullYear() && now.getMonth() === m ? "is-now" : ""}`}>
+              {n.slice(0, 3)}
+            </button>
+          ))}
+        </div>
+      )}
+      {level === "years" && (
+        <div key={`yr-${y0}`} className={`cv-jump-mo is-years ${dirA === 1 ? "is-next" : "is-prev"}`}>
+          {Array.from({ length: 12 }, (_, i) => y0 + i).map((y) => (
+            <button type="button" key={y} onClick={() => { setAnchor(new Date(y, anchor.getMonth(), 1)); setLevel("months"); }}
+              className={`${value.getFullYear() === y ? "is-on" : ""} ${now.getFullYear() === y ? "is-now" : ""}`}>{y}</button>
+          ))}
+        </div>
+      )}
+      {level === "days" && <>
       <div className="cv-jump-dow">{["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
       <div key={`g-${anchor.getFullYear()}-${anchor.getMonth()}`} className={`cv-jump-grid ${dirA === 1 ? "is-next" : "is-prev"}`}>
         {rows.map((r) => {
@@ -463,6 +504,7 @@ export function JumpPicker({ value, mode = "week", onPick, onClose }: {
           );
         })}
       </div>
+      </>}
       <div className="cv-jump-foot">
         <button type="button" onClick={() => { onPick(new Date()); onClose(); }}>Today</button>
         <span><kbd>←</kbd><kbd>→</kbd> move · <kbd>T</kbd> today</span>
@@ -605,6 +647,8 @@ export default function CalendarPage() {
   const navigate = useNavigate();
   const [weekStart, setWeekStart] = useState<Date>(() => startOfWeek(new Date()));
   const [dir, setDir] = useState<1 | -1>(1);
+  // the view a Week ⇄ Month transition just drew: its days don't replay their entry motion (that replay was the flicker at the end)
+  const [calmAt, setCalmAt] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   /** My repeating entries, by id. */
   const [series, setSeries] = useState<Record<string, SeriesRow>>({});
@@ -637,7 +681,8 @@ const [view, setView] = useState<"week" | "month">("week");
   const [actualFor, setActualFor] = useState<Entry | null>(null);
   const [monthAnchor, setMonthAnchor] = useState<Date>(() => new Date());
   /** the megaphone: the week / month of e-mail campaigns and social posts instead of your work (CalendarMarketing.tsx) */
-  const mk = useCalendarMarketing(view, weekStart, monthAnchor);
+  // the marketing calendar lives in Marketing, not here: no switch in this header, never on
+  const mk = useCalendarMarketing(view, weekStart, monthAnchor, false);
 const [workTypes, setWorkTypes] = useState<WorkTypeDef[]>([]);
 const [clientNames, setClientNames] = useState<Record<string, string>>({});
 const [targets, setTargets] = useState<Targets>({ perDay: 1, minPerDay: 0.5, minPerWeek: 3, minPerMonth: 12, minRevenueMonth: 0 });
@@ -1104,6 +1149,7 @@ const { data: ea } = await supabase.from("entry_actuals").select("*");
   const setGShown = (on: boolean) => { setGOn(on); try { localStorage.setItem(G_KEY, on ? "1" : "0"); } catch { /* ignore */ } };
   const gAllowed = calSrc.google;
   const g = useGoogleEvents(olRange.from, olRange.to, gOn && gAllowed && !!myId, calSrc.hidden);
+  const [gReauth, setGReauth] = useState(false);
   const gHas = gAllowed && (g.accounts ?? []).some((a) => !calSrc.hidden.includes(`google:${a.id}`));
   const olShown = useMemo(() => {
     const outside = [...(olOn && olAllowed ? ol.events : []), ...(gOn && gHas ? g.events : [])];
@@ -1181,19 +1227,33 @@ if (view === "month") {
    * own position, so without this, moving to March in the month view and then
    * back to weeks dropped you on today again.
    */
-  const switchView = (next: "week" | "month") => {
-    if (next === view) return;
+  const applyView = (next: "week" | "month", calm = false) => {
     if (next === "month") {
       setMonthAnchor(new Date(weekStart.getFullYear(), weekStart.getMonth(), 1));
+      setCalmAt(calm ? `month:${weekStart.getFullYear()}-${weekStart.getMonth()}` : null);
     } else {
       // Today's week when the month on screen is the current one, otherwise the
       // first week of that month.
       const now = new Date();
       const sameMonth = monthAnchor.getFullYear() === now.getFullYear()
         && monthAnchor.getMonth() === now.getMonth();
-      setWeekStart(startOfWeek(sameMonth ? now : new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1)));
+      const ws = startOfWeek(sameMonth ? now : new Date(monthAnchor.getFullYear(), monthAnchor.getMonth(), 1));
+      setWeekStart(ws);
+      setCalmAt(calm ? `week:${ws.getTime()}` : null);
     }
     setView(next);
+  };
+  // the switch itself: the browser's view transition zooms the week out into the month (and back in); without it, instant
+  const switchView = (next: "week" | "month") => {
+    if (next === view) return;
+    const d = document as Document & { startViewTransition?: (cb: () => void) => { finished?: Promise<void> } | undefined };
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!d.startViewTransition || calm) { applyView(next); return; }
+    const root = document.documentElement;
+    root.classList.add(next === "month" ? "cvt-to-month" : "cvt-to-week");
+    const done = () => root.classList.remove("cvt-to-month", "cvt-to-week");
+    const t = d.startViewTransition(() => { flushSync(() => applyView(next, true)); });
+    if (t?.finished) t.finished.then(done, done); else window.setTimeout(done, 700);
   };
 
 // Is today on screen? (then the Today button steps aside)
@@ -1755,7 +1815,8 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
   /** Toggle a vacation day for the current user. */
   const vacationsUsed = vacations.length;
 
-  const dirClass = dir === 1 ? "slide-next" : "slide-prev";
+  const calmNow = calmAt !== null && calmAt === (view === "month" ? `month:${monthAnchor.getFullYear()}-${monthAnchor.getMonth()}` : `week:${weekStart.getTime()}`);
+  const dirClass = `${dir === 1 ? "slide-next" : "slide-prev"}${calmNow ? " is-calm" : ""}`;
   const animKey = weekStart.getTime();
 
   const nowMin = today.getHours() * 60 + today.getMinutes();
@@ -1799,17 +1860,66 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
     return { left, label: `${MONTHS[c.getMonth()]} ${c.getDate()}`, month: MONTHS_FULL[Number(per.slice(5)) - 1] ?? per };
   })();
 
-  return (
-    <div className="cal cal-ov cal-v3 cal-mod">
-      <PageCover show={firstLoad} label="Loading your calendar" />
-      <div className="cal-scan-wrap" aria-hidden="true">
-        <div className="cal-scan" />
-      </div>
+  /* Week "lanes" (2026-12-14): the lanes stay whole rounded cards while their content scrolls inside them.
+     The grid scrolls as one; a mask drawn from where the day columns sit (hours + Monday one card, then each day)
+     cuts it to those rounded shapes, and a ring laid over today's lane marks it — both stay put while the hours scroll. */
+  const laneRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const g = laneRef.current;
+    if (!g || view !== "week") return;
+    const draw = () => {
+      const gr = g.getBoundingClientRect();
+      const cols = Array.from(g.querySelectorAll<HTMLElement>(".cal-days > .cal-col"));
+      if (!cols.length || !gr.width) return;
+      const H = Math.min(g.clientHeight, g.scrollHeight), R = 22;
+      // layout positions (offsetLeft), not on-screen ones: the days slide in on a transform when the week changes
+      const leftIn = (el: HTMLElement) => { let x = 0, n: HTMLElement | null = el; while (n && n !== g) { x += n.offsetLeft; n = n.offsetParent as HTMLElement | null; } return n === g ? x : el.getBoundingClientRect().left - gr.left; };
+      const spans = cols.map((c) => ({ x: leftIn(c), w: c.offsetWidth }));
+      const last = spans[spans.length - 1];
+      const shapes = spans.map((sp, i) => (i === 0 ? { x: 0, w: sp.x + sp.w } : sp))
+        .map((sp) => `<rect x='${sp.x.toFixed(1)}' y='0' width='${sp.w.toFixed(1)}' height='${H}' rx='${R}' fill='black'/>`);
+      // the scrollbar, to the right of the last lane, keeps a thin track of its own
+      const sbX = last.x + last.w + 2, sbW = gr.width - sbX;
+      if (sbW > 3) shapes.push(`<rect x='${sbX.toFixed(1)}' y='0' width='${sbW.toFixed(1)}' height='${H}' rx='${Math.min(5, sbW / 2).toFixed(1)}' fill='black'/>`);
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${gr.width.toFixed(1)}' height='${gr.height.toFixed(1)}'>${shapes.join("")}</svg>`;
+      const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+      g.style.setProperty("-webkit-mask-image", url); g.style.setProperty("mask-image", url);
+      g.style.setProperty("-webkit-mask-size", "100% 100%"); g.style.setProperty("mask-size", "100% 100%");
+      g.style.setProperty("-webkit-mask-repeat", "no-repeat"); g.style.setProperty("mask-repeat", "no-repeat");
+      const ring = ringRef.current;
+      if (ring) {
+        const ti = cols.findIndex((c) => c.classList.contains("is-today"));
+        if (ti < 0) ring.style.display = "none";
+        else {
+          const sp = spans[ti];
+          // place it at 0,0 first and measure where that lands: no guessing the host's padding or border
+          ring.style.display = "block"; ring.style.left = "0px"; ring.style.top = "0px";
+          const o = ring.getBoundingClientRect();
+          ring.style.left = `${gr.left - o.left + sp.x}px`; ring.style.top = `${gr.top - o.top}px`;
+          ring.style.width = `${sp.w}px`; ring.style.height = `${H}px`;
+        }
+      }
+    };
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(g);
+    const body = g.querySelector(".cal-days");
+    if (body) ro.observe(body);
+    // the grid can move without changing size (the header settling, fonts arriving): watch its section too
+    if (g.parentElement) ro.observe(g.parentElement);
+    let alive = true;
+    document.fonts?.ready.then(() => { if (alive) draw(); });
+    const late = window.setTimeout(draw, 400);
+    return () => {
+      alive = false; window.clearTimeout(late);
+      ro.disconnect();
+      ["-webkit-mask-image", "mask-image", "-webkit-mask-size", "mask-size", "-webkit-mask-repeat", "mask-repeat"].forEach((p) => g.style.removeProperty(p));
+    };
+  }, [view, animKey, days.length]);
 
-<header className="cv-bar cvl">
-        {/* the header as two cards (2026-12-11): a lime one for where you are (back · the week · arrows · how much is booked)
-            and a white one for the view, Today, marketing's figures, people, other calendars, invitations, time off and To-do */}
-        {(() => {
+  // how much of the week / month is booked: the wide bar in the white card of the header
+  const cvlProg = (() => {
           // the progress shown is yours (or the first calendar on screen)
           const uid = seenIds.includes(myId) ? myId : seenIds[0];
           const mine = uid === myId;
@@ -1822,32 +1932,7 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
             !viewingOther ? `${Math.round(scopeRevenue).toLocaleString()} € revenue${scopeRevenueGoal > 0 ? ` (${Math.round(revPct)}% of target)` : ""}` : "",
             cutoffInfo ? `billing for ${cutoffInfo.month} closes ${cutoffInfo.label}` : "",
           ].filter(Boolean).join(" · ");
-          return (
-        <div className="cvl-lime">
-          <button className="cvl-back" onClick={() => navigate("/home")} aria-label="Back to home" title="Home">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 18l-6-6 6-6" /></svg>
-          </button>
-          <div className="cv-nav-range-wrap">
-            <button className={`cvl-when ${jumpOpen ? "is-open" : ""}`} onClick={() => setJumpOpen((v) => !v)} title="Pick a date">
-              <span key={view === "month" ? monthAnchor.getTime() : weekStart.getTime()} className={dirClass === "slide-next" ? "is-next" : "is-prev"}>
-                <b>{view === "month" ? MONTHS_FULL[monthAnchor.getMonth()] : `Week ${isoWeek(weekStart)}`}</b>
-                <small>{view === "month" ? monthAnchor.getFullYear() : fmtRange(weekStart, addDays(weekStart, mk.on ? 6 : 4))}</small>
-              </span>
-            </button>
-            {jumpOpen && (
-              <JumpPicker value={view === "month" ? monthAnchor : weekStart} mode={view}
-                onPick={jumpTo} onClose={() => setJumpOpen(false)} />
-            )}
-          </div>
-          <div className="cvl-arrows">
-            <button className="cvl-arrow" onClick={() => go(-1)} aria-label={view === "month" ? "Previous month" : "Previous week"} title="Previous (←)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-            </button>
-            <button className="cvl-arrow" onClick={() => go(1)} aria-label={view === "month" ? "Next month" : "Next week"} title="Next (→)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
-            </button>
-          </div>
-          {!mk.on && uid && (
+    return !mk.on && uid && (
             <div className={`cvl-prog ${mine && hasHours ? "is-click" : ""}`} title={[`${booked.toFixed(2)}d booked · ${done.toFixed(2)}d confirmed`, extra].filter(Boolean).join(" · ")}>
               <div className="cv-line cvl-line" ref={lineRef}>
                 <button type="button" className={`cvl-pick ${lineOpen ? "is-open" : ""}`} onClick={() => setLineOpen((v) => !v)} title="Which billing line it counts">
@@ -1894,15 +1979,46 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
               </span>
             )}
             </div>
-          )}
-        </div>
           );
-        })()}
+  })();
 
-        <div className="cvl-card">
-          <div className="cvl-view" role="radiogroup" aria-label="View" data-v={view}>
-            <button type="button" role="radio" aria-checked={view === "week"} className={view === "week" ? "is-on" : ""} onClick={() => switchView("week")} title="Week (W)">Week</button>
-            <button type="button" role="radio" aria-checked={view === "month"} className={view === "month" ? "is-on" : ""} onClick={() => switchView("month")} title="Month (M)">Month</button>
+  return (
+    <div className="cal cal-ov cal-v3 cal-mod">
+      <PageCover show={firstLoad} label="Loading your calendar" />
+      <div className="cal-scan-wrap" aria-hidden="true">
+        <div className="cal-scan" />
+      </div>
+
+<header className="cv-bar cvl">
+        {/* the header as two cards (2026-12-11): a lime one for where you are (back · the week · arrows · how much is booked)
+            and a white one for the view, Today, marketing's figures, people, other calendars, invitations, time off and To-do */}
+        <div className="cvl-lime" data-wm={view === "month" ? String(monthAnchor.getMonth() + 1).padStart(2, "0") : String(isoWeek(weekStart))}>
+          <div className="cv-nav-range-wrap">
+            <button className={`cvl-when ${jumpOpen ? "is-open" : ""}`} onClick={() => setJumpOpen((v) => !v)} title="Pick a date">
+              {/* a little calendar leaf: the month over the week number (the year over the month in month view) */}
+              <span className="cvl-leaf" key={`leaf-${view === "month" ? monthAnchor.getTime() : weekStart.getTime()}`} aria-hidden="true">
+                <small>{view === "month" ? monthAnchor.getFullYear() : MONTHS_FULL[weekStart.getMonth()].slice(0, 3)}</small>
+                <b>{view === "month" ? MONTHS_FULL[monthAnchor.getMonth()].slice(0, 3) : isoWeek(weekStart)}</b>
+              </span>
+              <span key={view === "month" ? monthAnchor.getTime() : weekStart.getTime()} className={dir === 1 ? "is-next" : "is-prev"}>
+                <b>{view === "month" ? MONTHS_FULL[monthAnchor.getMonth()] : `Week ${isoWeek(weekStart)}`}</b>
+                <small>{view === "month" ? monthAnchor.getFullYear() : fmtRange(weekStart, addDays(weekStart, mk.on ? 6 : 4))}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </small>
+              </span>
+            </button>
+            {jumpOpen && (
+              <JumpPicker value={view === "month" ? monthAnchor : weekStart} mode={view}
+                onPick={jumpTo} onClose={() => setJumpOpen(false)} />
+            )}
+          </div>
+          <div className="cvl-arrows">
+            <button className="cvl-arrow" onClick={() => go(-1)} aria-label={view === "month" ? "Previous month" : "Previous week"} title="Previous (←)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+            </button>
+            <button className="cvl-arrow" onClick={() => go(1)} aria-label={view === "month" ? "Next month" : "Next week"} title="Next (→)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+            </button>
           </div>
           {/* Today only shows once you leave this week / month (it slides in and out) */}
           <span className={`cv-nav-todaywrap ${atToday ? "is-here" : ""}`} aria-hidden={atToday}>
@@ -1912,9 +2028,27 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
               </button>
             </span>
           </span>
+        </div>
+
+        <div className="cvl-card cvl-mid">
+          {/* one button: shows the view you're on, a click flips to the other (W / M still work) */}
+          <button type="button" className={`cvl-vt is-${view}`} onClick={() => switchView(view === "week" ? "month" : "week")}
+            title={view === "week" ? "Switch to month (M)" : "Switch to week (W)"} aria-label={view === "week" ? "Week view — switch to month" : "Month view — switch to week"}>
+            <span className="cvl-vt-ico" aria-hidden="true">
+              <svg key={view} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{view === "week"
+                ? <><rect x="3" y="4.5" width="18" height="16" rx="3" /><path d="M3 9.5h18M8.5 9.5v11M15.5 9.5v11" /></>
+                : <><rect x="3" y="4.5" width="18" height="16" rx="3" /><path d="M3 9.5h18M3 15h18M9 9.5v11M15 9.5v11" /></>}</svg>
+            </span>
+            <span className="cvl-vt-roll" aria-hidden="true"><span><b>Week</b><b>Month</b></span></span>
+            <span className="cvl-vt-swap" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3" /></svg></span>
+          </button>
+          {cvlProg}
           <span className="cvx-gap" aria-hidden="true" />
           {mk.on && <MarketingStats mk={mk} view={view} />}
-          <span className="cvx-gap" aria-hidden="true" />
+        </div>
+
+        {/* third card: whose calendars, other calendars, alerts, settings and To-do */}
+        <div className="cvl-card cvl-side">
         <div className="cv-r">
           {!mk.on && pickable.length > 1 && (
             <div className="cal-who" ref={whoRef}>
@@ -1982,10 +2116,11 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
             </div>
           )}
           <div className="cv-icons">
-          <MarketingSwitch mk={mk} />
           {!mk.on && (olAllowed || gHas) && (() => {
             const olWarn = olOn && !ol.loading && (!!ol.error || !ol.connected);
             const gWarn = gOn && !g.loading && !!g.error;
+            // Google said the sign-in is gone (expired / revoked): "Retry" can't help, a sign-in in a pop-up can — same account, in place
+            const gSignIn = gWarn && /expired|revoked|sign in again|invalid_grant/i.test(g.error ?? "");
             const shownN = (olOn && ol.connected && !ol.error ? olCount : 0) + (gOn && !g.error ? gCount : 0);
             const anyOn = (olAllowed && olOn) || (gHas && gOn);
             return (
@@ -2022,10 +2157,21 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
                       <span className="cal-src-t">
                         <b>Google Calendar</b>
                         <small className={gWarn ? "is-warn" : ""} title={gWarn ? g.error : undefined}>
-                          {!gOn ? "Hidden" : g.loading ? "Loading…" : g.error ? "Couldn't load it" : `${gCount} event${gCount === 1 ? "" : "s"} in view`}
+                          {!gOn ? "Hidden" : g.loading ? "Loading…" : gSignIn ? "Google signed you out" : g.error ? "Couldn't load it" : `${gCount} event${gCount === 1 ? "" : "s"} in view`}
                         </small>
                       </span>
-                      {gWarn && <button type="button" className="cal-src-fix" onClick={() => g.reload()}>Retry</button>}
+                      {gWarn && !gSignIn && <button type="button" className="cal-src-fix" onClick={() => g.reload()}>Retry</button>}
+                      {gSignIn && (
+                        <button type="button" className="cal-src-fix" disabled={gReauth} onClick={async () => {
+                          setGReauth(true);
+                          try {
+                            const all = (await listAccounts()).accounts.filter((a) => a.provider === "google" && a.services.includes("calendar"));
+                            const hit = all.find((a) => (g.error ?? "").includes(a.email)) ?? all[0];
+                            const r = await addAccount("google", (hit?.services ?? ["calendar"]) as Parameters<typeof addAccount>[1], { loginHint: hit?.email });
+                            if (!r.error) g.reload();
+                          } finally { setGReauth(false); }
+                        }}>{gReauth ? "Signing in…" : "Sign in again"}</button>
+                      )}
                       <button type="button" role="menuitemcheckbox" aria-checked={gOn} className={`cal-src-sw ${gOn ? "is-on" : ""}`} onClick={() => setGShown(!gOn)} aria-label={gOn ? "Hide Google Calendar events" : "Show Google Calendar events"}><i /></button>
                     </div>
                   )}
@@ -2074,6 +2220,7 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
 
       <div className={`cv-main ${todoOpen ? "has-todo" : ""} ${todoOpen && todoWide ? "is-wide" : ""}`}>
       <section className="cv-cal">
+        {view === "week" && <span className="cvl-today-ring" ref={ringRef} aria-hidden="true" />}
 {mk.on ? (
         <MarketingCalendar mk={mk} view={view} weekStart={weekStart} monthAnchor={monthAnchor}
           onOpenWeek={(d) => { setWeekStart(startOfWeek(d)); setView("week"); }} />
@@ -2150,7 +2297,8 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
                         {shownOl.map(({ ev, on }) => (
                           <button key={`ol-${ev.id}`} className={`cal-mchip is-ol ${ev.src === "google" ? "is-g" : ""}`} title={`${ev.subject} · ${srcName(ev)}`} style={{ ["--ec" as string]: ev.src === "google" ? "#d93025" : "#0f6cbd" }}
                             onClick={(x) => { x.stopPropagation(); setOlPick({ ev, anchor: x.currentTarget.getBoundingClientRect() }); }}>
-                            <span className="cal-mchip-time">{on === "allday" ? <SrcGlyph ev={ev} s={10} /> : fmtTime((on as { startMin: number }).startMin).replace(":00", "")}</span>
+                            <span className="cal-mchip-src"><SrcGlyph ev={ev} s={12} /></span>
+                            {on !== "allday" && <span className="cal-mchip-time">{fmtTime((on as { startMin: number }).startMin).replace(":00", "")}</span>}
                             <span className="cal-mchip-name">{ev.subject}</span>
                           </button>
                         ))}
@@ -2172,6 +2320,7 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
       ) : (
       <div
         className="cal-grid"
+        ref={laneRef}
         /* 56px an hour keeps rows readable whatever window is configured. */
         style={{ ["--cal-h" as string]: `${Math.max(560, HOURS.length * 56)}px` }}
       >
@@ -2222,7 +2371,8 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
 
         <div className="cal-times">
           {HOURS.map((h) => (
-            <div className="cal-time" key={h}>
+            // the hour we're in gets a green pill (only on the week that holds today)
+            <div className={`cal-time ${view === "week" && nowVisible && h === Math.floor(nowMin / 60) && days.some((x) => sameDay(x, today)) ? "is-now" : ""}`} key={h}>
               <span>{fmtHour(h)}</span>
             </div>
           ))}
@@ -2424,6 +2574,8 @@ onClick={(ev) => { ev.stopPropagation(); if (!opaque(e.userId) && e.merged === 1
                       })()}
 
                       <span className="cal-event-head">
+                        {/* the Atebiz cube: this entry lives in the CRM (Outlook / Google events carry their own logo) */}
+                        {!opaque(e.userId) && <span className="cal-ev-brand" aria-hidden="true"><NextCube /></span>}
                         <span className="cal-event-title">
                           {e.merged > 1
                             ? `Busy · ${e.merged}`

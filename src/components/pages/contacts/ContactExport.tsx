@@ -3767,7 +3767,6 @@ function SocialTab({ x }: { x: HubCtx }) {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [ferr, setFerr] = useState<string | null>(null);
-  const [autoBusy, setAutoBusy] = useState(false);
   const base = useMemo(() => x.posts.filter((p) => p.status !== "cancelled").map((p) => (moved.has(p.id) ? { ...p, folder: moved.get(p.id)! } : p)), [x.posts, moved]);
   useEffect(() => { setMoved((m) => { if (!m.size) return m; const n = new Map(m); x.posts.forEach((p) => { if (n.has(p.id) && (p.folder ?? null) === n.get(p.id)) n.delete(p.id); }); return n.size === m.size ? m : n; }); }, [x.posts]);
   const folders = useMemo(() => [...new Set([...base.map((p) => p.folder).filter((f): f is string => !!f), ...empties])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true })), [base, empties]);
@@ -3944,32 +3943,6 @@ function SocialTab({ x }: { x: HubCtx }) {
           ) : (
             <div className="msp-feed msc3-feed">
                   {/* one list, in the groups' order (ready · coming up · drafts · published) — no headings in the way */}
-                  {(() => {
-                    // scheduled LinkedIn posts set to "publish by hand" while LinkedIn is connected: one click makes them go out by themselves
-                    const now = Date.now();
-                    const manual = x.posts.filter((p) => p.status === "scheduled" && p.networks.includes("linkedin") && !p.auto_accounts?.linkedin && p.scheduled_at && new Date(p.scheduled_at).getTime() > now && liAutoFor(x.conn, p.auto_accounts?.linkedin_as));
-                    if (!manual.length) return null;
-                    const turnOn = async () => {
-                      setAutoBusy(true);
-                      let n = 0;
-                      for (const p of manual) {
-                        const a = liAutoFor(x.conn, p.auto_accounts?.linkedin_as);
-                        if (!a) continue;
-                        const { error } = await supabase.from("marketing_posts").update({ auto_accounts: { ...(p.auto_accounts ?? {}), ...a }, results: { ...(p.results ?? {}), linkedin: { ...(p.results?.linkedin ?? {}), auto_error: null } } }).eq("id", p.id);
-                        if (!error) n++;
-                      }
-                      setAutoBusy(false);
-                      await x.reload();
-                      x.toast(n === manual.length ? `${n} post${n === 1 ? "" : "s"} will go out by themselves on LinkedIn` : `${n} of ${manual.length} posts set to go out by themselves`);
-                    };
-                    return (
-                      <div className="spl-autobar">
-                        <span className="spl-autobar-ico">{MkIco.send}</span>
-                        <span className="spl-autobar-t"><b>{manual.length} scheduled LinkedIn post{manual.length === 1 ? " is" : "s are"} set to publish by hand</b><em>LinkedIn is connected: they can go out by themselves at their day and time.</em></span>
-                        <button type="button" className="mk-btn is-primary is-sm" disabled={autoBusy} onClick={() => void turnOn()}>{autoBusy ? <><i className="mkh-spin" />Switching on…</> : "Let them go out by themselves"}</button>
-                      </div>
-                    );
-                  })()}
                   <div className="spl">
                     {groups.flatMap((g) => g.posts).map((p, i) => {
                       const rs = (Object.entries(p.results ?? {}) as [string, PostResult][]).filter(([k]) => p.networks.includes(k as Net)).map(([, v]) => v);
@@ -4096,23 +4069,30 @@ const liAutoFor = (conn: MyConnections, as?: string | null): Record<string, stri
   const me = liMeOf(conn.linkedin);
   return me ? { linkedin: me.id, linkedin_as: "me" } : null;
 };
-type PeStep = "where" | "text" | "media" | "when" | "results";
 function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: () => void }) {
   // a new LinkedIn post publishes by itself when LinkedIn is connected
   // …as the company page when you can post as one
   const [p, setP] = useState<MkPost>(() => {
-    if (post.id || !x.conn.linkedin[0] || !post.networks.includes("linkedin")) return post;
+    // a post for one network whose words live in that network's own text (imports, AI series) shows them in the editor:
+    // that text becomes the post's text (it's what goes out), so the box is never empty while the preview is full
+    let q = post;
+    if (q.networks.length === 1) {
+      const n = q.networks[0], vt = q.variants?.[n]?.text;
+      if (vt?.trim()) { const rest = { ...(q.variants ?? {}) }; delete rest[n]; q = { ...q, body: vt, variants: rest }; }
+    }
+    if (q.id || !x.conn.linkedin[0] || !q.networks.includes("linkedin")) return q;
     const pg = (x.conn.liPages ?? [])[0];
-    return { ...post, auto_accounts: pg ? { linkedin: pg.accountId, linkedin_as: pg.orgId } : { linkedin: liMeOf(x.conn.linkedin)!.id } };
+    return { ...q, auto_accounts: pg ? { linkedin: pg.accountId, linkedin_as: pg.orgId } : { linkedin: liMeOf(x.conn.linkedin)!.id } };
   });
   const [tab, setTab] = useState<Net | "main">("main");
   const [pv, setPv] = useState<Net>(post.networks[0] ?? "linkedin");
   // the composer goes step by step (where · text · media · when); the preview stays big on the right
-  const [step, setStep] = useState<PeStep>(post.status === "published" ? "results" : "text");
+  // the day is picked in a month that opens from the When line
+  const [calOpen, setCalOpen] = useState(false);
+  const whenRef = useRef<HTMLElement | null>(null);
   const [when, setWhen] = useState<{ d: string; t: string }>(() => (post.scheduled_at ? { d: dayKey(new Date(post.scheduled_at)), t: hhmm(post.scheduled_at) } : { d: "", t: "09:00" }));
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
-  const [mediaUrl, setMediaUrl] = useState("");
   const [ai, setAi] = useState<{ open: boolean; brief: string; busy: boolean }>({ open: false, brief: post.ai_brief ?? "", busy: false });
   const fileRef = useRef<HTMLInputElement | null>(null);
   const set = (patch: Partial<MkPost>) => setP((v) => ({ ...v, ...patch }));
@@ -4155,6 +4135,11 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
     rest.mentions = (p.mentions ?? []).filter((m) => allText.includes(`@${m.name}`));
     // who it comes from on LinkedIn, written down (the page shown by default included)
     if (p.networks.includes("linkedin") && (x.conn.liPages ?? []).length) { const g = liAsOf(p, x.conn.liPages ?? []); rest.auto_accounts = { ...(rest.auto_accounts ?? {}), linkedin_as: g ? g.orgId : "me" }; }
+    // scheduled = it goes out by itself: the sign-in for its author goes with it (no second step)
+    if (st === "scheduled" && p.networks.includes("linkedin")) {
+      const a = liAutoFor(x.conn, rest.auto_accounts?.linkedin_as);
+      if (a) rest.auto_accounts = { ...(rest.auto_accounts ?? {}), ...a };
+    }
     const r = await savePostRow({ ...rest, status: st, scheduled_at, ai_brief: ai.brief.trim() || p.ai_brief || null, ...extra }, p.id || null);
     setBusy(null);
     if (r.error) { setErr(r.error); return null; }
@@ -4189,13 +4174,8 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
 
   // your own profile: the sign-in that posts as you (the company pages have a sign-in of their own)
   const liAcct = liMeOf(x.conn.linkedin);
-  const autoLi = p.networks.includes("linkedin") && !!p.auto_accounts?.linkedin;
-  // publishing by itself uses the sign-in that can post as the chosen author (the page's admin sign-in for a page)
-  const setAutoLi = (on: boolean) => {
-    const pg = liAsOf(p, x.conn.liPages ?? []);
-    const acc = pg ? pg.accountId : liAcct?.id;
-    set({ auto_accounts: on && acc ? { ...(p.auto_accounts ?? {}), linkedin: acc, linkedin_as: pg ? pg.orgId : "me" } : Object.fromEntries(Object.entries(p.auto_accounts ?? {}).filter(([k]) => k !== "linkedin")) });
-  };
+  // scheduling a LinkedIn post means it goes out by itself (with the sign-in that can post as its author) whenever LinkedIn is connected
+  const autoLi = p.networks.includes("linkedin") && (!!p.auto_accounts?.linkedin || !!liAutoFor(x.conn, p.auto_accounts?.linkedin_as));
   const [pop, setPop] = useState<null | "ai">(null);
   const others = x.posts.filter((y) => y.id !== p.id && y.status !== "cancelled" && postWhen(y));
   const liRes = p.results?.linkedin;
@@ -4208,230 +4188,207 @@ function PostEditor({ x, post, onClose }: { x: HubCtx; post: MkPost; onClose: ()
     const auto = !!p.auto_accounts?.linkedin;
     set({ auto_accounts: { ...rest, linkedin_as: g ? g.orgId : "me", ...(auto ? { linkedin: g ? g.accountId : liAcct?.id ?? p.auto_accounts?.linkedin } : {}) } as MkPost["auto_accounts"] });
   };
-  const [asHelp, setAsHelp] = useState(false);
 
   // the summary each step shows when it's closed
-  const asName = p.networks.includes("linkedin") ? (liPage ? liPage.name : liAcct ? (liAcct.display_name || liAcct.email) : null) : null;
-  const firstLine = (p.body || postText(p, p.networks[0] ?? "linkedin") || "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   const whenText = when.d ? `${new Date(`${when.d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · ${when.t}` : "";
-  const STEPS: { k: PeStep; t: string; sum: string; warn?: boolean; ok: boolean }[] = [
-    { k: "where", t: "Where it goes", sum: p.networks.length ? `${p.networks.map((n) => NETS[n].label).join(", ")}${asName ? ` · as ${asName}` : ""}` : "Pick at least one network", warn: !p.networks.length, ok: p.networks.length > 0 },
-    { k: "text", t: "Write it", sum: firstLine ? `${firstLine.slice(0, 90)}${firstLine.length > 90 ? "…" : ""}` : "Nothing written yet", warn: over.length > 0, ok: !!firstLine },
-    { k: "media", t: "Picture, video or link", sum: [p.media.length ? `${p.media.length} ${p.media.length === 1 ? "file" : "files"}` : "", p.link_url ? "a link" : ""].filter(Boolean).join(" · ") || (needsImg ? "A picture is needed" : "Optional"), warn: needsImg, ok: p.media.length > 0 || !!p.link_url },
-    { k: "when", t: "When", sum: whenText ? `${whenText}${autoLi ? " · goes out by itself" : ""}` : "No date yet — it stays a draft", ok: !!when.d },
-    ...(p.status === "published" ? [{ k: "results" as PeStep, t: "Results", sum: "Views, likes and the post's link", ok: true }] : []),
-  ];
-  const nextOf = (k: PeStep) => { const i = STEPS.findIndex((q) => q.k === k); return STEPS[i + 1]?.k ?? null; };
-  const quick = (days: number, t: string) => { const d = new Date(); d.setDate(d.getDate() + days); setWhen({ d: dayKey(d), t }); };
-  const nextMon = () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); setWhen({ d: dayKey(d), t: "09:00" }); };
   const [drag, setDrag] = useState(false);
   /** the preview as on a computer or on a phone */
   const [dev, setDev] = useState<"desk" | "phone">("desk");
   const postFolders = useMemo(() => [...new Set([...x.posts.map((y) => y.folder).filter((f): f is string => !!f), ...lsList(LS_POST_FOLDERS)])].sort((a, b) => a.localeCompare(b)), [x.posts]);
   const pvName = pv === "linkedin" && liPage ? liPage.name : pv === "linkedin" && liAcct ? (liAcct.display_name || liAcct.email) : acct(pv)?.name ?? x.me.company ?? "Your page";
 
-  const body = (k: PeStep) => {
-    if (k === "where") return (
-      <>
-        <div className="pe2-nets" role="group" aria-label="Networks">
-          {NET_KEYS.map((n) => (
-            <button key={n} type="button" className={`pe2-net ${p.networks.includes(n) ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties} onClick={() => toggleNet(n)} aria-pressed={p.networks.includes(n)}>
-              <NetBadge n={n} size="md" off={!p.networks.includes(n)} /><span>{NETS[n].label}</span><i className="pe2-net-ck">{MkIco.check}</i>
-            </button>
-          ))}
-        </div>
-        <div className="pe2-row">
-          <span className="pe2-k">Folder</span>
-          <MkFolderPick value={p.folder ?? null} folders={postFolders} onPick={(f) => set({ folder: f })} />
-          {p.series != null && <span className="pe2-ser">Series · {p.series}</span>}
-        </div>
-        {p.networks.includes("linkedin") && (liAcct ? (
-          <div className="pe2-li">
-            <span className="pe2-k">Post on LinkedIn as</span>
-            <div className="pe2-as" role="radiogroup" aria-label="Post as">
-              {liPages.map((g) => (
-                <button key={`${g.accountId}:${g.orgId}`} type="button" role="radio" aria-checked={liPage === g} className={`pe2-as-o ${liPage === g ? "is-on" : ""}`} onClick={() => setLiAs(g)}>
-                  <LogoAv className="pe2-as-av is-org" pic={g.picture} name={g.name} /><span><b>{g.name}</b><em>Company page</em></span><i className="pe2-radio" />
-                </button>
-              ))}
-              <button type="button" role="radio" aria-checked={!liPage} className={`pe2-as-o ${!liPage ? "is-on" : ""}`} onClick={() => setLiAs(null)}>
-                <span className="pe2-as-av">{initials(liAcct.display_name || liAcct.email || "Y")}</span><span><b>{liAcct.display_name || liAcct.email}</b><em>Your profile</em></span><i className="pe2-radio" />
-              </button>
-              {!liPages.length && (
-                <button type="button" className={`pe2-as-o is-add ${asHelp ? "is-on" : ""}`} onClick={() => setAsHelp((v) => !v)} aria-expanded={asHelp}>
-                  <span className="pe2-as-av is-org">{MkIco.building}</span><span><b>Company page</b><em>Not connected yet</em></span>
-                </button>
-              )}
-            </div>
-            {!liPages.length && asHelp && <p className="pe-as-help">Connect the company page in Settings › Integrations › LinkedIn › Company pages and it shows up here. <button type="button" className="msc-link" onClick={x.connect}>Open Integrations {MkIco.arrow}</button></p>}
-            <button type="button" className={`pe-auto pe2-auto ${autoLi ? "is-on" : ""}`} onClick={() => setAutoLi(!autoLi)} aria-pressed={autoLi}>
-              <BrandMark k="linkedin" s={30} />
-              <span><b>{autoLi ? "Goes out by itself on LinkedIn" : "You publish it on LinkedIn by hand"}</b><em>{liRes?.auto_at ? `Published ${fmtWhen(liRes.auto_at)}` : liRes?.auto_error ? `Didn't go out: ${liRes.auto_error}` : autoLi ? "At the day and time you pick" : "Switch on and it posts itself at the time you pick"}</em></span>
-              <i className="pe-sw" />
-            </button>
-          </div>
-        ) : <button type="button" className="pe-auto is-connect" onClick={x.connect}><BrandMark k="linkedin" s={30} /><span><b>Connect LinkedIn</b><em>…and posts go out by themselves</em></span>{MkIco.arrow}</button>)}
-      </>
-    );
-    if (k === "text") return (
-      <div className="pe2-text">
-        <div className="pe-tabs">
-          <button className={tab === "main" ? "is-on" : ""} onClick={() => setTab("main")}>Text for all</button>
-          {p.networks.length > 1 && p.networks.map((n) => <button key={n} className={tab === n ? "is-on" : ""} onClick={() => { setTab(n); setPv(n); }}><NetBadge n={n} size="sm" />{NETS[n].label}{p.variants?.[n]?.text?.trim() ? <i className="mkh-dot" title="Own text" /> : null}</button>)}
-          <span className="mk-grow" />
-          <div className="mst-pa">
-            <button className={`mst-ai-btn ${pop === "ai" ? "is-on" : ""}`} onClick={() => setPop((v) => (v === "ai" ? null : "ai"))}>{MhIco.spark}<span>Write with AI</span></button>
-            {pop === "ai" && (
-              <MkPop className="mst-pop mst-pop-ai is-right" onClose={() => { if (!ai.busy) setPop(null); }}>
-                <div className="mst-ai-h"><i>{MhIco.spark}</i><span><b>Write with AI</b><em>One post, adapted to each network you picked</em></span></div>
-                <textarea autoFocus rows={3} value={ai.brief} onChange={(e) => setAi((a) => ({ ...a, brief: e.target.value }))} placeholder="What's the post about? Leave it empty to improve the text you wrote." />
-                <div className="mst-ai-acts"><button className="mst-pop-go" disabled={ai.busy} onClick={() => void runAi().then(() => setPop(null))}>{ai.busy ? <><i className="mkh-spin" />Writing…</> : <>{MhIco.spark}{p.body.trim() && !ai.brief.trim() ? "Improve it" : "Write it"}</>}</button></div>
-              </MkPop>
-            )}
-          </div>
-        </div>
-        <MentionArea value={curText} onChange={setText} mentions={p.mentions ?? []} onMentions={(m) => set({ mentions: m })} allText={allText}
-          enabled={p.networks.includes("linkedin") && (tab === "main" || tab === "linkedin")}
-          placeholder={tab === "main" ? `What do you want to say?${p.networks.includes("linkedin") ? " Type @ to tag a company or a colleague." : ""}` : `Own text for ${NETS[tab].label} — leave empty to use the text for all.`} />
-        <div className="pe-text-f">
-          {over.length > 0 ? <span className="pe-warn">Too long for {over.map((n) => NETS[n].label).join(", ")} — give it its own shorter text.</span>
-            : tab !== "main" && p.variants?.[tab]?.text ? <button className="msc-link" onClick={() => setText("")}>Use the text for all</button> : null}
-          <span className="mk-grow" />
-          <em className={(tab === "main" ? p.body : postText(p, tab)).length > strict ? "is-over" : ""}>{(tab === "main" ? p.body : postText(p, tab as Net)).length.toLocaleString("es-ES")} / {strict.toLocaleString("es-ES")}</em>
-        </div>
-      </div>
-    );
-    if (k === "media") return (
-      <>
-        <div className={`pe2-drop ${drag ? "is-drag" : ""} ${p.media.length ? "has-files" : ""}`}
-          onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); void addFile(e.dataTransfer.files?.[0]); }}>
-          {p.media.map((m, i) => (
-            <span key={m.url + i} className="pe2-thumb">{m.kind === "video" ? <video src={m.url} muted /> : <img src={m.url} alt={m.alt ?? ""} />}<button onClick={() => set({ media: p.media.filter((_, j) => j !== i) })} aria-label="Remove">{MhIco.x}</button></span>
-          ))}
-          <button type="button" className="pe2-up" onClick={() => fileRef.current?.click()} disabled={busy === "upload"}>
-            {busy === "upload" ? <i className="mkh-spin" /> : <i className="pe2-up-i">{MhIco.image}</i>}
-            <span><b>{p.media.length ? "Add another" : "Drop a picture or a video"}</b><em>{p.media.length ? "or drop it here" : "or click to choose one"}</em></span>
-          </button>
-          <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={(e) => void addFile(e.target.files?.[0])} />
-        </div>
-        <div className="pe-links">
-          <label className="pe-in">{MhIco.image}<input value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} placeholder="…or paste a picture link"
-            onKeyDown={(e) => { if (e.key === "Enter" && /^https?:\/\//.test(mediaUrl)) { set({ media: [...p.media, { url: mediaUrl, kind: "image" }] }); setMediaUrl(""); } }} />
-            {/^https?:\/\//.test(mediaUrl) && <button onClick={() => { set({ media: [...p.media, { url: mediaUrl, kind: "image" }] }); setMediaUrl(""); }}>Add</button>}</label>
-          <label className={`pe-in ${lp.state === "err" ? "is-err" : ""}`} title={lp.state === "err" ? lp.error : p.link_preview?.title ?? undefined}>{MhIco.link}<input value={p.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value || null })} placeholder="Link to share (optional)" />
-            {lp.state === "busy" ? <i className="mkh-spin pe-in-st" /> : p.link_preview ? <span className="pe-in-ok" title={p.link_preview.title ?? "Preview ready"}>{p.link_preview.image ? <img src={p.link_preview.image} alt="" /> : MhIco.link}</span> : lp.state === "err" ? <em className="pe-in-err">No preview</em> : null}</label>
-        </div>
-        {needsImg && <span className="pe-warn">Instagram, TikTok and YouTube need a picture or a video.</span>}
-      </>
-    );
-    if (k === "when") return (
-      <div className="pe2-when">
-        <PostCal value={when.d} onPick={(d) => setWhen((v) => ({ ...v, d }))} posts={others} big self={{ name: p.title?.trim() || "This post", time: when.t }} />
-        <div className="pe2-when-r">
-          <span className="pe2-k">Quick picks</span>
-          <div className="pe2-quick">
-            <button type="button" onClick={() => quick(1, "09:00")}>Tomorrow · 9:00</button>
-            <button type="button" onClick={nextMon}>Next Monday · 9:00</button>
-            <button type="button" onClick={() => quick(7, when.t)}>In a week</button>
-          </div>
-          <span className="pe2-k">Time</span>
-          <div className="pe-time"><TimePicker value={when.t} onChange={(t) => setWhen((v) => ({ ...v, t }))} step={15} ariaLabel="Time" /></div>
-          <span className="pe2-k">Series <i>optional</i></span>
-          <input className="mst-in pe-series" value={p.series ?? ""} onChange={(e) => set({ series: e.target.value || null })} placeholder="e.g. Q4 launch" />
-          {when.d && <button className="msc-link pe2-nodate" onClick={() => { setWhen({ d: "", t: "09:00" }); set({ scheduled_at: null }); }}>Clear the date</button>}
-        </div>
-      </div>
-    );
-    return (
-      <div className="pe2-res">
-        {p.networks.map((n) => (
-          <div key={n} className="mkh-res-row">
-            <NetBadge n={n} />
-            <input className="mk-input is-url" value={p.results?.[n]?.url ?? ""} onChange={(e) => res(n, "url", e.target.value)} placeholder="Post link" />
-            {(["impressions", "likes", "comments", "shares", "clicks"] as const).map((k2) => (
-              <label key={k2}><em>{k2}</em><NumInput type="number" min={0} value={p.results?.[n]?.[k2] ?? ""} onChange={(e) => res(n, k2, e.target.value)} /></label>
-            ))}
-          </div>
-        ))}
-      </div>
-    );
+  // the two weeks of days shown in the When strip (moves by a week)
+  const [strip, setStrip] = useState<Date>(() => { const d = when.d ? new Date(`${when.d}T00:00:00`) : new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; });
+  const [linkOpen, setLinkOpen] = useState(!!p.link_url);
+  const todayK = dayKey(new Date());
+  const planned = useMemo(() => {
+    const m = new Map<string, MkPost[]>();
+    others.forEach((y) => { const k = dayKey(new Date(postWhen(y)!)); const a = m.get(k) ?? []; a.push(y); m.set(k, a); });
+    return m;
+  }, [others]);
+  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(strip); d.setDate(strip.getDate() + i); return d; });
+  const stKey = !p.id ? "new" : isDue(p) ? "due" : p.status;
+  const schedule = () => {
+    if (!when.d) { setErr("Pick the day it goes out."); whenRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    void save("scheduled").then((id) => { if (id) onClose(); });
   };
+  const chev = (d: "l" | "r") => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d === "l" ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} /></svg>;
 
   return createPortal(
     <div className="mkh-drawer-bg pe-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="pe pe2" role="dialog" aria-modal="true" aria-label="Post">
-        <header className="pe-head">
-          <button className="mst-back" onClick={onClose} aria-label="Close" title="Close">{MhIco.x}</button>
-          <span className="mst-kind">{MhIco.social}</span>
-          <div className="mst-title">
-            <em>{!p.id ? "New post" : isDue(p) ? "Ready to publish" : POST_STATUS[p.status]}{whenText && p.status !== "published" ? ` · ${whenText}` : ""}</em>
-            <input value={p.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Name this post — e.g. Webinar reminder (only your team sees it)" aria-label="Post name" title="The post's name — it shows in the calendar and the list" />
+      <div className="pe pe4" role="dialog" aria-modal="true" aria-label="Post">
+        {/* top: a lime card for the post (back · its name · its state) and a white one for where it goes, who posts it and the actions */}
+        <div className="pe4-top">
+          <div className="pe4-lime">
+            <button type="button" className="pe4-back" onClick={onClose} aria-label="Close" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></button>
+            <div className="pe4-name">
+              <input value={p.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Name this post" aria-label="Post name" />
+              <span className={`pe4-st is-${stKey}`}><i />{!p.id ? "New post" : isDue(p) ? "Ready to publish" : POST_STATUS[p.status]}{whenText && p.status !== "published" ? ` · ${whenText}` : ""}</span>
+            </div>
           </div>
-          <div className="pe2-prog" aria-hidden="true">{STEPS.filter((q) => q.k !== "results").map((q) => <i key={q.k} className={`${q.ok ? "is-ok" : ""} ${step === q.k ? "is-on" : ""}`} />)}</div>
-        </header>
-
-        <div className="pe2-grid">
-          <div className="pe2-steps">
-            {STEPS.map((q, i) => {
-              const open = step === q.k;
-              const nx = nextOf(q.k);
-              return (
-                <section key={q.k} className={`pe2-step is-${q.k} ${open ? "is-open" : ""} ${q.ok ? "is-ok" : ""} ${q.warn ? "is-warn" : ""}`}>
-                  <button type="button" className="pe2-step-h" onClick={() => setStep(open ? (nx ?? q.k) : q.k)} aria-expanded={open}>
-                    <i className="pe2-num">{q.ok && !open ? MkIco.check : i + 1}</i>
-                    <span className="pe2-step-t"><b>{q.t}</b>{!open && <small>{q.sum}</small>}</span>
-                    {!open && <em className="pe2-edit">Edit</em>}
+          <div className="pe4-bar">
+            <div className="pe4-nets" role="group" aria-label="Where it goes">
+              {NET_KEYS.map((n) => (
+                <button key={n} type="button" className={`pe4-net ${p.networks.includes(n) ? "is-on" : ""}`} style={{ ["--n" as string]: NETS[n].color } as CSSProperties}
+                  onClick={() => toggleNet(n)} aria-pressed={p.networks.includes(n)} title={NETS[n].label} aria-label={NETS[n].label}>
+                  <NetBadge n={n} size="sm" off={!p.networks.includes(n)} />
+                </button>
+              ))}
+            </div>
+            {p.networks.includes("linkedin") && (liAcct ? (
+              <div className="pe4-as" role="radiogroup" aria-label="Post on LinkedIn as">
+                {liPages.map((g) => (
+                  <button key={`${g.accountId}:${g.orgId}`} type="button" role="radio" aria-checked={liPage === g} className={liPage === g ? "is-on" : ""} onClick={() => setLiAs(g)} title={`${g.name} · company page`}>
+                    <LogoAv className="pe4-av is-org" pic={g.picture} name={g.name} /><span>{g.name}</span>
                   </button>
-                  <div className="pe2-step-b"><div className="pe2-step-in">
-                    {open && body(q.k)}
-                    {open && nx && <div className="pe2-step-f"><button type="button" className="pe2-next" onClick={() => setStep(nx)}>Next: {STEPS.find((z) => z.k === nx)?.t}{MkIco.arrow}</button></div>}
-                  </div></div>
-                </section>
-              );
-            })}
+                ))}
+                <button type="button" role="radio" aria-checked={!liPage} className={!liPage ? "is-on" : ""} onClick={() => setLiAs(null)} title="Your profile">
+                  <span className="pe4-av">{initials(liAcct.display_name || liAcct.email || "Y")}</span><span>{(liAcct.display_name || liAcct.email || "You").split(" ")[0]}</span>
+                </button>
+              </div>
+            ) : <button type="button" className="pe4-connect" onClick={x.connect}><BrandMark k="linkedin" s={20} />Connect LinkedIn</button>)}
+            <span className="mk-grow" />
+            {p.id && <MkConfirm label={MhIco.trash} className="pe4-del" ask="Delete it?" yes="Delete" onYes={() => void del()} />}
+            {(p.status === "idea" || p.status === "draft" || !p.id) && (
+              <div className="pe-stat pe4-kind" title="Saved as"><Select size="sm" value={p.status === "idea" ? "idea" : "draft"} onChange={(v) => set({ status: v as PostStatus })}
+                options={[{ value: "idea", label: "Idea" }, { value: "draft", label: "Draft" }]} /></div>
+            )}
+            <button className="pe4-btn" disabled={!!busy} onClick={() => void save(p.status === "scheduled" ? (when.d ? "scheduled" : "draft") : p.status).then((id) => { if (id) onClose(); })}>{busy && busy !== "scheduled" && busy !== "upload" ? "Saving…" : "Save"}</button>
+            {p.status !== "published" && <button className="pe4-btn is-pub" title="Publish now" disabled={!!busy} onClick={() => void save().then((id) => { if (id) { onClose(); x.publish({ ...p, id }); } })}>{MkIco.send}<span>Publish now</span></button>}
+            {p.status !== "published"
+              ? <button className="pe4-btn is-primary" disabled={!!busy} onClick={schedule}>{MhIco.cal}{busy === "scheduled" ? "Scheduling…" : "Schedule"}</button>
+              : <button className="pe4-btn is-primary" disabled={!!busy} onClick={() => void save("published").then((id) => { if (id) onClose(); })}>{MkIco.check}Save results</button>}
+          </div>
+        </div>
+        {err && <div className="pe4-err" role="alert">{err}<button type="button" onClick={() => setErr("")} aria-label="Dismiss">{MhIco.x}</button></div>}
+
+        <div className="pe4-main">
+          <div className="pe4-left">
+            {/* the post itself: one big writing card, its tools under the text */}
+            <section className="pe4-card pe4-compose">
+              {p.networks.length > 1 && (
+                <div className="pe4-tabs" role="tablist" aria-label="Text for">
+                  <button type="button" role="tab" aria-selected={tab === "main"} className={tab === "main" ? "is-on" : ""} onClick={() => setTab("main")}>For all</button>
+                  {p.networks.map((n) => <button key={n} type="button" role="tab" aria-selected={tab === n} className={tab === n ? "is-on" : ""} onClick={() => { setTab(n); setPv(n); }}><NetBadge n={n} size="sm" />{NETS[n].label}{p.variants?.[n]?.text?.trim() ? <i className="pe4-own" title="Own text" /> : null}</button>)}
+                </div>
+              )}
+              <div className="pe4-write">
+                <MentionArea value={curText} onChange={setText} mentions={p.mentions ?? []} onMentions={(m) => set({ mentions: m })} allText={allText}
+                  enabled={p.networks.includes("linkedin") && (tab === "main" || tab === "linkedin")}
+                  placeholder={tab === "main" ? `What do you want to say?${p.networks.includes("linkedin") ? " Type @ to tag a company or a colleague." : ""}` : `Own text for ${NETS[tab].label} — leave it empty to use the text for all.`} />
+              </div>
+              {(p.media.length > 0 || drag) && (
+                <div className={`pe4-media ${drag ? "is-drag" : ""}`}>
+                  {p.media.map((m, i) => (
+                    <span key={m.url + i} className="pe4-thumb">{m.kind === "video" ? <video src={m.url} muted /> : <img src={m.url} alt={m.alt ?? ""} />}<button type="button" onClick={() => set({ media: p.media.filter((_, j) => j !== i) })} aria-label="Remove">{MhIco.x}</button></span>
+                  ))}
+                  <button type="button" className="pe4-thumb is-add" onClick={() => fileRef.current?.click()} aria-label="Add a picture or a video">{busy === "upload" ? <i className="mkh-spin" /> : <span>+</span>}</button>
+                </div>
+              )}
+              {linkOpen && (
+                <label className={`pe4-link ${lp.state === "err" ? "is-err" : ""}`}>{MhIco.link}
+                  <input autoFocus={!p.link_url} value={p.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value || null })} placeholder="Paste the link to share" />
+                  {lp.state === "busy" ? <i className="mkh-spin" /> : p.link_preview ? <em className="is-ok">{p.link_preview.title ?? "Preview ready"}</em> : lp.state === "err" ? <em className="is-err">No preview</em> : null}
+                  <button type="button" onClick={() => { set({ link_url: null }); setLinkOpen(false); }} aria-label="Remove the link">{MhIco.x}</button>
+                </label>
+              )}
+              <div className="pe4-tools"
+                onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+                onDrop={(e) => { e.preventDefault(); setDrag(false); void addFile(e.dataTransfer.files?.[0]); }}>
+                <button type="button" className="pe4-tool" onClick={() => fileRef.current?.click()} disabled={busy === "upload"} title="Add a picture or a video">{busy === "upload" ? <i className="mkh-spin" /> : MhIco.image}<span>Picture</span></button>
+                <button type="button" className={`pe4-tool ${linkOpen ? "is-on" : ""}`} onClick={() => setLinkOpen((v) => !v)} title="Share a link">{MhIco.link}<span>Link</span></button>
+                <div className="mst-pa pe4-ai-wrap">
+                  <button type="button" className={`pe4-ai ${pop === "ai" ? "is-on" : ""}`} onClick={() => setPop((v) => (v === "ai" ? null : "ai"))}>{MhIco.spark}{p.body.trim() ? "Improve with AI" : "Write with AI"}</button>
+                  {pop === "ai" && (
+                    <MkPop className="mst-pop mst-pop-ai pe4-ai-pop" onClose={() => { if (!ai.busy) setPop(null); }}>
+                      <div className="mst-ai-h"><i>{MhIco.spark}</i><span><b>Write with AI</b><em>One post, adapted to each network you picked</em></span></div>
+                      <textarea autoFocus rows={3} value={ai.brief} onChange={(e) => setAi((a) => ({ ...a, brief: e.target.value }))} placeholder="What's the post about? Leave it empty to improve the text you wrote." />
+                      <div className="mst-ai-acts"><button className="mst-pop-go" disabled={ai.busy} onClick={() => void runAi().then(() => setPop(null))}>{ai.busy ? <><i className="mkh-spin" />Writing…</> : <>{MhIco.spark}{p.body.trim() && !ai.brief.trim() ? "Improve it" : "Write it"}</>}</button></div>
+                    </MkPop>
+                  )}
+                </div>
+                <span className="mk-grow" />
+                {over.length > 0 ? <span className="pe4-warn">Too long for {over.map((n) => NETS[n].label).join(", ")}</span>
+                  : needsImg ? <span className="pe4-warn">Instagram, TikTok and YouTube need a picture</span>
+                  : tab !== "main" && p.variants?.[tab]?.text ? <button type="button" className="msc-link" onClick={() => setText("")}>Use the text for all</button> : null}
+                <em className={`pe4-count ${(tab === "main" ? p.body : postText(p, tab)).length > strict ? "is-over" : ""}`}>{(tab === "main" ? p.body : postText(p, tab as Net)).length.toLocaleString("es-ES")} / {strict.toLocaleString("es-ES")}</em>
+                <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={(e) => void addFile(e.target.files?.[0])} />
+              </div>
+            </section>
+
+            {/* when: two weeks of days as capsules (the ones with posts show a dot), the time, a month for other dates */}
+            <section className="pe4-card pe4-when" ref={whenRef}>
+              <div className="pe4-when-h">
+                <b>When</b>
+                <span className="pe4-when-t">{when.d ? new Date(`${when.d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "No day yet — it stays a draft"}</span>
+                <span className="mk-grow" />
+                {autoLi && <em className="pe4-auto">{MkIco.check}Goes out by itself on LinkedIn</em>}
+                {liRes?.auto_error && <em className="pe4-auto is-err" title={liRes.auto_error}>Didn't go out last time</em>}
+              </div>
+              <div className="pe4-days">
+                <button type="button" className="pe4-arrow" onClick={() => setStrip((d) => { const n = new Date(d); n.setDate(n.getDate() - 7); return n; })} aria-label="Earlier">{chev("l")}</button>
+                <div className="pe4-strip">
+                  {days.map((d) => {
+                    const k = dayKey(d), ps = planned.get(k) ?? [], past = k < todayK;
+                    return (
+                      <button key={k} type="button" disabled={past} className={`pe4-day ${k === when.d ? "is-on" : ""} ${k === todayK ? "is-today" : ""} ${past ? "is-past" : ""}`}
+                        onClick={() => setWhen((v) => ({ ...v, d: k }))} title={ps.length ? `${ps.length} post${ps.length > 1 ? "s" : ""} planned: ${ps.map((y) => y.title || y.body.slice(0, 30)).join(", ")}` : undefined}>
+                        <small>{d.toLocaleDateString("en-GB", { weekday: "short" })}</small>
+                        <b>{d.getDate()}</b>
+                        <i className="pe4-dots">{ps.slice(0, 3).map((y) => <i key={y.id} style={{ background: NETS[y.networks[0] ?? "linkedin"].color }} />)}</i>
+                      </button>
+                    );
+                  })}
+                </div>
+                <button type="button" className="pe4-arrow" onClick={() => setStrip((d) => { const n = new Date(d); n.setDate(n.getDate() + 7); return n; })} aria-label="Later">{chev("r")}</button>
+              </div>
+              <div className="pe4-when-f">
+                <div className="pe-time pe4-time"><TimePicker value={when.t} onChange={(t) => setWhen((v) => ({ ...v, t }))} step={15} ariaLabel="Time" /></div>
+                <button type="button" className={`pe4-chip ${calOpen ? "is-on" : ""}`} onClick={() => setCalOpen((v) => !v)}>{MhIco.cal}Another date</button>
+                {when.d && <button type="button" className="pe4-chip is-ghost" onClick={() => { setWhen({ d: "", t: "09:00" }); set({ scheduled_at: null }); }}>No date</button>}
+                <span className="mk-grow" />
+                <MkFolderPick value={p.folder ?? null} folders={postFolders} onPick={(f) => set({ folder: f })} />
+                <label className="pe4-series"><input value={p.series ?? ""} onChange={(e) => set({ series: e.target.value || null })} placeholder="Series (optional)" aria-label="Series" /></label>
+              </div>
+              {calOpen && <div className="pe3-cal pe2-when"><PostCal value={when.d} onPick={(d) => { setWhen((v) => ({ ...v, d })); const s0 = new Date(`${d}T00:00:00`); s0.setDate(s0.getDate() - ((s0.getDay() + 6) % 7)); setStrip(s0); setCalOpen(false); }} posts={others} big self={{ name: p.title?.trim() || "This post", time: when.t }} /></div>}
+            </section>
+
+            {p.status === "published" && (
+              <section className="pe4-card pe4-res">
+                <div className="pe4-when-h"><b>Results</b><span className="pe4-when-t">Views, likes and the post's link</span></div>
+                {p.networks.map((n) => (
+                  <div key={n} className="mkh-res-row">
+                    <NetBadge n={n} />
+                    <input className="mk-input is-url" value={p.results?.[n]?.url ?? ""} onChange={(e) => res(n, "url", e.target.value)} placeholder="Post link" />
+                    {(["impressions", "likes", "comments", "shares", "clicks"] as const).map((k2) => (
+                      <label key={k2}><em>{k2}</em><NumInput type="number" min={0} value={p.results?.[n]?.[k2] ?? ""} onChange={(e) => res(n, k2, e.target.value)} /></label>
+                    ))}
+                  </div>
+                ))}
+              </section>
+            )}
           </div>
 
-          <aside className="pe2-pv">
-            <div className="pe2-pv-h">
-              <span className="pe2-live"><i />Live preview</span>
+          <aside className="pe4-pv">
+            <div className="pe4-pv-h">
+              {p.networks.length > 1 ? (
+                <div className="pe4-seg" role="tablist" aria-label="Preview for">
+                  {p.networks.map((n) => <button key={n} type="button" role="tab" aria-selected={pv === n} className={pv === n ? "is-on" : ""} onClick={() => setPv(n)}>{NETS[n].label}</button>)}
+                </div>
+              ) : <b>Preview</b>}
               <span className="mk-grow" />
-              <div className="pe2-seg" role="tablist" aria-label="Network">
-                {p.networks.map((n) => <button key={n} type="button" role="tab" aria-selected={pv === n} className={pv === n ? "is-on" : ""} onClick={() => setPv(n)} title={NETS[n].label}><NetBadge n={n} size="sm" off={pv !== n} /><span>{NETS[n].label}</span></button>)}
-              </div>
-              <div className="pe2-seg is-dev" role="tablist" aria-label="Screen">
-                <button type="button" role="tab" aria-selected={dev === "desk"} className={dev === "desk" ? "is-on" : ""} onClick={() => setDev("desk")} title="Computer" aria-label="Computer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></button>
-                <button type="button" role="tab" aria-selected={dev === "phone"} className={dev === "phone" ? "is-on" : ""} onClick={() => setDev("phone")} title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg></button>
+              <div className="pe4-seg" role="tablist" aria-label="Screen">
+                <button type="button" role="tab" aria-selected={dev === "desk"} className={dev === "desk" ? "is-on" : ""} onClick={() => setDev("desk")} aria-label="Computer" title="Computer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg></button>
+                <button type="button" role="tab" aria-selected={dev === "phone"} className={dev === "phone" ? "is-on" : ""} onClick={() => setDev("phone")} aria-label="Phone" title="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg></button>
               </div>
             </div>
-            <div className={`pe2-pv-b is-${dev}`}>
-              {p.networks.length > 0 && <i className="pe2-ghost" aria-hidden="true"><b /><b /><b /></i>}
+            <div className={`pe4-pv-b is-${dev}`}>
               {p.networks.length
                 ? <SocialPreview n={pv} text={pvText} media={p.media} link={p.link_url} card={p.link_preview ?? null} mentions={p.mentions} name={pvName} pic={pv === "linkedin" && liPage ? liPage.picture : null} org={pv === "linkedin" ? !!liPage : true} full />
-                : <p className="mkh-fine">Choose a network to see the preview.</p>}
-              {p.networks.length > 0 && <i className="pe2-ghost is-after" aria-hidden="true"><b /><b /><b /></i>}
-            </div>
-            <div className="pe2-pv-f">
-              <span>{MhIco.cal}{whenText || "No date yet"}</span>
-              {asName && pv === "linkedin" && <span>{liPage ? MkIco.building : MkIco.people}{asName}</span>}
-              {pv === "linkedin" && p.networks.includes("linkedin") && <span className={autoLi ? "is-auto" : ""}>{autoLi ? MkIco.check : MkIco.send}{autoLi ? "Goes out by itself" : "You publish it"}</span>}
+                : <p className="pe4-empty">Pick where it goes, up top, to see the preview.</p>}
             </div>
           </aside>
         </div>
-
-        <footer className="pe-foot">
-          {p.id && <MkConfirm label={<>{MhIco.trash}Delete</>} className="pe-del" ask="Delete this post?" yes="Delete" onYes={() => void del()} />}
-          {err && <span className="mst-msg-t is-err">{err}</span>}
-          <span className="mk-grow" />
-          {(p.status === "idea" || p.status === "draft" || !p.id) && (
-            <div className="pe-stat" title="Saved as"><Select size="sm" value={p.status === "idea" ? "idea" : "draft"} onChange={(v) => set({ status: v as PostStatus })}
-              options={[{ value: "idea", label: "Save as idea" }, { value: "draft", label: "Save as draft" }]} /></div>
-          )}
-          <button className="mst-prev" disabled={!!busy} onClick={() => void save(p.status === "scheduled" ? (when.d ? "scheduled" : "draft") : p.status).then((id) => { if (id) onClose(); })}>{MhIco.save}{busy && busy !== "scheduled" && busy !== "upload" ? "Saving…" : "Save"}</button>
-          {p.status !== "published" && <button className="mst-prev" disabled={!!busy} onClick={() => void save().then((id) => { if (id) { onClose(); x.publish({ ...p, id }); } })}>{MkIco.send}Publish now</button>}
-          {p.status !== "published" && <button className="mst-next" disabled={!!busy} onClick={() => { if (!when.d) { setStep("when"); setErr("Pick the day it goes out."); return; } void save("scheduled").then((id) => { if (id) onClose(); }); }}>{MhIco.cal}{autoLi ? "Schedule · goes out by itself" : "Schedule"}</button>}
-          {p.status === "published" && <button className="mst-next" disabled={!!busy} onClick={() => void save("published").then((id) => { if (id) onClose(); })}>{MkIco.check}Save results</button>}
-        </footer>
       </div>
     </div>,
     document.body,
@@ -4471,7 +4428,7 @@ function PostCal({ value, onPick, posts, big = false, self = null }: { value: st
                   {ps.length > (self && k === value ? 1 : 2) && <small>+{ps.length - (self && k === value ? 1 : 2)} more</small>}
                 </span>
               )}
-              {ps.length > 0 && (
+              {ps.length > 0 && !big && (
                 <span className="pc-tip" role="tooltip">
                   <b>{ps.length === 1 ? "1 post planned" : `${ps.length} posts planned`}</b>
                   {ps.slice(0, 5).map((p) => (

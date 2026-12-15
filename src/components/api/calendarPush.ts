@@ -41,9 +41,15 @@ function outlookOn(): Promise<boolean> {
   return olKnown.on;
 }
 
-/** Puts (or updates) this entry in your Google calendars. Quiet: a failure only warns in the console. */
-export async function pushEntryToGoogle(entryId: string): Promise<{ meetUrl: string | null }> {
-  const out = { meetUrl: null as string | null };
+/** What a caller can put in the event instead of what entryInvite() reads (a deal meeting: its @-mentioned people, its title). */
+export interface GooglePushOver { attendees?: { email: string; name: string }[]; subject?: string; description?: string }
+/**
+ * Puts (or updates) this entry in your Google calendars. Quiet: a failure only warns in the console.
+ * Returns the Meet link (kind "meet"), how many of your Google calendars it went to (`targets`) and
+ * how many hold it now (`written`).
+ */
+export async function pushEntryToGoogle(entryId: string, over?: GooglePushOver): Promise<{ meetUrl: string | null; targets: number; written: number }> {
+  const out = { meetUrl: null as string | null, targets: 0, written: 0 };
   try {
     const [{ data: auth }, { data: row }] = await Promise.all([
       supabase.auth.getUser(),
@@ -64,8 +70,12 @@ export async function pushEntryToGoogle(entryId: string): Promise<{ meetUrl: str
       await supabase.from("calendar_entries").update({ google_event_ids: keep }).eq("id", entryId);
       e.google_event_ids = keep;
     }
+    out.targets = targets.length;
     if (!targets.length) return out;
     const inv = await entryInvite(e, me);
+    if (over?.attendees) inv.attendees = over.attendees;
+    if (over?.subject) inv.subject = over.subject;
+    if (over?.description != null) inv.notes = over.description;
     const kind = String(e.meeting_kind ?? "");
     // which of my Google calendars sends the invites (index into targets), or none
     const olOn = e.calendars?.outlook !== false && (await outlookOn());
@@ -108,6 +118,7 @@ export async function pushEntryToGoogle(entryId: string): Promise<{ meetUrl: str
         const j = await res.json().catch(() => ({} as any));
         if (!res.ok) { console.warn("[google] entry", entryId, "not synced:", j?.error?.message ?? res.status); continue; }
         if (j.id && j.id !== ids[a.id]) { ids[a.id] = j.id; changed = true; }
+        if (j.id) out.written++;
         if (lead && j.hangoutLink) out.meetUrl = j.hangoutLink;
       } catch (err: any) {
         console.warn("[google] entry", entryId, "not synced:", err?.message ?? err);

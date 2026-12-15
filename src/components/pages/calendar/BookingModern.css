@@ -463,3 +463,237 @@
 .bm6 .bm6-proj.is-closed:not(.is-on) { opacity: 0.78; }
 .bm6 .bm6-proj.is-closed:hover { opacity: 1; }
 .bm6 .bm6-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #eceeed; color: #5f6b66; font-style: normal; font-size: 10.5px; font-weight: 650; vertical-align: 2px; }
+
+/* =====================================================================
+   2026-12-12 — Log work, v3 "aurora": the same flow, a finer finish.
+   A soft mint · lavender · sky canvas with slow glows, a frosted rail, the app's greens (no lime, no near-black)
+   with indigo as the second colour; cards in white that lift with a coloured glow, ticks that pop, the
+   step's content gliding in from the side it came from, a shimmering progress, gradient buttons.
+   ===================================================================== */
+.bm-mod {
+  --k-bg: #eef3f1; --k-soft: #f3f6f5; --k-soft2: #e8eeeb; --k-line: #e2e9e5;
+  --k-ink: #0d1b16; --k-ink2: #34463e; --k-mute: #6b7c74;
+  --k-pine: linear-gradient(140deg, #0f6b50 0%, #0d7a57 45%, #14a073 100%);
+  --k-green: #0d7a57; --k-jade: #14a073; --k-mint: #e1f5ec; --k-mint-ink: #0b5e44;
+  --k-lime: #c8f2df; --k-lime-ink: #0b4a3a; --k-lime-soft: #e3f6ed;
+  --k-indigo: #5b50e6; --k-indigo-soft: #eef0ff;
+  --k-ring: 0 0 0 4px rgba(20, 160, 115, 0.16);
+  --k-shadow: 0 1px 2px rgba(13, 27, 22, 0.04), 0 12px 28px -20px rgba(13, 27, 22, 0.25);
+  --k-shadow-h: 0 2px 4px rgba(13, 27, 22, 0.04), 0 22px 40px -22px rgba(13, 27, 22, 0.38);
+}
+.bm-backdrop:has(.bm-mod) {
+  background: radial-gradient(120% 80% at 20% 0%, rgba(13, 122, 87, 0.28), transparent 60%), radial-gradient(90% 70% at 100% 100%, rgba(91, 80, 230, 0.22), transparent 60%), rgba(6, 20, 15, 0.46);
+  backdrop-filter: blur(14px) saturate(1.1); animation: bm7-fade 0.3s ease-out;
+}
+@keyframes bm7-fade { from { opacity: 0; } }
+
+/* the canvas both pop-ups sit on */
+.bm-pick.bm-pick5.bm-mod, .bm6.bm-mod {
+  position: relative; isolation: isolate;
+  background:
+    radial-gradient(60% 50% at 0% 0%, rgba(126, 231, 186, 0.38), transparent 70%),
+    radial-gradient(55% 55% at 100% 100%, rgba(167, 160, 255, 0.32), transparent 70%),
+    radial-gradient(45% 40% at 100% 0%, rgba(125, 211, 252, 0.28), transparent 70%),
+    linear-gradient(160deg, #f3faf6, #f4f3fc 60%, #eff7fc);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 60px 120px -40px rgba(3, 25, 17, 0.6);
+  animation: bm7-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes bm7-pop { from { opacity: 0; transform: translateY(18px) scale(0.97); filter: blur(4px); } }
+.bm-pick.bm-pick5.bm-mod { border-radius: 32px; }
+.bm6.bm-mod { border-radius: 34px; gap: 12px; padding: 12px; }
+
+/* the icon tile and the close button */
+.bm-mod .bm-mod-ico {
+  border-radius: 16px; background: var(--k-pine); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 22px -12px rgba(13, 122, 87, 0.9);
+  animation: bm7-ico 0.6s cubic-bezier(0.34, 1.5, 0.5, 1) 0.1s backwards;
+}
+@keyframes bm7-ico { from { transform: scale(0.5) rotate(-20deg); opacity: 0; } }
+.bm-mod .bm-x { background: rgba(255, 255, 255, 0.85); box-shadow: 0 1px 2px rgba(13, 27, 22, 0.06), inset 0 0 0 1px rgba(13, 27, 22, 0.05); backdrop-filter: blur(8px); }
+.bm-mod .bm-x:hover { background: #fff; color: #b42318; box-shadow: 0 8px 18px -10px rgba(13, 27, 22, 0.4); }
+
+/* ---------- 1 · What kind of job is this? ---------- */
+.bm-pick.bm-mod .bm-pick-head { padding: 26px 24px 18px; }
+.bm-pick.bm-mod .bm-pick-head .bm-eyebrow { display: inline-flex; width: fit-content; padding: 4px 10px; border-radius: 999px; background: rgba(13, 122, 87, 0.1); color: var(--k-green); font-size: 10px; letter-spacing: 0.12em; }
+.bm-pick.bm-mod .bm-pick-title { margin-top: 8px; font: 650 25px/1.15 "Inter", sans-serif; letter-spacing: -0.03em; }
+.bm-pick.bm-mod .bm-pick-sub { font-size: 13px; }
+.bm-pick.bm-mod .bm-pick-body { padding: 0 16px 16px; }
+.bm-pick.bm-mod .bm-pick-none { border-radius: 18px; background: rgba(255, 255, 255, 0.6); color: var(--k-ink2); box-shadow: inset 0 0 0 1px rgba(13, 122, 87, 0.12); backdrop-filter: blur(8px); }
+.bm-pick.bm-mod .bm-pick-opt {
+  min-height: 80px; border-radius: 24px; background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9), 0 1px 2px rgba(13, 27, 22, 0.04), 0 14px 30px -24px rgba(13, 27, 22, 0.35);
+  animation: bm7-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transition: box-shadow 0.3s, transform 0.3s cubic-bezier(0.34, 1.4, 0.5, 1), background 0.2s;
+}
+.bm-pick.bm-mod .bm-pick-opt:nth-child(2) { animation-delay: 0.05s; } .bm-pick.bm-mod .bm-pick-opt:nth-child(3) { animation-delay: 0.1s; } .bm-pick.bm-mod .bm-pick-opt:nth-child(4) { animation-delay: 0.15s; } .bm-pick.bm-mod .bm-pick-opt:nth-child(n+5) { animation-delay: 0.2s; }
+@keyframes bm7-rise { from { opacity: 0; transform: translateY(12px); } }
+.bm-pick.bm-mod .bm-pick-opt:hover, .bm-pick.bm-mod .bm-pick-opt:focus-visible {
+  background: #fff; transform: translateY(-3px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 25%, transparent), 0 24px 40px -22px color-mix(in srgb, var(--pc) 60%, #071a12);
+}
+.bm-pick.bm-mod .bm-pick-ico { width: 50px; height: 50px; border-radius: 17px; background: linear-gradient(140deg, color-mix(in srgb, var(--pc) 10%, #fff), color-mix(in srgb, var(--pc) 22%, #fff)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 18%, transparent); }
+.bm-pick.bm-mod .bm-pick-opt:hover .bm-pick-ico, .bm-pick.bm-mod .bm-pick-opt.is-on .bm-pick-ico {
+  background: linear-gradient(140deg, color-mix(in srgb, var(--pc) 75%, #fff), var(--pc)); color: #fff; transform: scale(1.06) rotate(-4deg);
+  box-shadow: 0 10px 20px -10px var(--pc);
+}
+.bm-pick.bm-mod .bm-pick-name { font-size: 15.5px; font-weight: 650; }
+.bm-pick.bm-mod .bm-mod-tag.is-target { background: #e1f5ec; color: #0b5e44; }
+.bm-pick.bm-mod .bm-mod-tag.is-client { background: #fff1e0; color: #9a5b0b; }
+.bm-pick.bm-mod .bm-pick-go { width: 34px; height: 34px; padding: 9px; background: var(--k-soft); }
+.bm-pick.bm-mod .bm-pick-opt:hover .bm-pick-go { background: var(--k-pine); color: #fff; transform: translateX(3px); box-shadow: 0 6px 12px -6px rgba(13, 122, 87, 0.9); }
+.bm-pick.bm-mod .bm-close { border-radius: 24px; background: rgba(255, 255, 255, 0.85); }
+
+/* ---------- 2 · the steps ---------- */
+/* rail: frosted glass */
+.bm6.bm-mod .bm6-rail {
+  padding: 20px 14px 14px; border-radius: 26px; background: rgba(255, 255, 255, 0.62); backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), 0 1px 2px rgba(13, 27, 22, 0.04), 0 20px 40px -30px rgba(13, 27, 22, 0.35);
+}
+.bm6.bm-mod .bm6-rail-head .bm-eyebrow { color: var(--k-green); }
+.bm6.bm-mod .bm6-rail-head h2 { font: 650 18px/1.25 "Inter", sans-serif; letter-spacing: -0.02em; }
+.bm6.bm-mod .bm6-line { background: rgba(255, 255, 255, 0.85); box-shadow: inset 0 0 0 1px var(--k-line); transition: background 0.15s, box-shadow 0.2s, transform 0.2s; }
+.bm6.bm-mod .bm6-line:hover { background: #fff; transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--k-line), 0 8px 14px -10px rgba(13, 27, 22, 0.35); }
+.bm6.bm-mod .bm6-step { animation: bm7-rail 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--i, 0) * 0.05s + 0.1s); }
+@keyframes bm7-rail { from { opacity: 0; transform: translateX(-10px); } }
+.bm6.bm-mod .bm6-step button { padding: 9px 10px 9px 8px; border-radius: 18px; transition: background 0.2s, box-shadow 0.25s, transform 0.25s cubic-bezier(0.34, 1.4, 0.5, 1); }
+.bm6.bm-mod .bm6-step button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.8); transform: translateX(2px); }
+.bm6.bm-mod .bm6-step.is-on button { background: #fff; box-shadow: 0 1px 2px rgba(13, 27, 22, 0.05), 0 12px 24px -16px rgba(13, 27, 22, 0.4); }
+.bm6.bm-mod .bm6-step-n { background: rgba(255, 255, 255, 0.9); transition: background 0.3s, color 0.3s, box-shadow 0.3s, transform 0.4s cubic-bezier(0.34, 1.5, 0.5, 1); }
+.bm6.bm-mod .bm6-step.is-done .bm6-step-n { background: linear-gradient(140deg, #34d399, #14a073); color: #fff; box-shadow: 0 6px 12px -6px rgba(20, 160, 115, 0.9); }
+.bm6.bm-mod .bm6-step.is-on .bm6-step-n { background: var(--k-pine); color: #fff; box-shadow: 0 0 0 4px rgba(20, 160, 115, 0.18), 0 8px 16px -8px rgba(13, 122, 87, 0.9); animation: bm7-pulse 2.4s ease-in-out infinite; }
+@keyframes bm7-pulse { 50% { box-shadow: 0 0 0 7px rgba(20, 160, 115, 0.08), 0 8px 16px -8px rgba(13, 122, 87, 0.9); } }
+.bm6.bm-mod .bm6-step.is-done:not(:last-child)::after { background: linear-gradient(180deg, #34d399, rgba(20, 160, 115, 0.25)); }
+.bm6.bm-mod .bm6-step.is-on .bm6-step-txt small { color: var(--k-green); }
+/* the live summary: a living green card */
+.bm6.bm-mod .bm6-sum {
+  border-radius: 22px; background: linear-gradient(135deg, #0f6b50 0%, #12906a 55%, #2bbf95 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 20px 36px -22px rgba(13, 122, 87, 0.95);
+}
+.bm6.bm-mod .bm6-sum::before { right: -50px; top: -60px; width: 170px; height: 170px; background: radial-gradient(circle, rgba(200, 242, 223, 0.45), transparent 70%); animation: bm7-orb 6s ease-in-out infinite alternate; }
+.bm6.bm-mod .bm6-sum::after { content: ""; position: absolute; z-index: -1; left: -40px; bottom: -70px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle, rgba(167, 160, 255, 0.4), transparent 70%); animation: bm7-orb 7s ease-in-out infinite alternate-reverse; }
+@keyframes bm7-orb { to { transform: translate(-24px, 18px) scale(1.15); } }
+.bm6.bm-mod .bm6-sum-row span { color: rgba(225, 245, 236, 0.85); }
+.bm6.bm-mod .bm6-sum-row b { font: 650 22px/1 "Inter", sans-serif; letter-spacing: -0.02em; }
+.bm6.bm-mod .bm6-budget-track i.is-done { background: #c8f2df; }
+.bm6.bm-mod .bm6-faces i { background: #fff; color: var(--k-green); box-shadow: 0 0 0 2px #12906a; }
+
+/* main panel */
+.bm6.bm-mod .bm6-main { border-radius: 26px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(18px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9), 0 1px 2px rgba(13, 27, 22, 0.04), 0 24px 50px -34px rgba(13, 27, 22, 0.4); }
+.bm6.bm-mod .bm6-head { padding: 22px 24px 14px; }
+.bm6.bm-mod .bm6-head small { display: inline-flex; padding: 4px 10px; border-radius: 999px; background: rgba(13, 122, 87, 0.09); color: var(--k-green); font-size: 10px; letter-spacing: 0.12em; }
+.bm6.bm-mod .bm6-head h3 { margin-top: 8px; font: 650 25px/1.15 "Inter", sans-serif; letter-spacing: -0.03em; }
+.bm6.bm-mod .bm6-prog { position: relative; height: 8px; background: #edf2ef; box-shadow: inset 0 1px 2px rgba(13, 27, 22, 0.06); overflow: hidden; }
+.bm6.bm-mod .bm6-prog i { position: relative; overflow: hidden; background: linear-gradient(90deg, #14a073, #2bbf95 50%, #7c74f6); transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.bm6.bm-mod .bm6-prog i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); transform: translateX(-100%); animation: bm7-shine 2.4s ease-in-out infinite; }
+@keyframes bm7-shine { 60%, 100% { transform: translateX(100%); } }
+.bm6.bm-mod .bm6-body { padding: 4px 24px 22px; }
+/* the step's content glides in from the side it came from, its blocks one after another */
+.bm6.bm-mod .bm6-body > * { animation: bm7-in-f 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.bm6.bm-mod .bm6-body.is-back > * { animation-name: bm7-in-b; }
+.bm6.bm-mod .bm6-body > :nth-child(2) { animation-delay: 0.04s; } .bm6.bm-mod .bm6-body > :nth-child(3) { animation-delay: 0.08s; } .bm6.bm-mod .bm6-body > :nth-child(4) { animation-delay: 0.12s; } .bm6.bm-mod .bm6-body > :nth-child(5) { animation-delay: 0.16s; } .bm6.bm-mod .bm6-body > :nth-child(n+6) { animation-delay: 0.2s; }
+@keyframes bm7-in-f { from { opacity: 0; transform: translateX(18px); } }
+@keyframes bm7-in-b { from { opacity: 0; transform: translateX(-18px); } }
+.bm6.bm-mod .bm6-lead { font-size: 14.5px; color: var(--k-ink2); }
+.bm6.bm-mod .bm6-label { color: var(--k-mute); letter-spacing: 0.12em; }
+
+/* choice cards: white, a hairline, a coloured glow on hover; picked = tinted with a ring and a popping tick */
+.bm6.bm-mod :is(.bm6-type, .bm6-row, .bm6-how, .bm6-role, .bm6-cal, .bm-person, .bm-summon-row, .bm6-rv) {
+  background: #fff; box-shadow: inset 0 0 0 1px var(--k-line), 0 1px 2px rgba(13, 27, 22, 0.03);
+  transition: background 0.2s, box-shadow 0.3s, transform 0.3s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+.bm6.bm-mod :is(.bm6-type, .bm6-row, .bm6-how, .bm6-role, .bm6-cal, .bm-person, .bm-summon-row, .bm6-rv):hover {
+  background: #fff; transform: translateY(-2px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc, var(--rc, var(--k-jade))) 30%, var(--k-line)), 0 18px 32px -20px color-mix(in srgb, var(--tc, var(--rc, var(--k-jade))) 55%, #071a12);
+}
+.bm6.bm-mod .bm6-types { gap: 10px; }
+.bm6.bm-mod .bm6-type { min-height: 68px; border-radius: 20px; }
+.bm6.bm-mod .bm6-type.is-on, .bm6.bm-mod .bm6-proj.is-on, .bm6.bm-mod .bm6-row.is-on {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tc, var(--k-jade)) 9%, #fff), #fff 70%);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tc, var(--k-jade)) 70%, transparent), 0 16px 30px -20px color-mix(in srgb, var(--tc, var(--k-jade)) 70%, transparent);
+}
+.bm6.bm-mod .bm6-type-mono { width: 44px; height: 44px; border-radius: 14px; font: 700 14px/1 "Inter", sans-serif; letter-spacing: 0.01em; }
+.bm6.bm-mod .bm6-type:hover .bm6-type-mono { transform: scale(1.08) rotate(-5deg); }
+.bm6.bm-mod .bm6-type:hover .bm6-type-tick, .bm6.bm-mod .bm6-type:hover .bm6-go, .bm6.bm-mod .bm6-row:hover .bm6-go { background: var(--tc, var(--k-jade)); color: #fff; }
+.bm6.bm-mod .bm6-type.is-on .bm6-type-tick { animation: bm7-tick 0.5s cubic-bezier(0.34, 1.7, 0.5, 1); box-shadow: 0 6px 12px -6px var(--tc); }
+@keyframes bm7-tick { from { transform: scale(0.2) rotate(-40deg); } }
+.bm6.bm-mod .bm6-tgroup-ico { background: var(--k-mint); color: var(--k-green); }
+.bm6.bm-mod .bm6-tgroup-h em { background: var(--k-mint); color: var(--k-mint-ink); }
+/* how: the picked one in the app's green */
+.bm6.bm-mod .bm6-how { border-radius: 20px; }
+.bm6.bm-mod .bm6-how-ico { background: var(--k-soft); transition: background 0.25s, color 0.25s, transform 0.35s cubic-bezier(0.34, 1.5, 0.5, 1); }
+.bm6.bm-mod .bm6-how:hover .bm6-how-ico { transform: scale(1.08) rotate(-4deg); background: var(--k-mint); color: var(--k-green); }
+.bm6.bm-mod .bm6-how.is-on { background: var(--k-pine); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 18px 32px -18px rgba(13, 122, 87, 0.95); transform: none; }
+.bm6.bm-mod .bm6-how.is-on .bm6-how-ico { background: rgba(255, 255, 255, 0.95); color: var(--k-green); }
+.bm6.bm-mod .bm6-how.is-on small { color: rgba(225, 245, 236, 0.85); }
+/* day, times, repeat */
+.bm6.bm-mod .bm-day-btn, .bm6.bm-mod .bm-range, .bm6.bm-mod .bm-rep { background: var(--k-soft); box-shadow: inset 0 0 0 1px rgba(13, 27, 22, 0.03); }
+.bm6.bm-mod .bm-day-cal { background: var(--k-pine); box-shadow: 0 10px 18px -10px rgba(13, 122, 87, 0.9); }
+.bm6.bm-mod .bm-day-cal small { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.bm6.bm-mod .bm-tf-btn { border-radius: 14px; transition: box-shadow 0.2s, transform 0.2s; }
+.bm6.bm-mod .bm-tf-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 16px -12px rgba(13, 27, 22, 0.45); }
+.bm6.bm-mod .bm-tf-btn.is-open { border-color: rgba(20, 160, 115, 0.5); }
+.bm6.bm-mod .bm-tf-opt.is-on { background: var(--k-pine); color: #fff; }
+.bm6.bm-mod .bm-range-sep { color: var(--k-indigo); }
+.bm6.bm-mod .bm-rep-mode { transition: background 0.2s, color 0.2s, transform 0.25s cubic-bezier(0.34, 1.5, 0.5, 1); }
+.bm6.bm-mod .bm-rep-mode:hover:not(.is-on) { transform: translateY(-1px); }
+.bm6.bm-mod .bm-rep-mode.is-on { background: var(--k-pine); color: #fff; box-shadow: 0 10px 20px -12px rgba(13, 122, 87, 0.95); }
+.bm6.bm-mod .bm-rep-mode.is-on svg { color: #c8f2df; }
+.bm6.bm-mod .bm-rep-day.is-on { background: var(--k-jade); }
+/* fields */
+.bm6.bm-mod :is(.bm6-search, .bm6-name, .bm-notes, .bm6-notes) { background: var(--k-soft); transition: background 0.2s, box-shadow 0.25s; }
+.bm6.bm-mod .bm6-search:focus-within { border-color: rgba(20, 160, 115, 0.55); box-shadow: var(--k-ring); }
+.bm6.bm-mod :is(.bm6-name, .bm-notes, .bm6-notes):focus { box-shadow: inset 0 0 0 1.5px rgba(20, 160, 115, 0.6), var(--k-ring); }
+.bm6.bm-mod .bm-bill-amt input:focus { box-shadow: inset 0 0 0 1.5px rgba(20, 160, 115, 0.6), var(--k-ring); }
+/* tasks, people */
+.bm6.bm-mod .bm-phase { background: #fff; box-shadow: inset 0 0 0 1px var(--k-line); }
+.bm6.bm-mod .bm-phase.is-open { box-shadow: inset 0 0 0 1.5px rgba(20, 160, 115, 0.45), 0 14px 28px -22px rgba(13, 122, 87, 0.7); }
+.bm6.bm-mod .bm-phase-num { background: var(--k-pine); color: #fff; }
+.bm6.bm-mod .bm-phase-count { background: var(--k-jade); color: #fff; }
+.bm6.bm-mod .bm-task { transition: background 0.15s, color 0.15s, box-shadow 0.2s, transform 0.2s cubic-bezier(0.34, 1.5, 0.5, 1); }
+.bm6.bm-mod .bm-task:hover { transform: translateY(-1px); }
+.bm6.bm-mod .bm-task.is-sel { background: var(--k-mint); color: var(--k-mint-ink); box-shadow: inset 0 0 0 1.5px rgba(20, 160, 115, 0.45); }
+.bm6.bm-mod .bm-task.is-sel .bm-task-dot { background-color: var(--k-jade); }
+.bm6.bm-mod .bm-person.is-sel, .bm6.bm-mod .bm-summon-row.is-on { box-shadow: inset 0 0 0 2px rgba(20, 160, 115, 0.65), 0 14px 26px -20px rgba(13, 122, 87, 0.8); }
+.bm6.bm-mod .bm-person-av, .bm6.bm-mod .bm6-av, .bm6.bm-mod .bm6-who-chip i { background: linear-gradient(140deg, #7c74f6, #5b50e6); color: #fff; }
+.bm6.bm-mod .bm-person-check { background: var(--k-jade); animation: bm7-tick 0.45s cubic-bezier(0.34, 1.7, 0.5, 1); }
+.bm6.bm-mod .bm-bill-who button.is-on, .bm6.bm-mod .bm6-go-all { background: var(--k-pine); }
+.bm6.bm-mod .bm-mini-step button:hover:not(:disabled), .bm6.bm-mod .bm-step:hover:not(:disabled) { background: var(--k-pine); color: #fff; }
+/* review */
+.bm6.bm-mod .bm6-rv { border-radius: 18px; }
+.bm6.bm-mod .bm6-rv:hover { background: #fff; }
+.bm6.bm-mod .bm6-chips span { background: var(--k-mint); color: var(--k-mint-ink); }
+
+/* footer: a ghost Back, a gradient Continue with a light sweep */
+.bm6.bm-mod .bm6-foot { padding: 14px 18px 16px 24px; border-top: 1px solid rgba(13, 27, 22, 0.06); background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(243, 246, 245, 0.7)); }
+.bm6.bm-mod .bm6-foot .bm-cancel { background: transparent; box-shadow: inset 0 0 0 1px var(--k-line); transition: background 0.2s, transform 0.2s; }
+.bm6.bm-mod .bm6-foot .bm-cancel:hover:not(:disabled) { background: #fff; transform: translateY(-1px); }
+.bm6.bm-mod .bm6-foot .bm-save {
+  position: relative; overflow: hidden; height: 46px; padding: 0 24px; background: var(--k-pine); background-size: 180% 100%; background-position: 0 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 16px 28px -14px rgba(13, 122, 87, 0.95);
+  transition: transform 0.25s cubic-bezier(0.34, 1.5, 0.5, 1), box-shadow 0.25s, background-position 0.6s;
+}
+.bm6.bm-mod .bm6-foot .bm-save::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%) 160% 0 / 250% 100% no-repeat; pointer-events: none; }
+.bm6.bm-mod .bm6-foot .bm-save:hover:not(:disabled) { transform: translateY(-2px); background: var(--k-pine); background-size: 180% 100%; background-position: 100% 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 22px 34px -14px rgba(13, 122, 87, 0.95); }
+.bm6.bm-mod .bm6-foot .bm-save:hover:not(:disabled)::before { animation: bm7-sweep 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes bm7-sweep { to { background-position: -60% 0; } }
+.bm6.bm-mod .bm6-foot .bm-save::after { background: #fff; transition: transform 0.3s cubic-bezier(0.34, 1.5, 0.5, 1); }
+.bm6.bm-mod .bm6-foot .bm-save:hover:not(:disabled)::after { transform: translateX(3px); }
+.bm6.bm-mod .bm6-foot .bm-save:active:not(:disabled) { transform: scale(0.97); }
+.bm6.bm-mod .bm6-pinned { background: rgba(243, 246, 245, 0.8); backdrop-filter: blur(8px); }
+.bm-mod button:focus-visible { outline: none; box-shadow: var(--k-ring), inset 0 0 0 1.5px rgba(20, 160, 115, 0.6) !important; }
+/* a field's own box shows the focus: the bare input inside a search / time / amount box stays plain */
+.bm-mod :is(input, textarea, select) { outline: none; }
+.bm-mod :is(.bm6-search, .bm-search, .bm-day-pop, .bm-tf, .bm-bill-amt, .bm-mini-step, .bm-step-value, .bm-rep) :is(input, select):is(:focus, :focus-visible) { box-shadow: none !important; outline: none !important; }
+.bm-mod .bm6-search input, .bm-mod .bm6-search input:focus { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.bm6.bm-mod .bm6-search { transition: background 0.2s, border-color 0.2s, box-shadow 0.25s; }
+.bm6.bm-mod .bm6-search:focus-within { background: #fff; border-color: rgba(20, 160, 115, 0.5); box-shadow: 0 0 0 4px rgba(20, 160, 115, 0.12); }
+.bm6.bm-mod .bm6-search:focus-within svg { color: var(--k-green); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-mod, .bm-mod *, .bm-mod *::before, .bm-mod *::after, .bm-backdrop:has(.bm-mod) { animation: none !important; transition-duration: 0.01s !important; }
+}
+.bm6.bm-mod .bm6-sum::after { left: auto; right: 30%; bottom: -90px; background: radial-gradient(circle, rgba(167, 160, 255, 0.28), transparent 70%); }
+.bm6.bm-mod .bm6-sum-row span { color: rgba(255, 255, 255, 0.9); }
+/* bigger: wider and taller (was 1120 × 720), so the steps breathe — up to 1400 × 920, 24px from the window edges */
+.bm6.bm-mod { width: min(1400px, calc(100vw - 48px)); height: min(920px, calc(100vh - 48px)); grid-template-columns: 330px minmax(0, 1fr); }
+@media (max-width: 1100px) { .bm6.bm-mod { grid-template-columns: 280px minmax(0, 1fr); } }

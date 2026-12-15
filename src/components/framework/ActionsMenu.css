@@ -136,3 +136,55 @@
 .am-btn.is-open .am-btn-grid i:nth-child(4) { transform: translate(-2px, -2px); }
 .am-btn.is-open .am-btn-grid i { border-radius: 50%; }
 @media (prefers-reduced-motion: reduce) { .am-menu, .am-menu.is-closing, .am-item, .am-item .am-ico, .am-sec-t, .am-sec + .am-sec::before { animation: none; } }
+
+/* ===== 2026-12-14 · ONE Actions button on every page =====
+   The pages used to restyle it each in their own way (a lime circle on Home, an ink one on Tickets, a pill that
+   grew a label on Marketing, different dots and hovers…). These rules win over all of them (the :not(#am-x)
+   adds an id's weight, the !important beats theirs), so the button looks and moves the same everywhere:
+   a 46px pine circle with four lime dots that fold into an × while the menu is open.
+   Only its look is fixed here: where it sits (margin, order) stays up to each page. */
+.am-wrap:not(#am-x) { display: inline-flex !important; flex: none !important; vertical-align: middle; }
+.am-wrap .am-btn:not(#am-x) {
+  position: relative !important; box-sizing: border-box !important;
+  width: 46px !important; min-width: 46px !important; max-width: 46px !important; height: 46px !important; padding: 0 !important;
+  display: grid !important; place-items: center !important; gap: 0 !important;
+  border: 0 !important; border-radius: 50% !important; outline: none !important; overflow: hidden !important;
+  background: linear-gradient(140deg, #0f5039 0%, #0a3527 55%, #072419 100%) !important; color: #c3ef5c !important;
+  box-shadow: 0 10px 20px -12px rgba(7, 36, 25, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important; transform: none !important; cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.25s ease !important;
+}
+.am-wrap .am-btn:not(#am-x):hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 14px 26px -12px rgba(7, 36, 25, 0.85), 0 0 0 4px rgba(195, 239, 92, 0.32) !important;
+}
+.am-wrap .am-btn.is-open:not(#am-x) {
+  transform: none !important;
+  box-shadow: 0 10px 20px -12px rgba(7, 36, 25, 0.8), 0 0 0 4px rgba(195, 239, 92, 0.45) !important;
+}
+.am-wrap .am-btn:not(#am-x):active { transform: scale(0.94) !important; }
+.am-wrap .am-btn:not(#am-x):focus-visible { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #0a3527 !important; }
+.am-wrap .am-btn:not(#am-x)::after {
+  content: "" !important; display: block !important; position: absolute !important; inset: 0 !important; border-radius: inherit;
+  background: linear-gradient(115deg, transparent 30%, rgba(195, 239, 92, 0.2) 50%, transparent 70%) !important;
+  transform: translateX(-120%); transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) !important; pointer-events: none;
+}
+.am-wrap .am-btn:not(#am-x):hover::after { transform: translateX(120%); }
+.am-wrap .am-btn:not(#am-x) .am-btn-l { display: none !important; }
+.am-wrap .am-btn:not(#am-x) > :not(.am-btn-grid) { display: none !important; }
+.am-wrap .am-btn:not(#am-x) .am-btn-grid {
+  position: static !important; inset: auto !important; order: 0 !important; margin: 0 !important;
+  display: grid !important; grid-template-columns: repeat(2, 5px) !important; gap: 3px !important; color: #c3ef5c !important;
+  transform: none !important; transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+.am-wrap .am-btn:not(#am-x) .am-btn-grid i {
+  width: 5px !important; height: 5px !important; border-radius: 1.5px !important; opacity: 1 !important; background: #c3ef5c !important;
+  transform: none !important; transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 0.3s !important;
+}
+.am-wrap .am-btn.is-open:not(#am-x) .am-btn-grid { transform: rotate(45deg) !important; }
+.am-wrap .am-btn.is-open:not(#am-x) .am-btn-grid i { border-radius: 50% !important; }
+.am-wrap .am-btn.is-open:not(#am-x) .am-btn-grid i:nth-child(1) { transform: translate(2px, 2px) !important; }
+.am-wrap .am-btn.is-open:not(#am-x) .am-btn-grid i:nth-child(2) { transform: translate(-2px, 2px) !important; }
+.am-wrap .am-btn.is-open:not(#am-x) .am-btn-grid i:nth-child(3) { transform: translate(2px, -2px) !important; }
+.am-wrap .am-btn.is-open:not(#am-x) .am-btn-grid i:nth-child(4) { transform: translate(-2px, -2px) !important; }
+@media (prefers-reduced-motion: reduce) { .am-wrap .am-btn:not(#am-x), .am-wrap .am-btn:not(#am-x)::after, .am-wrap .am-btn:not(#am-x) .am-btn-grid, .am-wrap .am-btn:not(#am-x) .am-btn-grid i { transition: none !important; } }

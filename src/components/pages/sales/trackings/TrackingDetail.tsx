@@ -12,13 +12,44 @@ import { useAuth } from "../../../api/authContext";
 import MentionInput, { type MentionPerson, MentionText, mentionsToPlain, registerMentionNames } from "../../../framework/MentionInput";
 import "../../../framework/MentionInput.css";
 import "./DealModern.css";
+import { outlookStatus } from "../../../api/outlookSync";
+import { canGoogleMeet } from "../../../api/calendarPush";
 
 // Convert serialized mentions "@[Name](id)" into plain "@Name".
-const MEETING_KINDS: { value: MeetingKind; label: string; icon: JSX.Element }[] = [
-  { value: "teams", label: "Teams", icon: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10l7-4v12l-7-4"/></svg>) },
-  { value: "phone", label: "Call", icon: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>) },
-  { value: "in_person", label: "In person", icon: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/></svg>) },
+/** Teams (an Outlook link) and Google Meet (a Google Calendar link) are the online kinds; `short` fits the four-way switch. */
+const MEETING_KINDS: { value: MeetingKind; label: string; short: string; icon: JSX.Element }[] = [
+  { value: "teams", label: "Teams", short: "Teams", icon: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 10l7-4v12l-7-4"/></svg>) },
+  { value: "meet", label: "Google Meet", short: "Meet", icon: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 10.5L21 7v10l-6-3.5"/><circle cx="9" cy="12" r="2.2"/></svg>) },
+  { value: "phone", label: "Call", short: "Call", icon: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>) },
+  { value: "in_person", label: "In person", short: "In person", icon: (<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/></svg>) },
 ];
+/**
+ * Which calendars you have connected: Outlook (Teams links) and Google with Calendar on (Meet links).
+ * Asked once a minute at most and shared by every meeting on the page; null while it's being asked.
+ */
+type CalConn = { outlook: boolean; google: boolean };
+let calConnAsk: { at: number; p: Promise<CalConn> } | null = null;
+function useCalConn(): CalConn | null {
+  const [c, setC] = useState<CalConn | null>(null);
+  useEffect(() => {
+    let on = true;
+    if (!calConnAsk || Date.now() - calConnAsk.at > 60_000) {
+      calConnAsk = {
+        at: Date.now(),
+        p: Promise.all([outlookStatus().catch(() => false), canGoogleMeet().catch(() => false)]).then(([outlook, google]) => ({ outlook, google })),
+      };
+    }
+    calConnAsk.p.then((v) => { if (on) setC(v); });
+    return () => { on = false; };
+  }, []);
+  return c;
+}
+/** Why a kind can't be picked (its calendar isn't connected), or null. */
+const kindBlocked = (k: MeetingKind, c: CalConn | null) =>
+  !c ? null
+  : k === "teams" && !c.outlook ? "Teams links come from Outlook — connect it in Settings › Interface"
+  : k === "meet" && !c.google ? "Meet links come from Google Calendar — connect a Google account with Calendar on in Settings › Integrations"
+  : null;
 
 const cleanMentionsFn = (t: string) => mentionsToPlain(t);
 import { supabase } from "../../../api/supabase";
@@ -78,6 +109,7 @@ import {
 import { NumInput } from "../../../framework/NumInput";
 
 import { PicOr } from "../../../framework/avatars";
+import { appLocale } from "../../../framework/i18n/i18n";
 /**
  * Discount for one row of a line. Defined at module level: nesting it inside
  * the modal made React remount the input on every keystroke, which is why the
@@ -1880,13 +1912,15 @@ const DK: Record<DkKey, { title: string; hint: string; icon: string; color: stri
   fields: { title: "Details", hint: "This deal's own fields", icon: FOLD_ICON.details, color: "#4a6b5e", def: [10, 6], full: [6, 4] },
 };
 const DK_MIN: [number, number] = [4, 3];
-/** Opened (not a headline, not collapsed), a card is never shorter than this (px) — or than all it holds, when that's less. */
-const DK_OPEN_MIN: Record<DkKey, number> = { activity: 470, contacts: 210, probability: 300, calculator: 360, proposals: 230, files: 170, fields: 210 };
+/** The rows that fill the screen under the top bar (the row height follows from it). */
+const DK_SCREEN_ROWS = 20;
 /** Room kept under the last thing in a card (px). */
 const DK_FOOT = 18;
 const dkKey = (k: string) => (k.endsWith(".mini") ? k.slice(0, -5) : k) as DkKey;
 /** Smaller than its "full" size: the card shows its headline figure. */
 const dkMini = (it: BoardItem) => { const d = DK[it.key as DkKey]; return !!d && (it.w < d.full[0] || (!it.folded && !it.fitted && it.h < d.full[1])); };
+/** The rows a card may grow to: the size it was given (older layouts: its height). */
+const dkCap = (it: BoardItem) => it.cap ?? it.h;
 /** A collapsed card: just its header (px). */
 const DK_FOLD_PX = 60;
 /** The card opens collapsed / expanded (chosen while adjusting). */
@@ -1910,8 +1944,11 @@ function readDealBoard(v: any, hasFields: boolean): DealBoard | null {
     .map((i: any) => {
       const d = DK[i.key as DkKey];
       const w = Math.max(DK_MIN[0], Math.min(COLS, Math.round(Number(i.w) || d.def[0])));
-      const h = Math.max(DK_MIN[1], Math.min(60, Math.round(Number(i.h) || d.def[1])));
-      return { id: typeof i.id === "string" ? i.id : newId(), key: i.key, x: Math.max(0, Math.min(COLS - w, Math.round(Number(i.x) || 0))), y: Math.max(0, Math.round(Number(i.y) || 0)), w, h, ...(i.fold === "closed" ? { fold: "closed" as const } : {}) };
+      // where a card sits and how tall it is drawn keep their fractions (the board is saved as it looks); its cap is whole rows
+      const h = Math.max(1, Math.min(60, Math.round((Number(i.h) || d.def[1]) * 100) / 100));
+      const cap = i.cap != null && Number(i.cap) > 0 ? Math.max(DK_MIN[1], Math.min(60, Math.round(Number(i.cap)))) : null;
+      return { id: typeof i.id === "string" ? i.id : newId(), key: i.key, x: Math.max(0, Math.min(COLS - w, Math.round(Number(i.x) || 0))), y: Math.max(0, Math.round((Number(i.y) || 0) * 100) / 100), w, h,
+        ...(cap != null ? { cap } : {}), ...(i.fold === "closed" ? { fold: "closed" as const } : {}) };
     });
   return { v: 1, hero: v.hero === "slim" || v.hero === "tall" ? v.hero : "std", items: pushDown(items) };
 }
@@ -1961,7 +1998,10 @@ const DEAL_KIT: BoardKit = {
       { label: "Large", w: Math.min(COLS, d.def[0] + 6), h: d.def[1] + 6 }, { label: "Full width", w: COLS, h: d.def[1] },
     ].filter((p, i, all) => all.findIndex((q) => q.w === p.w && q.h === p.h) === i);
   },
-  stackH: (it) => (dkMini(it) ? 124 : Math.max(320, Math.min(720, it.h * 34))),
+  stackH: (it) => (dkMini(it) ? 124 : Math.max(320, Math.min(720, dkCap(it) * 34))),
+  screenRows: DK_SCREEN_ROWS,
+  // the size it was given, not the height it happens to be drawn at (folded)
+  size: (it) => `${it.w}×${Math.round(it.fitted || it.folded ? dkCap(it) : it.h)}`,
 };
 
 export default function TrackingDetail({ tracking, companies, contacts, products, employees, trackingFields = [], salesRoles = [], startWithClient = false, onReady, onBack, onPatch }: {
@@ -2068,9 +2108,36 @@ export default function TrackingDetail({ tracking, companies, contacts, products
   const dkLive = dkDraft ?? dkBoard;
   const dkItems = useMemo(() => (dkLive ? pushDown(dkLive.items.filter((i) => hasFields || i.key !== "fields")) : []), [dkLive, hasFields]);
   const heroSize: HeroSize = dkLive?.hero ?? "std";
-  /** Folded right now (never while adjusting: then every card shows its full size). */
-  const dkFoldNow = (k: string) => !dkEditing && !!dkFolded[k];
-  const dkStart = () => { if (dkBoard) { setDkDraft({ ...dkBoard, items: pushDown(dkBoard.items) }); setTeamMenu(false); } };
+  /** Folded right now: as the person left it; while adjusting, as the card is set to open. */
+  const dkFoldNow = (k: string) => (dkEditing ? dkItems.some((i) => i.key === k && i.fold === "closed") : !!dkFolded[k]);
+  /* Adjusting shows the page exactly as it looks: every card the size it was given, folded if it opens
+     folded (the ones under it moved up). A card's size (what you pull its edge to, or pick) is kept as its
+     cap, and that is the size it has on the page. */
+  const dkStart = () => {
+    if (!dkBoard) return;
+    const all = pushDown(dkBoard.items);
+    const shownIds = new Set(dkItems.map((i) => i.id));
+    const seen = dkFitWith(all.filter((i) => shownIds.has(i.id)), (i) => i.fold === "closed");
+    const byId = new Map(seen.map((i) => [i.id, i]));
+    setDkDraft({ ...dkBoard, items: all.map((i) => { const v = byId.get(i.id); return v ? dkStore(v, dkCap(i)) : i; }) });
+    setTeamMenu(false);
+  };
+  /** A card as drawn, kept as the board: where it sits, how tall it is drawn, its cap. */
+  const dkStore = (i: BoardItem, cap: number): BoardItem => { const { folded: _a, fitted: _b, ...rest } = i; void _a; void _b; return { ...rest, cap }; };
+  /** The board handed back by the grid while adjusting (as drawn): a card whose height changed was resized,
+      so that height is its new cap; the others keep theirs. */
+  const dkFromShown = (next: BoardItem[]): BoardItem[] => {
+    const before = new Map(dkShown.map((i) => [i.id, i]));
+    const stored = new Map(dkItems.map((i) => [i.id, i]));
+    const out = next.map((i) => {
+      const b = before.get(i.id), st = stored.get(i.id);
+      const resized = !!b && Math.abs(b.h - i.h) > 1e-6;
+      const cap = resized ? Math.max(DK_MIN[1], Math.min(60, Math.round(i.h))) : st ? dkCap(st) : dkCap(i);
+      return dkStore(resized ? { ...i, h: cap } : i, cap);
+    });
+    const ids = new Set(out.map((i) => i.id));
+    return [...out, ...(dkDraft?.items ?? []).filter((i) => !ids.has(i.id))];
+  };
   const dkFinish = (save: boolean) => {
     if (save && dkDraft) { setDkBoard(dkDraft); savePref(DK_PREF, dkDraft).catch(() => {}); }
     setDkDraft(null); setDkAdd(false); setDkPreview(null);
@@ -2097,28 +2164,46 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [dkEditing, dkAdd]); // eslint-disable-line react-hooks/exhaustive-deps
-  // row height: about 24 rows to a screen
+  /* row height: from the screen only (never from the layout, so a card is the same size every time you
+     come back): DK_SCREEN_ROWS rows fill the height left under the top bar exactly, so a layout that keeps
+     within them never scrolls; a longer one does (adjusting marks where the screen ends). Fixed while
+     adjusting, so nothing moves under the pointer. */
   const [dkStep, setDkStep] = useState(() => Math.max(32, Math.min(46, Math.round(window.innerHeight / 24))));
-  useEffect(() => {
-    const m = () => setDkStep(Math.max(32, Math.min(46, Math.round(window.innerHeight / 24))));
-    window.addEventListener("resize", m);
-    return () => window.removeEventListener("resize", m);
-  }, []);
+  const dkWorkRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (dkEditing) return;
+    const fit = () => {
+      const work = dkWorkRef.current, board = work?.querySelector<HTMLElement>(".dk-board"), sc = work?.closest<HTMLElement>(".sl-scroll");
+      if (!work || !board || !sc) return;
+      const top = board.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+      const below = parseFloat(getComputedStyle(work).paddingBottom) || 0;
+      const avail = sc.clientHeight - top - below;
+      if (avail < 200) return;
+      const next = Math.max(28, Math.min(60, Math.floor(((avail + GAP) / DK_SCREEN_ROWS) * 4) / 4));
+      setDkStep((cur) => (Math.abs(cur - next) > 0.2 ? next : cur));
+    };
+    fit();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+    const sc = dkWorkRef.current?.closest<HTMLElement>(".sl-scroll");
+    if (sc) ro?.observe(sc);
+    window.addEventListener("resize", fit);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", fit); };
+  }, [dkEditing, heroSize, !!dkLive]); // eslint-disable-line react-hooks/exhaustive-deps
   // the slots the cards are drawn into
   /* A card is as tall as what it holds, up to the size it was given (its contents scroll past that);
      a collapsed one is just its header. The cards under it move up. While adjusting: the full sizes. */
   const [dkNat, setDkNat] = useState<Record<string, number>>({});
-  const dkShown = useMemo(() => (dkEditing ? dkItems : flowShown(dkItems, dkItems.map((i) => {
+  /** The cards as drawn: each exactly the size it was given (its contents scroll past that); a folded one
+      just its header, the cards under it moving up (keeping the gaps). The same while adjusting. */
+  const dkFitWith = (list: BoardItem[], foldOf: (i: BoardItem) => boolean): BoardItem[] => flowShown(list, list.map((i) => {
     const d = DK[i.key as DkKey];
-    if (!d || i.w < d.full[0] || i.h < d.full[1]) return i; // headline cards keep their size
-    const rows = (px: number) => (px + GAP) / dkStep;
-    if (dkFolded[i.key]) return { ...i, h: Math.min(i.h, rows(DK_FOLD_PX)), folded: true };
-    const nat = dkNat[i.key];
-    if (nat && rows(nat) < i.h) return { ...i, h: Math.max(rows(DK_FOLD_PX), rows(nat)), fitted: true };
-    // opened, it always has room to work in: at least its minimum (or all it holds, if that's less)
-    const floor = rows(Math.min(DK_OPEN_MIN[i.key as DkKey] ?? 0, nat ?? Infinity));
-    return floor > i.h ? { ...i, h: floor, fitted: true } : i;
-  }))), [dkEditing, dkItems, dkFolded, dkNat, dkStep]);
+    const cap = dkCap(i);
+    if (!d || i.w < d.full[0] || cap < d.full[1]) return { ...i, h: cap }; // headline cards keep their size
+    if (foldOf(i)) return { ...i, h: Math.min(cap, (DK_FOLD_PX + GAP) / dkStep), folded: true };
+    return { ...i, h: cap };
+  }));
+  const dkShown = useMemo(() => dkFitWith(dkItems, dkEditing ? (i) => i.fold === "closed" : (i) => !!dkFolded[i.key]),
+    [dkEditing, dkItems, dkFolded, dkStep]); // eslint-disable-line react-hooks/exhaustive-deps
   /* On a narrow screen the cards stack: each as tall as what it holds (up to 720px), a collapsed one just its header. */
   const dkKit = useMemo<BoardKit>(() => ({
     ...DEAL_KIT,
@@ -2162,9 +2247,8 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     });
   };
   // after every render, and whenever something inside a card changes (lists loading, a line added…)
-  useLayoutEffect(() => { if (!dkEditing) dkMeasure.current(); });
+  useLayoutEffect(() => { dkMeasure.current(); });
   useEffect(() => {
-    if (dkEditing) return;
     let raf = 0;
     const run = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; dkMeasure.current(); }); };
     const mo = new MutationObserver(run);
@@ -2172,7 +2256,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     Object.values(dkEls).forEach((el) => { mo.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style"] }); ro?.observe(el); });
     window.addEventListener("resize", run);
     return () => { mo.disconnect(); ro?.disconnect(); window.removeEventListener("resize", run); if (raf) cancelAnimationFrame(raf); };
-  }, [dkEls, dkEditing]);
+  }, [dkEls]);
   const dkSlotRef = useCallback((id: string) => {
     let f = dkRefs.current.get(id);
     if (!f) {
@@ -2703,6 +2787,14 @@ export default function TrackingDetail({ tracking, companies, contacts, products
   const canHandoff = status === "won" && handoffTargets.length > 0;
 
   const curIdx = phases.findIndex((p) => p.id === curPhase);
+  // A lost deal stops where it was: the phases it really entered keep their check, the ones after it (and Won) don't.
+  const lostAt = (() => {
+    if (phases[curIdx]?.sales_outcome !== "loss") return -1;
+    const have = new Set(events.map((e) => e.phase_id));
+    let m = -1;
+    phases.forEach((p, i) => { if (!p.sales_outcome && have.has(p.id)) m = i; });
+    return m;
+  })();
   // Shared with the overview list (salesApi.trackingPct) so both always agree.
   const pct = trackingPct(phases, curPhase);
   // Close probability from the CURRENT phase (independent of the progress bar).
@@ -2779,13 +2871,18 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     patchRef.current?.({ current_phase_id: id, status: ph0?.sales_outcome === "win" ? "won" : ph0?.sales_outcome === "loss" ? "lost" : "active" });
     await setTrackingPhase(tracking.id, id);
     // Keep entry dates only up to and including the new current phase; clear later ones.
-    const keepIds = phases.slice(0, newIdx + 1).map((p) => p.id);
+    // Lost isn't a step after the others: the deal stops where it was, so Won's date goes and nothing is filled in.
+    const toLoss = ph0?.sales_outcome === "loss";
+    const keepIds = phases.slice(0, newIdx + 1).filter((p) => !(toLoss && p.sales_outcome === "win")).map((p) => p.id);
     const e = await stampPhaseEntry(tracking.id, id);
     await clearPhaseEventsAfter(tracking.id, keepIds);
     // Phases jumped over (first → last, say) take the same date as the one the deal landed on.
     const landedAt = e?.entered_at ?? events.find((x) => x.phase_id === id)?.entered_at ?? new Date().toISOString();
     const have = new Set(events.map((x) => x.phase_id));
-    const gaps = phases.slice(0, newIdx).filter((p) => !p.sales_outcome && !have.has(p.id)).map((p) => p.id);
+    const fromNormal = phases.find((p) => p.id === curPhase && !p.sales_outcome);
+    const gaps = toLoss
+      ? (fromNormal && !have.has(fromNormal.id) ? [fromNormal.id] : []) // only the phase it was lost in
+      : phases.slice(0, newIdx).filter((p) => !p.sales_outcome && !have.has(p.id)).map((p) => p.id);
     const filled = await fillPhaseEntries(tracking.id, gaps, landedAt).catch(() => [] as PhaseEvent[]);
     setEvents((xs) => {
       let next = xs.filter((ev) => ev.phase_id && keepIds.includes(ev.phase_id));
@@ -3313,7 +3410,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
   const drafts: Record<Composer, boolean> = {
     notes: !!cleanMentions(newNote).trim(),
     tasks: !!cleanMentions(newTask).trim(),
-    meetings: !!cleanMentions(meetTitle).trim() || !!meetName.trim(),
+    meetings: !!cleanMentions(meetTitle).trim() || !!cleanMentions(meetName).trim(),
   };
   const lastDrafts = useRef(drafts);
   useEffect(() => {
@@ -3385,9 +3482,21 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     openTaskCount ? `${openTaskCount} open ${openTaskCount === 1 ? "task" : "tasks"}` : "",
     nextMeet?.meet_at ? `next meeting ${dayLabel(nextMeet.meet_at).replace(/^(Today|Tomorrow)$/, (x) => x.toLowerCase())}` : "",
   ].filter(Boolean).join(" · ") || "Nothing logged yet";
-  const [meetKind, setMeetKind] = useState<MeetingKind>("in_person");
+  const [meetKind, setMeetKindRaw] = useState<MeetingKind>("in_person");
+  // Online by default: Teams when Outlook is connected, else Google Meet — until a kind is picked by hand.
+  const calConn = useCalConn();
+  const kindPicked = useRef(false);
+  const setMeetKind = (k: MeetingKind) => { kindPicked.current = true; setMeetKindRaw(k); };
+  useEffect(() => {
+    if (!calConn || kindPicked.current) return;
+    setMeetKindRaw(calConn.outlook ? "teams" : calConn.google ? "meet" : "in_person");
+  }, [calConn]);
   // Outlook: what happened to the meeting just booked (shown under Schedule).
-  const [meetSync, setMeetSync] = useState<{ id: string; state: "syncing" | "ok" | "err" | "gone"; msg?: string; invited?: number; teams?: "yes" | "skipped" | null; count?: number } | null>(null);
+  const [meetSync, setMeetSync] = useState<{
+    id: string; state: "syncing" | "ok" | "err" | "gone"; msg?: string; invited?: number; count?: number;
+    /** where it went · the link made (or asked for and not made) */
+    outlook?: boolean; google?: boolean; link?: "teams" | "meet" | null; linkSkipped?: "teams" | "meet" | null;
+  } | null>(null);
   /** Meetings deleted / cancelled in Outlook: off the list, with a short note saying why. */
   const dropGoneMeetings = (ids: string[]) => {
     if (!ids.length) return;
@@ -3413,11 +3522,24 @@ export default function TrackingDetail({ tracking, companies, contacts, products
       const { id, result } = (e as CustomEvent).detail ?? {};
       if (result?.gone) { dropGoneMeetings([id]); return; }
       setMeetings((xs) => xs.map((m) => m.id === id
-        ? { ...m, outlook_event_id: result?.eventId ?? m.outlook_event_id ?? null, outlook_error: result?.ok ? null : result?.notMine ? null : result?.error ?? null, outlook_syncing: false }
+        ? {
+            ...m, outlook_event_id: result?.eventId ?? m.outlook_event_id ?? null, outlook_error: result?.ok ? null : result?.notMine ? null : result?.error ?? null, outlook_syncing: false,
+            ...(result?.google != null ? { google: result.google || !!m.google } : {}),
+            ...(result?.link !== undefined ? { join_url: result.link } : {}),
+          }
         : m));
-      setMeetSync((cur) => (!cur || cur.id !== id ? cur : result?.ok
-        ? { id, state: "ok", invited: result.invited ?? 0, teams: result.joinUrl ? "yes" : result.teamsSkipped ? "skipped" : null }
-        : result?.notMine ? null : { id, state: "err", msg: result?.error }));
+      setMeetSync((cur) => {
+        if (!cur || cur.id !== id) return cur;
+        if (result?.notMine) return null;
+        if (!result?.ok) return { id, state: "err", msg: result?.error };
+        const kind = meetingsRef.current.find((m) => m.id === id)?.kind;
+        const online = kind === "teams" || kind === "meet" ? kind : null;
+        return {
+          id, state: "ok", invited: result.invited ?? 0, outlook: !!result.outlook, google: !!result.google,
+          link: online && result.link ? online : null,
+          linkSkipped: online === "teams" && result.teamsSkipped ? "teams" : online === "meet" && result.meetSkipped ? "meet" : null,
+        };
+      });
     };
     window.addEventListener(MEETING_OUTLOOK_EVENT, on);
     return () => window.removeEventListener(MEETING_OUTLOOK_EVENT, on);
@@ -3433,18 +3555,24 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     void syncMeetingToOutlook(id);
   };
   const submitMeeting = async () => {
-    if (!meetName.trim() || !meetDate) return;
+    // the name can @-mention too: it is kept (and sent to Outlook) as plain "@Name", and whoever is named is invited
+    const name = cleanMentions(meetName).trim();
+    if (!name || !meetDate) return;
     if (!spanOk(meetTime, meetEnd)) return;
     const iso = `${meetDate}T${meetTime || "00:00"}:00`;
-    const m = await addMeeting(tracking.id, curPhase, meetTitle.trim(), iso, meetKind, `${meetDate}T${meetEnd}:00`, meetName.trim());
-    if (m) { setMeetSync({ id: m.id, state: "syncing" }); setMeetings((xs) => [...xs, m]); if (meetTitle.trim()) await persistFromText("meeting", m.id, meetTitle); }
+    const m = await addMeeting(tracking.id, curPhase, meetTitle.trim(), iso, meetKind, `${meetDate}T${meetEnd}:00`, name, meetName);
+    if (m) {
+      setMeetSync({ id: m.id, state: "syncing" }); setMeetings((xs) => [...xs, m]);
+      const raw = `${meetName} ${meetTitle}`;
+      if (extractMentions(raw).length) await persistFromText("meeting", m.id, raw);
+    }
     setMeetName(""); setMeetTitle(""); setMeetDate(""); setMeetTime("10:00"); setMeetEnd("11:00");
   };
   const removeMeeting = (id: string) => {
     const m = meetings.find((x) => x.id === id);
     ask({
       title: "Delete meeting",
-      message: m?.outlook_event_id ? "This meeting will be removed here and from Outlook." : "This meeting will be permanently removed.",
+      message: m?.outlook_event_id || m?.google ? "This meeting will be removed here and from your calendar; the people invited are told." : "This meeting will be permanently removed.",
       confirmLabel: "Delete meeting",
       onConfirm: async () => {
         setMeetings((xs) => xs.filter((x) => x.id !== id));
@@ -3468,7 +3596,11 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     if (titleChanged) await persistFromText("meeting", id, raw);
   };
   const setMeetingKind = async (id: string, kind: MeetingKind) => {
-    setMeetings((xs) => xs.map((m) => m.id === id ? { ...m, kind } : m));
+    const m = meetings.find((x) => x.id === id);
+    if (!m || m.kind === kind) return;
+    // a new kind can make (or drop) its Teams / Meet link: show how the calendars took it
+    if (m.mine) setMeetSync({ id, state: "syncing" });
+    setMeetings((xs) => xs.map((x) => x.id === id ? { ...x, kind, outlook_syncing: !!x.mine } : x));
     await updateMeeting(id, { kind });
   };
 
@@ -4468,35 +4600,102 @@ export default function TrackingDetail({ tracking, companies, contacts, products
           )}
           {composeTab === "meetings" && (
             <>
-              <div className="sl-meet-add">
-                <input className="sl-meet-name" value={meetName} onChange={(e) => setMeetName(e.target.value)} maxLength={140}
-                  placeholder="Meeting name, e.g. Proposal walkthrough" aria-label="Meeting name" />
-                <MentionInput multiline value={meetTitle} onChange={setMeetTitle} people={mentionPeople}
-                  onMention={() => {}} placeholder="What it's about (optional)… use @ to invite someone" />
-                <div className={`sl-meet-reveal ${meetName.trim() || cleanMentions(meetTitle).trim() ? "is-writing" : ""}`}>
-                  <MeetingWhen date={meetDate} start={meetTime} end={meetEnd}
-                    onDate={setMeetDate} onStart={setMeetTime} onEnd={setMeetEnd} />
-                  <div className="mf-kinds" role="radiogroup" aria-label="Type of meeting">
-                    {MEETING_KINDS.map((k) => (
-                      <button key={k.value} type="button" role="radio" aria-checked={meetKind === k.value}
-                        className={meetKind === k.value ? "is-on" : ""} onClick={() => setMeetKind(k.value)}>
-                        {k.icon}<span>{k.label}</span>
+              {(() => {
+                /* The meeting composer (option D): a live preview of the meeting as it will be — its day, name, time,
+                   kind and who is invited (everyone @-mentioned in the name or the description) — over the fields
+                   that fill it, and one wide button that lights up once it has a name, a day and a valid time. */
+                const name = cleanMentions(meetName).trim();
+                const seen = new Set<string>();
+                const invited = extractMentions(`${meetName} ${meetTitle}`).filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)));
+                const day = meetDate ? new Date(`${meetDate}T12:00:00`) : null;
+                const loc = appLocale();
+                const kind = MEETING_KINDS.find((k) => k.value === meetKind) ?? MEETING_KINDS[0];
+                const okSpan = spanOk(meetTime, meetEnd);
+                const ready = !!name && !!meetDate && okSpan;
+                const dirty = !!name || !!cleanMentions(meetTitle).trim() || !!meetDate;
+                const label = (m: { name: string }) => m.name.replace(/^@/, "");
+                return (
+                  <div className={`mtd ${ready ? "is-ready" : ""}`}>
+                    <div className="mtd-prev" aria-live="polite">
+                      <div className={`mtd-day ${day ? "" : "is-empty"}`} key={meetDate || "none"}>
+                        {day ? (
+                          <><span>{day.toLocaleDateString(loc, { month: "short" }).replace(".", "")}</span><b>{day.getDate()}</b><em>{day.toLocaleDateString(loc, { weekday: "long" })}</em></>
+                        ) : (
+                          <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M8 2v4M16 2v4M3 10h18" /></svg><em>Pick a day</em></>
+                        )}
+                      </div>
+                      <div className="mtd-sum">
+                        <b className={`mtd-title ${name ? "" : "is-ph"}`}>{name ? <span translate="no" className="notranslate">{name}</span> : "Untitled meeting"}</b>
+                        <span className={`mtd-meta ${okSpan ? "" : "is-bad"}`}>
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                          {meetTime || "–"} – {meetEnd || "–"}{okSpan && <em>{durLabel(toMin(meetEnd) - toMin(meetTime))}</em>}
+                          <i aria-hidden="true">·</i><span className="mtd-kind" key={kind.value}>{kind.icon}<span className="mtd-kind-l">{kind.label}</span><span className="mtd-kind-s">{kind.short}</span></span>
+                        </span>
+                        <span className="mtd-who">
+                          {invited.length ? (
+                            <>
+                              <span className="mtd-avs">
+                                {invited.slice(0, 5).map((m, i) => {
+                                  const [k, id] = m.id.split(":");
+                                  return (
+                                    <i key={m.id} className={k === "contact" ? "is-contact" : ""} style={{ ["--i" as string]: i } as CSSProperties} title={label(m)}>
+                                      {k === "employee" ? <PicOr id={id} name={label(m)}>{label(m)[0]?.toUpperCase()}</PicOr> : label(m)[0]?.toUpperCase()}
+                                    </i>
+                                  );
+                                })}
+                              </span>
+                              <span translate="no" className="notranslate mtd-names">{invited.map(label).join(", ")}</span>
+                            </>
+                          ) : <span className="mtd-nobody">No one invited yet · type @</span>}
+                        </span>
+                      </div>
+                      <span className="mtd-badge">Preview</span>
+                    </div>
+                    <div className="mtd-fields">
+                      <MentionInput value={meetName} onChange={setMeetName} people={mentionPeople} className="sl-meet-name mtd-name"
+                        onMention={() => {}} onEnter={() => { if (ready) void submitMeeting(); }} placeholder="Meeting name, e.g. Proposal walkthrough… @ to invite" />
+                      <MentionInput multiline value={meetTitle} onChange={setMeetTitle} people={mentionPeople} className="mtd-desc"
+                        onMention={() => {}} placeholder="What it's about (optional)… use @ to invite someone" />
+                      <div className="mtd-row">
+                        <MeetingWhen date={meetDate} start={meetTime} end={meetEnd} onDate={setMeetDate} onStart={setMeetTime} onEnd={setMeetEnd} />
+                        <div className="mf-kinds mtd-kinds" role="radiogroup" aria-label="Type of meeting">
+                          {MEETING_KINDS.map((k) => {
+                            const why = kindBlocked(k.value, calConn);
+                            return (
+                              <button key={k.value} type="button" role="radio" aria-checked={meetKind === k.value} aria-disabled={!!why || undefined}
+                                className={`${meetKind === k.value ? "is-on" : ""} ${why ? "is-off" : ""} is-${k.value}`} title={why ?? k.label}
+                                onClick={() => { if (!why) setMeetKind(k.value); }}>
+                                {k.icon}<span>{k.short}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mtd-foot">
+                      <button type="button" className="mtd-discard" onClick={() => cancelComposer("meetings")} disabled={!dirty}>Discard</button>
+                      <button type="button" className="sl-add-btn sl-meet-schedule mtd-go" onClick={submitMeeting} disabled={!ready}
+                        title={name ? (meetDate ? (okSpan ? undefined : "The end has to be after the start") : "Pick a day") : "Give the meeting a name"}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+                        <span className="mtd-go-l">{meetKind === "teams" ? "Schedule with Teams" : meetKind === "meet" ? "Schedule with Google Meet"
+                          : calConn && !calConn.outlook && !calConn.google ? "Schedule meeting" : "Schedule and add to calendar"}</span>
+                        <span className="mtd-go-s">Schedule</span>
                       </button>
-                    ))}
+                    </div>
                   </div>
-                  <button className="sl-add-btn sl-meet-schedule" onClick={submitMeeting} disabled={!meetName.trim() || !meetDate || !spanOk(meetTime, meetEnd)} title={meetName.trim() ? undefined : "Give the meeting a name"}>Schedule</button>
-                </div>
-              </div>
+                );
+              })()}
               {meetSync && (
                 <div className={`sl-ol-status is-${meetSync.state}`} role="status">
                   <span className="sl-ol-ico">{OUTLOOK_ICON}</span>
                   <span className="sl-ol-txt">
-                    {meetSync.state === "syncing" ? "Adding to your Outlook…"
-                      : meetSync.state === "ok" ? <>Added to your Outlook calendar
+                    {meetSync.state === "syncing" ? "Adding to your calendar…"
+                      : meetSync.state === "ok" ? <>{meetSync.outlook && meetSync.google ? "Added to Outlook and Google Calendar" : meetSync.google ? "Added to your Google Calendar" : "Added to your Outlook calendar"}
                           {meetSync.invited ? ` · ${meetSync.invited} ${meetSync.invited === 1 ? "person" : "people"} invited` : ""}
-                          {meetSync.teams === "yes" ? " · Teams link created" : meetSync.teams === "skipped" ? " · no Teams link (not available on this account)" : ""}.</>
+                          {meetSync.link === "teams" ? " · Teams link created" : meetSync.link === "meet" ? " · Google Meet link created" : ""}
+                          {meetSync.linkSkipped === "teams" ? " · no Teams link (Teams needs Outlook on a work account)" : meetSync.linkSkipped === "meet" ? " · no Google Meet link (not available on this account)" : ""}.</>
                       : meetSync.state === "gone" ? <><b>{meetSync.count && meetSync.count > 1 ? `${meetSync.count} meetings were` : "A meeting was"} deleted in Outlook</b> — removed here too.</>
-                      : <><b>Not added to Outlook.</b> {meetSync.msg}</>}
+                      : <><b>Not added to your calendar.</b> {meetSync.msg}</>}
                   </span>
                   {meetSync.state === "err" && <button className="sl-ol-retry" onClick={() => retryOutlook(meetSync.id)}>Try again</button>}
                   {meetSync.state !== "syncing" && <button className="sl-ol-x" onClick={() => setMeetSync(null)} aria-label="Dismiss">×</button>}
@@ -5127,10 +5326,11 @@ export default function TrackingDetail({ tracking, companies, contacts, products
             <div className="sl-flow">
               {phases.length === 0 ? <span className="sl-pipe-empty">This pipeline has no phases.</span> : phases.map((p, i) => {
                 const entered = phaseEnteredAt(p.id);
-              const state = i < curIdx ? "done" : i === curIdx ? "cur" : "future";
+              const isLost = phases[curIdx]?.sales_outcome === "loss";
+              const state = i === curIdx ? "cur" : isLost ? (i <= lostAt ? "done" : "future") : i < curIdx ? "done" : "future";
               return (
                 <div key={p.id} className="sl-flow-item">
-                  {i > 0 && <div className={`sl-flow-bar ${i <= curIdx ? "is-on" : ""}`} />}
+                  {i > 0 && <div className={`sl-flow-bar ${(isLost ? i <= lostAt : i <= curIdx) ? "is-on" : ""}`} />}
                   <button className={`sl-flow-node is-${state} ${p.sales_outcome ? `oc-${p.sales_outcome}` : ""} ${wonLock ? "is-ro" : ""}`} onClick={() => { if (!wonLock) applyPhase(p.id); }}
                     title={wonLock ? "The deal is won: set it back to Active (Actions) to change it" : undefined}>
                     <span className="sl-flow-num">{p.sales_outcome === "win" ? "★" : p.sales_outcome === "loss" ? "✕" : state === "done" ? "✓" : i + 1}</span>
@@ -5184,10 +5384,10 @@ export default function TrackingDetail({ tracking, companies, contacts, products
         )}
 
         {/* The deal's work: cards on a board you can arrange (same grid as the home page) */}
-        <div className={`sl-work dk ${dkEditing ? "is-adjusting" : ""}`}>
+        <div className={`sl-work dk ${dkEditing ? "is-adjusting" : ""}`} ref={dkWorkRef}>
           {dkLive && (
             <HomeBoard kit={dkKit} duo className="dk-board" items={dkShown} editing={dkEditing} step={dkStep} slotRef={dkSlotRef} flash={dkFlash}
-              onOpen={() => {}} onPreview={setDkPreview} onChange={(next) => dkChangeItems(next)} onRemove={dkRemove} />
+              onOpen={() => {}} onPreview={setDkPreview} onChange={(next) => dkChangeItems(dkFromShown(next))} onRemove={dkRemove} />
           )}
           {(dkPreview ?? dkShown).map((it) => {
             const el = dkEls[it.id];
@@ -5195,7 +5395,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
             const sk = DEAL_KIT.shown(it);
             const k = dkKey(sk);
             const body = sk.endsWith(".mini") ? dkMiniView(k) : dkFull[k];
-            const ctl = dkEditing ? { open: true } : { open: !it.folded, toggle: () => dkToggle(it.key) };
+            const ctl = dkEditing ? { open: !it.folded } : { open: !it.folded, toggle: () => dkToggle(it.key) };
             return body ? createPortal(<FoldOpen.Provider value={ctl}>{body}</FoldOpen.Provider>, el, it.id) : null;
           })}
         </div>
@@ -5898,16 +6098,32 @@ const OUTLOOK_ICON = (
     <rect x="3" y="4.5" width="18" height="16" rx="3" /><path d="M3 9h18M8 2.5v4M16 2.5v4" /><path d="M8.5 14.5l2.2 2.2 4.8-4.8" />
   </svg>
 );
-/** Small Outlook chip on a meeting: in Outlook / not yet (click to add) / failed (click to retry). */
+/** Small calendar chip on a meeting: in Outlook / Google / both · not yet (click to add) · failed (click to retry). */
 function OutlookChip({ meeting, onOutlook }: { meeting: TrackMeeting; onOutlook?: (id: string) => void }) {
   if (!meeting.mine) return null;
-  if (meeting.outlook_syncing) return <span className="sl-ol-chip is-syncing" title="Adding to your Outlook…">{OUTLOOK_ICON}<i>…</i></span>;
-  if (meeting.outlook_event_id && !meeting.outlook_error) return <span className="sl-ol-chip is-ok" title="In your Outlook calendar">{OUTLOOK_ICON}<i>Outlook</i></span>;
+  if (meeting.outlook_syncing) return <span className="sl-ol-chip is-syncing" title="Adding to your calendar…">{OUTLOOK_ICON}<i>…</i></span>;
+  const ol = !!meeting.outlook_event_id, g = !!meeting.google;
+  if ((ol || g) && !meeting.outlook_error) {
+    const where = ol && g ? "Outlook + Google" : ol ? "Outlook" : "Google";
+    return <span className="sl-ol-chip is-ok" title={ol && g ? "In your Outlook and Google calendars" : ol ? "In your Outlook calendar" : "In your Google Calendar"}>{OUTLOOK_ICON}<i>{where}</i></span>;
+  }
   return (
     <button className={`sl-ol-chip ${meeting.outlook_error ? "is-err" : "is-off"}`} onClick={() => onOutlook?.(meeting.id)}
-      title={meeting.outlook_error ? `Not in Outlook: ${meeting.outlook_error} — click to try again` : "Not in your Outlook yet — click to add it"}>
+      title={meeting.outlook_error ? `Not in your calendar: ${meeting.outlook_error} — click to try again` : "Not in your calendar yet — click to add it"}>
       {OUTLOOK_ICON}<i>{meeting.outlook_error ? "Retry" : "Add"}</i>
     </button>
+  );
+}
+/** "Join" on a Teams / Google Meet meeting that has its link, until it's over. */
+function JoinChip({ meeting, past }: { meeting: TrackMeeting; past: boolean }) {
+  const k = meeting.kind;
+  if (past || !meeting.join_url || (k !== "teams" && k !== "meet")) return null;
+  return (
+    <a className={`sl-mt-chip is-join is-${k}`} href={meeting.join_url} target="_blank" rel="noopener noreferrer"
+      title={k === "teams" ? "Join the Teams meeting" : "Join the Google Meet"} onClick={(e) => e.stopPropagation()}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg>
+      {k === "teams" ? "Join Teams" : "Join Meet"}
+    </a>
   );
 }
 /* ---- Meeting day, start and end ---- */
@@ -5992,20 +6208,27 @@ function MeetingItem({ meeting, people, fmtMeet, onEdit, onDelete, onKind, onOut
   const cancel = () => { setDraft(meeting.title); setDraftName(meeting.name ?? ""); setEditing(false); };
 
   const when = meeting.meet_at ? new Date(meeting.meet_at) : null;
-  const wd = when ? when.toLocaleDateString("en-GB", { weekday: "short" }) : "";
+  const loc = appLocale();
+  const wd = when ? when.toLocaleDateString(loc, { weekday: "short" }).replace(".", "") : "";
   const dayNum = when ? when.getDate() : "–";
-  const mon = when ? when.toLocaleDateString("en-GB", { month: "short" }) : "";
+  const mon = when ? when.toLocaleDateString(loc, { month: "short" }).replace(".", "") : "";
   const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   const ends = meeting.end_at ? new Date(meeting.end_at) : when ? new Date(when.getTime() + 60 * 60000) : null;
   const timeRange = when && ends ? `${hhmm(when)} – ${hhmm(ends)}` : "No time";
   void fmtMeet;
 
   const past = !!ends && ends.getTime() < Date.now();
+  // how far off it is: in progress, today, tomorrow, in N days
+  const live = !!when && !!ends && when.getTime() <= Date.now() && Date.now() < ends.getTime();
+  const dayDiff = when ? Math.round((new Date(when.getFullYear(), when.getMonth(), when.getDate()).getTime() - new Date(new Date().setHours(0, 0, 0, 0)).getTime()) / 864e5) : null;
+  const rel = past ? null : live ? "In progress" : dayDiff === 0 ? "Today" : dayDiff === 1 ? "Tomorrow" : dayDiff != null && dayDiff > 1 ? `In ${dayDiff} days` : null;
+  const soon = !past && (live || dayDiff === 0 || dayDiff === 1);
   const kind = (meeting.kind ?? "in_person") as MeetingKind;
-  const kindDef = MEETING_KINDS.find((k) => k.value === kind) ?? MEETING_KINDS[2];
+  const kindDef = MEETING_KINDS.find((k) => k.value === kind) ?? MEETING_KINDS.find((k) => k.value === "in_person")!;
+  const calConn = useCalConn();
 
   return (
-    <div className={`sl-mt ${past ? "is-past" : ""} ${editing ? "is-editing" : ""}`}>
+    <div className={`sl-mt ${past ? "is-past" : ""} ${soon ? "is-soon" : ""} ${live ? "is-live" : ""} ${editing ? "is-editing" : ""}`}>
       <button type="button" className="sl-mt-date" onClick={() => { if (!editing) startEdit(); }} title={editing ? undefined : "Change day or time"} disabled={editing}>
         <small>{wd}</small><b>{dayNum}</b><small>{mon}</small>
       </button>
@@ -6017,12 +6240,17 @@ function MeetingItem({ meeting, people, fmtMeet, onEdit, onDelete, onKind, onOut
             <MeetingWhen date={draftDate} start={draftTime} end={draftEnd}
               onDate={setDraftDate} onStart={setDraftTime} onEnd={setDraftEnd} />
             <div className="mf-kinds" role="radiogroup" aria-label="Type of meeting">
-              {MEETING_KINDS.map((k) => (
-                <button key={k.value} type="button" role="radio" aria-checked={kind === k.value}
-                  className={kind === k.value ? "is-on" : ""} onClick={() => onKind(meeting.id, k.value)}>
-                  {k.icon}<span>{k.label}</span>
-                </button>
-              ))}
+              {MEETING_KINDS.map((k) => {
+                // only the organiser's calendars make the link: someone else's meeting keeps every kind open
+                const why = meeting.mine ? kindBlocked(k.value, calConn) : null;
+                return (
+                  <button key={k.value} type="button" role="radio" aria-checked={kind === k.value} aria-disabled={!!why || undefined}
+                    className={`${kind === k.value ? "is-on" : ""} ${why ? "is-off" : ""}`} title={why ?? k.label}
+                    onClick={() => { if (!why) onKind(meeting.id, k.value); }}>
+                    {k.icon}<span>{k.short}</span>
+                  </button>
+                );
+              })}
             </div>
             <div className="sl-mt-edit-acts">
               <button className="sl-mt-btn" onClick={cancel}>Cancel</button>
@@ -6043,11 +6271,13 @@ function MeetingItem({ meeting, people, fmtMeet, onEdit, onDelete, onKind, onOut
               <button className="sl-mt-more" onClick={() => setExpanded((v) => !v)}>{expanded ? "Show less" : "Show more"}</button>
             )}
             <div className="sl-mt-meta">
-              <span className="sl-mt-chip">
+              {rel && <span className={`sl-mt-chip is-rel ${soon ? "is-soon" : ""} ${live ? "is-live" : ""}`}>{live && <i className="sl-mt-pulse" aria-hidden="true" />}{rel}</span>}
+              <span className="sl-mt-chip is-time">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12l3 2" /></svg>
                 {timeRange}
               </span>
               <span className={`sl-mt-chip is-kind is-${kind}`}>{kindDef.icon}{kindDef.label}</span>
+              <JoinChip meeting={meeting} past={past} />
               <OutlookChip meeting={meeting} onOutlook={onOutlook} />
               {tagged}
               {past && <span className="sl-mt-chip is-done">Done</span>}

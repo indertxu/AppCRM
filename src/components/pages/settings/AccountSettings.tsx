@@ -448,8 +448,8 @@ function Company({ tenantId }: { tenantId: string }) {
                 <li key={e.id} className={`is-${e.side} ${isNew ? "is-new" : ""}`}>
                   <span className="ya-feed-dot" aria-hidden="true">{e.kind.startsWith("invoice") ? I.doc : I.building}</span>
                   <div>
-                    <p><b>{e.side === "next" ? "Next" : e.actor_name ?? "Your company"}</b> {t.what}{t.detail && <em> — {t.detail}</em>}</p>
-                    <small><span className={`ya-side is-${e.side}`}>{e.side === "next" ? "Next" : "Your company"}</span>{billingAgo(e.created_at)}{isNew && <i className="ya-new">New</i>}</small>
+                    <p><b>{e.side === "next" ? "Atebiz" : e.actor_name ?? "Your company"}</b> {t.what}{t.detail && <em> — {t.detail}</em>}</p>
+                    <small><span className={`ya-side is-${e.side}`}>{e.side === "next" ? "Atebiz" : "Your company"}</span>{billingAgo(e.created_at)}{isNew && <i className="ya-new">New</i>}</small>
                   </div>
                 </li>
               );

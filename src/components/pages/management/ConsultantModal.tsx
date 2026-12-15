@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from
 import { createPortal } from "react-dom";
 import { ClientLogo } from "../clients/ClientWorkspace";
 import "./ConsultantModal.css";
+import { PicOr } from "../../framework/avatars";
 
 /* The numbers are computed in ManagementPage (insightsFor / computeBonus /
    the capacity block) and handed in whole, so this file is presentation only.
@@ -49,6 +50,7 @@ export interface ProjectRow {
 }
 
 interface Props {
+  userId?: string;
   name: string;
   scopeLabel: string;
   scope: string;
@@ -579,7 +581,7 @@ function ProjectView({
 /* ----------------------------------------------------------------- the modal */
 
 export default function ConsultantModal({
-  name, scopeLabel, scope, hoursPerDay, ins, cap, showBonus, bonusInvoiced, cw,
+  userId, name, scopeLabel, scope, hoursPerDay, ins, cap, showBonus, bonusInvoiced, cw,
   capMode, onToggleCap, projectRows, projOpenKey, onToggleProject, renderLedger, onClose,
   onShiftPeriod, canPrevPeriod = true, canNextPeriod = true,
 }: Props) {
@@ -726,7 +728,7 @@ export default function ConsultantModal({
         <header className="cm-bar">
           <nav className="cm-crumbs" aria-label="Breadcrumb">
             <button type="button" className="cm-crumb" onClick={inProject ? back : undefined} tabIndex={inProject ? 0 : -1}>
-              <span className="cm-av-sm">{initials}</span>
+              <span className="cm-av-sm"><PicOr id={userId} name={name}>{initials}</PicOr></span>
               <span className="cm-crumb-t">{name}</span>
             </button>
             {shownRow && (
@@ -761,7 +763,7 @@ export default function ConsultantModal({
           <section className="cm-pane cm-pane-main" aria-hidden={inProject}>
             <div className="cm-hero">
               <div className="cm-hero-id cm-rise" style={vars({ "--i": 0 })}>
-                <span className="cm-av-lg"><span>{initials}</span></span>
+                <span className="cm-av-lg"><span><PicOr id={userId} name={name}>{initials}</PicOr></span></span>
                 <div>
                   <h2 className="cm-title">{name}</h2>
                   <div className="cm-chips">

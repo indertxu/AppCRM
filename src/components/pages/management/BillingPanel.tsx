@@ -167,6 +167,28 @@ function useBnArmed(ms: number) {
   }, [ms]);
   return armed;
 }
+/** Long lists paint in steps: a screenful first, the next batch as the end of the list comes near
+ *  (an IntersectionObserver on a sentinel, 700px ahead, inside the page's own scroll area).
+ *  Rows of later batches carry data-late, so they rise in quickly instead of waiting for the
+ *  page's opening cascade. Starts over when resetKey changes (tab, month, search…). */
+const BN_STEP = 20;
+function useBnProgressive(total: number, resetKey: string) {
+  const [n, setN] = useState(BN_STEP);
+  const [sentinel, setSentinel] = useState<HTMLElement | null>(null);
+  useEffect(() => { setN(BN_STEP); }, [resetKey]);
+  useEffect(() => {
+    if (!sentinel || n >= total) return;
+    const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) setN((v) => v + BN_STEP); },
+      { root: sentinel.closest<HTMLElement>(".bn"), rootMargin: "0px 0px 700px 0px" });
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [sentinel, n, total]);
+  return { shown: Math.min(n, total), more: n < total, ref: setSentinel };
+}
+/** --i for a row: the opening cascade for the first batch, a short one within each later batch. */
+const bnRowVars = (i: number) => bnVars({ "--i": i < BN_STEP ? Math.min(i, 14) : Math.min(i % BN_STEP, 14) });
+const bnLate = (i: number) => (i >= BN_STEP ? "" : undefined);
+
 function bnSpot(e: ReactPointerEvent<HTMLElement>) {
   if (e.pointerType !== "mouse") return;
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-spot]");
@@ -1779,9 +1801,14 @@ export default function BillingPanel({
     if (p !== "tobill") { setSelectMode(false); setSelected(new Set()); }
   };
   const cutoffInDays = nextRun.days;
+  const progTotal = phase === "tobill" ? outstanding.length : phase === "history" ? statusLog.length : (phase === "sent" ? sentList : paidList).length;
+  const prog = useBnProgressive(progTotal, `${phase}|${status}|${period}|${query}`);
+  // after the opening cascade, rows that come later (another tab, the month, a search) rise in at once
+  const settled = useBnArmed(1600);
+  const moreRows = prog.more ? <div className="bn-more" ref={prog.ref} aria-hidden="true"><i /><i /><i /></div> : null;
 
   return (
-    <div className={`bn bn-v-${view}`} onPointerMove={bnSpot}>
+    <div className={`bn bn-v-${view} ${settled ? "is-settled" : ""}`} onPointerMove={bnSpot}>
       {flowsSeen && (
         <div className="bn-flowsw" hidden={view === "invoices"}>
           <BillingFlows active tab={view === "invoices" ? "flows" : FLOW_TAB[view]} onTab={(t) => onView?.(VIEW_OF[t])}
@@ -1960,7 +1987,7 @@ export default function BillingPanel({
                 <span>Bill to</span><span>VAT</span><span>Billing contact</span>
                 <span className="bn-r">{"Days"}</span><span className="bn-r">Amount</span><span />
               </div>
-              {outstanding.map((b, bi) => {
+              {outstanding.slice(0, prog.shown).map((b, bi) => {
                 const isOpen = open === b.key;
                 const totalDays = sumLines(b.lines);
                 const canDrop = !!dragEntry && dragEntry.projectId === b.projectId && dragEntry.fromPeriod !== b.period;
@@ -1969,7 +1996,7 @@ export default function BillingPanel({
                   <div
                     className={`bn-row ${selected.has(b.key) ? "is-selected" : ""} ${isOpen ? "is-open" : ""} ${canDrop ? "is-droppable" : ""} ${isDropHover ? "is-drophover" : ""}`}
                     key={b.key}
-                    style={bnVars({ "--i": Math.min(bi, 14) })}
+                    style={bnRowVars(bi)} data-late={bnLate(bi)}
                     onDragOver={(e) => { if (canDrop) { e.preventDefault(); setDropTarget(b.key); } }}
                     onDragLeave={() => setDropTarget((t) => (t === b.key ? null : t))}
                     onDrop={(e) => {
@@ -2021,6 +2048,7 @@ export default function BillingPanel({
                   </div>
                 );
               })}
+              {moreRows}
             </div>
           )
         ) : phase === "history" ? (
@@ -2028,11 +2056,11 @@ export default function BillingPanel({
             <div className="bn-empty"><span className="bn-empty-art"><BnIcon d={BN_ICON.late} w={1.6} /></span><p>No status changes recorded yet. Sending, paying or un-sending an invoice will show up here.</p></div>
           ) : (
             <div className="bn-hist">
-              {statusLog.map((r, hi) => {
+              {statusLog.slice(0, prog.shown).map((r, hi) => {
                 const label: Record<string, string> = { tobill: "To bill", sent: "Sent", paid: "Paid" };
                 const tone = r.to_status === "paid" ? "paid" : r.to_status === "sent" ? "sent" : "tobill";
                 return (
-                  <div className={`bn-hist-row tone-${tone}`} key={r.id} style={bnVars({ "--i": Math.min(hi, 14) })}>
+                  <div className={`bn-hist-row tone-${tone}`} key={r.id} style={bnRowVars(hi)} data-late={bnLate(hi)}>
                     <span className="bn-hist-dot" aria-hidden="true"><BnIcon d={tone === "paid" ? BN_ICON.paid : tone === "sent" ? BN_ICON.sent : BN_ICON.out} w={2.4} /></span>
                     <div className="bn-hist-main">
                       <span className="bn-hist-title">
@@ -2053,6 +2081,7 @@ export default function BillingPanel({
                   </div>
                 );
               })}
+              {moreRows}
             </div>
           )
         ) : (
@@ -2083,7 +2112,7 @@ export default function BillingPanel({
                   <span>Client</span><span>Sent</span><span>Due</span>
                   <span className="bn-r">Amount</span><span>Status</span><span />
                 </div>
-                {list.map((inv, ii) => {
+                {list.slice(0, prog.shown).map((inv, ii) => {
                   // Status AS OF the selected month: an invoice paid later still
                   // reads as Sent/Overdue in the months before its payment.
                   const paidAsOf = wasPaidBy(inv);
@@ -2100,7 +2129,7 @@ export default function BillingPanel({
                   const tone = paidAsOf ? "paid" : isOverdue ? "overdue" : "sent";
                   const toggle = () => openSheet(invKey);
                   return (
-                    <div className={`bn-row bn-inv tone-${tone} ${isOpen ? "is-open" : ""}`} key={inv.id} style={bnVars({ "--i": Math.min(ii, 14) })}>
+                    <div className={`bn-row bn-inv tone-${tone} ${isOpen ? "is-open" : ""}`} key={inv.id} style={bnRowVars(ii)} data-late={bnLate(ii)}>
                       <div
                         className="bn-row-main bn-grid-inv is-clickable"
                         data-spot=""
@@ -2166,6 +2195,7 @@ export default function BillingPanel({
                     </div>
                   );
                 })}
+                {moreRows}
               </div>
             );
           })()

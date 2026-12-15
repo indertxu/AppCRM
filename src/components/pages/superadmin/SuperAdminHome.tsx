@@ -205,7 +205,7 @@ export function Shell({ tab, onTab, children, scrollKey, ready = true }: { tab: 
       <aside className="sa-side">
         <div className="sa-brand">
           <span className="sa-brand-mark" aria-hidden="true"><NextCube /></span>
-          <span className="sa-brand-txt"><b>Next</b><i>Platform console</i></span>
+          <span className="sa-brand-txt"><b>Atebiz</b><i>Platform console</i></span>
         </div>
         <nav className="sa-nav">
           {NAV.map((n) => {

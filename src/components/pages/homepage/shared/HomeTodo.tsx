@@ -4988,7 +4988,7 @@ export function TicketDrawer({ ticket, draft, dir, types, ready, tickets, inline
                   <div className="tdw-nt-tiles">
                     <span className="tdw-nt-tile is-on is-locked" title="Always: it shows on their list and in their alerts">
                       <span className="tdw-nt-face tdw-nt-app is-next"><NextCube /><i className="tdw-nt-tick"><TkIco d="check" /></i></span>
-                      <b>Next</b><small>Always</small>
+                      <b>Atebiz</b><small>Always</small>
                     </span>
                     {ntChannels === null ? <span className="tdw-nt-none">Looking for your accounts…</span>
                       : ntChannels.map((c) => (
@@ -6040,7 +6040,7 @@ export function ticketNoticeEmail(o: {
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:24px;border-collapse:separate">
 <tr><td bgcolor="#111815" style="background:#111815;padding:20px 28px;border-radius:24px 24px 0 0;${F}">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-    <td style="${F}font-size:18px;font-weight:700;letter-spacing:-.02em;color:#ffffff">Next</td>
+    <td style="${F}font-size:18px;font-weight:700;letter-spacing:-.02em;color:#ffffff">Atebiz</td>
     <td align="right" style="${F}"><span style="${F}display:inline-block;padding:5px 12px;border-radius:999px;background:#d4f25f;color:#1f2a06;font-size:12px;font-weight:700;white-space:nowrap">${o.isTask ? "New task" : "New ticket"} &middot; ${escHtml(o.ref)}</span></td>
   </tr></table>
 </td></tr>

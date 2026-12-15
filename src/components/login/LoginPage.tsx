@@ -100,12 +100,12 @@ const reducedMotion = () => {
 };
 
 /* ---------------------------------------------------------------------------
-   The Next cube as a flat logo (card badge, launch screen): the classic
-   isometric drawing, all vector — the N is a path, not a font.
+   The Atebiz cube (was Next until 2026-12-14) as a flat logo (card badge, launch screen): the classic
+   isometric drawing, all vector — the A is a path, not a font. Still exported as NextCube (Base imports it).
    --------------------------------------------------------------------------- */
 export function NextCube({ className = "" }: { className?: string }) {
   return (
-    <svg className={`nx-cube ${className}`} viewBox="14 15 92 93" role="img" aria-label="Next" shapeRendering="geometricPrecision">
+    <svg className={`nx-cube ${className}`} viewBox="14 15 92 93" role="img" aria-label="Atebiz" shapeRendering="geometricPrecision">
       <g className="nx-face nx-face-top">
         <g transform="matrix(1,0.5,-1,0.5,60,17)">
           <rect width="38" height="38" rx="2" fill="#86efc0" />
@@ -116,7 +116,7 @@ export function NextCube({ className = "" }: { className?: string }) {
       <g className="nx-face nx-face-left">
         <g transform="translate(16,47) skewY(26.565)">
           <rect width="38" height="40" rx="2" fill="#12b57f" />
-          <path className="nx-n" d="M10.5 31V10h5.1l6.8 12.6V10h5.1v21h-5.1l-6.8-12.6V31z" fill="#ffffff" />
+          <path className="nx-n" d="M8.8 31L16.3 10h5.4l7.5 21h-5.2l-1.6-4.6h-7.2L13.6 31zM16.6 22.3h4.8L19 15.2z" fill="#ffffff" fillRule="evenodd" />
         </g>
       </g>
       <g className="nx-face nx-face-right">
@@ -301,13 +301,13 @@ function HeroCube({ rig, pointer }: { rig: React.MutableRefObject<CubeRig>; poin
       </defs>
       <g ref={rootRef}>
         {face("bottom", "#064a33", null)}
-        {face("back", "#0e9466", <path d="M11 31V9h5.6l6.8 12.8V9H29v22h-5.6l-6.8-12.8V31z" fill="#ffffff" opacity="0.18" />)}
+        {face("back", "#0e9466", <path d="M9.6 31L17.3 9h5.4l7.7 22h-5.3l-1.6-4.7h-7.4L14.9 31zM17.5 22.4h5L20 15z" fill="#ffffff" fillRule="evenodd" opacity="0.18" />)}
         {face("side", "#0b7f58", <g fill="#ffffff" opacity="0.18"><rect x="6.3" y="24" width="6.3" height="11" rx="1.6" /><rect x="16.8" y="16" width="6.3" height="19" rx="1.6" /><rect x="27.4" y="8" width="6.3" height="27" rx="1.6" /></g>)}
         {face("top", "#86efc0", <>
           <polyline className="nx-line" points="7.4,31.6 15.8,20 23.2,25.3 33.4,10.6" fill="none" stroke="#0a6f4d" strokeWidth="3.7" strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
           <polygon className="nx-arrow" points="37.9,4.2 36.9,13.2 29.7,8.1" fill="#0a6f4d" />
         </>)}
-        {face("left", "#12b57f", <path className="nx-n" d="M11 31V9h5.6l6.8 12.8V9H29v22h-5.6l-6.8-12.8V31z" fill="#ffffff" />)}
+        {face("left", "#12b57f", <path className="nx-n" d="M9.6 31L17.3 9h5.4l7.7 22h-5.3l-1.6-4.7h-7.4L14.9 31zM17.5 22.4h5L20 15z" fill="#ffffff" fillRule="evenodd" />)}
         {face("right", "#0a6f4d", <>
           <rect className="nx-bar nx-bar-1" x="6.3" y="24" width="6.3" height="11" rx="1.6" fill="#ffffff" />
           <rect className="nx-bar nx-bar-2" x="16.8" y="16" width="6.3" height="19" rx="1.6" fill="#ffffff" />
@@ -846,7 +846,7 @@ export default function LoginPage({ mode = "signin" }: { mode?: "signin" | "rese
                 </div>
               </div>
               <div className="np-wordmark notranslate" translate="no">
-                <span className="np-title">Next Management</span>
+                <span className="np-title">Atebiz</span>
                 <span className="np-eyebrow">by Next Finance</span>
               </div>
             </div>
@@ -873,7 +873,7 @@ export default function LoginPage({ mode = "signin" }: { mode?: "signin" | "rese
                       {errorBox}
                       {submit("Sign in", "Signing in…", "Welcome", IC_ARROW)}
                     </form>
-                    <div className="np-alt"><span>New to <span className="notranslate" translate="no">Next</span>?</span></div>
+                    <div className="np-alt"><span>New to <span className="notranslate" translate="no">Atebiz</span>?</span></div>
                     <a className="np-ghost is-link" href="#signup">Create an account</a>
                   </>
                 )}

@@ -380,6 +380,8 @@ export interface BoardItem {
   folded?: boolean;
   /** drawn shorter than its size: it holds less than fills it */
   fitted?: boolean;
+  /** the deal page: the most rows the card may grow to with its contents (h is where it sits now) */
+  cap?: number;
   /** the card's own settings: the pipeline and stages it shows, the report and what of it… */
   cfg?: Record<string, any>;
 }
@@ -612,6 +614,8 @@ export interface BoardKit {
   menu?: (it: BoardItem, ctx: KitCtx) => ReactNode;
   /** height on a phone (cards one under the other) */
   stackH: (it: BoardItem) => number;
+  /** what the size button reads (default "w×h") */
+  size?: (it: BoardItem) => string;
   /** rows that fill the screen (draws "End of your screen" while adjusting) */
   screenRows?: number;
   /** free placement: a card stays exactly where it is dropped (gaps allowed), nothing falls up (the deal page) */
@@ -893,7 +897,7 @@ export function HomeBoard({ items, editing, step, onChange, onPreview, onLayout,
                     <button type="button" className={`hb-bar-btn ${menu?.id === it.id ? "is-on" : ""}`} title="Size" aria-label="Size"
                       onPointerDown={(e) => e.stopPropagation()} onClick={(e) => setMenu(menu?.id === it.id ? null : { id: it.id, at: e.currentTarget.getBoundingClientRect() })}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></svg>
-                      <span>{it.w}×{it.h}</span>
+                      <span>{kit.size ? kit.size(it) : `${it.w}×${it.h}`}</span>
                     </button>
                   )}
                   <button type="button" className="hb-bar-btn is-x" title="Take it off your home" aria-label="Remove"
@@ -908,7 +912,7 @@ export function HomeBoard({ items, editing, step, onChange, onPreview, onLayout,
                     <span className="hb-rz is-se" onPointerDown={start(it, "se")} title="Drag to resize" />
                   </>
                 )}
-                {isHeld && drag!.mode !== "move" && <span className="hb-size" aria-hidden="true"><b>{look}</b>{it.w} × {it.h}</span>}
+                {isHeld && drag!.mode !== "move" && <span className="hb-size" aria-hidden="true"><b>{look}</b>{it.w} × {Math.round(it.h)}</span>}
               </>
             )}
           </div>

@@ -280,7 +280,7 @@ function TmIcon({ d, w = 2 }: { d: string; w?: number }) {
 }
 
 /* ---------- Team headline v3: one raised strip cut into four; each part is a button ---------- */
-type TsPerson = { name: string; tone: TmTone; rate: number };
+type TsPerson = { name: string; tone: TmTone; rate: number; id?: string };
 const tsFirst = (n: string) => n.split(" ")[0] || n;
 /**
  * Days delivered · Value · On target · Avg day rate in one strip, two lines each.
@@ -349,7 +349,7 @@ function TeamStrip({ days, money, fmtD, fmtM, people, tones, targeted, rate, day
           <span className="mts-main">
             <b className="mts-fig"><TmCount value={okCount} format={(n) => Math.round(n).toLocaleString()} /><em> / {targeted || people.length}</em></b>
             <span className="mts-beads">
-              {people.slice(0, 6).map((p, i) => <i key={i} className={`tone-${p.tone}`} title={`${p.name} · ${TM_STATUS[p.tone]}`}>{tmInitials(p.name)}</i>)}
+              {people.slice(0, 6).map((p, i) => <i key={i} className={`tone-${p.tone}`} title={`${p.name} · ${TM_STATUS[p.tone]}`}><PicOr id={p.id} name={p.name}>{tmInitials(p.name)}</PicOr></i>)}
               {people.length > 6 && <i className="is-more">+{people.length - 6}</i>}
             </span>
           </span>
@@ -417,8 +417,13 @@ function TeamMetric({
         </span>
       </div>
       <div className="tm-track">
-        <span className="tm-fill" style={{ width: `${fillPct}%` }} />
-        {planned > 0.005 && <span className="tm-plan" style={{ left: `${fillPct}%`, width: `${planPct}%` }} />}
+        {/* one pill that sits inside the groove (rounded at both ends), holding the delivered part and the planned stretch */}
+        {fillPct + planPct > 0 && (
+          <span className="mgtm-bar" style={{ width: `calc((100% - 4px) * ${((fillPct + planPct) / 100).toFixed(4)})` }}>
+            <span className="tm-fill" style={{ width: `${(fillPct / (fillPct + planPct)) * 100}%` }} />
+            {planned > 0.005 && <span className="tm-plan" style={{ left: `${(fillPct / (fillPct + planPct)) * 100}%`, right: 0 }} />}
+          </span>
+        )}
         {min > 0 && <span className={`tm-tick ${done >= min ? "is-hit" : ""}`} style={{ left: `${at(min)}%` }} />}
         {high > 0 && <span className={`tm-tick is-high ${done >= high ? "is-hit" : ""}`} style={{ left: `${at(high)}%` }} />}
       </div>
@@ -437,9 +442,9 @@ function TeamMetric({
 
 /** A consultant row on the Team tab. The whole row opens the detail modal; the sliders button opens their targets. */
 function TeamCard({
-  index, name, projectCount, daysDone, amountDone, daysPlanned, amountPlanned, goals, onOpen,
+  index, userId, name, projectCount, daysDone, amountDone, daysPlanned, amountPlanned, goals, onOpen,
 }: {
-  index: number; name: string; projectCount: number; daysDone: number; amountDone: number;
+  index: number; userId?: string; name: string; projectCount: number; daysDone: number; amountDone: number;
   daysPlanned: number; amountPlanned: number;
   goals: { days: number; daysHigh: number; money: number; moneyHigh: number; custom: boolean };
   onOpen: () => void;
@@ -461,7 +466,7 @@ function TeamCard({
     >
       <button type="button" className="tm-card-hit" onClick={onOpen} aria-label={`Open details for ${name}`} />
       <span className="tm-card-who">
-        <span className="tm-av">{tmInitials(name)}</span>
+        <span className="tm-av"><PicOr id={userId} name={name}>{tmInitials(name)}</PicOr></span>
         <span className="tm-who">
           <b>{name}</b>
           <small>
@@ -490,6 +495,38 @@ function TeamCard({
 const MG_HERO = ".tm-hero, .bl-hero, .bn-hero, .bp-hero, .ic-hero";
 const mgLiveHero = (root: HTMLElement) =>
   Array.from(root.querySelectorAll<HTMLElement>(MG_HERO)).find((el) => !el.closest(".mg-xfade")) ?? null;
+/* Billing's tab groups get one pill that slides to the picked tab: measured on the real buttons
+   (--sl / --sr, the pill's left and right edges), with the edge in the direction of travel leading
+   and the other following (data-dir), so it stretches like a caterpillar and settles. Labels that
+   unfold (icon-only tabs) or a resize move it too. */
+const SLIDE_GROUPS = ".bl-kind, .bl-views, .bn-phases, .bn-status";
+function useSlidePills(root: HTMLElement | null) {
+  useEffect(() => {
+    if (!root) return;
+    let raf = 0;
+    const place = () => {
+      raf = 0;
+      root.querySelectorAll<HTMLElement>(SLIDE_GROUPS).forEach((g) => {
+        const on = g.querySelector<HTMLElement>(":scope > button.is-on");
+        if (!on) { g.classList.remove("is-slid"); return; }
+        const l = on.offsetLeft, r = l + on.offsetWidth;
+        const prev = parseFloat(g.style.getPropertyValue("--sl"));
+        if (Number.isFinite(prev) && Math.abs(prev - l) > 1) g.dataset.dir = l > prev ? "r" : "l";
+        g.style.setProperty("--sl", `${l}px`);
+        g.style.setProperty("--sr", `${r}px`);
+        if (!g.classList.contains("is-slid")) requestAnimationFrame(() => g.classList.add("is-slid"));
+      });
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(place); };
+    const ro = new ResizeObserver(queue);
+    const watch = () => root.querySelectorAll(`${SLIDE_GROUPS.split(", ").map((s) => `${s}, ${s} > button`).join(", ")}`).forEach((el) => ro.observe(el));
+    const mo = new MutationObserver(() => { watch(); queue(); });
+    mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    watch(); place();
+    return () => { mo.disconnect(); ro.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, [root]);
+}
+
 function useFloatingHero(root: HTMLElement | null) {
   useLayoutEffect(() => {
     if (!root) return;
@@ -610,6 +647,7 @@ export default function ManagementPage({ only }: { only?: "billing" } = {}) {
   const [fhEl, setFhEl] = useState<HTMLDivElement | null>(null);
   const fhSet = useCallback((el: HTMLDivElement | null) => { fhRef.current = el; if (el) setFhEl(el); }, []);
   useFloatingHero(fhEl);
+  useSlidePills(isBilling ? fhEl : null);
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState(() => new Date());
   const [scope, setScope] = useState<Scope>("month");
@@ -1913,7 +1951,7 @@ minPerMonth: targets.minPerMonth,
             money={{ done: totalDone, planned: totalPlanned, goal: teamMoneyGoal, proj: moneyProjPct }}
             fmtD={(n: number) => (+n.toFixed(n < 100 ? 2 : 0)).toLocaleString()}
             fmtM={(n: number) => Math.round(n).toLocaleString()}
-            people={rows.map((r) => ({ name: r.name, tone: rowTone(r), rate: r.daysDone > 0 ? r.amountDone / r.daysDone : 0 }))}
+            people={rows.map((r) => ({ id: r.userId, name: r.name, tone: rowTone(r), rate: r.daysDone > 0 ? r.amountDone / r.daysDone : 0 }))}
             tones={teamTones} targeted={teamTargeted}
             rate={totalDays > 0 ? totalDone / totalDays : 0}
             daysPer={rows.length ? totalDays / rows.length : 0} each={rows.length ? totalDone / rows.length : 0} />
@@ -2011,6 +2049,7 @@ minPerMonth: targets.minPerMonth,
                   <Fragment key={r.userId}>
                     <TeamCard
                       index={ri}
+                      userId={r.userId}
                       name={r.name}
                       projectCount={projectCount}
                       daysDone={r.daysDone}
@@ -2141,6 +2180,7 @@ minPerMonth: targets.minPerMonth,
 
                       return (
                         <ConsultantModal
+                          userId={r.userId}
                           name={r.name}
                           scopeLabel={scopeLabel}
                           scope={scope}

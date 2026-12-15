@@ -146,8 +146,10 @@ async function movePost(id: string, day: string, keepTime: number, status: strin
 }
 
 /** The marketing switch, its filters and the items of the days on screen. */
-export function useCalendarMarketing(view: "week" | "month", weekStart: Date, monthAnchor: Date) {
-  const [on, setOnRaw] = useState<boolean>(() => { try { return localStorage.getItem(MK_KEY) === "1"; } catch { return false; } });
+export function useCalendarMarketing(view: "week" | "month", weekStart: Date, monthAnchor: Date, enabled = true) {
+  const [onRaw, setOnRaw] = useState<boolean>(() => { try { return localStorage.getItem(MK_KEY) === "1"; } catch { return false; } });
+  // a calendar that doesn't offer the marketing view (enabled = false) never shows it, whatever was saved
+  const on = enabled && onRaw;
   // the switch morphs one calendar into the other (View Transitions where the browser has them; CalendarMarketing.css)
   const setOn = (v: boolean) => {
     const apply = () => { setOnRaw(v); try { localStorage.setItem(MK_KEY, v ? "1" : "0"); } catch { /* private mode */ } };
@@ -171,7 +173,7 @@ export function useCalendarMarketing(view: "week" | "month", weekStart: Date, mo
   const key = `${from.getTime()}-${to.getTime()}-${tick}`;
   // read while it's on; while it's off, read quietly a moment after the days change, so the switch opens instantly
   useEffect(() => {
-    if (state?.key === key) return;
+    if (!enabled || state?.key === key) return; // not offered here: read nothing
     let alive = true;
     const run = () => loadItems(from, to).then((r) => { if (alive) setState({ key, ...r }); }).catch((e) => { if (alive) setState({ key, items: [], upcoming: [], unplanned: [], missing: false, error: String(e?.message ?? e) }); });
     const timer = on ? (void run(), 0) : window.setTimeout(run, 1200);

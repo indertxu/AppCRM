@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../../api/supabase";
 import { syncEntryToOutlookDetailed, deleteEntryFromOutlook, meetingsGoneFromOutlook, myOutlookAddresses } from "../../../api/outlookSync";
+import { pushEntryToGoogle, removeGoogleEvents } from "../../../api/calendarPush";
 import { listPipelines, loadPipeline, renewalPipelineOf, type Phase } from "../../settings/pipelineApi";
 import { calcBreakdown, discountOf, BASE_KEY, yearlySchedule, type Calculator, type CalcRow, type CalcDiscount } from "../../settings/catalogApi";
 import type { DeckEditOp } from "../trackings/proposalGen";
@@ -165,7 +166,8 @@ export interface TrackTask {
 /** A step of a task; `who` is the person it's given to (a profile id). */
 export interface TaskStep { id: string; text: string; done: boolean; who?: string | null; /** Who ticked it off, and when. */ doneBy?: string | null; doneAt?: string | null }
 export const newStepId = () => Math.random().toString(36).slice(2, 10);
-export type MeetingKind = "teams" | "phone" | "in_person";
+/** teams = a Teams link from Outlook · meet = a Google Meet link from Google Calendar · phone · in_person */
+export type MeetingKind = "teams" | "meet" | "phone" | "in_person";
 export interface TrackMeeting {
   id: string; phase_id: string | null; title: string; meet_at: string | null; kind?: MeetingKind;
   /** The meeting's own name (calendar_entries.name, 97_meeting_names.sql); the title holds what it's about. */
@@ -174,6 +176,10 @@ export interface TrackMeeting {
   end_at?: string | null;
   /** Outlook: the event id once it's in the organiser's Outlook. */
   outlook_event_id?: string | null;
+  /** In at least one of the organiser's Google calendars (calendar_entries.google_event_ids). */
+  google?: boolean;
+  /** The Teams / Google Meet link made for it (calendar_entries.join_url, 218_meeting_join_url.sql). */
+  join_url?: string | null;
   /** Booked by the signed-in user (only their own Outlook can receive it). */
   mine?: boolean;
   /** Last sync attempt failed / was skipped — why (not stored). */
@@ -1177,6 +1183,8 @@ export async function loadMeetings(trackingId: string): Promise<TrackMeeting[]> 
   const me = u ?? null;
   return ((data ?? []) as any[]).map((r) => ({
     outlook_event_id: r.outlook_event_id ?? null,
+    google: !!r.google_event_ids && typeof r.google_event_ids === "object" && Object.keys(r.google_event_ids).length > 0,
+    join_url: r.join_url ?? null,
     mine: !!me && r.user_id === me,
     id: r.id,
     phase_id: r.phase_id_ref,
@@ -1187,11 +1195,15 @@ export async function loadMeetings(trackingId: string): Promise<TrackMeeting[]> 
     kind: (r.meeting_kind ?? "in_person") as MeetingKind,
   }));
 }
-/* ---- Outlook: meetings booked on a deal also land in the organiser's Outlook ----
-   Uses the same one-way sync as the Calendar page (Edge Function outlook-sync).
-   Does nothing if that person hasn't connected Outlook in Settings → Interface,
-   and never blocks saving the meeting. */
-const MEETING_KIND_LABEL: Record<MeetingKind, string> = { teams: "Teams meeting", phone: "Phone call", in_person: "In-person meeting" };
+/* ---- Calendars: meetings booked on a deal also land in the organiser's Outlook and Google calendars ----
+   The same one-way sync as the Calendar page: Outlook through the outlook-sync Edge Function,
+   Google straight to the Calendar API (api/calendarPush.ts). One calendar invites the people
+   and holds the call, never two:
+     · Teams → Outlook makes the Teams link and invites; the Google copy only keeps the time.
+     · Google Meet → the first Google calendar makes the Meet link and invites; Outlook only keeps the time.
+     · Call / in person → Outlook when it's connected, else Google.
+   A calendar that isn't connected is skipped; it never blocks saving the meeting. */
+const MEETING_KIND_LABEL: Record<MeetingKind, string> = { teams: "Teams meeting", meet: "Google Meet", phone: "Phone call", in_person: "In-person meeting" };
 const plainText = (t: string) => t.replace(/@\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\s+/g, " ").trim();
 export type MeetingOutlookResult = {
   ok: boolean; eventId: string | null; error?: string; skipped?: boolean; notMine?: boolean;
@@ -1199,6 +1211,12 @@ export type MeetingOutlookResult = {
   gone?: boolean;
   /** How many people were invited · Teams link · Teams asked for but not available on this account. */
   invited?: number; joinUrl?: string | null; teamsSkipped?: boolean;
+  /** Where it is now: Outlook / Google Calendar. */
+  outlook?: boolean; google?: boolean;
+  /** The Teams or Meet link the meeting has after this sync (null = none; undefined = unchanged). */
+  link?: string | null;
+  /** Google Meet asked for but Google didn't make one. */
+  meetSkipped?: boolean;
 };
 
 /** Rename a deal. Empty = show it with the client's name again. */
@@ -1225,7 +1243,8 @@ async function mentionedAttendees(text: string, skipEmail?: string | null): Prom
     const email = (r?.email ?? "").trim();
     if (!email || (skipEmail && email.toLowerCase() === skipEmail.toLowerCase())) return;
     if (out.some((o) => o.email.toLowerCase() === email.toLowerCase())) return;
-    out.push({ email, name: nameOf(r, found.find((f) => f.id.endsWith(id))?.name ?? email) });
+    const shown = found.find((f) => f.id.endsWith(id))?.name;
+    out.push({ email, name: nameOf(r, shown && shown !== "?" ? shown : email) });
   });
   add(((emps as any).data ?? []) as any[], empIds);
   add(((cons as any).data ?? []) as any[], conIds);
@@ -1233,8 +1252,12 @@ async function mentionedAttendees(text: string, skipEmail?: string | null): Prom
 }
 /** Fired on window after every sync attempt: detail = { id, result }. */
 export const MEETING_OUTLOOK_EVENT = "next:meeting-outlook";
-/** Put a deal meeting into the organiser's Outlook (create or update). */
-export async function syncMeetingToOutlook(entryId: string): Promise<MeetingOutlookResult> {
+/**
+ * Put a deal meeting into the organiser's Outlook and Google calendars (create or update).
+ * Invited: everyone @-mentioned in what it's about, everyone tagged on it (a mention in its name
+ * is kept as a tag), and anyone @-mentioned in `extraText` (the raw name, while its tags are still being saved).
+ */
+export async function syncMeetingToOutlook(entryId: string, extraText?: string): Promise<MeetingOutlookResult> {
   let result: MeetingOutlookResult;
   try {
     const [me, { data: e, error: qErr }] = await Promise.all([
@@ -1248,9 +1271,11 @@ export async function syncMeetingToOutlook(entryId: string): Promise<MeetingOutl
     // Only the organiser's own Outlook (the sync writes to the signed-in user's calendar).
     else if (!me || row.user_id !== me.id) result = { ok: false, eventId: row.outlook_event_id ?? null, notMine: true, error: "Booked by someone else — it goes to their Outlook." };
     else {
+      const { data: tags } = await supabase.from("tracking_assignees").select("kind, employee_id, contact_id").eq("item_type", "meeting").eq("item_id", entryId);
+      const tagText = ((tags ?? []) as any[]).map((t) => (t.kind === "contact" ? (t.contact_id ? `@[?](contact:${t.contact_id})` : "") : t.employee_id ? `@[?](employee:${t.employee_id})` : "")).join(" ");
       const [{ data: co }, attendees] = await Promise.all([
         row.company_id ? supabase.from("companies").select("name").eq("id", row.company_id).maybeSingle() : Promise.resolve({ data: null }),
-        mentionedAttendees(row.title ?? "", me.email),
+        mentionedAttendees(`${row.title ?? ""} ${extraText ?? ""} ${tagText}`, me.email),
       ]);
       // never invite my own Outlook mailbox (its address can differ from the CRM one): a second copy, and a "Canceled:" one on delete
       const mine = new Set(await myOutlookAddresses().catch(() => [] as string[]));
@@ -1260,10 +1285,11 @@ export async function syncMeetingToOutlook(entryId: string): Promise<MeetingOutl
       const description = note || MEETING_KIND_LABEL[kind];
       const company = ((co as any)?.name as string) ?? "";
       const name = String(row.name ?? "").trim();
+      // Named meetings carry their name as the event title.
+      // the title as before (outlook-sync made it from client + description when none was given)
+      const subject = (name ? [company, name] : [company, description]).filter(Boolean).join(" · ") || "Meeting";
       const r = await syncEntryToOutlookDetailed({
-        // Named meetings carry their name as the event title.
-        // the title as before (outlook-sync made it from client + description when none was given)
-        subject: (name ? [company, name] : [company, description]).filter(Boolean).join(" · ") || "Meeting",
+        subject,
         outlookEventId: row.outlook_event_id ?? null,
         date: row.entry_date,
         startMin: row.start_min,
@@ -1274,16 +1300,54 @@ export async function syncMeetingToOutlook(entryId: string): Promise<MeetingOutl
         // turns those into a summary table)
         description: note,
         notes: note,
-        attendees,
+        // Google Meet: Google invites them, Outlook only keeps the time
+        attendees: kind === "meet" ? [] : attendees,
         online: kind === "teams",
       });
-      // Deleted in Outlook while you were editing it here: it goes from the deal too.
-      if (r.gone) await supabase.from("calendar_entries").delete().eq("id", entryId);
-      if (r.ok && r.eventId && r.eventId !== row.outlook_event_id) {
-        const { error: uErr } = await supabase.from("calendar_entries").update({ outlook_event_id: r.eventId }).eq("id", entryId);
-        if (uErr) console.warn("[outlook] event created but its id couldn't be saved:", uErr.message);
+      // Deleted in Outlook while you were editing it here: it goes from the deal too (and from Google).
+      if (r.gone) {
+        const ids = row.google_event_ids && typeof row.google_event_ids === "object" ? row.google_event_ids : {};
+        await removeGoogleEvents([ids]).catch(() => {});
+        await supabase.from("calendar_entries").delete().eq("id", entryId);
+        result = r;
+      } else {
+        if (r.ok && r.eventId && r.eventId !== row.outlook_event_id) {
+          const { error: uErr } = await supabase.from("calendar_entries").update({ outlook_event_id: r.eventId }).eq("id", entryId);
+          if (uErr) console.warn("[outlook] event created but its id couldn't be saved:", uErr.message);
+        }
+        // Google: every Google calendar with Calendar on gets it; the first one makes the Meet link and invites for "meet"
+        const g = await pushEntryToGoogle(entryId, { attendees, subject, description: note })
+          .catch(() => ({ meetUrl: null as string | null, targets: 0, written: 0 }));
+        const outlook = r.ok;
+        const google = g.written > 0;
+        // the link it has now: Teams from Outlook, Meet from Google; none for a call or in person
+        const link = kind === "teams" ? (r.joinUrl ?? (outlook ? undefined : null))
+          : kind === "meet" ? (g.meetUrl ?? (google ? undefined : null))
+          : null;
+        if (link !== undefined && link !== (row.join_url ?? null)) {
+          const { error: jErr } = await supabase.from("calendar_entries").update({ join_url: link }).eq("id", entryId);
+          if (jErr) console.warn("[calendar] the meeting link couldn't be kept (sql/218_meeting_join_url.sql):", jErr.message);
+        }
+        const keptLink = link === undefined ? (row.join_url ?? null) : link;
+        if (outlook || google) {
+          result = {
+            ...r, ok: true, error: undefined, outlook, google,
+            invited: kind === "meet" || !outlook ? (google ? attendees.length : 0) : r.invited,
+            joinUrl: kind === "teams" ? keptLink : r.joinUrl ?? null,
+            teamsSkipped: kind === "teams" && (!outlook || (!!r.teamsSkipped && !keptLink)),
+            meetSkipped: kind === "meet" && !g.meetUrl && !keptLink,
+            link: keptLink,
+          };
+        } else if (kind === "meet") {
+          result = { ...r, ok: false, outlook: false, google: false, error: g.targets
+            ? "Google Calendar didn't take it — try again."
+            : "No Google calendar is connected — Settings › Integrations › Google, with Calendar on." };
+        } else if (r.skipped && !g.targets) {
+          result = { ...r, outlook: false, google: false, error: "No calendar is connected — connect Outlook (Settings › Interface) or Google Calendar (Settings › Integrations)." };
+        } else {
+          result = { ...r, outlook: false, google: false };
+        }
       }
-      result = r;
     }
   } catch (err: any) {
     result = { ok: false, eventId: null, error: err?.message ?? String(err) };
@@ -1293,7 +1357,7 @@ export async function syncMeetingToOutlook(entryId: string): Promise<MeetingOutl
   return result;
 }
 
-export async function addMeeting(trackingId: string, phaseId: string | null, title: string, meetAt: string | null, kind: MeetingKind = "in_person", endAt?: string | null, name?: string | null): Promise<TrackMeeting | null> {
+export async function addMeeting(trackingId: string, phaseId: string | null, title: string, meetAt: string | null, kind: MeetingKind = "in_person", endAt?: string | null, name?: string | null, inviteText?: string): Promise<TrackMeeting | null> {
   const at = meetAt ? new Date(meetAt) : new Date();
   const startMin = at.getHours() * 60 + at.getMinutes();
   const endMin = endMinOf(startMin, endAt);
@@ -1319,21 +1383,27 @@ export async function addMeeting(trackingId: string, phaseId: string | null, tit
     status: "confirmed",
   }).select("id").single();
   if (!data) return null;
-  void syncMeetingToOutlook(data.id);
+  void syncMeetingToOutlook(data.id, inviteText);
   const day = meetAt ? meetAt.slice(0, 10) : null;
   return { id: data.id, phase_id: phaseId, title, name: name?.trim() || null, meet_at: meetAt, end_at: day ? `${day}T${hhmm(endMin)}:00` : null, kind, mine: true, outlook_event_id: null, outlook_syncing: true };
 }
 /**
- * Delete a meeting here and in Outlook — the organiser's Outlook, even when a
- * teammate deletes it. Outlook goes first (the function reads the row to know
- * whose calendar it is in), but never holds the delete back for long.
+ * Delete a meeting here, in Outlook and in Google Calendar — the organiser's Outlook, even when a
+ * teammate deletes it. The calendars go first (the function reads the row to know
+ * whose calendar it is in), but never hold the delete back for long.
  */
 export async function deleteMeeting(id: string) {
-  const { data: e } = await supabase.from("calendar_entries").select("outlook_event_id").eq("id", id).maybeSingle();
+  const { data: e } = await supabase.from("calendar_entries").select("outlook_event_id, google_event_ids").eq("id", id).maybeSingle();
   const eventId = (e as any)?.outlook_event_id ?? null;
-  if (eventId) {
+  const gIds = (e as any)?.google_event_ids;
+  const google = gIds && typeof gIds === "object" && Object.keys(gIds).length ? gIds : null;
+  if (eventId || google) {
     await Promise.race([
-      deleteEntryFromOutlook(eventId, id),
+      Promise.all([
+        eventId ? deleteEntryFromOutlook(eventId, id).catch(() => {}) : Promise.resolve(),
+        // Google too: the invited people are told it's cancelled
+        google ? removeGoogleEvents([google]).catch(() => {}) : Promise.resolve(),
+      ]),
       new Promise((r) => setTimeout(r, 8000)),
     ]);
   }

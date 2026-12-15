@@ -289,3 +289,28 @@ html body .mg.mg-dark.mg-mod .mg-dm-list button span { min-width: 0; white-space
 html body .mg.mg-dark.mg-mod .mg-dm-list button:hover { background: #fff; box-shadow: var(--rz-knob); color: #0e1d17; }
 html body .mg.mg-dark.mg-mod .mg-dm-list button.is-on { background: var(--rz-lime); box-shadow: var(--rz-lime-sh); color: #16220a; font-weight: 800; }
 html body .mg.mg-dark.mg-mod .mg-dm-list button.is-on .mg-dm-dot { box-shadow: 0 0 0 2px #fff; }
+
+/* 2026-12-14 · Team: people's profile photos (framework/avatars) in their circles instead of initials.
+   A bead with a photo keeps its status as a coloured ring; the card's square keeps its shape. */
+html body .mg.mg-dark.mg-mod .mts-beads i:has(> .np-pic) { overflow: hidden; padding: 0; background: #e9ecea; }
+html body .mg.mg-dark.mg-mod .mts-beads i.tone-red:has(> .np-pic) { box-shadow: 0 0 0 2px #ec9483, 0 0 0 4px #fff, 0 3px 6px -2px rgba(16, 40, 30, 0.35); }
+html body .mg.mg-dark.mg-mod .mts-beads i.tone-green:has(> .np-pic) { box-shadow: 0 0 0 2px #5cc496, 0 0 0 4px #fff, 0 3px 6px -2px rgba(16, 40, 30, 0.35); }
+html body .mg.mg-dark.mg-mod .mts-beads i.tone-purple:has(> .np-pic) { box-shadow: 0 0 0 2px #a996f0, 0 0 0 4px #fff, 0 3px 6px -2px rgba(16, 40, 30, 0.35); }
+html body .mg.mg-dark.mg-mod .mts-beads { padding-left: 2px; }
+html body .mg.mg-dark.mg-mod .tm-av:has(> .np-pic) { overflow: hidden; padding: 0; background: #e9ecea; }
+.cm-av-lg > span:has(> .np-pic), .cm-av-sm:has(> .np-pic) { overflow: hidden; padding: 0; background: #e9ecea; }
+
+/* 2026-12-14 · Team cards rounder; the bars sit inside their groove.
+   The delivered part and the planned stretch are one pill (.mgtm-bar) inset 2px in the track, rounded at both
+   ends and clipping its two parts, so nothing pokes out of the groove or starts with a square edge. */
+html body .mg.mg-dark.mg-mod .tm-card { border-radius: 30px; }
+html body .mg.mg-dark.mg-mod .tm-track { height: 12px; border-radius: 999px; }
+html body .mg.mg-dark.mg-mod .mgtm-bar {
+  position: absolute; left: 2px; top: 2px; bottom: 2px; min-width: 8px; border-radius: 999px; overflow: hidden;
+  transform-origin: left; transition: width 0.9s var(--ease, cubic-bezier(0.22, 1, 0.36, 1));
+  animation: tm-grow 1.3s var(--ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards; animation-delay: calc(var(--i, 0) * 50ms + 0.7s);
+}
+html body .mg.mg-dark.mg-mod .mgtm-bar .tm-fill { left: 0; top: 0; bottom: 0; border-radius: 0; animation: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+html body .mg.mg-dark.mg-mod .mgtm-bar .tm-plan { top: 0; bottom: 0; border-radius: 0; box-shadow: none; animation: none; }
+html body .mg.mg-dark.mg-mod .mgtm-bar .tm-fill + .tm-plan { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.85); }
+html body .mg.mg-dark.mg-mod .tm-tick { top: -3px; bottom: -3px; z-index: 2; }

@@ -441,3 +441,232 @@
   .mg.bl2 .bn-grid-inv { grid-template-columns: minmax(200px, 1.4fr) 130px 150px 120px 210px; }
   .mg.bl2 .bn-grid-inv > .bn-when:nth-child(2), .mg.bl2 .bn-head.bn-grid-inv > span:nth-child(2) { display: none; }
 }
+
+/* =====================================================================
+   2026-12-15 · Billing, the finish: motion, light and touch
+   - an entrance in order: bar → figures → controls → bills, each settling out of a soft blur
+   - the figures follow the cursor: a light under it and a gentle tilt (bnSpot already writes
+     --mx/--my/--rx/--ry, the earlier restyle had switched them off)
+   - bills: a lime light under the cursor, a lift, the logo turns, the chevron becomes an ink
+     arrow that slides; a press sinks them a little
+   - every control answers the pointer: a white chip rises under it, icons nudge in the
+     direction they mean, a press springs back
+   ===================================================================== */
+.mg.bl2 { --m-out: cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes blx-in { from { opacity: 0; transform: translateY(16px) scale(0.985); filter: blur(8px); } }
+@keyframes blx-in-s { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
+@keyframes blx-pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes blx-dl { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(3px); } 70% { transform: translateY(-1px); } }
+@keyframes blx-wig { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-10deg); } 65% { transform: rotate(7deg); } }
+@keyframes blx-ping { 0% { box-shadow: 0 0 0 0 rgba(209, 69, 59, 0.45); } 80%, 100% { box-shadow: 0 0 0 9px rgba(209, 69, 59, 0); } }
+
+/* ---- the entrance, in order ---- */
+html .mg.bl2 > .bl-bar { animation: blx-in 0.7s var(--m-out) backwards; }
+html .mg.bl2 .bn-kpis > .bn-kpi { animation: blx-in 0.8s var(--m-out) backwards; animation-delay: calc(var(--i, 0) * 70ms + 120ms); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(1) { animation: blx-in 0.8s var(--m-out) 120ms backwards, bl-glow-drift 14s ease-in-out infinite alternate; }
+html .mg.bl2 .bn-controls { animation: blx-in-s 0.6s var(--m-out) 0.42s backwards; }
+html .mg.bl2 .bn-head { animation: blx-in-s 0.5s var(--m-out) 0.5s backwards; }
+html .mg.bl2 .bn-list > .bn-row, html .mg.bl2 .bn-list > .bn-hist-row { animation: blx-in 0.65s var(--m-out) backwards; animation-delay: calc(var(--i, 0) * 45ms + 0.52s); }
+
+/* ---- the figures: light under the cursor, a gentle tilt ---- */
+html .mg.bl2 .bn-kpis { perspective: 1100px; }
+html .mg.bl2 .bn-kpis > .bn-kpi {
+  isolation: isolate; transform-style: flat;
+  transition: transform 0.55s var(--m-spring), box-shadow 0.4s var(--m-out), background-position 0.8s ease;
+}
+html .mg.bl2 .bn-kpis > .bn-kpi::before {
+  content: ""; display: block; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(195, 239, 92, 0.22), transparent 65%);
+  transition: opacity 0.4s var(--m-out);
+}
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(1)::before { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(140, 255, 205, 0.26), transparent 65%); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(2)::before { background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.55), transparent 65%); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(3)::before { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(76, 214, 231, 0.16), transparent 65%); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(4)::before { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(149, 115, 248, 0.14), transparent 65%); }
+html .mg.bl2 .bn-kpis > .bn-kpi.is-bad::before { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(240, 110, 95, 0.14), transparent 65%); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(5)::before { background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(98, 133, 236, 0.15), transparent 65%); }
+html .mg.bl2 .bn-kpis > .bn-kpi.is-bad .bn-kpi-ico { background: #fdecea; color: #d1453b; }
+html .mg.bl2 .bn-kpis > .bn-kpi.is-bad:hover { box-shadow: 0 0 0 1px rgba(240, 110, 95, 0.4), 0 28px 52px -26px rgba(209, 69, 59, 0.45); }
+html .mg.bl2 .bn-kpis > .bn-kpi::after { display: none; }
+html .mg.bl2 .bn-kpis > .bn-kpi:hover {
+  transform: perspective(900px) translateY(-4px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.04), 0 2px 4px rgba(17, 40, 30, 0.05), 0 22px 40px -18px rgba(17, 40, 30, 0.28), 0 40px 70px -40px rgba(17, 40, 30, 0.3);
+}
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(1):hover { box-shadow: 0 30px 56px -24px rgba(7, 36, 25, 0.95); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(2):hover { box-shadow: 0 28px 52px -24px rgba(96, 140, 10, 0.85); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(3):hover { box-shadow: 0 0 0 1px rgba(76, 214, 231, 0.4), 0 28px 52px -26px rgba(15, 124, 138, 0.5); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(4):hover { box-shadow: 0 0 0 1px rgba(149, 115, 248, 0.4), 0 28px 52px -26px rgba(109, 79, 214, 0.5); }
+html .mg.bl2 .bn-kpis > .bn-kpi:nth-child(5):hover { box-shadow: 0 0 0 1px rgba(98, 133, 236, 0.4), 0 28px 52px -26px rgba(58, 95, 196, 0.5); }
+html .mg.bl2 .bn-kpis > .bn-kpi:hover::before { opacity: 1; }
+html .mg.bl2 .bn-kpis > .bn-kpi .bn-kpi-ico { transition: transform 0.5s var(--m-spring), box-shadow 0.3s; }
+html .mg.bl2 .bn-kpis > .bn-kpi:hover .bn-kpi-ico { transform: scale(1.14) rotate(-8deg); box-shadow: 0 6px 14px -6px rgba(17, 40, 30, 0.35); }
+html .mg.bl2 .bn-kpis > .bn-kpi .bn-val { transition: transform 0.5s var(--m-spring); transform-origin: left bottom; }
+html .mg.bl2 .bn-kpis > .bn-kpi:hover .bn-val { transform: translateY(-1px) scale(1.025); }
+/* overdue: its red figure breathes a ring while something is late */
+html .mg.bl2 .bn-kpi.is-bad .bn-kpi-ico { animation: blx-ping 2.4s ease-out 1.4s infinite; }
+
+/* ---- the header controls ---- */
+html .mg.bl2 :is(.bl-kind, .bl-views) button { transition: color 0.25s, background 0.35s var(--m-out), box-shadow 0.35s var(--m-out), transform 0.4s var(--m-spring); }
+html .mg.bl2 :is(.bl-kind, .bl-views) button:hover:not(.is-on) { color: var(--m-ink); background: rgba(255, 255, 255, 0.85); box-shadow: 0 1px 2px rgba(17, 24, 21, 0.06), 0 6px 14px -10px rgba(17, 24, 21, 0.35); }
+html .mg.bl2 :is(.bl-kind, .bl-views) button svg { transition: transform 0.45s var(--m-spring), color 0.25s; }
+html .mg.bl2 :is(.bl-kind, .bl-views) button:hover svg { transform: scale(1.14) rotate(-8deg); }
+html .mg.bl2 :is(.bl-kind, .bl-views) button:active { transform: scale(0.95); }
+html .mg.bl2 :is(.bl-kind, .bl-views) button.is-on svg { animation: blx-pop 0.45s var(--m-spring); }
+html .mg.bl2 .bl-month button { transition: background 0.25s, box-shadow 0.25s, transform 0.4s var(--m-spring); }
+html .mg.bl2 .bl-month button svg { transition: transform 0.4s var(--m-spring); }
+html .mg.bl2 .bl-month button:first-child:hover svg { transform: translateX(-2px); }
+html .mg.bl2 .bl-month button:last-child:hover svg { transform: translateX(2px); }
+html .mg.bl2 .bl-month-t { transition: color 0.2s; }
+html .mg.bl2 .bl-well { transition: background 0.25s, box-shadow 0.3s var(--m-out), transform 0.4s var(--m-spring); }
+html .mg.bl2 .bl-well:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.05), 0 10px 22px -14px rgba(17, 40, 30, 0.45); }
+html .mg.bl2 .bl-well:hover svg { animation: blx-wig 0.55s ease; }
+html .mg.bl2 .bl-well:active { transform: scale(0.97); }
+html .mg.bl2 .bl-gear:active { transform: scale(0.92); }
+
+/* ---- the controls bar ---- */
+html .mg.bl2 :is(.bn-phases, .bn-status) button { transition: color 0.25s, background 0.3s var(--m-out), transform 0.4s var(--m-spring); }
+html .mg.bl2 :is(.bn-phases, .bn-status) button:hover:not(.is-on) { color: var(--m-ink); background: rgba(255, 255, 255, 0.55); }
+html .mg.bl2 :is(.bn-phases, .bn-status) button:active { transform: scale(0.96); }
+html .mg.bl2 .bn-phases button i { transition: background 0.3s, color 0.3s, transform 0.45s var(--m-spring); }
+html .mg.bl2 .bn-phases button.is-on i { animation: blx-pop 0.45s var(--m-spring); }
+html .mg.bl2 .bn-phases button:hover:not(.is-on) i { transform: scale(1.1); }
+html .mg.bl2 :is(.bn-phases-pill, .bn-status-pill) { transition: transform 0.55s var(--m-spring), width 0.45s var(--m-out); }
+html .mg.bl2 .bn-search input { transition: background 0.25s, box-shadow 0.3s var(--m-out); }
+html .mg.bl2 .bn-search:hover input:not(:focus) { background: #ebefed; }
+html .mg.bl2 .bn-search-ico { transition: transform 0.4s var(--m-spring), color 0.25s; }
+html .mg.bl2 .bn-search:focus-within .bn-search-ico { color: var(--m-mint-ink); transform: scale(1.12) rotate(-6deg); }
+html .mg.bl2 :is(.bn-fx-btn, .bn-xlsx, .bn-xlsx-cancel, .bn-clear) { transition: background 0.25s, color 0.25s, box-shadow 0.3s var(--m-out), transform 0.4s var(--m-spring); }
+html .mg.bl2 :is(.bn-fx-btn, .bn-xlsx):not(.is-go):not(.is-active):not(.is-open):hover:not(:disabled) {
+  background: #fff; transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.05), 0 10px 22px -14px rgba(17, 40, 30, 0.45);
+}
+html .mg.bl2 :is(.bn-fx-btn, .bn-xlsx, .bn-xlsx-cancel, .bn-clear):active:not(:disabled) { transform: scale(0.96); }
+html .mg.bl2 .bn-fx-btn svg, html .mg.bl2 .bn-xlsx svg { transition: transform 0.45s var(--m-spring); }
+html .mg.bl2 .bn-fx-btn:hover svg { transform: rotate(180deg); }
+html .mg.bl2 .bn-xlsx:hover:not(:disabled) svg { animation: blx-dl 0.6s ease; }
+html .mg.bl2 .bn-fx-pop { transform-origin: top right; animation: blx-in-s 0.32s var(--m-out); }
+
+/* ---- the bills ---- */
+html .mg.bl2 .bn-list .bn-row { transition: transform 0.5s var(--m-spring), box-shadow 0.35s var(--m-out); will-change: transform; }
+html .mg.bl2 .bn-list .bn-row .bn-row-main::before {
+  display: block; opacity: 0; transition: opacity 0.35s var(--m-out);
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(195, 239, 92, 0.2), transparent 60%);
+}
+html .mg.bl2 .bn-list .bn-row:not(.is-open):not(.is-drophover):hover {
+  transform: translateY(-3px);
+  box-shadow: 0 0 0 1.5px rgba(181, 230, 74, 0.95), 0 2px 4px rgba(17, 40, 30, 0.05), 0 22px 40px -22px rgba(60, 110, 20, 0.4);
+}
+html .mg.bl2 .bn-list .bn-row:not(.is-open):active { transform: translateY(-1px) scale(0.997); transition-duration: 0.15s; }
+html .mg.bl2 .bn-list .bn-row:hover .bn-row-main::before { opacity: 1; }
+html .mg.bl2 .bn-list .bn-row .mg-logo { transition: transform 0.5s var(--m-spring), box-shadow 0.3s; }
+html .mg.bl2 .bn-list .bn-row:hover .mg-logo { transform: scale(1.08) rotate(-6deg); box-shadow: 0 8px 16px -8px rgba(10, 106, 74, 0.45); }
+html .mg.bl2 .bn-list .bn-row .bn-name b { transition: color 0.25s; }
+html .mg.bl2 .bn-list .bn-row:hover .bn-name b { color: #0a5a3f; }
+html .mg.bl2 .bn-list .bn-row .bn-num.is-amt b { display: inline-block; transition: transform 0.45s var(--m-spring); transform-origin: right center; }
+html .mg.bl2 .bn-list .bn-row:hover .bn-num.is-amt b { transform: scale(1.04); }
+html .mg.bl2 .bn-list .bn-row .bn-chev { transition: background 0.25s, color 0.25s, box-shadow 0.3s, transform 0.45s var(--m-spring); }
+html .mg.bl2 .bn-list .bn-row .bn-chev svg { transition: transform 0.45s var(--m-spring); }
+html .mg.bl2 .bn-list .bn-row:hover .bn-chev { background: var(--m-ink); color: var(--m-lime); transform: none; box-shadow: 0 8px 16px -8px rgba(7, 36, 25, 0.7); }
+html .mg.bl2 .bn-list .bn-row:hover .bn-chev svg { transform: translateX(2px); }
+html .mg.bl2 .bn-row-main:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0a6a4a; }
+html .mg.bl2 .bn-list .bn-act { transition: background 0.2s, color 0.2s, box-shadow 0.25s, transform 0.4s var(--m-spring); }
+html .mg.bl2 .bn-list .bn-act:hover:not(:disabled) { transform: translateY(-1px); }
+html .mg.bl2 .bn-list .bn-act:active:not(:disabled) { transform: scale(0.95); }
+html .mg.bl2 .bn-hist-row { transition: transform 0.45s var(--m-spring), box-shadow 0.3s; }
+html .mg.bl2 .bn-hist-row:hover { transform: translateY(-2px); box-shadow: var(--m-lift), 0 18px 34px -22px rgba(17, 40, 30, 0.35); }
+
+/* ---- the invoice sheet ---- */
+.bs { animation: bs-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+.bs .bs-fig, .bs .bs-card, .bs .bs-track, .bs .bs-breakdown { animation: blx-in-s 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.bs .bs-figs .bs-fig:nth-child(2) { animation-delay: 50ms; } .bs .bs-figs .bs-fig:nth-child(3) { animation-delay: 100ms; }
+.bs .bs-cols .bs-card:nth-child(2) { animation-delay: 70ms; }
+.bs .bs-fig { transition: transform 0.45s var(--m-spring), box-shadow 0.3s; }
+.bs .bs-fig:hover { transform: translateY(-2px); }
+.bs .bs-tabs button:active:not(:disabled) { transform: scale(0.96); }
+.bs .bs-tabs button { transition: background 0.3s var(--m-ease), color 0.2s, box-shadow 0.3s, transform 0.35s var(--m-spring); }
+.bs .bs-tabs button:hover:not(:disabled):not(.is-on) { background: rgba(255, 255, 255, 0.6); }
+.bs .bs-list li { transition: background 0.2s, transform 0.35s var(--m-spring); }
+.bs .bs-list li:hover { transform: translateX(3px); }
+.bs .bs-list li .bs-ev-ico { transition: transform 0.4s var(--m-spring); }
+.bs .bs-list li:hover .bs-ev-ico { transform: scale(1.1) rotate(-6deg); }
+.bs .bs-dl > div { transition: background 0.25s, box-shadow 0.3s; }
+.bs .bs-dl > div:hover { background: #fff; box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.06), 0 8px 18px -12px rgba(17, 40, 30, 0.35); }
+.bs .bs-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 22px -12px rgba(60, 110, 20, 0.6); }
+.bs .bs-btn.is-ghost:hover:not(:disabled) { box-shadow: none; }
+.bs .bs-btn:active:not(:disabled) { transform: scale(0.96); }
+
+@media (hover: none) {
+  html .mg.bl2 .bn-kpis > .bn-kpi:hover, html .mg.bl2 .bn-list .bn-row:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .mg.bl2 > .bl-bar, html .mg.bl2 .bn-kpis > .bn-kpi, html .mg.bl2 .bn-controls, html .mg.bl2 .bn-head,
+  html .mg.bl2 .bn-list > .bn-row, html .mg.bl2 .bn-list > .bn-hist-row, .bs .bs-fig, .bs .bs-card, .bs .bs-track, .bs .bs-breakdown { animation: none; }
+  html .mg.bl2 .bn-kpis > .bn-kpi:hover { transform: none; }
+  html .mg.bl2 .bn-kpi.is-bad .bn-kpi-ico { animation: none; }
+}
+
+/* ---- sliding tabs (ManagementPage useSlidePills writes --sl / --sr / data-dir on each group) ----
+   One pill per group, measured on the real tab. It glides with a spring, the edge in the direction
+   of travel leads and the other follows, so it stretches and settles. Icon-only tabs unfold their
+   label as they are picked, and the pill follows the unfolding. */
+html .mg.bl2 :is(.bl-kind, .bl-views, .bn-phases, .bn-status) { position: relative; isolation: isolate; }
+html .mg.bl2 :is(.bl-kind, .bl-views, .bn-phases, .bn-status) > button { position: relative; z-index: 1; }
+html .mg.bl2 :is(.bl-kind, .bl-views)::before {
+  content: ""; position: absolute; z-index: 0; top: 5px; bottom: 5px; left: var(--sl, 0px); right: calc(100% - var(--sr, 0px));
+  border-radius: 999px; pointer-events: none; opacity: 0;
+}
+html .mg.bl2 .bl-kind::before { background: linear-gradient(140deg, #1f2a25 0%, #111815 60%); box-shadow: 0 8px 18px -10px rgba(17, 24, 21, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+html .mg.bl2 .bl-views::before { background: linear-gradient(135deg, #dcf98a 0%, #c3ef5c 55%, #b5e64a 100%); box-shadow: 0 8px 18px -10px rgba(96, 140, 10, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+html .mg.bl2 :is(.bl-kind, .bl-views).is-slid::before { opacity: 1; }
+html .mg.bl2 :is(.bl-kind, .bl-views).is-slid > button.is-on { background: transparent; box-shadow: none; }
+html .mg.bl2 :is(.bn-phases, .bn-status).is-slid > :is(.bn-phases-pill, .bn-status-pill) {
+  left: var(--sl, 0px) !important; right: calc(100% - var(--sr, 0px)) !important; width: auto !important; transform: none !important;
+}
+/* the glide: both edges spring; travelling right the right edge leads, travelling left the left one */
+html .mg.bl2 :is(.bl-kind, .bl-views).is-slid::before,
+html .mg.bl2 :is(.bn-phases, .bn-status).is-slid > :is(.bn-phases-pill, .bn-status-pill) {
+  transition: left 0.46s cubic-bezier(0.3, 1.32, 0.5, 1), right 0.46s cubic-bezier(0.3, 1.32, 0.5, 1), opacity 0.2s, box-shadow 0.3s !important;
+}
+html .mg.bl2 :is(.bl-kind, .bl-views)[data-dir="r"].is-slid::before,
+html .mg.bl2 :is(.bn-phases, .bn-status)[data-dir="r"].is-slid > :is(.bn-phases-pill, .bn-status-pill) {
+  transition: right 0.38s cubic-bezier(0.25, 1.25, 0.5, 1), left 0.56s cubic-bezier(0.3, 1.18, 0.5, 1) 0.04s, opacity 0.2s, box-shadow 0.3s !important;
+}
+html .mg.bl2 :is(.bl-kind, .bl-views)[data-dir="l"].is-slid::before,
+html .mg.bl2 :is(.bn-phases, .bn-status)[data-dir="l"].is-slid > :is(.bn-phases-pill, .bn-status-pill) {
+  transition: left 0.38s cubic-bezier(0.25, 1.25, 0.5, 1), right 0.56s cubic-bezier(0.3, 1.18, 0.5, 1) 0.04s, opacity 0.2s, box-shadow 0.3s !important;
+}
+/* the picked tab's text crossfades as the pill arrives */
+html .mg.bl2 :is(.bl-kind, .bl-views, .bn-phases, .bn-status) > button { transition: color 0.3s ease 0.06s, background 0.3s var(--m-out), box-shadow 0.3s var(--m-out), transform 0.4s var(--m-spring); }
+html .mg.bl2 :is(.bl-kind, .bl-views, .bn-phases, .bn-status).is-slid > button:hover:not(.is-on) { background: rgba(255, 255, 255, 0.6); box-shadow: none; }
+/* icon-only tabs unfold their label instead of popping it in */
+@media (max-width: 1500px) {
+  html .mg.bl2 .bl-views > button { gap: 0; }
+  html .mg.bl2 .bl-views > button span {
+    display: inline-block !important; max-width: 0; margin-left: 0; opacity: 0; overflow: hidden; white-space: nowrap; vertical-align: middle;
+    transition: max-width 0.42s cubic-bezier(0.16, 1, 0.3, 1), margin-left 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s;
+  }
+  html .mg.bl2 .bl-views > button.is-on span {
+    max-width: 160px; margin-left: 7px; opacity: 1;
+    transition: max-width 0.5s cubic-bezier(0.16, 1, 0.3, 1), margin-left 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease 0.12s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .mg.bl2 :is(.bl-kind, .bl-views).is-slid::before,
+  html .mg.bl2 :is(.bn-phases, .bn-status).is-slid > :is(.bn-phases-pill, .bn-status-pill),
+  html .mg.bl2 .bl-views > button span { transition: none !important; }
+}
+
+/* ---- long lists paint in steps (BillingPanel useBnProgressive) ----
+   later batches rise in at once, without the opening cascade or its blur (cheap to paint);
+   while the next batch is on its way a quiet placeholder row breathes at the end of the list */
+html .mg.bl2 .bn.is-settled :is(.bn-list, .bn-hist) > :is(.bn-row, .bn-hist-row) { animation: blx-in-s 0.42s var(--m-out) backwards; animation-delay: calc(var(--i, 0) * 24ms); }
+html .mg.bl2 .bn.is-settled .bn-head { animation: none; }
+html .mg.bl2 :is(.bn-list, .bn-hist) > [data-late] { animation: blx-in-s 0.4s var(--m-out) backwards; animation-delay: calc(var(--i, 0) * 22ms); }
+html .mg.bl2 .bn-more { height: 76px; border-radius: 22px; display: flex; align-items: center; gap: 14px; padding: 0 22px; background: rgba(255, 255, 255, 0.6); box-shadow: 0 0 0 1px rgba(17, 40, 30, 0.03); }
+html .mg.bl2 .bn-more i { display: block; height: 12px; border-radius: 999px; background: linear-gradient(90deg, #eceeed 0%, #f6f7f6 50%, #eceeed 100%) 0 0 / 200% 100%; animation: blx-shim 1.2s linear infinite; }
+html .mg.bl2 .bn-more i:nth-child(1) { width: 44px; height: 44px; }
+html .mg.bl2 .bn-more i:nth-child(2) { width: 30%; }
+html .mg.bl2 .bn-more i:nth-child(3) { width: 14%; margin-left: auto; }
+@keyframes blx-shim { to { background-position: -200% 0; } }
+/* rows far below the fold skip layout and paint until they come near */
+html .mg.bl2 :is(.bn-list, .bn-hist) > :is(.bn-row, .bn-hist-row):nth-child(n + 12) { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+@media (prefers-reduced-motion: reduce) { html .mg.bl2 :is(.bn-list, .bn-hist) > [data-late], html .mg.bl2 .bn-more i { animation: none; } }
