@@ -335,14 +335,15 @@ export default function Dock({ mode = "hover", compact = false }: { mode?: DockL
             </span>
           </div>
         ) : homeItem && <div key="app-top" className="rail-slot" style={{ ["--i" as string]: 0 } as CSSProperties}>{item(homeItem)}</div>}
-        <button type="button" className="rail-item is-search k-search" style={{ ["--i" as string]: 1 } as CSSProperties} onClick={() => { setTip(null); openSearch(); }} aria-label="Search"
+        {/* Search: not in Maya's app (her menu is only hers) */}
+        {!maya && <button type="button" className="rail-item is-search k-search" style={{ ["--i" as string]: 1 } as CSSProperties} onClick={() => { setTip(null); openSearch(); }} aria-label="Search"
           {...tipOn(<>Search <kbd>{/mac/i.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd></>)}
           onMouseMove={magnet.onMouseMove} onPointerDown={magnet.onPointerDown}
           onMouseLeave={(e) => { magnet.onMouseLeave(e); hideTip(); }}>
           <span className="rail-ico">{searchIcon}</span>
           <span className="rail-label">Search</span>
           {side && <kbd className="rail-kbd">{/mac/i.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>}
-        </button>
+        </button>}
         <div className="rail-list" key={maya ? "maya" : "app"}>
           {(maya ? mayaItems : rest).map((it, i, list) => (
             <div key={it.path} className="rail-slot" style={{ ["--i" as string]: i + 2 } as CSSProperties}>
