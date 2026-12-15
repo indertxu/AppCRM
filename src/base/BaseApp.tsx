@@ -23,7 +23,7 @@ import SettingsPage from "./pages/settings/SettingsPage";
 import BillingPage from "./pages/billing/BillingPage";
 import ReportsPage from "./pages/reports/ReportsPage";
 import "./api/connectedAccounts"; // catches a Google / Microsoft sign-in popup coming back to /settings
-import GrowthPage from "./pages/growth/GrowthPage";
+import GrowthPage, { MayaPage } from "./pages/growth/GrowthPage";
 import SitePublic from "./pages/growth/website/SitePublic";
 
 /**
@@ -79,6 +79,8 @@ export default function BaseApp() {
         <Route element={<PageRoute page="reports" />}><Route path="/reports" element={<ReportsPage />} /></Route>
         {/* Growth: Marketing + Customer health on one page (open with either page access); old links land on their section */}
         <Route path="/growth" element={<GrowthRoute />} />
+        {/* Maya: her own app, full screen, the sidebar turns into her menu (/maya/people, /campaigns, /social, /linkedin, /privacy…) */}
+        <Route element={<PageRoute page="marketing" />}><Route path="/maya/*" element={<MayaPage />} /></Route>
         <Route path="/marketing" element={<Navigate to="/growth" replace />} />
         <Route path="/success" element={<Navigate to="/growth?s=customers" replace />} />
         <Route path="/health" element={<Navigate to="/growth?s=customers" replace />} />

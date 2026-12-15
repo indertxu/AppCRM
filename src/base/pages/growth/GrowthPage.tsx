@@ -6,7 +6,13 @@
  * Follow-ups, the AI studio) are gone.
  */
 import { MarketingPage } from "./campaigns/MarketingHub";
+import "./campaigns/MayaApp.css";
 
 export default function GrowthPage() {
   return <MarketingPage />;
+}
+
+/** BASE (2026-12-15): Maya's own app, full screen at /maya/<page> — the same page with only her pages; the sidebar is her menu. */
+export function MayaPage() {
+  return <MarketingPage app />;
 }

@@ -1,0 +1,9 @@
+/* BASE (2026-12-15): Maya's own app (/maya/…, MarketingPage app) — it opens like a panel taking the whole screen,
+   and each of her pages comes in with its name. The sidebar part lives in framework/AppLayout.css (.rail.is-maya). */
+.mk.mkh.is-app { transform-origin: 0 0; animation: maya-app-open 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes maya-app-open { from { opacity: 0; transform: translate3d(-10px, 6px, 0) scale(0.985); filter: blur(3px); } }
+.mk.mkh.is-app .mkh-bar-id.is-maya { animation: maya-app-title 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes maya-app-title { from { opacity: 0; transform: translateY(6px); } }
+.mk.mkh.is-app .mkh-body { animation: maya-app-body 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both; }
+@keyframes maya-app-body { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .mk.mkh.is-app, .mk.mkh.is-app .mkh-bar-id.is-maya, .mk.mkh.is-app .mkh-body { animation: none; } }

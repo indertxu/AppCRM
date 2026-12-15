@@ -28,7 +28,7 @@ import { MentionArea, PostRich } from "./PostMentions";
 import { logoCandidates } from "../../clients/clientsTypes";
 import { loadDealPhaseIndex, type PhaseHit } from "../../../../components/api/dealPhaseIndex";
 import { BRANDS } from "./brandIcons";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useUrlPanel, urlParam } from "../../../framework/urlPanel";
 import ActionsMenu, { type ActionItem } from "../../../framework/ActionsMenu";
 import { useHomeLink } from "../../../framework/homeLink";
@@ -1297,6 +1297,17 @@ type MhTab = "agent" | "prospect" | "inbound" | "mcamp" | "msocial" | "mlinkedin
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
 type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing";
 const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", msocial: "agent", mlinkedin: "agent", mprivacy: "agent", overview: "email", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+/* BASE (2026-12-15): Maya is her own app inside the app — /maya/<page>, full screen, the sidebar turns into her menu
+   (framework/Dock.tsx). Her pages and their addresses; Growth sends any of them there, and she sends the others back. */
+const MAYA_SEG: Partial<Record<MhTab, string>> = { prospect: "people", mcamp: "campaigns", msocial: "social", mlinkedin: "linkedin", mprivacy: "privacy", inbound: "leads", series: "series" };
+const MAYA_LABEL: Partial<Record<MhTab, string>> = { prospect: "Find people", mcamp: "Campaigns", msocial: "Social", mlinkedin: "LinkedIn", mprivacy: "Privacy", inbound: "Inbound leads", series: "Automatic series" };
+const mayaPath = (t: MhTab) => `/maya/${MAYA_SEG[t] ?? "people"}`;
+const mayaTabOf = (path: string): MhTab | null => { const seg = path.split("/")[2] ?? ""; const hit = (Object.keys(MAYA_SEG) as MhTab[]).find((t) => MAYA_SEG[t] === seg); return hit ?? null; };
+/** the Maya page you used last (her app opens there) */
+const mayaLast = (): MhTab => { try { const v = sessionStorage.getItem("mk-last-agent") as MhTab | null; return v && MAYA_SEG[v] ? v : "prospect"; } catch { return "prospect"; } };
+/** a Growth page Maya sent you to (read once by Growth when it opens) */
+const GO_KEY = "mk-go";
+
 /** What the AI of an automatic series knows of the CRM: the company, the exact values of the fields it can pick an
  *  audience on (as Base's brainEngine catalogOf), the lists, templates and senders. Saved on the series (mk_recurring.context). */
 function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList[], senders: string[]) {
@@ -1360,14 +1371,40 @@ async function loadSendAgg(): Promise<{ by: Map<string, CampAgg>; tracked: boole
  *  - a "Customer success" button on the Overview (Base's Customer success lives in Growth);
  *  - deals: Base has none (./noDeals.ts), the home links go to /growth.
  */
-export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
+export function MarketingPage({ only = null, barSlot = null, calNav = null, app = false }: {
   only?: "calendar" | null; barSlot?: HTMLElement | null; calNav?: MkCalNav | null;
+  /** BASE: Maya's own app (/maya/…): only her pages, her header, the sidebar is her menu */
+  app?: boolean;
 } = {}) {
   const [w, setW] = useState<MkWorld | null>(null);
   const eng = useMkEngine(w);
   // the page always opens on the Overview (a link to a campaign, or from the home page / calendar, still goes straight there)
-  const [tab, setTabRaw] = useState<MhTab>(() => (only ? only : urlParam("campaign") ? "email" : "overview"));
-  const setTab = (t: MhTab) => { if (only) return; setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); sessionStorage.setItem(`mk-last-${TOP_OF[t]}`, t); } catch { /* private mode */ } };
+  const loc = useLocation();
+  const [tab, setTabRaw] = useState<MhTab>(() => {
+    if (only) return only;
+    if (app) return mayaTabOf(loc.pathname) ?? mayaLast();
+    let go: MhTab | null = null;
+    try { const v = sessionStorage.getItem(GO_KEY) as MhTab | null; go = v && v in TOP_OF && TOP_OF[v] !== "agent" ? v : null; } catch { /* private mode */ }
+    return go ?? (urlParam("campaign") ? "email" : "overview");
+  });
+  useEffect(() => { if (!app && !only) try { sessionStorage.removeItem(GO_KEY); } catch { /* private mode */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** BASE: Maya's pages open in her app (/maya/…); in her app, any other page opens back in Growth */
+  const setTab = (t: MhTab) => {
+    if (only) return;
+    try { sessionStorage.setItem("mk-tab", t); sessionStorage.setItem(`mk-last-${TOP_OF[t]}`, t); } catch { /* private mode */ }
+    const isMaya = !!MAYA_SEG[t];
+    if (app && !isMaya) { try { sessionStorage.setItem(GO_KEY, t); } catch { /* private mode */ } navigate("/growth"); return; }
+    if (!app && isMaya) { navigate(mayaPath(t)); return; }
+    setTabRaw(t);
+    if (app && mayaTabOf(loc.pathname) !== t) navigate(mayaPath(t));
+  };
+  // her app follows its address (the sidebar, Back / Forward); /maya alone opens the page used last
+  useEffect(() => {
+    if (!app) return;
+    const t = mayaTabOf(loc.pathname);
+    if (!t) { navigate(mayaPath(tab), { replace: true }); return; }
+    if (t !== tab) { setCamp(null); setTabRaw(t); try { sessionStorage.setItem("mk-last-agent", t); } catch { /* private mode */ } }
+  }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   /** E-mail › Campaigns or Templates */
   const [emView, setEmViewRaw] = useState<EmView>(() => { try { const v = sessionStorage.getItem("mk-email-view"); return v === "templates" ? v : "campaigns"; } catch { return "campaigns"; } });
   const setEmView = (v: EmView) => { setEmViewRaw(v); try { sessionStorage.setItem("mk-email-view", v); } catch { /* private mode */ } };
@@ -1541,7 +1578,12 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
   const ctx: HubCtx = {
     w: w!, eng: eng!, lists, members, optOut, campaigns, unsubs, posts, accounts, agg, me, missing, hubMissing, tracking, runner, forms, bar, colsTick,
     conn, outlookMail, connect: () => navigate("/settings", { state: { settingsView: "integrations" } }),
-    reload: reloadMk, openCampaign: (id, brief) => { if (only) { setCamp({ id, brief }); return; } setTab("email"); setCamp({ id, brief }); }, openPost: (p) => setPost(p), newPostAt,
+    reload: reloadMk, openCampaign: (id, brief) => {
+      if (only) { setCamp({ id, brief }); return; }
+      // BASE: from Maya's app an e-mail campaign opens in Growth (its deep link: see `deep`)
+      if (app) { try { sessionStorage.setItem("mk-open", JSON.stringify({ kind: "email", id })); } catch { /* private mode */ } navigate("/growth"); return; }
+      setTab("email"); setCamp({ id, brief });
+    }, openPost: (p) => setPost(p), newPostAt,
     calNav,
     newSeries: () => { setSeriesTick((n) => n + 1); setTab("series"); },
     openAi: (brief) => setDialog({ k: "ai", brief }), openImport: () => setDialog({ k: "import" }), publish: (p) => setDialog({ k: "publish", p }), go, toast: setToast,
@@ -1606,8 +1648,13 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
     ] : [];
 
   return (
-    <div className={`mk mkh mk-mod ${only ? `is-only is-only-${only}` : ""}`}>
+    <div className={`mk mkh mk-mod ${only ? `is-only is-only-${only}` : ""} ${app ? "is-app" : ""}`}>
       {!(only && barSlot) && <header className="mkh-bar">
+        {app ? (
+          <div className="mkh-bar-id is-maya" key={tab}>
+            <h1>{MAYA_LABEL[tab] ?? AGENT.name}</h1>
+          </div>
+        ) : <>
         <div className="mkh-bar-id">
           <span className="mkh-bar-ico">{MkIco.megaphone}</span>
           <h1>Marketing</h1>
@@ -1621,6 +1668,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
             { value: "landing", ico: MhIco.web, label: "Landing" },
           ]} />
         {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "agent" ? AGENT.name : top === "social" ? "Social" : "Landing"} />}
+        </>}
         {tab === "overview" && csOk && (
           <button type="button" className={`mkh-wf mkh-cs ${cs ? "is-on" : ""}`} onClick={() => setCs(!cs)} aria-pressed={cs}
             title={cs ? "Back to the overview" : "Customer success: every client account — who looks after it, when we last spoke, health and renewals"}>
@@ -1628,8 +1676,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
           </button>
         )}
         <div className={`mkh-tools ${cs || (tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" || tab === "mcamp" || tab === "msocial" ? "is-on" : ""}`} ref={setBar} />
-        {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
-        {due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
+        {!app && runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
+        {!app && due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
         {(() => {
           // every page: Quick create (deal · contact · company, the menu adds them), Marketing's own "new …", then the page's tools
           const mkNew: ActionItem[] = [
@@ -1647,7 +1695,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null }: {
           }] : tab === "email" && !camp && emView === "campaigns" && campaigns.length ? [{
             key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
           }] : [];
-          return cs ? null : <ActionsMenu items={[...mkNew, ...page]} />;
+          // BASE: in Maya's app only Quick create (Marketing's "new …" open Growth's pages)
+          return cs ? null : <ActionsMenu items={app ? [] : [...mkNew, ...page]} />;
         })()}
       </header>}
 
