@@ -80,10 +80,26 @@ const NETS: { k: Net; label: string; color: string; can: boolean; ico: ReactNode
   { k: "tiktok", label: "TikTok", color: "#111111", can: false, ico: <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M16.6 3c.3 2.2 1.6 3.7 3.9 3.9v3.1a7 7 0 0 1-3.8-1.2v6.3a5.9 5.9 0 1 1-5.9-5.9h.6v3.2a2.8 2.8 0 1 0 2 2.7V3z" /></svg> },
 ];
 const NET = Object.fromEntries(NETS.map((n) => [n.k, n])) as Record<Net, (typeof NETS)[number]>;
-const TONES = [
-  { value: "professional and warm", label: "Professional & warm" }, { value: "direct and concise", label: "Direct & concise" },
-  { value: "friendly and close", label: "Friendly" }, { value: "expert and insightful", label: "Expert" }, { value: "enthusiastic", label: "Enthusiastic" },
+/** the tone: one or several, in order of priority — the first sets the voice, the others colour it (2026-12-15; stored
+ *  like the CTAs: "1. Professional & warm · 2. Expert"; an old single value, "professional and warm", still reads) */
+const TONES: { k: string; value: string; label: string; ico: ReactNode; hint: string }[] = [
+  { k: "pro", value: "professional and warm", label: "Professional & warm", ico: I.check, hint: "Serious, close, never cold" },
+  { k: "direct", value: "direct and concise", label: "Direct & concise", ico: I.arrow, hint: "Short sentences, to the point" },
+  { k: "friendly", value: "friendly and close", label: "Friendly", ico: I.heart, hint: "Like talking to a colleague" },
+  { k: "expert", value: "expert and insightful", label: "Expert", ico: I.spark, hint: "Data, insight, what others miss" },
+  { k: "teach", value: "educational", label: "Educational", ico: I.doc, hint: "Explains, gives tips and steps" },
+  { k: "story", value: "storytelling", label: "Storytelling", ico: I.chat, hint: "A case, a moment, a lesson" },
+  { k: "bold", value: "bold and provocative", label: "Bold & opinionated", ico: I.warn, hint: "A clear opinion that sparks debate" },
+  { k: "inspire", value: "inspiring", label: "Inspiring", ico: I.wand, hint: "Where the team or the sector can go" },
+  { k: "fun", value: "light and witty", label: "Light & witty", ico: I.dots, hint: "A touch of humour, still professional" },
+  { k: "enth", value: "enthusiastic", label: "Enthusiastic", ico: I.send, hint: "Energy for launches and news" },
 ];
+const toneParse = (t: string | null): string[] => {
+  const raw = String(t ?? "").trim();
+  if (!raw) return [];
+  const one = TONES.find((x) => x.value === raw.toLowerCase());
+  return one ? [one.label] : raw.split(/\s*·\s*|\n/).map((x) => x.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean).map((x) => TONES.find((t) => t.value === x.toLowerCase())?.label ?? x).slice(0, 4);
+};
 const LANGS = [{ value: "es", label: "Spanish" }, { value: "en", label: "English" }, { value: "pt", label: "Portuguese" }, { value: "fr", label: "French" }, { value: "de", label: "German" }, { value: "it", label: "Italian" }];
 const ACCENTS = ["#d8f34e", "#12a374", "#2f6fd6", "#f59e0b", "#e4407b"];
 const HEX6 = /^#[0-9a-f]{6}$/i;
@@ -110,7 +126,7 @@ const ctaParse = (t: string | null): string[] => (t ?? "").split(/\s*·\s*|\n/).
 const ctaJoin = (l: string[]) => l.map((x, i) => `${i + 1}. ${x}`).join(" · ");
 const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const BLANK: Omit<Series, "id"> = {
-  name: "New series", is_on: false, networks: { linkedin: { on: true, mode: "review" } }, per_week: 3, days: [1, 3, 5], hour: 10, topics: "", tone: TONES[0].value, lang: "es",
+  name: "New series", is_on: false, networks: { linkedin: { on: true, mode: "review" } }, per_week: 3, days: [1, 3, 5], hour: 10, topics: "", tone: "1. Professional & warm", lang: "es",
   link_url: "", cta: "", look: { theme: "dark", accent: ACCENTS[0] }, launched_at: null, launched_by: null, last_plan_at: null, last_error: null,
 };
 const stag = (i: number) => ({ ["--i" as string]: i }) as CSSProperties;
@@ -554,11 +570,18 @@ function Empty({ tab, text }: { tab: Tab; text: string }) {
 
 /** what people should do: a drop-down that picks up to three, numbered in the order picked; your own one at the foot */
 function CtaPick({ value, onChange }: { value: string[]; onChange: (l: string[]) => void }) {
+  return <PrioPick value={value} onChange={onChange} options={CTAS} max={3} empty="Choose what they should do" />;
+}
+function TonePick({ value, onChange }: { value: string[]; onChange: (l: string[]) => void }) {
+  return <PrioPick value={value} onChange={onChange} options={TONES} max={4} empty="Choose the tone" />;
+}
+/** a multi-select where the order you pick in is the priority (1, 2, 3…), plus your own */
+function PrioPick({ value, onChange, options, max, empty }: { value: string[]; onChange: (l: string[]) => void; options: { k: string; label: string; ico: ReactNode; hint: string }[]; max: number; empty: string }) {
   const [open, setOpen] = useState(false);
   const [own, setOwn] = useState("");
   const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const btn = useRef<HTMLButtonElement | null>(null), pop = useRef<HTMLDivElement | null>(null);
-  const known = new Set(CTAS.map((c) => c.label));
+  const known = new Set(options.map((c) => c.label));
   const place = () => {
     const r = btn.current?.getBoundingClientRect(); if (!r) return;
     const below = window.innerHeight - r.bottom, h = 430;
@@ -574,25 +597,25 @@ function CtaPick({ value, onChange }: { value: string[]; onChange: (l: string[])
     window.addEventListener("resize", place); document.addEventListener("scroll", move, true);
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); window.removeEventListener("resize", place); document.removeEventListener("scroll", move, true); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const toggle = (l: string) => { const k = value.indexOf(l); if (k < 0 && value.length >= 3) return; onChange(k >= 0 ? value.filter((x) => x !== l) : [...value, l]); };
-  const addOwn = () => { const v = own.replace(/·/g, "").trim(); if (!v || value.length >= 3 || value.includes(v)) return; onChange([...value, v]); setOwn(""); };
-  const rows = [...CTAS, ...value.filter((x) => !known.has(x)).map((x) => ({ k: `own:${x}`, label: x, ico: I.pen, hint: "Your own" }))];
+  const toggle = (l: string) => { const k = value.indexOf(l); if (k < 0 && value.length >= max) return; onChange(k >= 0 ? value.filter((x) => x !== l) : [...value, l]); };
+  const addOwn = () => { const v = own.replace(/·/g, "").replace(/^\s*\d+[.)]\s*/, "").trim(); if (!v || value.length >= max || value.includes(v)) return; onChange([...value, v]); setOwn(""); };
+  const rows = [...options, ...value.filter((x) => !known.has(x)).map((x) => ({ k: `own:${x}`, label: x, ico: I.pen, hint: "Your own" }))];
   return (
     <>
       <button ref={btn} type="button" className={`msp-mp ${open ? "is-open" : ""} ${value.length ? "" : "is-empty"}`} onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
         <span className="msp-mp-v">
           {value.length
             ? value.map((x, i) => <span key={x} className="msp-mp-c"><u className={`is-p${i + 1}`}>{i + 1}</u>{x}</span>)
-            : <em>Choose what they should do</em>}
+            : <em>{empty}</em>}
         </span>
         <s>{I.chev}</s>
       </button>
       {open && pos && createPortal(
         <div ref={pop} className={`msp-mp-pop ${pos.bottom != null ? "is-up" : ""}`} style={{ left: pos.left, width: Math.max(pos.width, 320), top: pos.top, bottom: pos.bottom }} role="listbox" aria-multiselectable="true">
-          <p className="msp-mp-h">{value.length >= 3 ? "Three chosen — take one out to change" : "The order you pick them in is the priority"}</p>
+          <p className="msp-mp-h">{value.length >= max ? `${max} chosen — take one out to change` : "The order you pick them in is the priority"}</p>
           <div className="msp-mp-l">
             {rows.map((c) => {
-              const k = value.indexOf(c.label), off = k < 0 && value.length >= 3;
+              const k = value.indexOf(c.label), off = k < 0 && value.length >= max;
               return (
                 <button key={c.k} type="button" role="option" aria-selected={k >= 0} disabled={off} className={`msp-mp-o ${k >= 0 ? "is-on" : ""}`} onClick={() => toggle(c.label)}>
                   <i>{c.ico}</i><span><b>{c.label}</b><em>{c.hint}</em></span>
@@ -602,8 +625,8 @@ function CtaPick({ value, onChange }: { value: string[]; onChange: (l: string[])
             })}
           </div>
           <form className="msp-mp-own" onSubmit={(e) => { e.preventDefault(); addOwn(); }}>
-            <input value={own} onChange={(e) => setOwn(e.target.value)} maxLength={60} placeholder="Something else…" disabled={value.length >= 3} aria-label="Something else" />
-            <button type="submit" disabled={!own.trim() || value.length >= 3}>{I.plus}Add</button>
+            <input value={own} onChange={(e) => setOwn(e.target.value)} maxLength={60} placeholder="Something else…" disabled={value.length >= max} aria-label="Something else" />
+            <button type="submit" disabled={!own.trim() || value.length >= max}>{I.plus}Add</button>
           </form>
         </div>, document.body)}
     </>
@@ -792,7 +815,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const autoN = netsOn.filter((n) => n.can && cfg.networks[n.k]?.mode === "auto").length;
   const sumWhere = netsOn.length ? <>{netsOn.map((n) => <i key={n.k} className="msp-dot" style={{ background: n.color }} title={n.label} />)}<span>{netsOn.map((n) => n.label).join(", ")}{autoN ? (autoN === 1 ? " · 1 publishes by itself" : ` · ${autoN} publish by themselves`) : " · shown to you first"}</span></> : "No network on";
   const sumWhen = rhythm(cfg);
-  const sumWhat = cfg.topics?.trim() ? `${cfg.topics.trim().split(/[\n.;]/)[0].slice(0, 46)} · ${TONES.find((t) => t.value === cfg.tone)?.label ?? cfg.tone}` : "Tell Maya what to talk about";
+  const sumWhat = cfg.topics?.trim() ? `${cfg.topics.trim().split(/[\n.;]/)[0].slice(0, 46)} · ${toneParse(cfg.tone).join(" + ") || "—"}` : "Tell Maya what to talk about";
   const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : cfg.look.theme === "custom" ? "Your colours" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
   const pal = palette(cfg.look);
   const ctas = ctaParse(cfg.cta);
@@ -939,11 +962,14 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
           {fold("what", I.chat, "What", sumWhat, <>
             <label className="msp-f"><span>What to talk about</span>
               <AutoText value={cfg.topics ?? ""} onChange={(v) => set({ topics: v })} max={1500} placeholder="e.g. Group closing in days, intercompany, reporting for CFOs; our clients' stories; tips for finance teams" /></label>
-            <div className="msp-two">
-              <label className="msp-f"><span>Tone</span><Select value={cfg.tone} onChange={(v) => set({ tone: v })} options={TONES} aria-label="Tone" /></label>
-              <label className="msp-f"><span>Language</span><Select value={cfg.lang} onChange={(v) => set({ lang: v })} options={LANGS} aria-label="Language" /></label>
+            <div className="msp-f">
+              <span>Tone <small className="msp-fh">one or several, in order of priority</small></span>
+              <TonePick value={toneParse(cfg.tone)} onChange={(l) => set({ tone: ctaJoin(l) })} />
             </div>
-            <label className="msp-f"><span>Link to share</span><input value={cfg.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value })} placeholder="https://…" /></label>
+            <div className="msp-two">
+              <label className="msp-f"><span>Language</span><Select value={cfg.lang} onChange={(v) => set({ lang: v })} options={LANGS} aria-label="Language" /></label>
+              <label className="msp-f"><span>Link to share</span><input value={cfg.link_url ?? ""} onChange={(e) => set({ link_url: e.target.value })} placeholder="https://…" /></label>
+            </div>
             <div className="msp-f">
               <span>What people should do <small className="msp-fh">up to 3, in order of priority</small></span>
               <CtaPick value={ctas} onChange={(l) => set({ cta: ctaJoin(l) })} />

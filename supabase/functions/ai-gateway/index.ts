@@ -2210,7 +2210,9 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
   const info = {
     company, website: rs((about as any)?.website, 200) || rs(cfg.link_url, 300),
     what_we_do: rs((about as any)?.about, 1500), who_we_sell_to: rs((about as any)?.customers, 900), mission: rs((about as any)?.mission, 400), goal: rs((about as any)?.goal, 400),
-    series: rs(cfg.name, 120), topics: rs(cfg.topics, 1500), tone: rs(cfg.tone, 80), link: rs(cfg.link_url, 300) || null, call_to_action: rs(cfg.cta, 200) || null,
+    series: rs(cfg.name, 120), topics: rs(cfg.topics, 1500), tone: rs(cfg.tone, 300),
+    // 2026-12-15: several tones, numbered in order of priority — the first sets the voice, the others only colour it
+    tone_rule: /\b2[.)]\s/.test(String(cfg.tone ?? "")) ? "The tones are in order of priority: write mainly in tone 1; use the next ones only to colour it, less and less, and never against tone 1." : undefined, link: rs(cfg.link_url, 300) || null, call_to_action: rs(cfg.cta, 200) || null,
     recent_ideas: ((past ?? []) as any[]).map((p) => rs(p.ai_brief || p.title, 120)).filter(Boolean),
     how_we_write: ((voice ?? []) as any[]).map((p) => rs(p.variants?.linkedin?.text ?? p.body, 700)).filter(Boolean),
   };
