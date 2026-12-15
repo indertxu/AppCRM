@@ -2657,3 +2657,78 @@ body:has(.mcv) .sel-option svg { width: 16px; height: 16px; padding: 2px; box-si
 }
 .mcv-jb-x svg { width: 20px; height: 20px; }
 .mcv-jb-x:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 3px rgba(216, 243, 78, 0.45), 0 8px 16px -8px rgba(7, 37, 25, 0.6); }
+
+/* =====================================================================
+   Campaigns and Find people inside, v5 (2026-12-16): the look of Maya › Messages and Privacy — the same structure,
+   new skin. Grain on the cards, layered shadows that nothing clips, the steps as rows with a square tile (the one
+   you're on is the dark pill with a lime tile), the panel with a soft lime corner and a dot grid, the step's head
+   with a dark tile and a lime icon, the summary cards with grain and a lime-dot label.
+   ===================================================================== */
+.mg.gp.mcv.is-a {
+  --v5-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.04 0 0 0 0 0.23 0 0 0 0 0.16 0 0 0 0.06 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  --v5-dk: radial-gradient(120% 160% at 100% 0%, #24503e 0%, #0f2a20 55%, #07140f 100%);
+  --v5-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(10, 60, 40, 0.07), 0 1px 2px rgba(7, 37, 25, 0.05), 0 6px 14px -8px rgba(7, 37, 25, 0.14), 0 24px 44px -26px rgba(7, 37, 25, 0.32);
+  --v5-ez: cubic-bezier(0.22, 1, 0.36, 1); --v5-spring: cubic-bezier(0.34, 1.35, 0.5, 1);
+}
+/* the rail */
+.mg.gp.mcv.is-a .mcv-rail2 { gap: 14px; padding: 16px 12px 12px; border-radius: 30px; box-shadow: var(--v5-card);
+  background: var(--v5-noise), radial-gradient(380px 240px at 0% 0%, rgba(216, 243, 78, 0.14), transparent 65%), linear-gradient(180deg, #fff 0%, #f7fbf9 100%); }
+.mg.gp.mcv.is-a .mcv-rh { gap: 12px; margin: 0 2px; padding: 8px 10px 8px 6px; border: 0; border-radius: 22px; background: var(--v5-dk); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(216, 243, 78, 0.08), 0 16px 28px -16px rgba(3, 20, 13, 0.85); position: relative; overflow: hidden; }
+.mg.gp.mcv.is-a .mcv-rh::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(260px 120px at 100% 0%, rgba(216, 243, 78, 0.18), transparent 70%); }
+.mg.gp.mcv.is-a .mcv-rback { position: relative; width: 38px; height: 38px; border-radius: 13px; color: #0b3a2b; background: radial-gradient(120% 120% at 30% 20%, #f3ffb8, #d8f34e 50%, #a9d22a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 16px -8px rgba(0, 0, 0, 0.7); transition: transform 0.35s var(--v5-spring); }
+.mg.gp.mcv.is-a .mcv-rback:hover { background: radial-gradient(120% 120% at 30% 20%, #f8ffd0, #e0f765 50%, #b5dc35); transform: translateX(-2px); }
+.mg.gp.mcv.is-a .mcv-rname { position: relative; color: #fff; font: 760 15px "Inter", system-ui, sans-serif; letter-spacing: -0.015em; }
+.mg.gp.mcv.is-a .mcv-rname:hover, .mg.gp.mcv.is-a .mcv-rname:focus { background: rgba(255, 255, 255, 0.08); }
+.mg.gp.mcv.is-a .mcv-rh em { position: relative; color: rgba(226, 246, 236, 0.62); font-size: 11.5px; }
+.mg.gp.mcv.is-a .mcv-rsteps { gap: 4px; margin: 0 -2px; padding: 2px 2px 8px; }
+.mg.gp.mcv.is-a .mcv-rs { gap: 11px; min-height: 52px; padding: 7px 10px 7px 7px; border-radius: 17px; color: var(--g-ink2);
+  transition: background 0.3s, box-shadow 0.35s var(--v5-ez), transform 0.3s var(--v5-ez); }
+.mg.gp.mcv.is-a .mcv-rs::before { display: none; }
+.mg.gp.mcv.is-a .mcv-rs > i { width: 36px; height: 36px; border-radius: 12px; background: linear-gradient(160deg, #f4faf6, #e6f2eb); color: #0a7a56; font-size: 13px; font-weight: 750;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.07); transition: background 0.35s, color 0.3s, box-shadow 0.35s var(--v5-ez), transform 0.4s var(--v5-spring); }
+.mg.gp.mcv.is-a .mcv-rs > i svg { width: 16px; height: 16px; }
+.mg.gp.mcv.is-a .mcv-rs b { font-size: 13.5px; font-weight: 640; color: var(--g-ink); }
+.mg.gp.mcv.is-a .mcv-rs em { font-size: 11.5px; color: var(--g-mute); }
+.mg.gp.mcv.is-a .mcv-rs:hover:not(.is-on) { background: rgba(18, 163, 116, 0.07); transform: translateX(2px); }
+.mg.gp.mcv.is-a .mcv-rs:hover:not(.is-on) > i { background: #fff; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(18, 163, 116, 0.2), 0 8px 14px -8px rgba(7, 37, 25, 0.45); transform: scale(1.06); }
+.mg.gp.mcv.is-a .mcv-rs.is-done > i { background: linear-gradient(160deg, #f3fbd6, #e3f5a8); color: #3d5400; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 1px rgba(150, 190, 0, 0.25); }
+.mg.gp.mcv.is-a .mcv-rs.is-mails > i { border-radius: 12px; background: linear-gradient(160deg, #f4faf6, #e6f2eb); color: #0a7a56; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.07); }
+.mg.gp.mcv.is-a .mcv-rs.is-on { background: var(--v5-dk); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 0 0 1px rgba(216, 243, 78, 0.08), 0 14px 24px -12px rgba(3, 20, 13, 0.85); animation: v5Pill 0.45s var(--v5-ez); }
+@keyframes v5Pill { from { transform: scale(0.97); opacity: 0.6; } }
+.mg.gp.mcv.is-a .mcv-rs.is-on > i { background: rgba(216, 243, 78, 0.13); color: #d8f34e; box-shadow: inset 0 0 0 1px rgba(216, 243, 78, 0.22); }
+.mg.gp.mcv.is-a .mcv-rs.is-on b { color: #fff; }
+.mg.gp.mcv.is-a .mcv-rs.is-on em { color: rgba(226, 246, 236, 0.66); }
+.mg.gp.mcv.is-a .mcv-rsep { height: 1px; margin: 6px 12px; background: linear-gradient(90deg, transparent, rgba(10, 60, 40, 0.12), transparent); }
+.mg.gp.mcv.is-a .mcv-rail2 .mcv-onoff { height: 52px; border-radius: 18px; background: linear-gradient(180deg, #fff, #f6f9f7); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 60, 40, 0.08), 0 8px 16px -14px rgba(7, 37, 25, 0.4);
+  transition: box-shadow 0.3s, transform 0.3s var(--v5-spring); }
+.mg.gp.mcv.is-a .mcv-rail2 .mcv-onoff:hover:not(:disabled) { background: #fff; transform: translateY(-1px); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(18, 163, 116, 0.35), 0 12px 20px -14px rgba(7, 37, 25, 0.5); }
+.mg.gp.mcv.is-a .mcv-rail2 .mcv-onoff.is-on { background: radial-gradient(120% 120% at 30% 20%, #f3ffb8, #d8f34e 50%, #b9e02a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 14px 24px -14px rgba(150, 190, 0, 0.9); }
+/* the step: the panel */
+.mg.gp.mcv.is-a .mcv-main { position: relative; isolation: isolate; border-radius: 30px; box-shadow: var(--v5-card);
+  background: var(--v5-noise), radial-gradient(700px 260px at 0% 0%, rgba(216, 243, 78, 0.13), transparent 65%), radial-gradient(130% 120% at 0% 0%, #fff 45%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(rgba(10, 60, 40, 0.07) 1px, transparent 1.3px) 0 0 / 20px 20px, linear-gradient(180deg, #fff, #fbfdfc); }
+.mg.gp.mcv.is-a .mcv-mh { position: relative; border-bottom: 0; }
+.mg.gp.mcv.is-a .mcv-mh::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(10, 60, 40, 0.12), rgba(10, 60, 40, 0.05) 60%, transparent); }
+.mg.gp.mcv.is-a .mcv-mico { width: 48px; height: 48px; border-radius: 16px; color: #d8f34e; background: var(--v5-dk);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 4px rgba(216, 243, 78, 0.12), 0 14px 22px -10px rgba(3, 20, 13, 0.8); animation: v5Pop 0.6s var(--v5-spring) both; }
+.mg.gp.mcv.is-a .mcv-mico svg { width: 22px; height: 22px; }
+@keyframes v5Pop { from { opacity: 0; transform: scale(0.6) rotate(-12deg); } }
+.mg.gp.mcv.is-a .mcv-mh > .mcv-q { font: 780 21px/1.2 "Inter", system-ui, sans-serif; letter-spacing: -0.02em; color: var(--g-ink); animation: v5In 0.5s var(--v5-ez) both; }
+@keyframes v5In { from { opacity: 0; transform: translateY(10px); filter: blur(3px); } }
+.mg.gp.mcv.is-a .mcv-prog s { height: 7px; border-radius: 999px; background: #e6eee9; box-shadow: inset 0 1px 1px rgba(7, 37, 25, 0.06); transition: width 0.45s var(--v5-spring), background 0.3s; }
+.mg.gp.mcv.is-a .mcv-prog s.is-done { background: #0f2a20; }
+.mg.gp.mcv.is-a .mcv-prog s.is-on { background: linear-gradient(90deg, #b9e23a, #d8f34e); box-shadow: 0 0 10px -2px rgba(216, 243, 78, 0.6); }
+.mg.gp.mcv.is-a .mcv-stepb > * { animation: v5In 0.55s var(--v5-ez) both; }
+.mg.gp.mcv.is-a .mcv-stepb > :nth-child(2) { animation-delay: 0.05s; } .mg.gp.mcv.is-a .mcv-stepb > :nth-child(3) { animation-delay: 0.1s; } .mg.gp.mcv.is-a .mcv-stepb > :nth-child(n+4) { animation-delay: 0.15s; }
+/* the summary on the right */
+.mg.gp.mcv.is-a .mcv-sc { position: relative; isolation: isolate; border-radius: 26px; box-shadow: var(--v5-card); background: var(--v5-noise), linear-gradient(180deg, #fff 0%, #fbfdfc 100%);
+  transition: box-shadow 0.4s var(--v5-ez), transform 0.4s var(--v5-ez); animation: v5In 0.6s var(--v5-ez) both; }
+.mg.gp.mcv.is-a .mcv-sc:nth-child(2) { animation-delay: 0.08s; }
+.mg.gp.mcv.is-a .mcv-sc:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(18, 163, 116, 0.16), 0 2px 4px rgba(7, 37, 25, 0.05), 0 12px 22px -12px rgba(7, 37, 25, 0.2), 0 30px 50px -28px rgba(7, 37, 25, 0.38); }
+.mg.gp.mcv.is-a .mcv-sc:first-child { background: var(--v5-noise), radial-gradient(320px 170px at 100% 0%, rgba(216, 243, 78, 0.2), transparent 70%), linear-gradient(180deg, #fff 0%, #fbfdfc 100%); }
+.mg.gp.mcv.is-a .mcv-sk > i { width: 34px; height: 34px; border-radius: 12px; color: #d8f34e; background: var(--v5-dk); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 18px -10px rgba(3, 20, 13, 0.8); }
+.mg.gp.mcv.is-a .mcv-bars s { background: linear-gradient(90deg, #0f2a20, #24503e); }
+.mg.gp.mcv.is-a .mcv-bars > div:first-child s { background: linear-gradient(90deg, #b9e23a, #d8f34e); }
+@media (prefers-reduced-motion: reduce) { .mg.gp.mcv.is-a .mcv-rs.is-on, .mg.gp.mcv.is-a .mcv-mico, .mg.gp.mcv.is-a .mcv-mh > .mcv-q, .mg.gp.mcv.is-a .mcv-stepb > *, .mg.gp.mcv.is-a .mcv-sc { animation: none; } }

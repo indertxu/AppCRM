@@ -637,20 +637,27 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     );
   }
 
+  /* the page's header: the way back, and — in a campaign — its name, goal, networks and on / off (the rail keeps only the tabs) */
+  const head = (
+    <div className="em-tools mg-tools gp-tools mdm-hd">
+      <button type="button" className="mcv-rback mdm-hback" onClick={toList} aria-label="All campaigns" title="All campaigns">{I.back}</button>
+      {ed ? (
+        <>
+          <span className="mdm-hd-t"><b>{ed.name || "Campaign"}</b><em>{GOALS.find((x) => x.key === ed.goal?.key)?.ico}{goalName(ed.goal)}</em></span>
+          <span className="mdm-hd-n">{ed.networks.map((k) => <Badge key={k} n={k} size="sm" />)}</span>
+          <button type="button" role="switch" aria-checked={ed.is_on} className={`mdm-hd-on ${ed.is_on ? "is-on" : ""}`} onClick={() => void toggleCamp(ed)}>
+            <u />{ed.is_on ? "On" : "Off"}</button>
+        </>
+      ) : <span className="mdm-hd-t"><b>Networks &amp; extension</b><em>{I.pace}Shared by every campaign</em></span>}
+    </div>
+  );
   return (
     <div className="mkx-page mg gp mpv mli mdm">
+      {w.bar && createPortal(head, w.bar)}
       {missing && <div className="mpv-warn">{I.warn}<span>Messages needs <b>sql/217_base_mk_dm.sql</b> in Supabase and the <b>maya-linkedin</b> function deployed.</span></div>}
       <div className="mpv-shell" onMouseMove={light}>
         <nav className="mpv-card mpv-rail" aria-label="Messages">
-          <button type="button" className="mdm-rback" onClick={toList}><i>{I.back}</i><span>All campaigns</span></button>
-          {ed ? (
-            <div className={`mpv-sc mdm-rc ${ed.is_on ? "is-all" : ""}`}>
-              <div className="mpv-sc-h"><i>{GOALS.find((x) => x.key === ed.goal?.key)?.ico ?? I.target}</i>
-                <span><b>{ed.name || "Campaign"}</b><em>{goalName(ed.goal)}</em></span>
-                {sw(ed.is_on, () => void toggleCamp(ed), "On or off")}</div>
-              <div className="mdm-rc-n">{ed.networks.length ? ed.networks.map((k) => <Badge key={k} n={k} size="sm" />) : <em>No network yet</em>}</div>
-            </div>
-          ) : (
+          {!ed && (
           <div className={`mpv-sc ${allOn ? "is-all" : ""}`}>
               <div className="mpv-sc-h"><i>{I.dm}</i>
                 <span><b>{allOn ? `${campsOn.length} campaign${campsOn.length === 1 ? "" : "s"} working` : !live.length ? "Extension not seen" : !campsOn.length ? "No campaign on" : "Switched off"}</b><em>{onNets.length ? onNets.map((n) => n.label).join(" · ") : "No network on yet"}</em></span></div>
