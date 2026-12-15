@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Maya para LinkedIn</title>
+<style>
+  :root { --ink:#0b241a; --mute:#6f857b; --g:#12a374; --dk:#0b3a2b; --lime:#d8f34e; }
+  * { box-sizing:border-box; } body { width:340px; margin:0; font:13px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#f4f8f6; }
+  header { display:flex; align-items:center; gap:10px; padding:14px 16px; color:#fff; background:radial-gradient(120% 200% at 100% 0%, #24503e 0%, #0f2a20 55%, #07140f 100%); }
+  header i { display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:rgba(216,243,78,.14); color:var(--lime); font-style:normal; font-weight:800; }
+  header b { display:block; font-size:15px; } header em { font-style:normal; font-size:11.5px; color:#cfe1d7; }
+  main { display:flex; flex-direction:column; gap:10px; padding:14px 16px 16px; }
+  .card { padding:12px 14px; border-radius:16px; background:#fff; box-shadow:0 0 0 1px rgba(10,60,40,.08), 0 8px 18px -14px rgba(7,37,25,.5); }
+  .row { display:flex; align-items:center; gap:8px; } .row > span { flex:1; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#b9c7c0; } .dot.on { background:#19b57f; box-shadow:0 0 0 3px rgba(25,181,127,.2); } .dot.warn { background:#e7a83a; }
+  small { color:var(--mute); }
+  textarea { width:100%; min-height:70px; padding:10px 12px; border:0; border-radius:12px; resize:vertical; font:12px ui-monospace, monospace; box-shadow:inset 0 0 0 1px rgba(10,60,40,.14); }
+  button { height:36px; padding:0 14px; border:0; border-radius:999px; font:650 12.5px Inter, system-ui, sans-serif; cursor:pointer; background:#fff; color:var(--ink); box-shadow:0 0 0 1px rgba(10,60,40,.12); }
+  button.main { background:radial-gradient(120% 160% at 100% 0%, #24503e 0%, #0f2a20 55%, #07140f 100%); color:#fff; box-shadow:none; }
+  button:hover { box-shadow:0 0 0 1px rgba(18,163,116,.5), 0 6px 12px -8px rgba(7,37,25,.4); }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; }
+  pre { margin:0; white-space:pre-wrap; font:11.5px ui-monospace, monospace; color:var(--mute); }
+  [hidden] { display:none !important; }
+</style></head>
+<body>
+  <header><i>M</i><span><b>Maya para LinkedIn</b><em>Pide permiso antes de escribir por correo</em></span></header>
+  <main>
+    <section id="pair" class="card" hidden>
+      <b>Conectar con Maya</b>
+      <p><small>En la app, abre Marketing › Maya › LinkedIn, pulsa «Conectar extensión» y pega aquí el código.</small></p>
+      <textarea id="code" placeholder="Código de conexión"></textarea>
+      <div class="btns" style="margin-top:8px"><button id="doPair" class="main">Conectar</button></div>
+    </section>
+    <section id="live" hidden>
+      <div class="card">
+        <div class="row"><i id="dot" class="dot"></i><span id="state">…</span></div>
+        <p style="margin:8px 0 0"><small id="last"></small></p>
+      </div>
+      <div class="card">
+        <div class="btns">
+          <button id="now">Comprobar ahora</button>
+          <button id="pause">Pausar aquí</button>
+          <button id="test">Probar en esta pestaña</button>
+          <button id="unpair">Desconectar</button>
+        </div>
+        <pre id="out" style="margin-top:8px"></pre>
+      </div>
+      <p><small>Maya trabaja en una pestaña de LinkedIn propia, en segundo plano, solo en el horario fijado y a ritmo de persona. Si LinkedIn muestra un aviso, se para y te lo dice.</small></p>
+    </section>
+  </main>
+  <script src="popup.js"></script>
+</body></html>

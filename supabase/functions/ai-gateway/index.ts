@@ -18,6 +18,8 @@ import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
    POST { action: "rec_prepare" } + header x-cs-cron (pg_cron, SQL 183)  → writes the next send of every AI series due within 3 h
    POST { action: "mk_brain", mode: "explain" | "plan", data, brief?, make?, use_history?, lang }
                                              → explain: { headline, wins[], flops[], next[], watch[] } · plan: { plan }   Marketing › E-mail › Clickstein
+   POST { action: "li_turn", stage, lead, seller, history, settings } + x-cs-cron (edge function maya-linkedin, SQL 213)
+                                             → { action, text, intent, consent, email, consent_quote, why }   Maya › LinkedIn
    POST { action: "mk_agent", mode: "study" | "ask", data, question?, lang }
                                              → study: { headline, wins[], flops[], watch[], changes[], moves[] } · ask: { answer, moves[] }   ENTERPRISE Marketing › Maya
    More actions (the features) are added here, each with its own prompt built on the server.
@@ -1343,6 +1345,86 @@ async function mkProspectExpand(b: any, meter: Spend[]) {
   return { titles: xs, model: PROSPECT_MODEL };
 }
 
+/* ---------- Maya › LinkedIn (SQL 213, 2026-12-15): one turn of a LinkedIn conversation ----------
+   Server job (x-cs-cron, from the "maya-linkedin" function): the invitation note, the first message once they accept,
+   the answer to what they wrote, or one gentle nudge. The goal is their explicit yes to receiving the report (or more
+   detail) by e-mail — nothing is sold on LinkedIn. Written as the seller, in the person's language; anything only the
+   real person should answer (is this automated?, prices, a complaint…) is handed off, never invented. */
+const LI_MODEL = Deno.env.get("AI_MODEL_LINKEDIN") || Deno.env.get("AI_MODEL") || "claude-sonnet-5-5";
+const LI_TURN_TOOL = {
+  name: "li_turn",
+  description: "What to do now in this LinkedIn conversation.",
+  input_schema: {
+    type: "object",
+    properties: {
+      action: { type: "string", enum: ["send", "wait", "stop", "handoff"], description: "send: send text now · wait: nothing to send yet · stop: they declined or it should end (text: an optional short, kind close) · handoff: only the real person should answer (no text)" },
+      text: { type: "string", description: "The message to send, exactly as it should appear. Empty for wait and handoff." },
+      intent: { type: "string", enum: ["interested", "question", "permission", "not_interested", "out_of_office", "other"] },
+      consent: { type: "boolean", description: "True only if, in this conversation, they clearly said yes to receiving it by e-mail AND an e-mail address is known." },
+      email: { type: "string", description: "The address they agreed to receive it at (theirs, as written), or empty." },
+      consent_quote: { type: "string", description: "Their own words that say yes (verbatim), or empty." },
+      why: { type: "string", description: "One short line for the user: what happened and why this action." },
+    },
+    required: ["action", "text", "intent", "consent", "why"],
+  },
+};
+async function liTurn(b: any, meter: Spend[]) {
+  const stage = String(b?.stage ?? "reply");
+  const lead = b?.lead ?? {}, seller = b?.seller ?? {}, st = b?.settings ?? {};
+  const hooks: string[] = Array.isArray(st.hooks) && st.hooks.length ? st.hooks : ["question", "report"];
+  const LANG: Record<string, string> = { es: "Spanish (Spain)", pt: "Portuguese", de: "German", it: "Italian", fr: "French", nl: "Dutch", en: "English" };
+  const lang = LANG[String(lead.lang ?? "es")] ?? "Spanish (Spain)";
+  const max = st.premium ? 300 : 200;
+  const report = hooks.includes("report") && st.report_title
+    ? `the report "${rs(st.report_title, 120)}"${st.report_desc ? ` (${rs(st.report_desc, 400)})` : ""}`
+    : "a short summary with more detail on the topic you talked about";
+  const system = `You write LinkedIn messages for ${rs(seller.person, 80) || "a person"}, who works at ${rs(seller.company, 120) || "their company"}${seller.website ? ` (${rs(seller.website, 120)})` : ""}. You write AS them, in the first person, exactly as a thoughtful professional types on LinkedIn.
+What the company does: ${rs(seller.about, 700) || "—"}. Who it helps: ${rs(seller.customers, 500) || "—"}.
+
+THE GOAL: through a real conversation, get the person's explicit permission to send them ${report} by e-mail (and, now and then, an e-mail about this topic, which they can stop at any time). In Spain and other countries e-mail marketing needs prior consent — that is why we ask on LinkedIn first.
+
+RULES
+- Write in ${lang}. Tone: ${rs(st.tone, 80) || "warm and professional"}. Use their first name. Short: 1–3 sentences, like a real person; no greetings stacked, no sign-off formulas, no emojis unless they use them, no bullet points, no links, no hashtags, no exclamation-mark enthusiasm, no flattery.
+- Never sell on LinkedIn: no pitch, no product description, no prices, no "would you like a demo". LinkedIn is only for a genuine conversation and the permission.
+- Only use facts you were given (their role, company, sector, what they wrote). Never invent shared contacts, events, posts or compliments.
+- Never mention AI, automation, assistants, tools or this process. If they ask whether this is automated, a bot or AI, or ask for something only the real person can answer or commit to (prices, a call or a date, a complaint, legal matters, personal topics), answer with action "handoff" and no text.
+- If they say no, aren't interested, ask to stop, or seem annoyed: action "stop", with at most one short, kind closing line (or none). Never insist.
+- Out-of-office or an automatic reply: action "wait".
+- Ask for permission only once the conversation has a natural reason (usually after they answered your question). When you ask, say in plain words what you'll send, that it's by e-mail, that you may write now and then about it, and that they can stop it whenever they want — in one or two natural sentences.
+- consent = true ONLY when they clearly said yes to receiving it by e-mail AND an address is known: one they wrote in the conversation, or — if they said yes to their work address — the one given below as known. If they said yes but no address is known, ask which address (consent false). When consent is true, the text is a short thanks confirming where it goes.
+
+THE STAGES
+- invite: a connection note, at most ${max} characters in total. Mention their role or company and why connecting makes sense to you (the topic, not your product). No question that needs a long answer, no pitch.
+- opener: they just accepted. Thank them briefly and ask ONE open, specific question about how they handle the topic in their role (for a CFO, e.g. their month-end close or reporting). 2–3 sentences.
+- reply: answer what they wrote, with genuine interest. When it's natural, offer what you'd send and ask for the permission as above.
+- followup: one short, light nudge, different from before, no guilt and no "just following up".
+
+Answer with exactly one call to the "li_turn" tool.`;
+  const who = { first_name: rs(lead.first_name, 60), last_name: rs(lead.last_name, 60), role: rs(lead.title, 120), company: rs(lead.company, 120), sector: rs(lead.industry, 80), country: rs(lead.country, 4), known_work_email: lead.email ? rs(lead.email, 120) : null };
+  const hist = (Array.isArray(b?.history) ? b.history : []).slice(-30).map((m: any) => `${m.me ? "ME" : "THEM"}${m.kind === "invite" ? " (invitation note)" : ""}: ${rs(m.text, 1500)}`).join("\n");
+  const out = await claude(meter, {
+    model: LI_MODEL, max_tokens: 900, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+    tools: [LI_TURN_TOOL], tool_choice: { type: "tool", name: "li_turn" },
+    messages: [{ role: "user", content: `Stage: ${stage}\nThe person: ${JSON.stringify(who)}\nThe conversation so far (oldest first):\n${hist || "(nothing yet)"}` }],
+  });
+  const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "li_turn");
+  const x = hit?.input ?? {};
+  let text = String(x.text ?? "").trim();
+  if (stage === "invite") text = text.slice(0, max);
+  const email = String(x.email ?? "").trim().toLowerCase();
+  const okMail = /^[^\s@,;<>()]+@[^\s@,;<>()]+\.[a-z]{2,}$/i.test(email);
+  return {
+    action: ["send", "wait", "stop", "handoff"].includes(x.action) ? x.action : "wait",
+    text: x.action === "handoff" ? "" : text,
+    intent: String(x.intent ?? "other"),
+    consent: !!x.consent && okMail,
+    email: okMail ? email : null,
+    consent_quote: String(x.consent_quote ?? "").slice(0, 500),
+    why: String(x.why ?? "").slice(0, 300),
+    model: LI_MODEL,
+  };
+}
+
 async function mkProspectWeb(b: any, meter: Spend[]) {
   const icp = b?.icp ?? {};
   const list = (v: unknown, n: number) => (Array.isArray(v) ? v : []).map((x) => rs(x, 120)).filter(Boolean).slice(0, n);
@@ -2180,6 +2262,20 @@ Deno.serve(async (req) => {
         catch (e) { return json({ error: String((e as Error)?.message ?? e) }); }
         finally {
           if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_prospect_expand", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
+        }
+      }
+      // Maya › LinkedIn (edge function "maya-linkedin", SQL 213): one turn of a LinkedIn conversation
+      if (b0?.action === "li_turn") {
+        if (!KEY) return json({ error: "The AI isn't set up on the platform yet." });
+        const tenant = String(b0.tenant ?? ""), user = String(b0.user ?? "");
+        if (!tenant || !user) return json({ error: "Missing company" }, 400);
+        const { data: allow } = await svc.rpc("ai_allowance_for", { p_tenant: tenant });
+        if (!(allow as any)?.allowed) return json({ error: "ai_off", code: "ai_off" });
+        const m: Spend[] = [];
+        try { return json(await liTurn(b0, m)); }
+        catch (e) { return json({ error: String((e as Error)?.message ?? e) }); }
+        finally {
+          if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_linkedin", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
         }
       }
       return json({ error: "Unknown job." }, 400);
