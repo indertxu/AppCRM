@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Maya para LinkedIn",
-  "version": "1.0.0",
-  "description": "Maya pide permiso por LinkedIn antes de escribir por correo. Se conecta con un código de Maya › LinkedIn.",
+  "name": "Maya — mensajes directos",
+  "version": "2.0.0",
+  "description": "Maya escribe por mensaje directo en LinkedIn, Instagram, Facebook, X y TikTok, con tu cuenta y a ritmo de persona. Se conecta con un código de Maya › Mensajes.",
   "permissions": ["alarms", "storage", "tabs", "scripting"],
-  "host_permissions": ["https://www.linkedin.com/*", "https://*.supabase.co/*"],
+  "host_permissions": ["https://www.linkedin.com/*", "https://www.instagram.com/*", "https://www.facebook.com/*", "https://www.messenger.com/*", "https://x.com/*", "https://twitter.com/*", "https://www.tiktok.com/*", "https://*.supabase.co/*"],
   "background": { "service_worker": "background.js" },
-  "action": { "default_popup": "popup.html", "default_title": "Maya para LinkedIn" },
+  "action": { "default_popup": "popup.html", "default_title": "Maya — mensajes directos" },
   "minimum_chrome_version": "116"
 }

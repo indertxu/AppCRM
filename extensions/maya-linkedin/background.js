@@ -1,8 +1,9 @@
-/* Maya para LinkedIn — background (Base, SQL 213, 2026-12-15).
-   Every minute: if it's this Chrome's turn, asks the "maya-linkedin" function for one action, runs it in its own
-   LinkedIn tab (in the background, never the tab you're using), and reports what happened. The server decides the
-   pace (hours, days, a few minutes between actions, daily limits); this only obeys. Any LinkedIn warning, security
-   check or sign-out stops everything and tells Maya — it never tries to get past one. */
+/* Maya — mensajes directos — background (Base, SQL 213 → 217, 2026-12-15).
+   Every minute: if it's this Chrome's turn, asks the "maya-linkedin" function for one action, runs it in its own tab
+   (in the background, never the tab you're using) on LinkedIn, Instagram, Facebook, X or TikTok, and reports what
+   happened. The server decides the pace (hours, days, a few minutes between actions, each network's daily limits);
+   this only obeys. Any warning, security check or sign-out stops that network and tells Maya — it never tries to get
+   past one. LinkedIn runs content.js; the other networks nets.js. */
 const VERSION = chrome.runtime.getManifest().version;
 const get = (k) => chrome.storage.local.get(k);
 const set = (o) => chrome.storage.local.set(o);
@@ -46,15 +47,18 @@ async function workTab(url) {
   await sleep(rnd(3500, 7000));          // let the page settle, as a person would
   return chrome.tabs.get(tab.id);
 }
+const netOfUrl = (u) => /linkedin\.com/i.test(u) ? "linkedin" : /instagram\.com/i.test(u) ? "instagram" : /(facebook|messenger)\.com/i.test(u) ? "facebook" : /(\/\/|\.)(x|twitter)\.com/i.test(u) ? "x" : /tiktok\.com/i.test(u) ? "tiktok" : null;
+const NET_NAME = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook", x: "X", tiktok: "TikTok" };
 async function inTab(tabId, act) {
-  await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
-  const [res] = await chrome.scripting.executeScript({ target: { tabId }, func: (a) => window.__maya.run(a), args: [act] });
+  const li = (act.network || "linkedin") === "linkedin";
+  await chrome.scripting.executeScript({ target: { tabId }, files: [li ? "content.js" : "nets.js"] });
+  const [res] = await chrome.scripting.executeScript({ target: { tabId }, func: (a, l) => (l ? window.__maya : window.__mayaNets).run(a), args: [act, li] });
   return res?.result ?? { ok: false, code: "no_result", error: "El script no devolvió nada." };
 }
 function guardUrl(url) {
   const u = String(url || "");
-  if (/linkedin\.com\/(checkpoint|challenge)/i.test(u)) return { kind: "checkpoint", detail: u };
-  if (/linkedin\.com\/(login|uas\/login|authwall|signup)/i.test(u)) return { kind: "signed_out", detail: u };
+  if (/linkedin\.com\/(checkpoint|challenge)|instagram\.com\/challenge|facebook\.com\/checkpoint|x\.com\/account\/access/i.test(u)) return { kind: "checkpoint", detail: u };
+  if (/linkedin\.com\/(login|uas\/login|authwall|signup)|instagram\.com\/accounts\/login|facebook\.com\/login|x\.com\/i\/flow\/login|tiktok\.com\/login/i.test(u)) return { kind: "signed_out", detail: u };
   return null;
 }
 
@@ -70,21 +74,22 @@ async function tick() {
     const r = await api({ action: "next" });
     if (r.wait) {
       await set({ nextAt: Date.now() + Math.max(30, r.wait) * 1000 });
-      const why = { off: "Maya › LinkedIn está apagado.", paused: "En pausa (míralo en Maya › LinkedIn).", outside_hours: "Fuera del horario.", pace: "Esperando, a ritmo de persona.", daily_limit: "Límite de hoy alcanzado.", nothing_due: "Nada pendiente ahora." }[r.why] || "Esperando.";
+      const why = { off: "Maya › Mensajes está apagado.", paused: "En pausa (míralo en Maya › Mensajes).", outside_hours: "Fuera del horario.", pace: "Esperando, a ritmo de persona.", daily_limit: "Límite de hoy alcanzado.", nothing_due: "Nada pendiente ahora." }[r.why] || "Esperando.";
       await status(why);
       return;
     }
     const act = r.act;
-    await status(`${act.kind === "invite" ? "Invitando" : act.kind === "message" ? "Escribiendo" : "Mirando"} a ${act.name || "alguien"}…`);
+    const net = act.network || "linkedin";
+    await status(`${NET_NAME[net] || net}: ${act.kind === "invite" ? (net === "linkedin" ? "invitando" : "siguiendo") : act.kind === "message" ? "escribiendo" : "mirando"} a ${act.name || "alguien"}…`);
     const tab = await workTab(act.url);
     const bad = guardUrl(tab.url);
-    if (bad) { await api({ action: "alert", ...bad }); await api({ action: "done", id: act.id, ok: false, code: "stopped", error: bad.kind }); await status("Parada: LinkedIn pide atención. Revisa Maya › LinkedIn."); return; }
+    if (bad) { await api({ action: "alert", network: net, ...bad }); await api({ action: "done", id: act.id, ok: false, code: "stopped", error: bad.kind }); await status(`Parada: ${NET_NAME[net] || net} pide atención. Revisa Maya › Mensajes.`); return; }
     let res;
     try { res = await inTab(tab.id, act); } catch (e) { res = { ok: false, code: "script", error: String(e?.message || e) }; }
-    if (res.me && !(await get("liName")).liName) { await set({ liName: res.me }); try { await api({ action: "hello", li_name: res.me, version: VERSION }); } catch { /* next time */ } }
-    if (res.alert) await api({ action: "alert", kind: res.alert, detail: res.error || "" });
+    if (net === "linkedin" && res.me && !(await get("liName")).liName) { await set({ liName: res.me }); try { await api({ action: "hello", li_name: res.me, version: VERSION }); } catch { /* next time */ } }
+    if (res.alert) await api({ action: "alert", network: net, kind: res.alert, detail: res.error || "" });
     await api({ action: "done", id: act.id, ok: !!res.ok, code: res.code || null, error: res.error || null, data: res.data || null });
-    await status(res.ok ? `Hecho: ${act.kind === "invite" ? "invitación a" : act.kind === "message" ? "mensaje a" : "revisado"} ${act.name || ""}` : `No se pudo (${res.code || "error"}): ${res.error || ""}`, { last: { kind: act.kind, name: act.name, ok: !!res.ok } });
+    await status(res.ok ? `${NET_NAME[net] || net} · hecho: ${act.kind === "invite" ? (net === "linkedin" ? "invitación a" : "siguiendo a") : act.kind === "message" ? "mensaje a" : "revisado"} ${act.name || ""}` : `${NET_NAME[net] || net} · no se pudo (${res.code || "error"}): ${res.error || ""}`, { last: { kind: act.kind, name: act.name, ok: !!res.ok, network: net } });
   } catch (e) {
     await set({ nextAt: Date.now() + 5 * 60 * 1000 });
     await status(`Error: ${String(e?.message || e)}`);
@@ -111,10 +116,9 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
     if (m.type === "now") { await set({ nextAt: 0 }); tick(); return { ok: true }; }
     if (m.type === "test") {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab || !/linkedin\.com\/in\//.test(tab.url || "")) return { ok: false, error: "Abre el perfil de alguien en LinkedIn y vuelve a probar." };
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
-      const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => window.__maya.run({ kind: "probe" }) });
-      return res?.result ?? { ok: false, error: "Sin respuesta" };
+      const net = netOfUrl(tab?.url || "");
+      if (!tab || !net || (net === "linkedin" && !/linkedin\.com\/in\//.test(tab.url || ""))) return { ok: false, error: "Abre el perfil de alguien en LinkedIn, Instagram, Facebook, X o TikTok y vuelve a probar." };
+      return await inTab(tab.id, { kind: "probe", network: net });
     }
     if (m.type === "state") return await get(["conn", "status", "server", "pausedHere", "liName", "nextAt"]);
     return { ok: false };

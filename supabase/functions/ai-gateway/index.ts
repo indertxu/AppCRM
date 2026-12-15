@@ -20,8 +20,11 @@ import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
                                              → explain: { headline, wins[], flops[], next[], watch[] } · plan: { plan }   Marketing › E-mail › Clickstein
    POST { action: "mail_turn", seller, campaign, lead, sent, thread, turns } + x-cs-cron (marketing-hub mail_due, SQL 214)
                                              → { action, paragraphs, intent, why }   Maya answers replies until the demo
-   POST { action: "li_turn", stage, lead, seller, history, settings } + x-cs-cron (edge function maya-linkedin, SQL 213)
-                                             → { action, text, intent, consent, email, consent_quote, why }   Maya › LinkedIn
+   POST { action: "li_turn", stage, network, lead, seller, history, settings } + x-cs-cron (edge function maya-linkedin, SQL 213/217)
+                                             → { action, text, intent, consent, email, consent_quote, goal_met, why }   Maya › Messages (any network, any goal)
+   POST { action: "dm_find", tenant, user, networks, people[], free? } + x-cs-cron (maya-linkedin, SQL 217)
+                                             → { matches[{ key, network, url, conf, why }], found[{ network, url, name, … }], searches }
+   POST { action: "dm_goals", networks? }   → { ideas[{ key, label, why, ask, success, networks }] }   Maya › Messages: goals Maya proposes
    POST { action: "mk_agent", mode: "study" | "ask", data, question?, lang }
                                              → study: { headline, wins[], flops[], watch[], changes[], moves[] } · ask: { answer, moves[] }   ENTERPRISE Marketing › Maya
    More actions (the features) are added here, each with its own prompt built on the server.
@@ -1365,6 +1368,7 @@ const LI_TURN_TOOL = {
       consent: { type: "boolean", description: "True only if, in this conversation, they clearly said yes to receiving it by e-mail AND an e-mail address is known." },
       email: { type: "string", description: "The address they agreed to receive it at (theirs, as written), or empty." },
       consent_quote: { type: "string", description: "Their own words that say yes (verbatim), or empty." },
+      goal_met: { type: "boolean", description: "True when, with this exchange, the campaign's goal was reached (see THE GOAL)." },
       why: { type: "string", description: "One short line for the user: what happened and why this action." },
     },
     required: ["action", "text", "intent", "consent", "why"],
@@ -1380,29 +1384,56 @@ async function liTurn(b: any, meter: Spend[]) {
   const report = hooks.includes("report") && st.report_title
     ? `the report "${rs(st.report_title, 120)}"${st.report_desc ? ` (${rs(st.report_desc, 400)})` : ""}`
     : "a short summary with more detail on the topic you talked about";
-  const system = `You write LinkedIn messages for ${rs(seller.person, 80) || "a person"}, who works at ${rs(seller.company, 120) || "their company"}${seller.website ? ` (${rs(seller.website, 120)})` : ""}. You write AS them, in the first person, exactly as a thoughtful professional types on LinkedIn.
+  // SQL 217: any network (LinkedIn, Instagram, Facebook, X, TikTok) and any goal; no goal set = the e-mail permission (SQL 213)
+  const net = String(b?.network ?? "linkedin");
+  const NET_NAME: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook Messenger", x: "X (Twitter)", tiktok: "TikTok" };
+  const netName = NET_NAME[net] ?? "LinkedIn";
+  const NET_STYLE: Record<string, string> = {
+    linkedin: "a thoughtful professional on LinkedIn: 1–3 sentences",
+    instagram: "a real person in Instagram DMs: 1–2 short sentences, relaxed, lowercase-friendly but correct, an emoji only if they use them",
+    facebook: "a real person on Messenger: 1–2 short sentences, plain and warm",
+    x: "a real person in X DMs: 1–2 short sentences, direct, no hashtags",
+    tiktok: "a real person in TikTok messages: 1–2 short sentences, casual",
+  };
+  const g = st.goal && typeof st.goal === "object" ? st.goal : {};
+  const gk = String(g.key ?? "email");
+  const offer = rs(g.offer, 200) || (gk === "email" ? report : "");
+  const link = rs(g.link, 300);
+  const GOALS: Record<string, string> = {
+    email: `through a real conversation, get the person's explicit permission to send them ${report} by e-mail (and, now and then, an e-mail about this topic, which they can stop at any time). In Spain and other countries e-mail marketing needs prior consent — that is why we ask here first. The goal is reached when consent is true.`,
+    demo: `through a real conversation, get them to want a short demo or call. Only once they show interest, propose it in one natural sentence${link ? ` and, when they say yes, give this booking link so they pick a time: ${link}` : " and ask when suits them"}. The goal is reached when they agree to the demo or call (or say they booked it).`,
+    call: `through a real conversation, get them to agree to a short call to talk about the topic${link ? ` (booking link, only after they say yes: ${link})` : ""}. The goal is reached when they agree.`,
+    resource: `through a real conversation, offer them ${offer || "a useful resource on the topic"} and, when they say yes, send it${link ? ` (the link: ${link})` : ""}. The goal is reached when they say yes to receiving it.`,
+    event: `invite them to ${offer || "the event"}${link ? ` (sign-up link, after they show interest: ${link})` : ""}, once the conversation gives a natural reason. The goal is reached when they say they'll come or sign up.`,
+    relationship: `start a genuine professional relationship: learn how they handle the topic, share something useful, no ask. The goal is reached when they have answered at least twice with real content.`,
+    referral: `find out who in their company handles the topic and get an introduction or a name${offer ? ` (${offer})` : ""}. The goal is reached when they name the right person or introduce you.`,
+  };
+  const goalTxt = GOALS[gk] ?? `${rs(g.label, 120) || "the campaign's goal"}: ${rs(g.ask, 500) || "—"}. The goal is reached when ${rs(g.success, 300) || "they clearly agree"}.`;
+  const cold = net !== "linkedin";
+  const system = `You write ${netName} direct messages for ${rs(seller.person, 80) || "a person"}, who works at ${rs(seller.company, 120) || "their company"}${seller.website ? ` (${rs(seller.website, 120)})` : ""}. You write AS them, in the first person, exactly as ${NET_STYLE[net] ?? NET_STYLE.linkedin}.
 What the company does: ${rs(seller.about, 700) || "—"}. Who it helps: ${rs(seller.customers, 500) || "—"}.
 
-THE GOAL: through a real conversation, get the person's explicit permission to send them ${report} by e-mail (and, now and then, an e-mail about this topic, which they can stop at any time). In Spain and other countries e-mail marketing needs prior consent — that is why we ask on LinkedIn first.
+THE GOAL: ${goalTxt}${rs(g.ask, 500) && GOALS[gk] ? `\nWhat the team adds: ${rs(g.ask, 500)}` : ""}
 
 RULES
-- Write in ${lang}. Tone: ${rs(st.tone, 80) || "warm and professional"}. Use their first name. Short: 1–3 sentences, like a real person; no greetings stacked, no sign-off formulas, no emojis unless they use them, no bullet points, no links, no hashtags, no exclamation-mark enthusiasm, no flattery.
-- Never sell on LinkedIn: no pitch, no product description, no prices, no "would you like a demo". LinkedIn is only for a genuine conversation and the permission.
+- Write in ${lang}. Tone: ${rs(st.tone, 80) || "warm and professional"}. Use their first name. Short, like a real person; no greetings stacked, no sign-off formulas, no emojis unless they use them, no bullet points, no hashtags, no exclamation-mark enthusiasm, no flattery.
+- Links: none, except the goal's own link and only at the moment described in THE GOAL.
+- Never pitch in the first messages: no product description, no prices. The conversation comes first; the ask only when there is a natural reason.
 - Only use facts you were given (their role, company, sector, what they wrote). Never invent shared contacts, events, posts or compliments.
-- Never mention AI, automation, assistants, tools or this process. If they ask whether this is automated, a bot or AI, or ask for something only the real person can answer or commit to (prices, a call or a date, a complaint, legal matters, personal topics), answer with action "handoff" and no text.
+- Never mention AI, automation, assistants, tools or this process. If they ask whether this is automated, a bot or AI, or ask for something only the real person can answer or commit to (prices, a specific date, a complaint, legal matters, personal topics), answer with action "handoff" and no text.
 - If they say no, aren't interested, ask to stop, or seem annoyed: action "stop", with at most one short, kind closing line (or none). Never insist.
 - Out-of-office or an automatic reply: action "wait".
-- Ask for permission only once the conversation has a natural reason (usually after they answered your question). When you ask, say in plain words what you'll send, that it's by e-mail, that you may write now and then about it, and that they can stop it whenever they want — in one or two natural sentences.
-- consent = true ONLY when they clearly said yes to receiving it by e-mail AND an address is known: one they wrote in the conversation, or — if they said yes to their work address — the one given below as known. If they said yes but no address is known, ask which address (consent false). When consent is true, the text is a short thanks confirming where it goes.
+- If the goal is the e-mail permission: when you ask, say in plain words what you'll send, that it's by e-mail, that you may write now and then about it, and that they can stop it whenever they want. consent = true ONLY when they clearly said yes to receiving it by e-mail AND an address is known (one they wrote, or — if they said yes to their work address — the one given below as known). If they said yes but no address is known, ask which address. For any other goal, consent stays false unless they explicitly agree to e-mails and give an address.
+- goal_met = true only when THE GOAL is reached in this exchange; then the text is a short, warm confirmation of the next step.
 
 THE STAGES
-- invite: a connection note, at most ${max} characters in total. Mention their role or company and why connecting makes sense to you (the topic, not your product). No question that needs a long answer, no pitch.
-- opener: they just accepted. Thank them briefly and ask ONE open, specific question about how they handle the topic in their role (for a CFO, e.g. their month-end close or reporting). 2–3 sentences.
-- reply: answer what they wrote, with genuine interest. When it's natural, offer what you'd send and ask for the permission as above.
+- invite: (LinkedIn) a connection note, at most ${max} characters in total. Mention their role or company and why connecting makes sense to you (the topic, not your product). No pitch.
+- opener: ${cold ? `the FIRST message they get from you on ${netName} — they don't know you. In one line say who you are and why you write to them in particular (their role, company or sector), then ONE easy, specific question about how they handle the topic. 2 short sentences at most.` : "they just accepted. Thank them briefly and ask ONE open, specific question about how they handle the topic in their role. 2–3 sentences."}
+- reply: answer what they wrote, with genuine interest. Move towards THE GOAL only when it's natural.
 - followup: one short, light nudge, different from before, no guilt and no "just following up".
 
 Answer with exactly one call to the "li_turn" tool.`;
-  const who = { first_name: rs(lead.first_name, 60), last_name: rs(lead.last_name, 60), role: rs(lead.title, 120), company: rs(lead.company, 120), sector: rs(lead.industry, 80), country: rs(lead.country, 4), known_work_email: lead.email ? rs(lead.email, 120) : null };
+  const who = { first_name: rs(lead.first_name, 60), last_name: rs(lead.last_name, 60), role: rs(lead.title, 120), company: rs(lead.company, 120), sector: rs(lead.industry, 80), country: rs(lead.country, 4), known_work_email: lead.email ? rs(lead.email, 120) : null, handle: lead.handle ? rs(lead.handle, 80) : undefined, about_their_profile: lead.match_note ? rs(lead.match_note, 300) : undefined };
   const hist = (Array.isArray(b?.history) ? b.history : []).slice(-30).map((m: any) => `${m.me ? "ME" : "THEM"}${m.kind === "invite" ? " (invitation note)" : ""}: ${rs(m.text, 1500)}`).join("\n");
   const out = await claude(meter, {
     model: LI_MODEL, max_tokens: 900, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
@@ -1422,9 +1453,107 @@ Answer with exactly one call to the "li_turn" tool.`;
     consent: !!x.consent && okMail,
     email: okMail ? email : null,
     consent_quote: String(x.consent_quote ?? "").slice(0, 500),
+    goal_met: !!x.goal_met || (gk === "email" && !!x.consent && okMail),
     why: String(x.why ?? "").slice(0, 300),
     model: LI_MODEL,
   };
+}
+
+/* ---------- Maya › Messages (SQL 217, 2026-12-15): the goals Maya proposes, and finding people's profiles ----------
+   dm_goals (signed in): 5–6 goals for direct-message campaigns that fit what the company sells and to whom — the
+   user picks one per campaign (or writes their own). dm_find (x-cs-cron, from maya-linkedin): with web search, the
+   Instagram / Facebook / X / TikTok (and LinkedIn) profiles of people from the campaign's lists — only when sure it is
+   the same person — and, for a free description, people or accounts on those networks that fit it. */
+const DM_GOALS_TOOL = {
+  name: "goals",
+  description: "Goals for direct-message campaigns of this company.",
+  input_schema: {
+    type: "object",
+    properties: {
+      ideas: { type: "array", minItems: 4, maxItems: 6, items: { type: "object", properties: {
+        key: { type: "string", enum: ["demo", "call", "email", "resource", "event", "relationship", "referral", "custom"] },
+        label: { type: "string", description: "Short name, max 40 characters, in the app's language (English)." },
+        why: { type: "string", description: "Why it fits this company and its buyers, one sentence, max 160." },
+        ask: { type: "string", description: "What Maya offers or asks, concretely for this company, max 220." },
+        offer: { type: "string", description: "resource / event / email: what exactly is offered (e.g. a benchmark), max 120. Else empty." },
+        success: { type: "string", description: "When the goal counts as reached, max 120." },
+        networks: { type: "array", items: { type: "string", enum: ["linkedin", "instagram", "facebook", "x", "tiktok"] }, description: "Where it works best for these buyers." },
+      }, required: ["key", "label", "why", "ask", "success", "networks"] } },
+    },
+    required: ["ideas"],
+  },
+};
+async function dmGoals(b: any, meter: Spend[]) {
+  const ab = b?.about ?? {};
+  const out = await claude(meter, {
+    model: MK_MODEL, max_tokens: 2200,
+    system: [{ type: "text", text: `You are Maya, the marketing manager of a B2B company. Propose 4–6 different goals for campaigns of direct messages (LinkedIn, Instagram, Facebook, X, TikTok) to its potential clients: concrete for what it sells and to whom, from softer (a relationship, a resource) to direct (a demo). Include "email" (the permission to send e-mails, needed in Spain and other countries before cold e-mail) when it fits. Write in English. Answer with exactly one call to the "goals" tool.` }],
+    tools: [DM_GOALS_TOOL], tool_choice: { type: "tool", name: "goals" },
+    messages: [{ role: "user", content: `The company: ${JSON.stringify({ name: rs(b?.company, 120), website: rs(ab.website, 200), what_we_do: rs(ab.about, 1200), who_we_sell_to: rs(ab.customers, 800), goal: rs(ab.goal, 300) })}\nNetworks it will use: ${JSON.stringify(Array.isArray(b?.networks) ? b.networks.slice(0, 5) : ["linkedin"])}` }],
+  });
+  const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "goals");
+  const nets = ["linkedin", "instagram", "facebook", "x", "tiktok"];
+  const ideas = (Array.isArray(hit?.input?.ideas) ? hit.input.ideas : []).map((x: any) => ({
+    key: ["demo", "call", "email", "resource", "event", "relationship", "referral", "custom"].includes(x?.key) ? x.key : "custom",
+    label: rs(x?.label, 60), why: rs(x?.why, 220), ask: rs(x?.ask, 300), offer: rs(x?.offer, 160), success: rs(x?.success, 160),
+    networks: (Array.isArray(x?.networks) ? x.networks : []).filter((n: string) => nets.includes(n)),
+  })).filter((x: any) => x.label).slice(0, 6);
+  return { ideas, model: MK_MODEL };
+}
+const DM_FIND_TOOL = {
+  name: "profiles",
+  description: "The profiles you found.",
+  input_schema: {
+    type: "object",
+    properties: {
+      matches: { type: "array", description: "Profiles of the people given (by their key) — only when you are sure it is the same person.", items: { type: "object", properties: {
+        key: { type: "string" }, network: { type: "string", enum: ["linkedin", "instagram", "facebook", "x", "tiktok"] },
+        url: { type: "string", description: "The profile's address as found." }, conf: { type: "integer", description: "0–100: how sure it is the same person." },
+        why: { type: "string", description: "Why it is them (same name + company in the bio, links to each other…), max 160." },
+      }, required: ["key", "network", "url", "conf"] } },
+      found: { type: "array", description: "For the free description: people (not brands) on the networks asked for who fit it.", items: { type: "object", properties: {
+        network: { type: "string", enum: ["linkedin", "instagram", "facebook", "x", "tiktok"] }, url: { type: "string" },
+        first_name: { type: "string" }, last_name: { type: "string" }, title: { type: "string" }, company: { type: "string" }, country: { type: "string", description: "ISO code if known." },
+        why: { type: "string", description: "Why they fit, max 160." },
+      }, required: ["network", "url", "why"] } },
+    },
+    required: ["matches", "found"],
+  },
+};
+const DM_PROFILE: Record<string, RegExp> = {
+  linkedin: /^https?:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/[^/?#\s]+/i,
+  instagram: /^https?:\/\/(www\.)?instagram\.com\/(?!p\/|reel\/|explore\/|stories\/)[A-Za-z0-9._]{1,30}\/?$/i,
+  facebook: /^https?:\/\/(www\.|m\.)?facebook\.com\/(?!groups\/|events\/|pages\/category)(profile\.php\?id=\d+|[A-Za-z0-9.]{5,})\/?$/i,
+  x: /^https?:\/\/(www\.)?(x|twitter)\.com\/(?!i\/|search|hashtag\/|intent\/)[A-Za-z0-9_]{1,15}\/?$/i,
+  tiktok: /^https?:\/\/(www\.)?tiktok\.com\/@[A-Za-z0-9._]{2,24}\/?$/i,
+};
+async function dmFind(b: any, meter: Spend[]) {
+  const nets = (Array.isArray(b?.networks) ? b.networks : []).filter((n: string) => DM_PROFILE[n]).slice(0, 5);
+  const people = (Array.isArray(b?.people) ? b.people : []).slice(0, 8).map((p: any) => ({ key: rs(p?.key, 60), name: `${rs(p?.first_name, 60)} ${rs(p?.last_name, 60)}`.trim(), title: rs(p?.title, 120), company: rs(p?.company, 120), country: rs(p?.country, 40), linkedin: rs(p?.linkedin, 200) || undefined }));
+  const free = rs(b?.free?.text, 600), want = Math.min(15, Math.max(0, Number(b?.free?.want ?? 0)));
+  if (!nets.length || (!people.length && !(free && want))) return { matches: [], found: [], searches: 0 };
+  const msg = `Networks: ${nets.join(", ")}.\n${people.length ? `People to find on those networks (their personal profiles, not their company's): ${JSON.stringify(people)}\n` : ""}${free && want ? `Free description — find up to ${want} people (not brands, not companies) on those networks who fit: "${free}". The seller: ${rs(b?.seller?.company, 120)} — ${rs(b?.seller?.about, 400)}. Exclude these addresses: ${JSON.stringify((Array.isArray(b?.exclude) ? b.exclude : []).slice(0, 120))}\n` : ""}Today is ${new Date().toISOString().slice(0, 10)}.`;
+  const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 8 }, DM_FIND_TOOL];
+  let messages: any[] = [{ role: "user", content: msg }];
+  let out: any = null, searches = 0, got: any = null;
+  const ask = () => claude(meter, { model: PROSPECT_WEB_MODEL, max_tokens: 5000, tools, messages,
+    system: [{ type: "text", text: `You find people's social profiles with web search, for a B2B company's direct-message outreach. A match must be the SAME person: same name AND the same company, role or city visible in the profile, the bio, or a page linking both — otherwise leave it out (conf below 75 is discarded). Personal accounts only, never company or brand pages. Only addresses you saw in your searches; never build one from a name. Answer with exactly one call to the "profiles" tool.`, cache_control: { type: "ephemeral" } }] });
+  out = await ask();
+  for (let i = 0; i < 4; i++) {
+    searches += Number(out?.usage?.server_tool_use?.web_search_requests ?? 0);
+    const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "profiles");
+    if (hit) { got = hit.input; break; }
+    messages = [...messages, { role: "assistant", content: out?.content ?? [] }];
+    if (out?.stop_reason !== "pause_turn") messages.push({ role: "user", content: `Now give what you found with exactly one call to the "profiles" tool.` });
+    out = await ask();
+  }
+  const keys = new Set(people.map((p: any) => p.key));
+  const clean = (n: string, u: unknown) => { const v = String(u ?? "").trim().replace(/\/+$/, ""); return DM_PROFILE[n]?.test(v) || DM_PROFILE[n]?.test(`${v}/`) ? v : null; };
+  const matches = (Array.isArray(got?.matches) ? got.matches : []).map((m: any) => ({ key: rs(m?.key, 60), network: String(m?.network ?? ""), url: clean(String(m?.network ?? ""), m?.url), conf: Math.max(0, Math.min(100, Number(m?.conf ?? 0))), why: rs(m?.why, 200) }))
+    .filter((m: any) => keys.has(m.key) && nets.includes(m.network) && m.url && m.conf >= 75);
+  const found = (Array.isArray(got?.found) ? got.found : []).map((f: any) => ({ network: String(f?.network ?? ""), url: clean(String(f?.network ?? ""), f?.url), first_name: rs(f?.first_name, 60), last_name: rs(f?.last_name, 60), title: rs(f?.title, 120), company: rs(f?.company, 120), country: rs(f?.country, 4), why: rs(f?.why, 200) }))
+    .filter((f: any) => nets.includes(f.network) && f.url).slice(0, want);
+  return { matches, found, searches };
 }
 
 /* ---------- Maya campaigns (SQL 214, 2026-12-15): one answer in an e-mail conversation ----------
@@ -2439,6 +2568,20 @@ Deno.serve(async (req) => {
           if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_linkedin", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
         }
       }
+      // Maya › Messages (maya-linkedin, SQL 217): people's profiles on the networks, and people for a free description
+      if (b0?.action === "dm_find") {
+        if (!KEY) return json({ error: "The AI isn't set up on the platform yet." });
+        const tenant = String(b0.tenant ?? ""), user = String(b0.user ?? "");
+        if (!tenant || !user) return json({ error: "Missing company" }, 400);
+        const { data: allow } = await svc.rpc("ai_allowance_for", { p_tenant: tenant });
+        if (!(allow as any)?.allowed) return json({ error: "ai_off", code: "ai_off" });
+        const m: Spend[] = [];
+        try { return json(await dmFind(b0, m)); }
+        catch (e) { return json({ error: String((e as Error)?.message ?? e) }); }
+        finally {
+          if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_linkedin", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
+        }
+      }
       // Maya campaigns (marketing-hub mail_due, SQL 214): the next answer in an e-mail conversation
       if (b0?.action === "mail_turn") {
         if (!KEY) return json({ error: "The AI isn't set up on the platform yet." });
@@ -2539,6 +2682,14 @@ Deno.serve(async (req) => {
       const { data: cfg } = await asUser.from("mk_social_series").select("*").eq("id", String(b?.series ?? "")).maybeSingle();
       if (!cfg) return json({ error: "That series isn't there any more." }, 400);
       return json(await pilotPlan(createClient(URL, SVC_KEY), cfg, meter, uid));
+    }
+    if (action === "dm_goals") {
+      feature = "marketing_linkedin";
+      const [{ data: ab }, { data: tn }] = await Promise.all([
+        asUser.from("company_about").select("website, about, customers, goal").maybeSingle(),
+        asUser.rpc("current_tenant").then(async (r: any) => r?.data ? await asUser.from("tenants").select("name").eq("id", r.data).maybeSingle() : { data: null }),
+      ]);
+      return json(await dmGoals({ about: ab ?? {}, company: (tn as any)?.name ?? "", networks: b?.networks }, meter));
     }
     if (action === "pilot_research") {
       feature = "marketing_social_pilot";

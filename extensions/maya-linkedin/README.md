@@ -1,20 +1,27 @@
-# Maya para LinkedIn (extensión de Chrome)
+# Maya — mensajes directos (extensión de Chrome)
 
-Hace en tu Chrome, con tu cuenta de LinkedIn, lo que Maya decide en Marketing › Maya › LinkedIn: invitar con una nota,
-escribir y leer las respuestas para conseguir el permiso de enviar correos (SQL 213, función `maya-linkedin`).
+Hace en tu Chrome, con tus cuentas, lo que Maya decide en Maya › Mensajes: escribir por mensaje directo en LinkedIn,
+Instagram, Facebook, X y TikTok, leer las respuestas y contestar, hacia el objetivo de cada campaña (SQL 213 y 217,
+función `maya-linkedin`).
 
-## Instalar
+## Instalar (o actualizar)
 1. Chrome → `chrome://extensions` → activa **Modo de desarrollador** → **Cargar descomprimida** → elige esta carpeta.
-2. En la app: Marketing › Maya › LinkedIn › Extensión → **Conseguir código de conexión**.
+   Si ya la tenías (versión 1, solo LinkedIn), pulsa **Actualizar** en su tarjeta: Chrome pedirá permiso para las redes nuevas.
+2. En la app: Maya › Mensajes › Extensión → **Conseguir código de conexión** (si ya estaba conectada, no hace falta).
 3. Abre la extensión (icono de Maya) → pega el código → **Conectar**.
-4. Con un perfil de LinkedIn abierto, pulsa **Probar en esta pestaña**: dice qué botones encuentra sin pulsar nada.
+4. Inicia sesión en Chrome en cada red que vayas a usar.
+5. Con un perfil abierto de cualquiera de las redes, pulsa **Probar en esta pestaña**: dice qué botones y mensajes
+   encuentra, sin pulsar nada. Hazlo una vez por red antes de encenderla.
 
 ## Cómo trabaja
 - Cada minuto pregunta a Maya si toca algo. Maya decide el ritmo: solo en el horario y días fijados, unos minutos entre
-  acciones y con límites diarios de invitaciones, mensajes y visitas.
-- Lo hace en una pestaña propia, en segundo plano. Escribe a ritmo de persona.
-- Si LinkedIn muestra un aviso (límite de invitaciones, comprobación de seguridad, restricción, sesión cerrada) se para
-  y avisa. Nunca intenta saltarse una comprobación. Se reanuda desde la app.
-- No envía InMails (solo escribe a quien ya es contacto de primer grado).
+  acciones, y cada red con sus propios límites diarios (primeros contactos, mensajes y visitas).
+- Cómo empieza en cada red: LinkedIn, invitación con nota; Instagram, seguir y un primer mensaje un rato después
+  (le llega a «Solicitudes»); Facebook y X, primer mensaje (en X, si tiene los mensajes cerrados, le sigue y escribe
+  si le sigue de vuelta); TikTok, seguir y escribir cuando le siga de vuelta.
+- Lo hace en una pestaña propia, en segundo plano, y escribe a ritmo de persona.
+- Si una red muestra un aviso (acción bloqueada, demasiadas acciones, comprobación de seguridad, sesión cerrada), esa
+  red se para y avisa. Nunca intenta saltarse una comprobación. Se reanuda desde la app.
 
-LinkedIn no permite la automatización en sus condiciones y puede restringir cuentas: mantén los límites bajos.
+Ninguna de estas redes permite la automatización en sus condiciones y pueden bloquear o restringir la cuenta
+(Instagram y TikTok son las más estrictas): mantén los límites bajos y sube poco a poco.

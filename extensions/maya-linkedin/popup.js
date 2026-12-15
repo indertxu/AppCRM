@@ -8,7 +8,7 @@ async function paint() {
   const srv = s.server || {};
   const on = srv.on && !srv.paused && !s.pausedHere;
   $("dot").className = `dot ${on ? "on" : srv.paused ? "warn" : ""}`;
-  $("state").textContent = s.pausedHere ? "En pausa en este Chrome" : srv.paused ? `En pausa: ${srv.paused}` : srv.on ? `Activa${s.liName ? ` · ${s.liName}` : ""}` : "Conectada · apagada en Maya › LinkedIn";
+  $("state").textContent = s.pausedHere ? "En pausa en este Chrome" : srv.paused ? `En pausa: ${srv.paused}` : srv.on ? `Activa${s.liName ? ` · ${s.liName}` : ""}` : "Conectada · apagada en Maya › Mensajes";
   $("last").textContent = s.status ? `${s.status.text} · ${new Date(s.status.at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}` : "";
   $("pause").textContent = s.pausedHere ? "Reanudar aquí" : "Pausar aquí";
   $("pause").dataset.on = s.pausedHere ? "1" : "";
