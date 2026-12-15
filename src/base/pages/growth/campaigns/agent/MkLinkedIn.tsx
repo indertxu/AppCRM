@@ -7,10 +7,13 @@
    to you. The permission-to-e-mail goal saves a consent and puts them in the Maya campaign chosen (SQL 213's flow).
    It runs in the user's own Chrome through the extension (extensions/maya-linkedin, "Maya — mensajes directos"),
    paired with a code from this page; the edge function "maya-linkedin" sets the pace and each network's limits.
-   Same rail + panel layout as Privacy (its classes, MkPrivacy.css) plus MkLinkedIn.css.
+   It opens on the list of campaigns (like Campaigns, Social and Find people: a band with the totals, one row each);
+   a campaign opens in the rail + panel layout of Privacy (its classes, MkPrivacy.css) — Set-up, its People, and the
+   shared Networks and Extension — and "Networks & extension" in the bar opens those without a campaign. Plus MkLinkedIn.css.
    (The file keeps its name — the Maya tab is still "mlinkedin" — the page is Messages.)
    ===================================================================== */
 import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as RME, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
 import { AGENT } from "./MkAgent";
@@ -123,6 +126,15 @@ const Badge = ({ n, size = "md" }: { n: Net | null | undefined; size?: "sm" | "m
   const m = NET[(n ?? "linkedin") as Net] ?? NET.linkedin;
   return <i className={`mdm-nb is-${size}`} style={{ ["--n" as string]: m.color } as CSSProperties} title={m.label} aria-label={m.label}>{m.ico}</i>;
 };
+/** the card under the pointer leans towards it a little, and a soft light follows (as on Campaigns and Find people) */
+function tilt(e: RME<HTMLDivElement>) {
+  const el = (e.target as HTMLElement).closest<HTMLElement>(".gp-card, .gp-kpi");
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height, k = el.classList.contains("gp-card") ? 1.2 : 6;
+  el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`); el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+  el.style.setProperty("--rx", `${((0.5 - y) * k).toFixed(2)}deg`); el.style.setProperty("--ry", `${((x - 0.5) * k).toFixed(2)}deg`);
+}
 const blankCamp = (n: number): Omit<Camp, "id"> => ({
   name: `Campaign ${n}`, is_on: false, networks: ["linkedin"], goal: { key: "demo" }, ideas: null, audience: { lists: [], plans: [], free: "", free_on: false },
   tone: "cercano y profesional", countries: null, min_score: 0, series_id: null, list_id: null, found_at: null, find_note: null, last_error: null,
@@ -143,6 +155,9 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("camps");
+  /** the list of campaigns first; "settings" = People · Networks · Extension without a campaign */
+  const [view, setView] = useState<"list" | "settings">("list");
+  const [arm, setArm] = useState<string | null>(null);
   const [dir, setDir] = useState(1);
   const [filter, setFilter] = useState<string | null>(null);
   const [netF, setNetF] = useState<Net | null>(null);
@@ -238,13 +253,15 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     ]);
     setChat({ msgs: (m.data ?? []) as Msg[], acts: (a.data ?? []) as Act[] });
   };
+  const openCamp = (c: Camp) => { setEd(c); setEdSaved(JSON.stringify(c)); setTab("camps"); setDir(1); setOpen(null); setFilter(null); setNetF(null); };
+  const toList = () => { if (edDirty && !window.confirm("Leave without saving?")) return; setEd(null); setView("list"); setOpen(null); setFilter(null); };
   const newCamp = async () => {
     setBusy(true);
     const { data, error } = await supabase.from("mk_dm_campaigns").insert(blankCamp(camps.length + 1)).select("*").single();
     setBusy(false);
     if (error || !data) { w.toast(error?.message ?? "Couldn't create it."); return; }
     const c = { ...(data as Camp), networks: ((data as Camp).networks ?? ["linkedin"]) as Net[] };
-    setCamps((xs) => [...xs, c]); setEd(c); setEdSaved(JSON.stringify(c));
+    setCamps((xs) => [...xs, c]); openCamp(c);
   };
   const toggleCamp = async (c: Camp) => {
     const on = !c.is_on;
@@ -257,7 +274,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     if (!window.confirm(`Delete “${c.name}”? The people and conversations stay in People.`)) return;
     const { error } = await supabase.from("mk_dm_campaigns").delete().eq("id", c.id);
     if (error) { w.toast(error.message); return; }
-    setCamps((xs) => xs.filter((x) => x.id !== c.id)); setEd(null); w.toast("Deleted");
+    setCamps((xs) => xs.filter((x) => x.id !== c.id)); setEd(null); setView("list"); w.toast("Deleted");
   };
   const propose = async () => {
     if (!ed) return;
@@ -284,10 +301,12 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     if (r?.note) { w.toast(r.note); setEd((p) => (p ? { ...p, find_note: r.note, found_at: new Date().toISOString() } : p)); void load(); }
   };
 
+  /** People: a campaign's own when one is open, everyone's otherwise */
+  const scoped = useMemo(() => (ed ? leads.filter((l) => l.campaign_id === ed.id) : leads), [leads, ed?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => {
-    const xs = leads.filter((l) => !netF || l.network === netF);
+    const xs = scoped.filter((l) => !netF || l.network === netF);
     return Object.fromEntries(STATES.map(([k]) => [k, xs.filter((l) => l.state === k).length]));
-  }, [leads, netF]);
+  }, [scoped, netF]);
   if (!st) return <div className="mkx-page mg gp mpv"><div className="gp-card mpv-load"><span className="mg-spin" /></div></div>;
 
   const live = devs.filter((d) => d.last_seen && Date.now() - Date.parse(d.last_seen) < 15 * 60000);
@@ -296,15 +315,15 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
   const campsOn = camps.filter((c) => c.is_on);
   type Tone = "ok" | "off" | "warn" | "n";
   const TABS: { k: string; n: string; ico: ReactNode; t: string; sub: string; st: [Tone, string] }[] = [
-    { k: "camps", n: "Campaigns", ico: I.target, t: ed ? ed.name || "Campaign" : "Campaigns", sub: ed ? `${goalName(ed.goal)} · ${ed.networks.map((n) => NET[n]?.label).join(", ") || "no network yet"}` : "Who Maya writes to, on which networks, and what for",
-      st: campsOn.length ? ["ok", `${campsOn.length} on`] : camps.length ? ["off", "Off"] : ["warn", "None"] },
-    { k: "people", n: "People", ico: I.people, t: "People", sub: "Everyone Maya is talking to, on every network, and where each conversation is", st: counts.handoff ? ["warn", `${counts.handoff} need you`] : ["n", fmtN(leads.length)] },
+    ...(ed ? [{ k: "camps", n: "Set-up", ico: I.target, t: "Set-up", sub: "Its networks, its goal and who it writes to",
+      st: (!ed.networks.length || !ed.goal?.key ? ["warn", "To do"] : ed.is_on ? ["ok", "On"] : ["off", "Off"]) as [Tone, string] }] : []),
+    { k: "people", n: "People", ico: I.people, t: "People", sub: ed ? "Everyone this campaign is talking to, and where each conversation is" : "Everyone Maya is talking to, on every network, and where each conversation is", st: counts.handoff ? ["warn", `${counts.handoff} need you`] : ["n", fmtN(scoped.length)] },
     { k: "nets", n: "Networks", ico: I.pace, t: "Networks and rhythm", sub: "Which networks, how much a day on each, and the hours — like a person", st: paused.length ? ["warn", "Paused"] : st.is_on ? ["ok", `${onNets.length} on`] : ["off", "Off"] },
     { k: "conn", n: "Extension", ico: I.plug, t: "Maya in your Chrome", sub: "The extension does the clicks with your accounts, in a tab of its own", st: live.length ? ["ok", "Connected"] : devs.length ? ["warn", "Not seen"] : ["warn", "Missing"] },
   ];
   const curI = Math.max(0, TABS.findIndex((x) => x.k === tab));
   const cur = TABS[curI];
-  const pick = (k: string) => { const j = TABS.findIndex((x) => x.k === k); if (j === curI) { if (k === "camps" && ed && !edDirty) setEd(null); return; } setDir(j > curI ? 1 : -1); setTab(k); setOpen(null); };
+  const pick = (k: string) => { const j = TABS.findIndex((x) => x.k === k); if (j === curI) { setOpen(null); return; } setDir(j > curI ? 1 : -1); setTab(k); setOpen(null); };
   const light = (e: RME) => {
     const t = e.target as HTMLElement;
     for (const el of [t.closest<HTMLElement>(".mpv-lit"), t.closest<HTMLElement>(".mpv-card")]) {
@@ -329,40 +348,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
   let main: ReactNode = null, aside: ReactNode = null;
   switch (cur.k) {
     case "camps": {
-      if (!ed) {
-        main = camps.length ? (
-          <div className="mdm-cards">
-            {camps.map((c, j) => {
-              const mine = leads.filter((l) => l.campaign_id === c.id);
-              const n = (s: string) => mine.filter((l) => l.state === s).length;
-              return (
-                <div key={c.id} className={`mdm-card mpv-lit ${c.is_on ? "is-on" : ""}`} style={{ animationDelay: `${j * 0.05}s` }}>
-                  <button type="button" className="mdm-card-b" onClick={() => { setEd(c); setEdSaved(JSON.stringify(c)); }}>
-                    <span className="mdm-card-h"><b>{c.name}</b><em>{goalName(c.goal)}</em></span>
-                    <span className="mdm-card-n">{c.networks.map((k) => <Badge key={k} n={k} size="sm" />)}</span>
-                    <span className="mdm-card-f">
-                      <u><b>{fmtN(mine.length)}</b>people</u><u><b>{fmtN(n("talking") + n("connected"))}</b>talking</u><u className="is-ok"><b>{fmtN(n("consent"))}</b>goal</u>{n("handoff") > 0 && <u className="is-warn"><b>{fmtN(n("handoff"))}</b>need you</u>}
-                    </span>
-                  </button>
-                  {sw(c.is_on, () => void toggleCamp(c), `${c.name} on or off`)}
-                </div>
-              );
-            })}
-            <button type="button" className="mdm-card is-new" onClick={() => void newCamp()} disabled={busy}><i>{I.plus}</i><b>New campaign</b><em>Networks, a goal and who</em></button>
-          </div>
-        ) : (
-          <div className="mdm-hero mpv-lit">
-            <i>{I.dm}</i>
-            <b>{`${AGENT.name} writes by direct message`}</b>
-            <em>On LinkedIn, Instagram, Facebook, X and TikTok — a real conversation first, then the goal you choose: a demo, the permission to e-mail, a resource, a call… She can find the people on each network herself.</em>
-            <button type="button" className="mpv-b is-main" onClick={() => void newCamp()} disabled={busy}>{I.plus}First campaign</button>
-          </div>
-        );
-        aside = box("How each network starts", (
-          <ol className="mdm-starts">{NETS.map((n, j) => <li key={n.k} style={{ animationDelay: `${0.05 * j}s` }}><Badge n={n.k} size="sm" /><span><b>{n.label}</b><em>{startOf(st, n.k)}</em></span></li>)}</ol>
-        ), "is-preview");
-        break;
-      }
+      if (!ed) break;
       const g = ed.goal ?? { key: "demo" };
       const aud = ed.audience ?? {};
       const mine = leads.filter((l) => l.campaign_id === ed.id);
@@ -370,9 +356,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       main = (
         <>
           <div className="mdm-ed-h">
-            <button type="button" className="mcv-rback mli-back" onClick={() => { if (edDirty && !window.confirm("Leave without saving?")) return; setEd(null); }} aria-label="Back">{I.back}</button>
             <label className="mpv-in mdm-name"><i>{I.target}</i><input value={ed.name} onChange={(e) => setE({ name: e.target.value })} placeholder="Campaign name" aria-label="Name" /></label>
-            <span className="mdm-onoff">{ed.is_on ? "On" : "Off"}{sw(ed.is_on, () => void toggleCamp(ed), "On or off")}</span>
             <button type="button" className="mpv-b" onClick={() => void dropCamp(ed)} aria-label="Delete" title="Delete">{I.trash}</button>
           </div>
           {ed.last_error && <p className="mli-why is-warn">{I.warn}<span>{ed.last_error}</span></p>}
@@ -524,7 +508,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       ), "is-preview");
       break;
     default: {
-      const list = leads.filter((l) => (!filter || l.state === filter) && (!netF || l.network === netF));
+      const list = scoped.filter((l) => (!filter || l.state === filter) && (!netF || l.network === netF));
       const campName = (id: string | null) => camps.find((c) => c.id === id)?.name ?? null;
       main = open ? (
         <div className="mli-convo">
@@ -556,10 +540,10 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
         <>
           <div className="mdm-netf">
             <button type="button" className={!netF ? "is-on" : ""} onClick={() => setNetF(null)}>Every network</button>
-            {NETS.filter((n) => leads.some((l) => l.network === n.k)).map((n) => <button key={n.k} type="button" className={netF === n.k ? "is-on" : ""} onClick={() => setNetF(netF === n.k ? null : n.k)}><Badge n={n.k} size="sm" />{n.label}<u>{fmtN(leads.filter((l) => l.network === n.k).length)}</u></button>)}
+            {NETS.filter((n) => scoped.some((l) => l.network === n.k)).map((n) => <button key={n.k} type="button" className={netF === n.k ? "is-on" : ""} onClick={() => setNetF(netF === n.k ? null : n.k)}><Badge n={n.k} size="sm" />{n.label}<u>{fmtN(scoped.filter((l) => l.network === n.k).length)}</u></button>)}
           </div>
           <div className="mli-pipe">
-            <button type="button" className={!filter ? "is-on" : ""} onClick={() => setFilter(null)}>All<u>{fmtN(leads.filter((l) => !netF || l.network === netF).length)}</u></button>
+            <button type="button" className={!filter ? "is-on" : ""} onClick={() => setFilter(null)}>All<u>{fmtN(scoped.filter((l) => !netF || l.network === netF).length)}</u></button>
             {STATES.filter(([k]) => counts[k]).map(([k, l, tone]) => <button key={k} type="button" className={`${filter === k ? "is-on" : ""} is-${tone}`} onClick={() => setFilter(filter === k ? null : k)}>{l}<u>{fmtN(counts[k])}</u></button>)}
           </div>
           {list.length ? <div className="mpv-list">{list.slice(0, 200).map((l) => {
@@ -572,25 +556,110 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
                 <span className="mpv-chev">{I.chev}</span>
               </button>
             );
-          })}</div> : <p className="mpv-empty"><i>{I.people}</i>{leads.length ? "Nobody in this state." : "Nobody yet — make a campaign, switch it on and keep Chrome open."}</p>}
+          })}</div> : <p className="mpv-empty"><i>{I.people}</i>{scoped.length ? "Nobody in this state." : ed ? "Nobody yet — switch the campaign on and keep Chrome open." : "Nobody yet — make a campaign, switch it on and keep Chrome open."}</p>}
         </>
       );
     }
   }
   const allOn = st.is_on && campsOn.length > 0 && live.length > 0;
+
+  /* ---------- first: the list of campaigns ---------- */
+  if (!ed && view === "list") {
+    const tools = (
+      <div className="em-tools mg-tools gp-tools">
+        <button type="button" className="mdm-setb" onClick={() => { setView("settings"); setTab(paused.length || !live.length ? (live.length ? "nets" : "conn") : "nets"); setDir(1); }} title="People, networks and the extension">
+          {I.pace}<span>Networks &amp; extension</span>{(paused.length > 0 || !live.length) && <i className="is-warn" />}</button>
+        <button type="button" className="gp-newb" onClick={() => void newCamp()} disabled={busy} title="New campaign" aria-label="New campaign">{I.plus}</button>
+      </div>
+    );
+    const nOf = (id: string) => { const m = leads.filter((l) => l.campaign_id === id); const n = (k: string) => m.filter((l) => l.state === k).length; return { all: m.length, talk: n("talking") + n("connected"), goal: n("consent"), you: n("handoff"), last: m.reduce((t, l) => (l.updated_at > t ? l.updated_at : t), "") }; };
+    const T = { all: leads.length, talk: leads.filter((l) => l.state === "talking" || l.state === "connected").length, goal: leads.filter((l) => l.state === "consent").length, you: leads.filter((l) => l.state === "handoff").length };
+    const kpi = (i: number, label: string, v: number, sub: string, lime = false) => <div className={`gp-kpi ${lime ? "is-lime" : ""}`} style={{ ["--i" as string]: i } as CSSProperties}><span>{label}</span><b>{fmtN(v)}</b><em>{sub}</em></div>;
+    return (
+      <div className="mkx-page mg gp mdm-ov" onMouseMove={tilt}>
+        {w.bar && createPortal(tools, w.bar)}
+        {missing && <div className="mpv-warn">{I.warn}<span>Messages needs <b>sql/217_base_mk_dm.sql</b> in Supabase and the <b>maya-linkedin</b> function deployed.</span></div>}
+        <section className="gp-band is-ov mdm-ovband" style={{ ["--i" as string]: 0 } as CSSProperties}>
+          <i className="gp-glow" aria-hidden="true" />
+          <div className="gp-id">
+            <span className="gp-eyebrow">{I.dm}{`${AGENT.name} · Messages`}</span>
+            <h3 className="gp-ov-t">Your message campaigns</h3>
+            <span className={`gp-chip ${campsOn.length ? "is-on" : ""}`}><i />{`${camps.length} campaign${camps.length === 1 ? "" : "s"} · ${campsOn.length} on`}</span>
+          </div>
+          <div className="gp-kpis">
+            {kpi(1, "People", T.all, "found and written to")}
+            {kpi(2, "Talking", T.talk, "conversations open")}
+            {kpi(3, "Goal reached", T.goal, "demos, yeses, sign-ups…", true)}
+            {kpi(4, "Need you", T.you, "a question only you can answer")}
+          </div>
+        </section>
+        {camps.length ? (
+          <section className="gp-card gp-ovl mdm-ovl" style={{ ["--i" as string]: 1 } as CSSProperties}>
+            <div className="gp-ovl-h"><span>Campaign</span><span>State</span><span>Networks</span><span>Conversations</span><span>Last activity</span><span /></div>
+            {camps.map((c) => {
+              const n = nOf(c.id);
+              const go = (e: { key?: string; preventDefault?: () => void }) => { if (!e.key || e.key === "Enter" || e.key === " ") { e.preventDefault?.(); openCamp(c); } };
+              const who = [...(c.audience?.lists ?? []).map((id) => lists.find((l) => l.id === id)?.name), ...(c.audience?.plans ?? []).map((id) => plans.find((p) => p.id === id)?.name), c.audience?.free_on ? "free search" : null].filter(Boolean) as string[];
+              return (
+                <div key={c.id} role="button" tabIndex={0} className={`gp-ovl-r ${c.is_on ? "is-active" : "is-off"}`} onClick={go} onKeyDown={go}>
+                  <span className="gp-ovl-name"><i className="gp-plan-ico">{GOALS.find((x) => x.key === c.goal?.key)?.ico ?? I.target}</i><span><b>{c.name}</b><em>{goalName(c.goal)}{who.length ? ` · ${who.slice(0, 2).join(", ")}${who.length > 2 ? ` +${who.length - 2}` : ""}` : ""}</em></span></span>
+                  <span className={`gp-ovl-run ${c.is_on ? "is-on" : ""}`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    <button type="button" role="switch" aria-checked={c.is_on} className={`gp-swb ${c.is_on ? "is-on" : ""}`} onClick={() => void toggleCamp(c)} aria-label={c.is_on ? "Switch it off" : "Switch it on"}><u /></button>
+                    <span><b>{c.is_on ? "On" : "Off"}</b><em>{c.last_error ? <i className="mdm-err">{c.last_error}</i> : c.is_on ? "writing at a person's pace" : "nothing goes out"}</em></span>
+                  </span>
+                  <span className="mdm-ovl-nets">{c.networks.length ? c.networks.map((k) => <Badge key={k} n={k} size="sm" />) : <em>—</em>}</span>
+                  <span className="gp-ovl-nums">
+                    <span><b>{fmtN(n.all)}</b><small>People</small></span>
+                    <span><b>{fmtN(n.talk)}</b><small>Talking</small></span>
+                    <span className="is-a"><b>{fmtN(n.goal)}</b><small>Goal</small></span>
+                    <span className={n.you ? "is-warn" : ""}><b>{fmtN(n.you)}</b><small>Need you</small></span>
+                  </span>
+                  <span className="gp-ovl-m"><b>{n.last ? ago(n.last) : "—"}</b><small>{c.find_note ? "people found" : "no one yet"}</small></span>
+                  <span className="gp-ovl-act">
+                    <button type="button" className={`gp-del ${arm === c.id ? "is-armed" : ""}`} title="Delete this campaign" aria-label="Delete this campaign"
+                      onClick={(e) => { e.stopPropagation(); if (arm !== c.id) { setArm(c.id); window.setTimeout(() => setArm((x) => (x === c.id ? null : x)), 3500); return; } setArm(null); void (async () => { const { error } = await supabase.from("mk_dm_campaigns").delete().eq("id", c.id); if (error) { w.toast(error.message); return; } setCamps((xs) => xs.filter((x) => x.id !== c.id)); w.toast("Deleted"); })(); }}>
+                      {I.trash}{arm === c.id && <span>Delete?</span>}</button>
+                    <s>{I.chev}</s>
+                  </span>
+                </div>
+              );
+            })}
+          </section>
+        ) : (
+          <div className="mdm-hero mpv-lit">
+            <i>{I.dm}</i>
+            <b>{`${AGENT.name} writes by direct message`}</b>
+            <em>On LinkedIn, Instagram, Facebook, X and TikTok — a real conversation first, then the goal you choose: a demo, the permission to e-mail, a resource, a call… She can find the people on each network herself.</em>
+            <button type="button" className="mpv-b is-main" onClick={() => void newCamp()} disabled={busy}>{I.plus}First campaign</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="mkx-page mg gp mpv mli mdm">
       {missing && <div className="mpv-warn">{I.warn}<span>Messages needs <b>sql/217_base_mk_dm.sql</b> in Supabase and the <b>maya-linkedin</b> function deployed.</span></div>}
       <div className="mpv-shell" onMouseMove={light}>
         <nav className="mpv-card mpv-rail" aria-label="Messages">
+          <button type="button" className="mdm-rback" onClick={toList}><i>{I.back}</i><span>All campaigns</span></button>
+          {ed ? (
+            <div className={`mpv-sc mdm-rc ${ed.is_on ? "is-all" : ""}`}>
+              <div className="mpv-sc-h"><i>{GOALS.find((x) => x.key === ed.goal?.key)?.ico ?? I.target}</i>
+                <span><b>{ed.name || "Campaign"}</b><em>{goalName(ed.goal)}</em></span>
+                {sw(ed.is_on, () => void toggleCamp(ed), "On or off")}</div>
+              <div className="mdm-rc-n">{ed.networks.length ? ed.networks.map((k) => <Badge key={k} n={k} size="sm" />) : <em>No network yet</em>}</div>
+            </div>
+          ) : (
           <div className={`mpv-sc ${allOn ? "is-all" : ""}`}>
-            <div className="mpv-sc-h"><i>{I.dm}</i>
-              <span><b>{allOn ? `${campsOn.length} campaign${campsOn.length === 1 ? "" : "s"} working` : !live.length ? "Extension not seen" : !campsOn.length ? "No campaign on" : "Switched off"}</b><em>{onNets.length ? onNets.map((n) => n.label).join(" · ") : "No network on yet"}</em></span></div>
-            <div className="mpv-sc-bar">{NETS.map((n, j) => {
-              const s = netsOf(st, n.k);
-              return <button key={n.k} type="button" className={s.paused ? "is-warn" : s.on ? "is-ok" : ""} style={{ animationDelay: `${0.15 + j * 0.07}s` }} onClick={() => pick("nets")} title={`${n.label} · ${s.paused ? "paused" : s.on ? "on" : "off"}`} aria-label={`${n.label} · ${s.paused ? "paused" : s.on ? "on" : "off"}`} />;
-            })}</div>
-          </div>
+              <div className="mpv-sc-h"><i>{I.dm}</i>
+                <span><b>{allOn ? `${campsOn.length} campaign${campsOn.length === 1 ? "" : "s"} working` : !live.length ? "Extension not seen" : !campsOn.length ? "No campaign on" : "Switched off"}</b><em>{onNets.length ? onNets.map((n) => n.label).join(" · ") : "No network on yet"}</em></span></div>
+              <div className="mpv-sc-bar">{NETS.map((n, j) => {
+                const s = netsOf(st, n.k);
+                return <button key={n.k} type="button" className={s.paused ? "is-warn" : s.on ? "is-ok" : ""} style={{ animationDelay: `${0.15 + j * 0.07}s` }} onClick={() => pick("nets")} title={`${n.label} · ${s.paused ? "paused" : s.on ? "on" : "off"}`} aria-label={`${n.label} · ${s.paused ? "paused" : s.on ? "on" : "off"}`} />;
+              })}</div>
+            </div>
+          )}
           <div className="mpv-nav">
             <s className="mpv-ind" aria-hidden="true" style={{ transform: `translateY(${curI * 54}px)` }} />
             {TABS.map((x) => (

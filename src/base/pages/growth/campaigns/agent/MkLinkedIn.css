@@ -209,3 +209,34 @@
 /* "Follow before writing" (off by default): one line across the network's card */
 .mdm-nc-b > span.is-wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 12px; padding: 8px 10px 8px 6px; border-radius: 16px; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px rgba(10, 60, 40, 0.07); }
 .mdm-nc-b > span.is-wide small { flex: 1; padding-left: 0; }
+
+/* ---------- Messages opens on the list of its campaigns (like Campaigns, Social and Find people) ---------- */
+.mdm-ovband .gp-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mdm-ovl .gp-ovl-h, .mdm-ovl .gp-ovl-r { grid-template-columns: minmax(240px, 1.6fr) 220px 150px minmax(320px, 1.9fr) 130px 96px; }
+.mdm-ovl .gp-ovl-run em, .mdm-ovl .gp-ovl-name em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdm-ovl .gp-ovl-run > span { overflow: hidden; }
+.mdm-ovl-nets { display: flex; flex-wrap: wrap; gap: 5px; }
+.mdm-ovl-nets .mdm-nb { transition: transform 0.35s var(--spring, cubic-bezier(0.34, 1.35, 0.5, 1)); }
+.mdm-ovl .gp-ovl-r:hover .mdm-ovl-nets .mdm-nb { transform: translateY(-2px); }
+.mdm-ovl .gp-ovl-r:hover .mdm-ovl-nets .mdm-nb:nth-child(2) { transition-delay: 0.04s; } .mdm-ovl .gp-ovl-r:hover .mdm-ovl-nets .mdm-nb:nth-child(3) { transition-delay: 0.08s; }
+.mdm-ovl .gp-ovl-nums > span.is-warn { background: #fdefd6; } .mdm-ovl .gp-ovl-nums > span.is-warn b { color: #8a5a00; }
+.mdm-err { font-style: normal; color: #b3261e; }
+@media (max-width: 1400px) { .mdm-ovl .gp-ovl-h > :nth-child(5), .mdm-ovl .gp-ovl-r > :nth-child(5) { display: none; } .mdm-ovl .gp-ovl-h, .mdm-ovl .gp-ovl-r { grid-template-columns: minmax(220px, 1.6fr) 200px 130px minmax(300px, 2fr) 96px; } }
+/* the bar's "Networks & extension" */
+.mdm-setb { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px 0 15px; border: 0; border-radius: 999px; cursor: pointer; background: #fff; color: #101a15; font: 650 13px "Inter", system-ui, sans-serif; box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 10px 26px -18px rgba(16, 26, 21, 0.35); transition: transform 0.25s cubic-bezier(0.34, 1.35, 0.5, 1), box-shadow 0.25s; }
+.mdm-setb svg { width: 17px; height: 17px; color: #0c875f; transition: transform 0.5s cubic-bezier(0.34, 1.35, 0.5, 1); }
+.mdm-setb:hover { transform: translateY(-1px); box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), 0 16px 30px -18px rgba(16, 26, 21, 0.45), 0 0 0 1px rgba(18, 163, 116, 0.25); }
+.mdm-setb:hover svg { transform: rotate(-25deg); }
+.mdm-setb > i.is-warn { position: absolute; top: 9px; right: 11px; width: 8px; height: 8px; border-radius: 50%; background: #e7a83a; box-shadow: 0 0 0 3px rgba(231, 168, 58, 0.25); }
+.mg-tools.gp-tools:has(.mdm-setb) { justify-content: flex-end; gap: 10px; }
+/* inside a campaign / the settings: back to the list, then the campaign's card */
+.mdm-rback { flex: none; display: flex; align-items: center; gap: 10px; height: 44px; margin: 0 2px; padding: 0 14px 0 5px; border: 0; border-radius: 999px; cursor: pointer; background: linear-gradient(180deg, #fff, #f4f8f6); color: var(--g-ink2); font: 650 13px "Inter", system-ui, sans-serif; box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 60, 40, 0.09); transition: box-shadow 0.25s, transform 0.25s cubic-bezier(0.34, 1.35, 0.5, 1); }
+.mdm-rback > i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--pv-lime); background: var(--pv-dkg); box-shadow: 0 8px 14px -8px rgba(3, 20, 13, 0.8); transition: transform 0.35s cubic-bezier(0.34, 1.35, 0.5, 1); }
+.mdm-rback > i svg { width: 15px; height: 15px; }
+.mdm-rback:hover { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(18, 163, 116, 0.4), 0 10px 18px -12px rgba(7, 37, 25, 0.45); }
+.mdm-rback:hover > i { transform: translateX(-3px); }
+.mdm-rc .mpv-sc-h > span { flex: 1; }
+.mdm-rc .mpv-sc-h b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mdm-rc-n { position: relative; display: flex; flex-wrap: wrap; gap: 5px; }
+.mdm-rc-n em { font-style: normal; font-size: 11.5px; color: rgba(226, 246, 236, 0.62); }
+.mdm-rc .mpv-sw { flex: none; }
