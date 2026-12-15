@@ -1,0 +1,27 @@
+/* each person's phase in Maya's campaigns (SQL 214): a small chip with a dot, the e-mails sent (n/2), and Maya's
+   conversation with them in the campaign (thread, next answer, take over / stop / write it yourself) */
+.mps-ph { display: inline-flex !important; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 8px; border-radius: 999px; font-style: normal; font-size: 11.5px !important; font-weight: 680; white-space: nowrap; background: #eef3f0; color: #5f7468 !important; }
+.mps-ph > s { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; opacity: 0.8; text-decoration: none; }
+.mps-ph > small { margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.7); font-size: 10.5px; font-weight: 720; font-variant-numeric: tabular-nums; }
+.mps-ph.is-on { background: #f0f7d4; color: #4f6b06 !important; }
+.mps-ph.is-ok { background: #e2f5ea; color: #0b7350 !important; }
+.mps-ph.is-warn { background: #fdefd6; color: #8a5a00 !important; }
+.mps-ph.is-no { background: #fde7e3; color: #a1281f !important; }
+.mps-conv { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 16px; background: radial-gradient(rgba(10, 60, 40, 0.06) 1px, transparent 1.3px) 0 0 / 14px 14px, #fbfdfc; box-shadow: inset 0 0 0 1px rgba(10, 60, 40, 0.08); }
+.mps-conv-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mps-conv-h > b { font-size: 12.5px; font-weight: 720; color: #0b241a; }
+.mps-conv-h > span { flex: 1; }
+.mps-conv-h button { height: 28px; padding: 0 11px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.12); font: 650 11.5px "Inter", system-ui, sans-serif; color: #2c4a3d; cursor: pointer; transition: box-shadow 0.2s; }
+.mps-conv-h button:hover { box-shadow: 0 0 0 1px rgba(18, 163, 116, 0.5), 0 6px 12px -8px rgba(7, 37, 25, 0.4); }
+.mps-conv-h button.is-stop:hover { box-shadow: 0 0 0 1px rgba(161, 40, 31, 0.45); color: #a1281f; }
+.mps-why { margin: 0; font-size: 11.5px; color: #6f857b; }
+.mps-why.is-warn { color: #8a5a00; }
+.mps-msg { max-width: 88%; margin: 0; padding: 8px 12px; border-radius: 14px 14px 14px 5px; background: #eef4f1; color: #0b241a; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; align-self: flex-start; }
+.mps-msg.is-me { align-self: flex-end; border-radius: 14px 14px 5px 14px; color: #fff; background: radial-gradient(120% 200% at 100% 0%, #24503e 0%, #0f2a20 60%, #07140f 100%); }
+.mps-msg.is-next { background: transparent; color: #2c4a3d; box-shadow: inset 0 0 0 1.5px rgba(10, 60, 40, 0.2); }
+.mps-msg small { display: block; margin-top: 3px; font-size: 10.5px; opacity: 0.65; }
+.mps-msg em { display: block; margin-bottom: 2px; font-style: normal; font-size: 10px; font-weight: 720; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.mps-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+.mps-say textarea { min-height: 40px; padding: 9px 12px; border: 0; border-radius: 14px; font: 500 12.5px "Inter", system-ui, sans-serif; resize: vertical; box-shadow: inset 0 1px 2px rgba(7, 37, 25, 0.06), 0 0 0 1px rgba(10, 60, 40, 0.12); outline: none; }
+.mps-say textarea:focus { box-shadow: 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
+.mps-say button { height: 40px; padding: 0 14px; border: 0; border-radius: 999px; color: #fff; background: radial-gradient(120% 160% at 100% 0%, #24503e 0%, #0f2a20 55%, #07140f 100%); font: 650 12px "Inter", system-ui, sans-serif; cursor: pointer; }

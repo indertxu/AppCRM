@@ -414,3 +414,38 @@ export const campFill = (s: string, x: Partial<Sample>) => s.replace(/\{\{\s*(\w
   const v: Record<string, string> = { first_name: x.first_name ?? "", last_name: x.last_name ?? "", full_name: [x.first_name, x.last_name].filter(Boolean).join(" "), email: x.email ?? "", company: x.company ?? "", position: x.job ?? "", city: x.city ?? "", unsubscribe_url: "#" };
   return cEsc(v[k] ?? "");
 });
+
+/* ---------- each person's phase in Maya's campaigns (SQL 214, 2026-12-15) ----------
+   Two e-mails at most to whoever doesn't reply; whoever replies, Maya answers until the demo; any no stops it. */
+export type PersonPhase = "new" | "sent_1" | "sent_2" | "no_reply" | "talking" | "handoff" | "demo" | "declined" | "unsubscribed" | "bounced";
+export interface PersonStatus { contact_id: string | null; email: string; sent: number; first_at: string | null; last_at: string | null; replied_at: string | null; state: PersonPhase; conv_state: string | null; turns: number; series_id: string | null; series: string | null }
+export const PHASE: Record<PersonPhase, { label: string; tone: "ok" | "warn" | "off" | "on" | "no" }> = {
+  new: { label: "Not written to", tone: "off" },
+  sent_1: { label: "E-mail 1 sent", tone: "on" },
+  sent_2: { label: "Follow-up sent", tone: "on" },
+  no_reply: { label: "No reply (2 e-mails)", tone: "off" },
+  talking: { label: "Replied · Maya answers", tone: "ok" },
+  handoff: { label: "Replied · needs you", tone: "warn" },
+  demo: { label: "Demo booked", tone: "ok" },
+  declined: { label: "Said no", tone: "no" },
+  unsubscribed: { label: "Unsubscribed", tone: "no" },
+  bounced: { label: "Bounced", tone: "no" },
+};
+export const peopleStatus = async (contacts: string[], emails: string[] = []): Promise<Map<string, PersonStatus>> => {
+  const out = new Map<string, PersonStatus>();
+  for (let i = 0; i < Math.max(contacts.length, emails.length); i += 400) {
+    const { data, error } = await supabase.rpc("mk_people_status", { p_contacts: contacts.slice(i, i + 400), p_emails: emails.slice(i, i + 400) });
+    if (error) break;
+    for (const r of (data ?? []) as PersonStatus[]) { if (r.contact_id) out.set(r.contact_id, r); out.set(r.email, r); }
+  }
+  return out;
+};
+/** Maya's e-mail conversation with one person in one campaign */
+export interface MailConv { id: string; state: string; turns: number; draft: string | null; draft_at: string | null; intent: string | null; note: string | null; error: string | null; last_in_at: string | null }
+export interface MailMsg { id: string; dir: "in" | "out"; body: string; subject: string | null; at: string }
+export const mailConv = async (series: string, email: string): Promise<{ conv: MailConv | null; msgs: MailMsg[] }> => {
+  const { data: c } = await supabase.from("mk_mail_conv").select("id, state, turns, draft, draft_at, intent, note, error, last_in_at").eq("series_id", series).eq("email", email.trim().toLowerCase()).maybeSingle();
+  if (!c) return { conv: null, msgs: [] };
+  const { data: m } = await supabase.from("mk_mail_msgs").select("id, dir, body, subject, at").eq("conv_id", (c as MailConv).id).order("at");
+  return { conv: c as MailConv, msgs: (m ?? []) as MailMsg[] };
+};

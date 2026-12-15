@@ -20,7 +20,8 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
-import { aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectStart, prospectWeb, isLive, nextRunAt, whenOf, hourText, DAYS, myTz, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
+import { peopleStatus, PHASE, type PersonStatus, aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectStart, prospectWeb, isLive, nextRunAt, whenOf, hourText, DAYS, myTz, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
+import "./MkPeopleStatus.css";
 import "./MkGrow.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -402,6 +403,15 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const [runs, setRuns] = useState<Run[]>([]);
   /** every person of the plan (paged in from the server); tabs, search and the column headers filter them here */
   const [all, setAll] = useState<Prospect[] | null>(null);
+  /** where each imported person is in Maya's campaigns (SQL 214): e-mails sent, no reply to 2, talking, demo… */
+  const [pst, setPst] = useState<Map<string, PersonStatus>>(new Map());
+  useEffect(() => {
+    const ids = (all ?? []).map((r) => r.contact_id).filter((x): x is string => !!x);
+    if (!ids.length) { setPst(new Map()); return; }
+    let live = true;
+    void peopleStatus(ids).then((m) => { if (live) setPst(m); });
+    return () => { live = false; };
+  }, [all]);
   const [fv, setFv] = useState<FView>(() => emptyView([]));
   const [lim, setLim] = useState(SHOW);
   const [tab, setTab] = useState<Tab>("A");
@@ -602,7 +612,8 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
     reasons: { key: "reasons", label: "Why", group: "", type: "multi", get: (r) => r.reasons ?? [], options: () => uq(base.flatMap((r) => r.reasons ?? [])) },
     email: { key: "email", label: "E-mail", group: "", type: "select", get: mailOf, options: () => uq(base.map(mailOf)) },
     found: { key: "found", label: "Found", group: "", type: "date", get: (r) => r.found_at ?? null },
-  }), [all]); // eslint-disable-line react-hooks/exhaustive-deps
+    outreach: { key: "outreach", label: "Outreach", group: "", type: "select", get: (r) => (r.contact_id && pst.get(r.contact_id) ? PHASE[pst.get(r.contact_id)!.state].label : r.status === "imported" ? PHASE.new.label : null), options: () => Object.values(PHASE).map((x) => ({ value: x.label, label: x.label })) },
+  }), [all, pst]); // eslint-disable-line react-hooks/exhaustive-deps
   const inTab = (r: Prospect, t: Tab) => (t === "all" ? true : t === "imported" ? r.status === "imported" : r.tier === t && (r.status === "found" || r.status === "revealed"));
   const tabN = (t: Tab) => base.filter((r) => inTab(r, t)).length;
   const nq = q.trim().toLowerCase();
@@ -901,7 +912,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
               <div className="mg-table mcv-ptab" role="table" onScroll={(e) => { const el = e.currentTarget; if (el.scrollTop + el.clientHeight > el.scrollHeight - 300 && lim < shownAll.length) setLim((n) => n + SHOW); }}>
                 <div className="mg-tr is-head" role="row">
                   <span><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.filter((r) => r.status === "found" || r.status === "revealed").map((r) => r.id)))} aria-label="Choose all" /></span>
-                  {head("Person", ["name", "title", "seniority"])}{head("Company", ["company", "country", "industry"])}{head("Score", ["score", "tier", "source"])}{head("Why", ["reasons"], "mg-why")}{head("E-mail", ["email", "found"], "mg-mail")}
+                  {head("Person", ["name", "title", "seniority"])}{head("Company", ["company", "country", "industry"])}{head("Score", ["score", "tier", "source"])}{head("Why", ["reasons"], "mg-why")}{head("E-mail", ["email", "found", "outreach"], "mg-mail")}
                 </div>
                 {rows.map((r) => (
                   <div key={r.id} className={`mg-tr ${sel.has(r.id) ? "is-sel" : ""}`} role="row">
@@ -910,7 +921,10 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
                     <span className="mg-co is-logo"><CoLogo name={r.company_name || r.company_domain || "?"} domain={r.company_domain ?? null} /><span><b>{niceName(r.company_name || r.company_domain || "—")}</b><em>{[r.company_domain, r.country].filter(Boolean).join(" · ")}</em></span></span>
                     <span className="mg-score"><i className={`mg-tier is-${r.tier}`}>{r.tier}</i><b>{r.score}</b>{(() => { const co = coSrc.get((r.company_domain ?? "").toLowerCase()); const ps = (r as any).source as string; return <span className="gp-psrc" title={co && co !== ps ? `Company found by ${SRC_BY[co]?.name ?? co}, person by ${SRC_BY[ps]?.name ?? ps}` : SRC_BY[ps]?.name}>{co && co !== ps && SRC_BY[co] && <SrcLogo k={co} size="xs" />}{SRC_BY[ps] && <SrcLogo k={ps} size="xs" />}</span>; })()}</span>
                     <span className="mg-why">{r.reasons.slice(0, 3).map((x) => <em key={x}>{x}</em>)}</span>
-                    <span className="mg-mail">{r.status === "imported" ? <em className="is-ok">{I.check}Imported</em> : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
+                    <span className="mg-mail">{r.status === "imported" ? (() => {
+                      const st = r.contact_id ? pst.get(r.contact_id) : undefined, ph = PHASE[st?.state ?? "new"];
+                      return <em className={`mps-ph is-${ph.tone}`} title={st?.series ?? undefined}><s />{ph.label}{st && st.sent > 0 && <small>{`${Math.min(st.sent, 2)}/2`}</small>}</em>;
+                    })() : r.email ? <em className="is-ok">{r.email}</em> : r.status === "no_data" ? <em className="is-no">No e-mail</em> : r.has_email ? <em className={r.email_verified ? "is-ver" : ""}>{r.email_verified ? "Verified · hidden" : "Available · hidden"}</em> : <em className="is-no">None</em>}</span>
                   </div>
                 ))}
                 {lim < shownAll.length && <button type="button" className="mg-more" onClick={() => setLim((n) => n + SHOW)}>{`Show more · ${fmtN(shownAll.length - lim)} left`}</button>}

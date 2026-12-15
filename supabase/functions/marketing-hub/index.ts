@@ -1393,6 +1393,7 @@ async function seqDue(s: any, stats: any) {
   const m = s.maya ?? {}, seq = m.seq ?? {}, steps: any[] = Array.isArray(seq.steps) ? seq.steps : [];
   // 2026-12-10: e-mail 2, 3… (up to 8) go to each person who didn't reply, one "everyone again" period after the one
   // before (no period: only e-mail 1); Maya rewrites each e-mail as she learns (its iterations: the versions)
+  // 2026-12-15: at most TWO e-mails to a person who doesn't reply — e-mail 1 and one follow-up (steps 3+ never go out)
   const gapDays = Number(m.again) > 0 ? Math.max(1, Number(m.again)) * (m.again_unit === "days" ? 1 : m.again_unit === "weeks" ? 7 : 30) : 0;
   const lists: string[] = Array.isArray(m.list_ids) && m.list_ids.length ? m.list_ids : s.list_id ? [s.list_id] : [];
   const at = Date.parse(s.next_at) || Date.now();
@@ -1496,6 +1497,7 @@ async function seqDue(s: any, stats: any) {
   for (let i = steps.length - 1; i >= 0 && left > 0; i--) {
     if (i === 0) { await roundSend().catch((e) => { note = `Round ${rNow}: ${errMsg(e)}`; }); if (left <= 0) break; }
     const k = i + 1, st = steps[i] ?? {};
+    if (k > 2) continue;                       // two e-mails at most
     if (k > 1 && !gapDays) continue;
     const vars = (Array.isArray(st.variants) ? st.variants : []).filter((v: any) => !v.retired && v.html && v.mail?.subject);
     if (!vars.length) { if (k > 1 && seq.auto) aiNeed = true; continue; }
@@ -1513,7 +1515,7 @@ async function seqDue(s: any, stats: any) {
     }
     // the last written e-mail went out and there is room for one more: Maya writes the next follow-up
     // the last e-mail went out and there's room for one more: Maya writes the next one (from how these did)
-    if (k === steps.length && seq.auto && gapDays && steps.length < 8) aiNeed = true;
+    if (k === steps.length && seq.auto && gapDays && steps.length < 2) aiNeed = true;
     if (seq.auto) aiNeed = true;   // an A/B round to judge, or a new iteration to write when it has taught enough
   }
   await recAdvance(s, at, last);
@@ -1715,6 +1717,319 @@ async function bookingMail(b: any, uid: string): Promise<{ ok: boolean; error?: 
   return { ok: r.ok, error: r.error };
 }
 
+/* =====================================================================
+   Maya answers replies until the demo (SQL 214, 2026-12-15)
+   Every 5 min (pg_cron 'marketing-mail-replies' → action mail_due): reads what came back to the people Maya wrote to in
+   the last 60 days — the campaign owner's Outlook (campaigns sent from it), the Gmail accounts campaigns send from, and
+   the synced mailboxes (ticket_mail_messages) — and for each real reply (not an automatic one):
+     · marks the send replied (so the follow-up never goes) and keeps the message in mk_mail_msgs;
+     · Maya reads the whole thread (ai-gateway "mail_turn") and writes the answer, sent 12–40 min later on a weekday
+       between 8:30 and 19:30 (Madrid), in the same thread, from the same mailbox — as many times as needed until the demo;
+     · any no → it stops (one short, kind line at most) and they go to the unsubscribes: never written to again;
+     · anything only a person should answer (a price, a call at a set time, "is this automated?", a complaint…) → handed
+       off: Maya stops in that conversation and the owner gets a notice;
+     · a booking for their address → "demo": done, the owner takes it from there.
+   ===================================================================== */
+const MAIL_DAY = 86_400_000;
+const AUTO_RX = /^(re:\s*)?(automatic reply|auto(matic)?[- ]?reply|autoreply|respuesta autom[aá]tica|out of (the )?office|fuera de (la )?oficina|ausencia|abwesenheit|r[ée]ponse automatique|absence|risposta automatica|resposta autom[aá]tica|undeliverable|no se puede entregar|delivery status notification|mail delivery (failed|subsystem)|returned mail|no entregado)/i;
+const mailText = (html: string) => String(html ?? "")
+  .replace(/<(br|\/p|\/div|\/li|\/tr|\/h\d)[^>]*>/gi, "\n").replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
+/** their own words: everything from the quoted earlier e-mail on is cut */
+function mailCut(t: string): string {
+  const lines = String(t ?? "").split(/\r?\n/);
+  const out: string[] = [];
+  for (const l of lines) {
+    const s = l.trim();
+    if (/^>/.test(s)) break;
+    if (/^(on .{4,120} wrote:|el .{4,160} escribi[oó]:|le .{4,120} a écrit|am .{4,120} schrieb|il .{4,120} ha scritto|em .{4,120} escreveu)/i.test(s)) break;
+    if (/^-{2,}\s*(original message|mensaje original|forwarded message)/i.test(s)) break;
+    if (/^(from|de|von|da):\s.+@/i.test(s)) break;
+    if (/^_{8,}$/.test(s)) break;
+    out.push(l);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function madridParts(at: number) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  return { dow: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(String(p.weekday)), mins: Number(p.hour) * 60 + Number(p.minute) };
+}
+/** a person's moment: a weekday, 8:30–19:30 Madrid (else the next one, a few minutes after it opens) */
+function mailHumanAt(at: number): number {
+  let t = at;
+  for (let i = 0; i < 7 * 96; i++) { const p = madridParts(t); if (p.dow >= 1 && p.dow <= 5 && p.mins >= 510 && p.mins < 1170) break; t += 15 * 60_000; }
+  return t === at ? t : t + (5 + Math.random() * 35) * 60_000;
+}
+const mailHtml = (paras: string[], sig: string | null) => {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const link = (s: string) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
+  const ps = paras.map((p) => `<p style="margin:0 0 12px">${link(p).replace(/\n/g, "<br>")}</p>`).join("");
+  const sg = sig ? `<p style="margin:16px 0 0">${esc(sig).replace(/\n/g, "<br>")}</p>` : "";
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1d1d1d">${ps}${sg}</div>`;
+};
+async function mailScanAt(key: string, fallbackMs: number): Promise<number> {
+  const { data } = await admin.from("mk_mail_scan").select("last_at").eq("key", key).maybeSingle();
+  return Math.max(Date.now() - 7 * MAIL_DAY, (data as any)?.last_at ? Date.parse((data as any).last_at) - 10 * 60_000 : Date.now() - fallbackMs);
+}
+const mailScanned = (key: string) => admin.from("mk_mail_scan").upsert({ key, last_at: new Date().toISOString() }, { onConflict: "key" });
+function b64urlDecode(s: string): string {
+  const b = atob(String(s ?? "").replace(/-/g, "+").replace(/_/g, "/"));
+  const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return new TextDecoder().decode(u);
+}
+function gmailBody(p: any): { text: string; html: string } {
+  let text = "", html = "";
+  const walk = (x: any) => {
+    if (!x) return;
+    if (x.mimeType === "text/plain" && x.body?.data && !text) text = b64urlDecode(x.body.data);
+    else if (x.mimeType === "text/html" && x.body?.data && !html) html = b64urlDecode(x.body.data);
+    (x.parts ?? []).forEach(walk);
+  };
+  walk(p);
+  return { text, html };
+}
+
+type InMail = { source: "outlook" | "gmail" | "mailbox"; ext_id: string; internet_id: string | null; graph_id: string | null; account: string; from: string; subject: string; body: string; refs: string | null; at: string };
+
+async function mailDue() {
+  const deadline = Date.now() + 100_000;
+  const stats = { read: 0, replies: 0, answered: 0, sent: 0, stopped: 0, handoffs: 0, demos: 0, errors: 0 };
+  const since60 = new Date(Date.now() - 60 * MAIL_DAY).toISOString();
+  // 1 · who Maya wrote to: the sends of her campaigns in the last 60 days, the latest per address
+  const { data: series } = await admin.from("mk_recurring").select("id, tenant_id, name, created_by, maya, brief, from_address, status").eq("kind", "maya");
+  const sById = new Map(((series ?? []) as any[]).map((s) => [s.id, s]));
+  if (!sById.size) return stats;
+  const camps: any[] = [];
+  const ids = [...sById.keys()];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await admin.from("marketing_campaigns").select("id, tenant_id, recurring_id, sender_account, created_by, subject, body_html").in("recurring_id", ids.slice(i, i + 100)).gte("created_at", since60).limit(5000);
+    camps.push(...((data ?? []) as any[]));
+  }
+  const cById = new Map(camps.map((c) => [c.id, c]));
+  const last = new Map<string, any>();      // tenant|email → the latest send
+  const cids = [...cById.keys()];
+  for (let i = 0; i < cids.length; i += 80) {
+    const { data } = await admin.from("marketing_sends").select("id, tenant_id, campaign_id, email, contact_id, name, merge, sent_at, replied_at").in("campaign_id", cids.slice(i, i + 80)).eq("status", "sent").limit(20000);
+    for (const s of (data ?? []) as any[]) {
+      const k = `${s.tenant_id}|${wfLc(s.email)}`, p = last.get(k);
+      if (!p || String(s.sent_at) > String(p.sent_at)) last.set(k, s);
+    }
+  }
+  const byEmail = new Map<string, any[]>();  // email → sends (any tenant)
+  for (const s of last.values()) { const e = wfLc(s.email); byEmail.set(e, [...(byEmail.get(e) ?? []), s]); }
+
+  // 2 · what came back
+  const got: { m: InMail; send: any }[] = [];
+  const take = (m: InMail, tenant?: string) => {
+    for (const s of byEmail.get(wfLc(m.from)) ?? []) {
+      if (tenant && s.tenant_id !== tenant) continue;
+      if (!s.sent_at || m.at < s.sent_at) continue;
+      got.push({ m, send: s });
+    }
+  };
+  // a · the owners' Outlook (campaigns that went out from it)
+  const owners = new Set<string>();
+  for (const s of last.values()) { const c = cById.get(s.campaign_id); if (c && !c.sender_account && (c.created_by || sById.get(c.recurring_id)?.created_by)) owners.add(c.created_by || sById.get(c.recurring_id).created_by); }
+  for (const u of owners) {
+    if (Date.now() > deadline - 60_000) break;
+    try {
+      const token = await wfOutlookToken(u);
+      if (!token) continue;
+      const key = `outlook:${u}`, from = new Date(await mailScanAt(key, 3 * MAIL_DAY)).toISOString();
+      let url: string | null = `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$filter=receivedDateTime ge ${from}&$orderby=receivedDateTime desc&$top=50&$select=id,internetMessageId,subject,from,receivedDateTime,bodyPreview,uniqueBody,body`;
+      for (let page = 0; url && page < 4; page++) {
+        const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Prefer: 'outlook.body-content-type="text"' } });
+        if (!r.ok) break;
+        const j: any = await r.json();
+        for (const x of (j.value ?? []) as any[]) {
+          const addr = wfLc(x.from?.emailAddress?.address);
+          if (!byEmail.has(addr)) continue;
+          take({ source: "outlook", ext_id: String(x.id), internet_id: x.internetMessageId ?? null, graph_id: String(x.id), account: "", from: addr, subject: String(x.subject ?? ""), body: String(x.uniqueBody?.content || x.body?.content || x.bodyPreview || ""), refs: null, at: String(x.receivedDateTime) });
+        }
+        url = j["@odata.nextLink"] ?? null;
+      }
+      await mailScanned(key);
+    } catch (e) { stats.errors++; console.error("mail outlook", u, errMsg(e)); }
+  }
+  // b · the Gmail accounts campaigns send from
+  const accIds = [...new Set(camps.map((c) => c.sender_account).filter(Boolean))] as string[];
+  if (accIds.length) {
+    const { data: accs } = await admin.from("connected_accounts").select("id, provider, tenant_id, status").in("id", accIds);
+    for (const a of ((accs ?? []) as any[]).filter((x) => x.provider === "google" && x.status !== "error")) {
+      if (Date.now() > deadline - 60_000) break;
+      try {
+        const { token } = await accountAndToken(a.id);
+        const key = `gmail:${a.id}`, from = await mailScanAt(key, 3 * MAIL_DAY);
+        const lr = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(`in:inbox after:${Math.floor(from / 1000)}`)}&maxResults=50`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!lr.ok) continue;
+        const lj: any = await lr.json();
+        for (const it of (lj.messages ?? []) as any[]) {
+          const g = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${it.id}?format=full`, { headers: { Authorization: `Bearer ${token}` } });
+          if (!g.ok) continue;
+          const gj: any = await g.json();
+          const H = (n: string) => (gj.payload?.headers ?? []).find((h: any) => String(h.name).toLowerCase() === n)?.value ?? null;
+          const addr = wfLc(String(H("from") ?? "").match(/<([^>]+)>/)?.[1] ?? H("from"));
+          if (!byEmail.has(addr)) continue;
+          const b = gmailBody(gj.payload);
+          take({ source: "gmail", ext_id: String(gj.id), internet_id: H("message-id"), graph_id: null, account: a.id, from: addr, subject: String(H("subject") ?? ""), body: b.text || mailText(b.html), refs: H("references"), at: new Date(Number(gj.internalDate) || Date.now()).toISOString() }, a.tenant_id);
+        }
+        await mailScanned(key);
+      } catch (e) { stats.errors++; console.error("mail gmail", a.id, errMsg(e)); }
+    }
+  }
+  // c · the synced mailboxes
+  try {
+    const key = "mailbox:all", from = new Date(await mailScanAt(key, 3 * MAIL_DAY)).toISOString();
+    const ems = [...byEmail.keys()];
+    for (let i = 0; i < ems.length && Date.now() < deadline - 50_000; i += 150) {
+      const { data } = await admin.from("ticket_mail_messages").select("id, tenant_id, internet_message_id, from_email, subject, snippet, body_html, received_at").eq("direction", "in").gte("received_at", from).in("from_email", ems.slice(i, i + 150)).limit(500);
+      for (const x of (data ?? []) as any[]) take({ source: "mailbox", ext_id: String(x.id), internet_id: x.internet_message_id ?? null, graph_id: null, account: "", from: wfLc(x.from_email), subject: String(x.subject ?? ""), body: mailText(x.body_html || x.snippet || ""), refs: null, at: String(x.received_at) }, x.tenant_id);
+    }
+    await mailScanned(key);
+  } catch (e) { stats.errors++; console.error("mail mailbox", errMsg(e)); }
+
+  // 3 · each real reply: kept, the send marked replied, the conversation told
+  for (const { m, send } of got.sort((a, b) => (a.m.at < b.m.at ? -1 : 1))) {
+    stats.read++;
+    if (AUTO_RX.test(m.subject.trim())) continue;                     // out of office, bounces: not a reply
+    const body = mailCut(mailText(m.body)).slice(0, 6000);
+    if (!body) continue;
+    const c = cById.get(send.campaign_id);
+    const sid = c?.recurring_id;
+    if (!sid) continue;
+    let { data: conv } = await admin.from("mk_mail_conv").select("*").eq("series_id", sid).eq("email", wfLc(m.from)).maybeSingle();
+    if (!conv) {
+      const { data: un } = await admin.from("marketing_unsubscribes").select("id").eq("tenant_id", send.tenant_id).ilike("email", wfLc(m.from)).limit(1);
+      const ins = await admin.from("mk_mail_conv").insert({ tenant_id: send.tenant_id, series_id: sid, contact_id: send.contact_id, email: wfLc(m.from), name: send.name, last_send: send.id, state: (un ?? []).length ? "declined" : "talking" }).select("*").single();
+      conv = ins.data;
+      if (!conv) continue;
+    }
+    if (m.internet_id) { const { data: dup } = await admin.from("mk_mail_msgs").select("id").eq("conv_id", (conv as any).id).eq("internet_id", m.internet_id).limit(1); if ((dup ?? []).length) continue; }
+    const { data: msg, error: me } = await admin.from("mk_mail_msgs").insert({ tenant_id: send.tenant_id, conv_id: (conv as any).id, dir: "in", source: m.source, ext_id: m.ext_id, internet_id: m.internet_id, graph_id: m.graph_id, account: m.account, subject: m.subject.slice(0, 300), refs: m.refs, body, at: m.at }).select("id").single();
+    if (me || !msg) continue;                                          // already kept
+    stats.replies++;
+    if (!send.replied_at) {
+      await admin.from("marketing_sends").update({ replied_at: m.at, reply_preview: body.replace(/\s+/g, " ").slice(0, 400) }).eq("id", send.id).is("replied_at", null);
+      await admin.from("marketing_events").insert({ tenant_id: send.tenant_id, campaign_id: send.campaign_id, send_id: send.id, kind: "reply" });
+      send.replied_at = m.at;
+    }
+    const st = (conv as any).state;
+    const patch: any = { last_in_at: m.at, updated_at: new Date().toISOString(), reply_to: (msg as any).id };
+    if (st === "talking") { patch.needs_turn = true; patch.draft = null; patch.draft_at = null; }
+    else if (st === "declined" || st === "closed") {
+      patch.state = "handoff"; patch.note = "Wrote again after saying no — have a look yourself.";
+      const s = sById.get(sid);
+      if (s?.created_by) { try { await admin.rpc("alert_push", { p_user: s.created_by, p_tenant: send.tenant_id, p_kind: "mk_reply", p_title: `${send.name || m.from} wrote again`, p_body: body.slice(0, 160), p_ref_type: "mk_mail_conv", p_ref_id: (conv as any).id, p_at: new Date().toISOString() }); } catch { /* never block */ } }
+    }
+    await admin.from("mk_mail_conv").update(patch).eq("id", (conv as any).id);
+  }
+
+  // 4 · a booking for their address: the demo is in — Maya is done there
+  const { data: open } = await admin.from("mk_mail_conv").select("id, tenant_id, series_id, email, name, created_at").in("state", ["talking", "handoff"]).limit(500);
+  for (const cv of (open ?? []) as any[]) {
+    const { data: b } = await admin.from("mk_bookings").select("id, start_at").eq("tenant_id", cv.tenant_id).ilike("email", cv.email).gte("created_at", cv.created_at).limit(1);
+    if (!(b ?? []).length) continue;
+    stats.demos++;
+    await admin.from("mk_mail_conv").update({ state: "demo", draft: null, draft_at: null, needs_turn: false, note: "Booked a demo.", updated_at: new Date().toISOString() }).eq("id", cv.id);
+  }
+
+  // 5 · Maya reads the new messages and writes her answer
+  const { data: turns } = await admin.from("mk_mail_conv").select("*").eq("state", "talking").eq("needs_turn", true).order("last_in_at").limit(8);
+  for (const cv of (turns ?? []) as any[]) {
+    if (Date.now() > deadline - 25_000) break;
+    try {
+      const s = sById.get(cv.series_id);
+      if (!s) continue;
+      const w = await mailTurn(cv, s);
+      const note = String(w?.why ?? "").slice(0, 400) || null;
+      const patch: any = { needs_turn: false, intent: w?.intent ?? null, note, updated_at: new Date().toISOString(), error: null };
+      const paras = (Array.isArray(w?.paragraphs) ? w.paragraphs : []).map((x: unknown) => String(x ?? "").trim()).filter(Boolean);
+      if (w?.action === "reply" && paras.length) { patch.draft = paras.join("\n\n"); patch.draft_at = new Date(mailHumanAt(Date.now() + (12 + Math.random() * 28) * 60_000)).toISOString(); stats.answered++; }
+      else if (w?.action === "stop") {
+        patch.state = "declined"; stats.stopped++;
+        if (paras.length) { patch.draft = paras.join("\n\n"); patch.draft_at = new Date(mailHumanAt(Date.now() + (10 + Math.random() * 20) * 60_000)).toISOString(); }
+        const { data: un } = await admin.from("marketing_unsubscribes").select("id").eq("tenant_id", cv.tenant_id).ilike("email", cv.email).limit(1);
+        if (!(un ?? []).length) await admin.from("marketing_unsubscribes").insert({ tenant_id: cv.tenant_id, email: wfLc(cv.email), reason: "Said no to Maya", source: "reply" });
+      } else if (w?.action === "handoff") {
+        patch.state = "handoff"; stats.handoffs++;
+        if (s.created_by) { try { await admin.rpc("alert_push", { p_user: s.created_by, p_tenant: cv.tenant_id, p_kind: "mk_reply", p_title: `${cv.name || cv.email} needs you`, p_body: note ?? "A question only you can answer.", p_ref_type: "mk_mail_conv", p_ref_id: cv.id, p_at: new Date().toISOString() }); } catch { /* never block */ } }
+      } else if (w?.action === "demo") { patch.state = "demo"; stats.demos++; }
+      await admin.from("mk_mail_conv").update(patch).eq("id", cv.id);
+    } catch (e) {
+      stats.errors++;
+      await admin.from("mk_mail_conv").update({ error: errMsg(e).slice(0, 300), updated_at: new Date().toISOString() }).eq("id", cv.id);
+      if (/switched off|allowance|ai_off/i.test(errMsg(e))) break;
+    }
+  }
+
+  // 6 · the answers whose moment has come: in the same thread, from the same mailbox
+  const { data: due } = await admin.from("mk_mail_conv").select("*").in("state", ["talking", "declined"]).not("draft", "is", null).lte("draft_at", new Date().toISOString()).limit(12);
+  for (const cv of (due ?? []) as any[]) {
+    if (Date.now() > deadline - 8_000) break;
+    try {
+      const s = sById.get(cv.series_id);
+      const { data: theirs } = await admin.from("mk_mail_msgs").select("*").eq("id", cv.reply_to).maybeSingle();
+      const send = (await admin.from("marketing_sends").select("id, campaign_id").eq("id", cv.last_send).maybeSingle()).data as any;
+      const camp = send ? cById.get(send.campaign_id) ?? (await admin.from("marketing_campaigns").select("id, tenant_id, recurring_id, sender_account, created_by, subject").eq("id", send.campaign_id).maybeSingle()).data : null;
+      const sig = String(s?.maya?.signature ?? "").trim() || null;
+      const html = mailHtml(String(cv.draft).split(/\n{2,}/), sig);
+      const subj0 = String((theirs as any)?.subject || camp?.subject || "").trim();
+      const subject = /^(re|aw|rv|sv)\s*:/i.test(subj0) ? subj0 : `Re: ${subj0}`;
+      let ok = false, err: string | null = null, mid: string | null = null;
+      if ((theirs as any)?.source === "outlook" && (theirs as any)?.graph_id) {
+        const owner = camp?.created_by || s?.created_by;
+        const token = owner ? await wfOutlookToken(owner) : null;
+        if (!token) err = "Outlook isn't connected for the campaign's owner.";
+        else {
+          const r = await fetch(`https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent((theirs as any).graph_id)}/reply`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ comment: html }) });
+          ok = r.ok || r.status === 202; if (!ok) err = `Outlook ${r.status}: ${(await r.text().catch(() => "")).slice(0, 160)}`;
+        }
+      } else {
+        const acct = camp?.sender_account || ((theirs as any)?.source === "gmail" ? (theirs as any).account : null) || null;
+        const refs = [...String((theirs as any)?.refs ?? "").split(/\s+/).filter((x) => wfValidId(x)), ...(wfValidId((theirs as any)?.internet_id) ? [(theirs as any).internet_id] : [])];
+        const r = await wfSend({ tenant_id: cv.tenant_id, sender_account: acct, from_address: s?.from_address ?? null, created_by: camp?.created_by || s?.created_by }, cv.email, subject, html,
+          { sid: `${cv.id.slice(0, 8)}-${Date.now().toString(36)}`, inReplyTo: wfValidId((theirs as any)?.internet_id) ? (theirs as any).internet_id : null, references: refs.slice(-10), topic: subj0.replace(/^(re|aw|rv|sv)\s*:\s*/i, "") || null });
+        ok = r.ok; err = r.ok ? null : r.error ?? "Not sent"; mid = r.messageId ?? null;
+      }
+      if (!ok) { await admin.from("mk_mail_conv").update({ error: String(err).slice(0, 300), draft_at: new Date(Date.now() + 30 * 60_000).toISOString(), updated_at: new Date().toISOString() }).eq("id", cv.id); stats.errors++; continue; }
+      await admin.from("mk_mail_msgs").insert({ tenant_id: cv.tenant_id, conv_id: cv.id, dir: "out", source: "maya", ext_id: `maya:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 8)}`, internet_id: mid, account: camp?.sender_account ?? "", subject, body: String(cv.draft), at: new Date().toISOString() });
+      await admin.from("mk_mail_conv").update({ draft: null, draft_at: null, turns: (cv.turns ?? 0) + 1, last_out_at: new Date().toISOString(), error: null, updated_at: new Date().toISOString(), ...(cv.state === "declined" ? { state: "declined" } : {}) }).eq("id", cv.id);
+      stats.sent++;
+    } catch (e) { stats.errors++; await admin.from("mk_mail_conv").update({ error: errMsg(e).slice(0, 300) }).eq("id", cv.id); }
+  }
+  return stats;
+}
+
+/** Maya's turn in one conversation: ai-gateway "mail_turn" with the thread and what she knows */
+async function mailTurn(cv: any, s: any): Promise<any> {
+  const [{ data: k }, { data: tn }, { data: ab }, { data: msgs }, { data: ours }, { data: ct }] = await Promise.all([
+    admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle(),
+    admin.from("tenants").select("name").eq("id", cv.tenant_id).maybeSingle(),
+    admin.from("company_about").select("website, about, customers").eq("tenant_id", cv.tenant_id).maybeSingle(),
+    admin.from("mk_mail_msgs").select("dir, body, subject, at").eq("conv_id", cv.id).order("at").limit(40),
+    admin.from("marketing_sends").select("sent_at, merge, campaign_id, marketing_campaigns!inner(subject, body_html, recurring_id)").eq("tenant_id", cv.tenant_id).ilike("email", cv.email).eq("status", "sent").eq("marketing_campaigns.recurring_id", cv.series_id).order("sent_at").limit(3),
+    cv.contact_id ? admin.from("contacts").select("first_name, last_name, position, country").eq("id", cv.contact_id).maybeSingle() : Promise.resolve({ data: null } as any),
+  ]);
+  if (!(k as any)?.key) throw new Error("The server key for scheduled jobs (cs_cron_key) is missing.");
+  const merge = (t: string, mg: any) => String(t ?? "").replace(/\{\{\s*(\w+)\s*\}\}/g, (_x, f) => String(mg?.[f] ?? ""));
+  const sent = ((ours ?? []) as any[]).map((o) => ({ at: o.sent_at, subject: merge(o.marketing_campaigns?.subject, o.merge), text: mailText(merge(o.marketing_campaigns?.body_html, o.merge)).slice(0, 2500) }));
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/ai-gateway`, {
+    method: "POST", signal: AbortSignal.timeout(60_000),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, apikey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, "x-cs-cron": (k as any).key },
+    body: JSON.stringify({
+      action: "mail_turn", tenant: cv.tenant_id, user: s.created_by, ref: s.id,
+      seller: { company: (tn as any)?.name ?? "", website: (ab as any)?.website ?? null, about: (ab as any)?.about ?? null, customers: (ab as any)?.customers ?? null, signature: s.maya?.signature ?? null },
+      campaign: { name: s.name, brief: s.brief ?? null, notes: s.maya?.notes ?? null, goals: s.maya?.goals ?? [], demo_link: s.maya?.links?.demo ?? null },
+      lead: { name: cv.name ?? [(ct as any)?.first_name, (ct as any)?.last_name].filter(Boolean).join(" "), email: cv.email, job: (ct as any)?.position ?? null, country: (ct as any)?.country ?? null },
+      sent, thread: ((msgs ?? []) as any[]).map((m) => ({ me: m.dir === "out", text: m.body, at: m.at })), turns: cv.turns ?? 0,
+    }),
+  });
+  const b = await r.json().catch(() => ({}));
+  if (b?.error) throw new Error(b.error === "ai_off" ? "The AI is switched off or this month's allowance is used up." : String(b.error));
+  return b;
+}
+
 async function recDue() {
   const deadline = Date.now() + 110_000;
   const stats = { created: 0, started: 0, sent: 0, failed: 0, skipped: 0, finished: 0 };
@@ -1765,6 +2080,14 @@ Deno.serve(async (req) => {
       const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
       if (!key || !(k as any)?.key || key !== (k as any).key) return json({ error: "Not allowed" }, 401);
       return json(await wfDue());
+    }
+
+    // Maya answers replies until the demo (SQL 214): every 5 min from pg_cron 'marketing-mail-replies'
+    if (action === "mail_due") {
+      const key = req.headers.get("x-cs-cron") ?? "";
+      const { data: k } = await admin.from("cs_cron_key").select("key").eq("id", 1).maybeSingle();
+      if (!key || !(k as any)?.key || key !== (k as any).key) return json({ error: "Not allowed" }, 401);
+      return json(await mailDue());
     }
 
     if (action === "rec_due") {
@@ -1917,6 +2240,21 @@ Deno.serve(async (req) => {
 
     // a test: the e-mails of the workflow in the editor to one address, seconds apart
     if (action === "wf_test") return json(await wfTest(me, p));
+
+    // a Maya conversation by hand (SQL 214): take it back to Maya, stop it, or write the next answer yourself
+    if (action === "mail_conv") {
+      const { data: cv } = await admin.from("mk_mail_conv").select("*").eq("id", String(p.id ?? "")).eq("tenant_id", me.tenant).maybeSingle();
+      if (!cv) return json({ error: "Not found" }, 404);
+      const now = new Date().toISOString();
+      if (p.do === "resume") await admin.from("mk_mail_conv").update({ state: "talking", needs_turn: true, note: null, updated_at: now }).eq("id", (cv as any).id);
+      else if (p.do === "stop") await admin.from("mk_mail_conv").update({ state: "closed", draft: null, draft_at: null, needs_turn: false, updated_at: now }).eq("id", (cv as any).id);
+      else if (p.do === "say") {
+        const text = String(p.text ?? "").trim().slice(0, 6000);
+        if (!text) return json({ error: "Write the answer first." }, 400);
+        await admin.from("mk_mail_conv").update({ state: "talking", draft: text, draft_at: now, needs_turn: false, updated_at: now }).eq("id", (cv as any).id);
+      } else return json({ error: "Unknown" }, 400);
+      return json({ ok: true });
+    }
 
     // a workflow now (switched on, or "Run now"): new runs and the steps that are due
     if (action === "wf_run") {

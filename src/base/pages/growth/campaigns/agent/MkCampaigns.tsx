@@ -16,11 +16,13 @@ import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/se
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
   seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, campAi, campLists, campDemos, type CampAi, type CampList, roundFrom, roundNow, takeCampWant,
+  mailConv, PHASE, type MailConv, type MailMsg,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqStep, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
 import { LiaModal, type PrivacyRow } from "./MkPrivacy";
 import "./MkGrow.css";
+import "./MkPeopleStatus.css";
 
 const P = (d: ReactNode, s = 16) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
@@ -859,18 +861,18 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                 <SetRow ico={I.ab} label="Try two versions" hint={seq.ab ? "The one with more replies stays, a new one tries to beat it" : "Off — one version of each e-mail"}>
                   <button type="button" role="switch" aria-checked={seq.ab} className="mcv-sw" onClick={() => setSeq((y) => ({ ...y, ab: !y.ab }))} aria-label="Try two versions">{sw(seq.ab)}</button>
                 </SetRow>
-                <SetRow ico={I.loop} label="Again to whoever didn't reply" hint={m.again ? `A new e-mail, up to 8 — ${AGENT.name} writes each one from what the earlier ones taught` : "Off — only e-mail 1"}>
-                  <button type="button" role="switch" aria-checked={m.again > 0} className="mcv-sw" onClick={() => setM({ again: m.again ? 0 : 3, again_unit: m.again_unit ?? "months" })} aria-label="Again to whoever didn't reply">{sw(m.again > 0)}</button>
+                <SetRow ico={I.loop} label="One follow-up to whoever didn't reply" hint={m.again ? `Only once — with no reply to both, they're marked "No reply (2 e-mails)" and ${AGENT.name} stops` : "Off — only e-mail 1"}>
+                  <button type="button" role="switch" aria-checked={m.again > 0} className="mcv-sw" onClick={() => setM({ again: m.again ? 0 : 4, again_unit: m.again ? m.again_unit ?? "days" : "days" })} aria-label="One follow-up to whoever didn't reply">{sw(m.again > 0)}</button>
                 </SetRow>
                 {m.again > 0 && (
                   <>
-                    <SetRow sub label="Every">
-                      <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={52} value={m.again || ""} onChange={(e) => setM({ again: Math.max(0, Math.min(52, Math.round(Number(e.target.value) || 0))) })} onBlur={() => setM({ again: Math.max(1, m.again || 1) })} aria-label="Every" /></span>
+                    <SetRow sub label="After">
+                      <span className="mcv-ctl-n is-sm"><NumInput type="number" min={1} max={52} value={m.again || ""} onChange={(e) => setM({ again: Math.max(0, Math.min(52, Math.round(Number(e.target.value) || 0))) })} onBlur={() => setM({ again: Math.max(1, m.again || 1) })} aria-label="After" /></span>
                       <div className="gp-seg mcv-seg is-unit">{([["days", "days"], ["weeks", "weeks"], ["months", "months"]] as const).map(([k, l]) => <button key={k} type="button" className={againUnit(m) === k ? "is-on" : ""} onClick={() => setM({ again_unit: k })}>{l}</button>)}</div>
                     </SetRow>
                     <div className="mcv-flow" aria-label="How it goes for each person">
-                      {[1, 2, 3].map((n) => <span key={n}><b>{`E-mail ${n}`}</b>{n > 1 && <em>{`+${m.again} ${againUnit(m) === "days" ? "days" : againUnit(m) === "weeks" ? "weeks" : "months"}`}</em>}</span>)}
-                      <span className="is-more"><b>… up to 8</b><em>it stops when they reply</em></span>
+                      {[1, 2].map((n) => <span key={n}><b>{`E-mail ${n}`}</b>{n > 1 && <em>{`+${m.again} ${againUnit(m) === "days" ? "days" : againUnit(m) === "weeks" ? "weeks" : "months"}`}</em>}</span>)}
+                      <span className="is-more"><b>No reply (2 e-mails)</b><em>{`a reply: ${AGENT.name} answers until the demo`}</em></span>
                     </div>
                   </>
                 )}
@@ -1095,11 +1097,11 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
               <span className="mcv-esel">
                 <Select value={String(isNext ? seq.steps.length : sel.s)} onChange={(v) => pickStep(Number(v))} aria-label="E-mail"
                   options={[
-                    ...seq.steps.map((s, i) => {
+                    ...seq.steps.slice(0, 2).map((s, i) => {
                       const vs = s.variants.filter((v) => mailOk(v.mail)), sent = vs.reduce((t, v) => t + (statOf(i + 1, v.id)?.sent ?? 0), 0);
                       return { value: String(i), label: `E-mail ${i + 1}`, hint: vs.length ? `${vs.length} ${vs.length === 1 ? "iteration" : "iterations"} · ${fmtN(sent)} sent` : "not written yet" };
                     }),
-                    ...(m.again > 0 && seq.steps.length < 8 && seq.steps[seq.steps.length - 1]?.variants.some(varOk) ? [{ value: String(seq.steps.length), label: `E-mail ${seq.steps.length + 1}`, hint: `${AGENT.name} writes it` }] : []),
+                    ...(m.again > 0 && seq.steps.length < 2 && seq.steps[seq.steps.length - 1]?.variants.some(varOk) ? [{ value: String(seq.steps.length), label: `E-mail ${seq.steps.length + 1}`, hint: `${AGENT.name} writes it` }] : []),
                   ]} />
               </span>
               {cs && cs.variants.length > 0 && (
@@ -1290,6 +1292,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
                               {p.booked_at && <li className="is-demo"><b>Booked a demo</b><em>{p.booked_for ? `Meeting on ${fmtSend(Date.parse(p.booked_for))}` : dayOf(p.booked_at)}</em></li>}
                             </ol>
                             {p.reply ? <blockquote className="mcv-reply"><small>Their reply</small>{p.reply}</blockquote> : p.replied_at ? <p className="mcv-sx">The reply is in your inbox.</p> : !p.opened_at ? <p className="mcv-sx">Not opened yet.</p> : null}
+                            {p.replied_at && <MayaThread w={w} series={camp.id} email={p.email} />}
                           </div>
                         )}
                         </Fragment>
@@ -1443,6 +1446,43 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
         </>
       )}
 
+    </div>
+  );
+}
+
+/* ================================================================== Maya's e-mail conversation with one person (SQL 214) */
+function MayaThread({ w, series, email }: { w: GrowWorld; series: string; email: string }) {
+  const [x, setX] = useState<{ conv: MailConv | null; msgs: MailMsg[] } | null>(null);
+  const [say, setSay] = useState("");
+  const load = () => void mailConv(series, email).then(setX);
+  useEffect(load, [series, email]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!x?.conv) return null;
+  const c = x.conv;
+  const act = async (body: Record<string, unknown>) => {
+    const { data, error } = await supabase.functions.invoke("marketing-hub", { body: { action: "mail_conv", id: c.id, ...body } });
+    if (error || (data as { error?: string })?.error) { w.toast((data as { error?: string })?.error ?? error?.message ?? "Error"); return; }
+    setSay(""); load();
+  };
+  const ST: Record<string, [keyof typeof PHASE, string]> = { talking: ["talking", `${AGENT.name} is answering`], handoff: ["handoff", "Needs you"], demo: ["demo", "Demo booked"], declined: ["declined", "Said no — stopped"], closed: ["no_reply", "Stopped by you"] };
+  const [ph, label] = ST[c.state] ?? ["talking", c.state];
+  return (
+    <div className="mps-conv">
+      <div className="mps-conv-h">
+        <em className={`mps-ph is-${PHASE[ph].tone}`}><s />{label}{c.turns > 0 && <small>{`${c.turns} ${c.turns === 1 ? "answer" : "answers"}`}</small>}</em>
+        <span />
+        {(c.state === "handoff" || c.state === "closed") && <button type="button" onClick={() => void act({ do: "resume" })}>{`Back to ${AGENT.name}`}</button>}
+        {(c.state === "talking" || c.state === "handoff") && <button type="button" className="is-stop" onClick={() => void act({ do: "stop" })}>Stop</button>}
+      </div>
+      {c.note && <p className={`mps-why ${c.state === "handoff" ? "is-warn" : ""}`}>{c.note}</p>}
+      {c.error && <p className="mps-why is-warn">{c.error}</p>}
+      {x.msgs.map((m) => <p key={m.id} className={`mps-msg ${m.dir === "out" ? "is-me" : ""}`}>{m.body}<small>{fmtSend(Date.parse(m.at))}</small></p>)}
+      {c.draft && <p className="mps-msg is-me is-next"><em>{`Next answer · ${c.draft_at ? fmtSend(Date.parse(c.draft_at)) : "soon"}`}</em>{c.draft}</p>}
+      {c.state !== "demo" && c.state !== "declined" && (
+        <form className="mps-say" onSubmit={(e) => { e.preventDefault(); if (say.trim()) void act({ do: "say", text: say }); }}>
+          <textarea value={say} onChange={(e) => setSay(e.target.value)} rows={2} placeholder={`Write the next answer yourself — it goes in the same thread instead of ${AGENT.name}'s`} />
+          <button type="submit">Send</button>
+        </form>
+      )}
     </div>
   );
 }

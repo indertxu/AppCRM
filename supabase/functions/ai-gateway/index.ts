@@ -18,6 +18,8 @@ import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
    POST { action: "rec_prepare" } + header x-cs-cron (pg_cron, SQL 183)  → writes the next send of every AI series due within 3 h
    POST { action: "mk_brain", mode: "explain" | "plan", data, brief?, make?, use_history?, lang }
                                              → explain: { headline, wins[], flops[], next[], watch[] } · plan: { plan }   Marketing › E-mail › Clickstein
+   POST { action: "mail_turn", seller, campaign, lead, sent, thread, turns } + x-cs-cron (marketing-hub mail_due, SQL 214)
+                                             → { action, paragraphs, intent, why }   Maya answers replies until the demo
    POST { action: "li_turn", stage, lead, seller, history, settings } + x-cs-cron (edge function maya-linkedin, SQL 213)
                                              → { action, text, intent, consent, email, consent_quote, why }   Maya › LinkedIn
    POST { action: "mk_agent", mode: "study" | "ask", data, question?, lang }
@@ -1214,7 +1216,7 @@ async function seqPrepareOne(admin: any, s: any, meter: Spend[]): Promise<string
   // 2 · the next follow-up
   // e-mail 2, 3… up to 8 (2026-12-10): only with an "everyone again" period — it's the wait before each next e-mail
   const gapDays = Number(m.again) > 0 ? Math.max(1, Number(m.again)) * (m.again_unit === "days" ? 1 : m.again_unit === "weeks" ? 7 : 30) : 0;
-  const lastI = steps.length - 1, max = gapDays ? 8 : 1;
+  const lastI = steps.length - 1, max = gapDays ? 2 : 1;   // 2026-12-15: e-mail 1 and one follow-up, never more
   const lastLive = (steps[lastI]?.variants ?? []).filter((v: any) => !v.retired && v.html);
   const lastSent = lastLive.reduce((n: number, v: any) => n + stat(lastI + 1, String(v.id)).sent, 0);
   if (steps.length < max && lastLive.length && lastSent > 0) {
@@ -1422,6 +1424,63 @@ Answer with exactly one call to the "li_turn" tool.`;
     consent_quote: String(x.consent_quote ?? "").slice(0, 500),
     why: String(x.why ?? "").slice(0, 300),
     model: LI_MODEL,
+  };
+}
+
+/* ---------- Maya campaigns (SQL 214, 2026-12-15): one answer in an e-mail conversation ----------
+   Server job (x-cs-cron, from marketing-hub mail_due): someone replied to a Maya campaign. Maya reads the e-mails she
+   sent and the whole thread, and writes the next answer — always towards a demo (the booking link) — or stops on any no,
+   or hands off what only the real person should answer. Nothing invented: only what the company and campaign say. */
+const MAIL_MODEL = Deno.env.get("AI_MODEL_MAIL") || Deno.env.get("AI_MODEL") || "claude-sonnet-5-5";
+const MAIL_TURN_TOOL = {
+  name: "mail_turn",
+  description: "What to do now in this e-mail conversation.",
+  input_schema: {
+    type: "object",
+    properties: {
+      action: { type: "string", enum: ["reply", "stop", "handoff", "demo", "wait"], description: "reply: send the paragraphs · stop: any no (paragraphs: at most one short, kind line, or none) · handoff: only the real person should answer (no paragraphs) · demo: they say they've booked or confirmed the meeting · wait: an automatic reply or nothing to answer" },
+      paragraphs: { type: "array", maxItems: 6, items: { type: "string" }, description: "The answer, one item per paragraph, plain text. No greeting line on its own, no signature, no subject." },
+      intent: { type: "string", enum: ["interested", "question", "objection", "not_now", "not_interested", "wrong_person", "booked", "auto", "other"] },
+      why: { type: "string", description: "One short line for the user: what they said and why this action." },
+    },
+    required: ["action", "paragraphs", "intent", "why"],
+  },
+};
+async function mailTurnJob(b: any, meter: Spend[]) {
+  const seller = b?.seller ?? {}, camp = b?.campaign ?? {}, lead = b?.lead ?? {};
+  const link = rs(camp.demo_link, 300);
+  const system = `You answer e-mails for ${rs(seller.company, 120) || "the company"}${seller.website ? ` (${rs(seller.website, 120)})` : ""}, as the person who signs: ${rs(seller.signature, 160) || "the sender"}. You write AS them, first person, like a real professional answering their own mail.
+What the company does: ${rs(seller.about, 900) || "—"}. Who it helps: ${rs(seller.customers, 600) || "—"}.
+The campaign: ${rs(camp.name, 120)}. ${camp.brief ? `Brief: ${rs(camp.brief, 900)}. ` : ""}${camp.notes ? `Notes: ${rs(typeof camp.notes === "string" ? camp.notes : JSON.stringify(camp.notes), 900)}. ` : ""}
+THE GOAL: a demo. ${link ? `The booking page is ${link} — they pick a time there.` : "There is no booking link: ask when suits them and, once they propose times, hand off."}
+
+RULES
+- Answer in the language they wrote in. Short and human: 2–5 sentences, plain text, no marketing fluff, no bullet lists unless they asked for a list, no emojis, no "I hope this e-mail finds you well". Start with their first name only if natural. Never add a signature (it's added for you).
+- Answer what they actually asked, then move one natural step towards the demo. Put the booking link at most once per answer, and not again if they already have it and it isn't needed.
+- Use only the facts given above and in the thread. Never invent prices, discounts, clients, integrations, figures, dates or promises. If they ask something you can't answer from that (a price, a contract, a specific integration, a reference, legal or security details) → "handoff".
+- You can't see the calendar: never confirm a date or time yourself. If they propose one, thank them and ask them to pick it on the booking page${link ? "" : " — or hand off if there's no link"}. If they want a call at a set time or ask for a person → "handoff".
+- ANY no stops it: not interested, not now, no budget, already have a tool, remove me, unsubscribe, don't write again, annoyed → "stop", with at most one short, kind line (or nothing). Never insist, never ask why.
+- Wrong person: if they name who to talk to → "handoff" (the user decides); otherwise "stop".
+- They say they booked or confirmed a slot → "demo" with a one-line thanks.
+- Automatic reply, out of office, or nothing to answer → "wait".
+- Never mention AI, automation or assistants. If they ask whether this is automated, a bot or AI → "handoff".
+- This is answer number ${Number(b?.turns ?? 0) + 1} of yours in this thread.${Number(b?.turns ?? 0) >= 6 ? " It's been a long exchange: if a demo isn't close, hand off." : ""}
+
+Answer with exactly one call to the "mail_turn" tool.`;
+  const sent = (Array.isArray(b?.sent) ? b.sent : []).slice(0, 3).map((s: any, i: number) => `E-MAIL ${i + 1} WE SENT (${rs(s.at, 10)}) — Subject: ${rs(s.subject, 200)}\n${rs(s.text, 2500)}`).join("\n\n");
+  const thread = (Array.isArray(b?.thread) ? b.thread : []).slice(-24).map((m: any) => `${m.me ? "US" : "THEM"} (${rs(m.at, 16)}): ${String(m.text ?? "").slice(0, 3000)}`).join("\n\n");
+  const out = await claude(meter, {
+    model: MAIL_MODEL, max_tokens: 1200, system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+    tools: [MAIL_TURN_TOOL], tool_choice: { type: "tool", name: "mail_turn" },
+    messages: [{ role: "user", content: `The person: ${JSON.stringify({ name: rs(lead.name, 80), email: rs(lead.email, 120), job: rs(lead.job, 120), country: rs(lead.country, 40) })}\n\n${sent || "(the campaign e-mail isn't available)"}\n\nTHE CONVERSATION SINCE (oldest first):\n${thread}` }],
+  });
+  const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "mail_turn");
+  const x = hit?.input ?? {};
+  const action = ["reply", "stop", "handoff", "demo", "wait"].includes(x.action) ? x.action : "handoff";
+  return {
+    action,
+    paragraphs: action === "handoff" || action === "wait" ? [] : (Array.isArray(x.paragraphs) ? x.paragraphs : []).map((p: unknown) => String(p ?? "").trim()).filter(Boolean).slice(0, 6),
+    intent: String(x.intent ?? "other"), why: String(x.why ?? "").slice(0, 300), model: MAIL_MODEL,
   };
 }
 
@@ -2276,6 +2335,20 @@ Deno.serve(async (req) => {
         catch (e) { return json({ error: String((e as Error)?.message ?? e) }); }
         finally {
           if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_linkedin", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
+        }
+      }
+      // Maya campaigns (marketing-hub mail_due, SQL 214): the next answer in an e-mail conversation
+      if (b0?.action === "mail_turn") {
+        if (!KEY) return json({ error: "The AI isn't set up on the platform yet." });
+        const tenant = String(b0.tenant ?? ""), user = String(b0.user ?? "");
+        if (!tenant || !user) return json({ error: "Missing company" }, 400);
+        const { data: allow } = await svc.rpc("ai_allowance_for", { p_tenant: tenant });
+        if (!(allow as any)?.allowed) return json({ error: "ai_off", code: "ai_off" });
+        const m: Spend[] = [];
+        try { return json(await mailTurnJob(b0, m)); }
+        catch (e) { return json({ error: String((e as Error)?.message ?? e) }); }
+        finally {
+          if (m.length) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: tenant, user_id: user, feature: "marketing_mail_reply", model: x.model, input_tokens: x.input, output_tokens: x.output, ...(typeof b0.ref === "string" && /^[0-9a-f-]{36}$/i.test(b0.ref) ? { ref_id: b0.ref } : {}) }))); } catch { /* never block */ } }
         }
       }
       return json({ error: "Unknown job." }, 400);
