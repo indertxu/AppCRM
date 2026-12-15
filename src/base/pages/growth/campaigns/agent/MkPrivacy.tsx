@@ -430,7 +430,19 @@ export default function MkPrivacy({ w }: { w: GrowWorld }) {
       {missing && <div className="mpv-warn">{I.warn}<span>Privacy needs <b>sql/212_base_mk_privacy.sql</b> in Supabase — until then nothing here is saved or checked.</span></div>}
       <div className="mpv-shell" onMouseMove={light}>
         <nav className="mpv-card mpv-rail" aria-label="Privacy">
-          <div className="mpv-brand"><i>{I.shield}</i><span><b>Privacy</b><em>{`GDPR and LSSI for ${AGENT.name}`}</em></span></div>
+          {/* the page's name is already in the header: the rail opens with how ready the five settings are instead */}
+          {(() => {
+            const set = TABS.slice(0, 5), n = set.filter((x) => x.st[0] === "ok").length, all = n === set.length;
+            return (
+              <div className={`mpv-sc ${all ? "is-all" : ""}`}>
+                <div className="mpv-sc-h"><i>{I.shield}</i>
+                  <span><b>{all ? "Ready for cold e-mail" : `${n} of ${set.length} set up`}</b><em>{`GDPR and LSSI for ${AGENT.name}`}</em></span></div>
+                <div className="mpv-sc-bar">{set.map((x, j) => (
+                  <button key={x.k} type="button" className={`is-${x.st[0]}`} style={{ animationDelay: `${0.15 + j * 0.07}s` }} onClick={() => pick(x.k)} title={`${x.n} · ${x.st[1]}`} aria-label={`${x.n} · ${x.st[1]}`} />
+                ))}</div>
+              </div>
+            );
+          })()}
           <div className="mpv-nav">
             <s className="mpv-ind" aria-hidden="true" style={{ transform: `translateY(${curI * 54}px)` }} />
             {TABS.map((x) => (

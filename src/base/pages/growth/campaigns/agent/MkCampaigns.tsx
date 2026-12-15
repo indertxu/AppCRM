@@ -15,7 +15,7 @@ import { AGENT } from "./MkAgent";
 import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/series";
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
-  seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, campAi, campLists, campDemos, type CampAi, type CampList, roundFrom, roundNow, takeCampWant,
+  seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, campAi, campLists, campDemos, type CampAi, type CampList, roundFrom, roundNow, takeCampWant, useMayaNew,
   mailConv, PHASE, type MailConv, type MailMsg, sendModel, stNext, stTop, type StModel,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqStep, type SeqVar,
 } from "./grow";
@@ -163,6 +163,7 @@ export default function MkCampaigns({ w }: { w: GrowWorld }) {
     await load(); return true;
   };
   const camp = camps?.find((c) => c.id === pid) ?? null;
+  useMayaNew("campaign", () => void make()); // "New campaign" in Maya's Actions menu
   if (camps == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Campaigns…</div></div>;
   if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Campaigns need <code>sql/193_base_mk_maya_campaigns.sql</code> and <code>sql/194_base_mk_campaign_lists.sql</code> in Supabase.</p></div>;
   if (camp) return <CampView key={camp.id} w={w} camp={camp} plans={plans} onBack={() => { setPid(null); void load(); }} onChanged={load} onNew={() => void make()} onToggle={toggle} />;

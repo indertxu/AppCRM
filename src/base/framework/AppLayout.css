@@ -721,21 +721,12 @@ html body .rail.is-side .rail-item.k-home:not(.is-on) .rail-label { color: #fff;
 html .rail-tip-float { background: #0a3326; }
 
 /* =====================================================================
-   BASE: Maya's app (/maya/…) — the rail turns into her menu: a lime
-   light from the top, the way back to Growth, her badge, her pages.
+   BASE: Maya's app (/maya/…) — the rail turns into her menu, the same
+   sidebar as everywhere: the way back to Growth, her badge, her pages.
    ===================================================================== */
-.rail.is-maya {
-  background:
-    radial-gradient(140% 34% at 50% 0%, rgba(216, 243, 78, 0.2), transparent 62%),
-    radial-gradient(120% 40% at 0% 0%, rgba(18, 181, 127, 0.18), transparent 60%),
-    linear-gradient(180deg, #0b3628 0%, #072b20 55%, #052317 100%);
-  transition: background 0.6s ease;
-}
-.rail.is-maya .rail-ink { box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.6) inset, 0 0 26px -4px rgba(216, 243, 78, 0.55); }
-.rail.is-maya .rail-item.is-on { color: #0b3a2b; }
 .rail-maya-top { gap: 10px; }
-.rail-item.k-maya-back { background: rgba(255, 255, 255, 0.06); color: rgba(226, 246, 236, 0.85); }
-.rail-item.k-maya-back:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+html body .rail .rail-item.k-maya-back { background: rgba(255, 255, 255, 0.07); color: #fff; }
+html body .rail .rail-item.k-maya-back:hover { background: rgba(255, 255, 255, 0.13); }
 .rail-item.k-maya-back:hover .rail-ico svg { animation: rail-maya-back 0.5s cubic-bezier(0.34, 1.45, 0.5, 1); }
 @keyframes rail-maya-back { 40% { transform: translateX(-3px); } }
 /* her badge: a lime coin with her initial and a soft breathing halo */

@@ -61,7 +61,7 @@ import MkCampaigns from "./agent/MkCampaigns";
 import MkSocial from "./agent/MkSocial";
 import MkPrivacy from "./agent/MkPrivacy";
 import MkLinkedIn from "./agent/MkLinkedIn";
-import { setCampWant, type GrowWorld } from "./agent/grow";
+import { setCampWant, askMayaNew, type GrowWorld } from "./agent/grow";
 
 type RowMode = "contact" | "company" | "deal";
 interface XRow { ctx: Ctx; key: string }
@@ -1695,8 +1695,13 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
           }] : tab === "email" && !camp && emView === "campaigns" && campaigns.length ? [{
             key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
           }] : [];
-          // BASE: in Maya's app only Quick create (Marketing's "new …" open Growth's pages)
-          return cs ? null : <ActionsMenu items={app ? [] : [...mkNew, ...page]} />;
+          // BASE: in Maya's app, only her own "new …" — no Quick create (contact, company), no Marketing ones
+          const mayaNew: ActionItem[] = [
+            { key: "maya-search", group: AGENT.name, icon: MkIco.people, label: "New search", hint: "Who she should find: companies that fit, the right roles there", tone: "green", shortcut: "F", onSelect: () => { askMayaNew("search"); go("prospect"); } },
+            { key: "maya-campaign", group: AGENT.name, icon: MkIco.mail, label: "New campaign", hint: "E-mails she writes and sends by herself until the demo", tone: "blue", shortcut: "C", onSelect: () => { askMayaNew("campaign"); go("mcamp"); } },
+            { key: "maya-series", group: AGENT.name, icon: MhIco.social, label: "New series", hint: "Social posts she writes, designs and publishes", tone: "violet", shortcut: "S", onSelect: () => { askMayaNew("series"); go("msocial"); } },
+          ];
+          return cs ? null : app ? <ActionsMenu items={mayaNew} quick={false} /> : <ActionsMenu items={[...mkNew, ...page]} />;
         })()}
       </header>}
 

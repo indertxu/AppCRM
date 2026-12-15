@@ -6,6 +6,7 @@
    ===================================================================== */
 import { supabase } from "../../../../../components/api/supabase";
 import type { SeriesRow } from "../series/MkSeries";
+import { useEffect, useRef } from "react";
 import type { MailAcct } from "../../../../../components/api/marketingHub";
 
 export interface Icp { titles: string[]; countries: string[]; sizes: string[]; keywords: string[]; competitors: string[]; notes: string }
@@ -271,6 +272,21 @@ export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_ac
 let campWant: string | null = null;
 export const setCampWant = (id: string | null) => { campWant = id; if (id) window.dispatchEvent(new CustomEvent("next:mk-camp")); };
 export const takeCampWant = () => { const x = campWant; campWant = null; return x; };
+/* BASE (2026-12-15): "new …" from Maya's Actions menu, for one of her pages — open already or about to open */
+export type MayaNew = "search" | "campaign" | "series";
+let mayaNewWant: MayaNew | null = null;
+export const askMayaNew = (k: MayaNew) => { mayaNewWant = k; window.dispatchEvent(new CustomEvent("next:maya-new")); };
+/** the page runs `run` once when asked for its kind of "new" (on opening, or while open) */
+export function useMayaNew(k: MayaNew, run: () => void) {
+  const fn = useRef(run);
+  fn.current = run;
+  useEffect(() => {
+    const take = () => { if (mayaNewWant !== k) return; mayaNewWant = null; fn.current(); };
+    take();
+    window.addEventListener("next:maya-new", take);
+    return () => window.removeEventListener("next:maya-new", take);
+  }, [k]);
+}
 export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 4, again_unit: "days", draft_days: 3, round_ok: true, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, timing: "best", signature, seq: blankSeq() });
 export const mayaOf = (x: any, signature = "", listId: string | null = null): CampMaya => {
   const m = { ...blankMaya(signature), ...(x ?? {}) } as CampMaya;

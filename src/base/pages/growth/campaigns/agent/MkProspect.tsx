@@ -20,7 +20,7 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
-import { peopleStatus, PHASE, type PersonStatus, aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectStart, prospectWeb, isLive, nextRunAt, whenOf, hourText, DAYS, myTz, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState } from "./grow";
+import { peopleStatus, PHASE, type PersonStatus, aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectStart, prospectWeb, isLive, nextRunAt, whenOf, hourText, DAYS, myTz, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState, useMayaNew } from "./grow";
 import "./MkPeopleStatus.css";
 import "./MkGrow.css";
 
@@ -111,6 +111,7 @@ export default function MkProspect({ w }: { w: GrowWorld }) {
     if (error) { w.toast(error.message); return; }
     await load(); setPid((data as any).id);
   };
+  useMayaNew("search", () => void make()); // "New search" in Maya's Actions menu
   const plan = plans?.find((p) => p.id === pid) ?? null;
   if (plans == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Find people…</div></div>;
   if (missing) return <div className="mkx-page mg"><p className="mg-note">{I.warn}Find people needs <code>sql/185_mk_prospecting.sql</code> in Supabase.</p></div>;

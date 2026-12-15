@@ -14,7 +14,7 @@ import { createPortal } from "react-dom";
 import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
 import { AGENT } from "./MkAgent";
-import { fmtN, hourText, type GrowWorld } from "./grow";
+import { fmtN, hourText, useMayaNew, type GrowWorld } from "./grow";
 import "./MkGrow.css";
 import "./MkSocial.css";
 
@@ -233,6 +233,7 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
   };
   const acts = usePostActs(w, loadPosts, (p) => list?.find((x) => x.id === p.pilot_series));
 
+  useMayaNew("series", () => void make()); // "New series" in Maya's Actions menu
   if (list == null) return <div className="mkx-page mg"><div className="mg-wait"><span className="mg-spin" />Opening Social…</div></div>;
   const cur = list.find((x) => x.id === sid);
   if (cur) return <SeriesPage key={cur.id} w={w} s={cur} posts={posts.filter((p) => p.pilot_series === cur.id)} accs={accs} assets={assets} acts={acts}

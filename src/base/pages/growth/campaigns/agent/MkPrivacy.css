@@ -364,3 +364,37 @@
   .mpv-shell, .mpv-main > *, .mpv-aside > *, .mpv-list > *, .mpv-panel > header > *, .mpv-brand > i::after, .mpv-chip, .mpv-flow li, .mpv-tl-bar s, .mpv-ring circle.is-v, .mpv-sk, .mpv-mail-b > i, .mpv-save, .mpv-dlg, .mpv-modal, .mpv-q { animation: none; }
   .mpv-ind, .mpv-sw u { transition: none; }
 }
+
+/* ---------- v5 (2026-12-15, inside Maya's own app): no second "Privacy" title — the rail opens with how ready the
+   five settings are (a segmented bar, each segment opens its part); lists and empty states use the whole panel. */
+.mpv-sc { flex: none; display: flex; flex-direction: column; gap: 12px; margin: 0 2px; padding: 14px 14px 13px; border-radius: 22px; background: var(--pv-dkg); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(216, 243, 78, 0.08), 0 16px 28px -16px rgba(3, 20, 13, 0.85); position: relative; overflow: hidden; animation: mpvInDn 0.55s var(--ez) both; }
+.mpv-sc::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(260px 120px at 100% 0%, rgba(216, 243, 78, 0.18), transparent 70%); }
+.mpv-sc-h { position: relative; display: flex; align-items: center; gap: 11px; }
+.mpv-sc-h > i { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 13px; color: var(--pv-dk); background: radial-gradient(120% 120% at 30% 20%, #f3ffb8, var(--pv-lime) 50%, #a9d22a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 16px -8px rgba(0, 0, 0, 0.7); }
+.mpv-sc-h > i svg { width: 19px; height: 19px; }
+.mpv-sc.is-all .mpv-sc-h > i { animation: mpvPop 0.6s var(--spring) both; }
+.mpv-sc-h > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mpv-sc-h b { font: 760 15px "Inter", system-ui, sans-serif; letter-spacing: -0.015em; color: #fff; }
+.mpv-sc-h em { font-style: normal; font-size: 11.5px; color: rgba(226, 246, 236, 0.62); }
+.mpv-sc-bar { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.mpv-sc-bar > button { height: 8px; padding: 0; border: 0; border-radius: 999px; cursor: pointer; background: rgba(255, 255, 255, 0.12); transform-origin: left; animation: mpvSeg 0.6s var(--ez) both; transition: transform 0.25s var(--spring), filter 0.25s; }
+.mpv-sc-bar > button.is-ok { background: linear-gradient(90deg, #b9e23a, var(--pv-lime)); box-shadow: 0 0 12px -2px rgba(216, 243, 78, 0.55); }
+.mpv-sc-bar > button.is-warn { background: linear-gradient(90deg, #f0a93c, #ffd27a); }
+.mpv-sc-bar > button:hover { transform: scaleY(1.5); filter: brightness(1.15); }
+.mpv-sc-bar > button:focus-visible { outline: 2px solid var(--pv-lime); outline-offset: 2px; }
+@keyframes mpvSeg { from { transform: scaleX(0); opacity: 0; } }
+
+/* lists and empty states: the whole width, and an empty one sits in the middle of the panel */
+.mpv-pb { display: flex; flex-direction: column; }
+.mpv-split { flex: 1 0 auto; }
+.mpv-split.is-one { max-width: none; display: flex; flex-direction: column; align-items: stretch; }
+.mpv-split.is-one > .mpv-main { flex: 1 0 auto; }
+.mpv-split.is-one .mpv-empty { flex: 1 0 auto; min-height: 300px; justify-content: center; }
+.mpv-empty { gap: 14px; padding: 48px 24px; background: transparent; box-shadow: none; font-size: 13.5px; line-height: 1.5; max-width: 420px; align-self: center; }
+.mpv-split:not(.is-one) .mpv-empty { max-width: none; align-self: stretch; border-radius: 24px; background: linear-gradient(180deg, #fbfdfc, #f5f9f7); box-shadow: inset 0 0 0 1px rgba(10, 60, 40, 0.07); }
+.mpv-empty > i { position: relative; width: 64px; height: 64px; border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 6px rgba(216, 243, 78, 0.12), 0 18px 30px -14px rgba(3, 20, 13, 0.8); animation: mpvPop 0.6s var(--spring) both; }
+.mpv-empty > i::after { content: ""; position: absolute; inset: -12px; border-radius: 30px; border: 1.5px solid rgba(18, 163, 116, 0.28); animation: mpvHalo 3.2s ease-out infinite; }
+.mpv-empty svg { width: 26px; height: 26px; }
+@media (max-width: 1100px) { .mpv-sc { display: none; } }
+@media (prefers-reduced-motion: reduce) { .mpv-sc, .mpv-sc-bar > button, .mpv-empty > i, .mpv-empty > i::after { animation: none; } }
