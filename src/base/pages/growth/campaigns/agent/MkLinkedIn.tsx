@@ -51,16 +51,17 @@ const I = {
 };
 
 type Net = "linkedin" | "instagram" | "facebook" | "x" | "tiktok";
-const NETS: { k: Net; label: string; ico: ReactNode; color: string; start: string; risk: "low" | "mid" | "high"; lim: Lim; max: Lim }[] = [
-  { k: "linkedin", label: "LinkedIn", ico: I.li, color: "#0a66c2", start: "Invitation with a short note, then the conversation once they accept", risk: "mid", lim: { first: 12, msgs: 25, visits: 60 }, max: { first: 40, msgs: 60, visits: 150 } },
-  { k: "instagram", label: "Instagram", ico: I.ig, color: "#d62976", start: "Follow, then a first message a little later (it lands in their requests)", risk: "high", lim: { first: 8, msgs: 20, visits: 40 }, max: { first: 25, msgs: 50, visits: 100 } },
-  { k: "facebook", label: "Facebook", ico: I.fb, color: "#1877f2", start: "A first message on Messenger (it lands in their requests)", risk: "mid", lim: { first: 6, msgs: 20, visits: 40 }, max: { first: 25, msgs: 50, visits: 100 } },
-  { k: "x", label: "X", ico: I.xx, color: "#111827", start: "A first message; if theirs are closed, follow and write once they follow back", risk: "mid", lim: { first: 10, msgs: 25, visits: 50 }, max: { first: 30, msgs: 60, visits: 120 } },
-  { k: "tiktok", label: "TikTok", ico: I.tt, color: "#ee1d52", start: "Follow, and write once they follow back", risk: "high", lim: { first: 10, msgs: 20, visits: 40 }, max: { first: 25, msgs: 50, visits: 100 } },
+/* start: how it begins writing straight away · startF: with "Follow before writing" on (null: no such option) */
+const NETS: { k: Net; label: string; ico: ReactNode; color: string; start: string; startF: string | null; risk: "low" | "mid" | "high"; lim: Lim; max: Lim }[] = [
+  { k: "linkedin", label: "LinkedIn", ico: I.li, color: "#0a66c2", start: "Invitation with a short note, then the conversation once they accept", startF: null, risk: "mid", lim: { first: 12, msgs: 25, visits: 60 }, max: { first: 40, msgs: 60, visits: 150 } },
+  { k: "instagram", label: "Instagram", ico: I.ig, color: "#d62976", start: "A first message straight away (it lands in their requests)", startF: "Follow, then a first message a little later", risk: "high", lim: { first: 8, msgs: 20, visits: 40 }, max: { first: 25, msgs: 50, visits: 100 } },
+  { k: "facebook", label: "Facebook", ico: I.fb, color: "#1877f2", start: "A first message on Messenger (it lands in their requests)", startF: null, risk: "mid", lim: { first: 6, msgs: 20, visits: 40 }, max: { first: 25, msgs: 50, visits: 100 } },
+  { k: "x", label: "X", ico: I.xx, color: "#111827", start: "A first message straight away; if their messages are closed, nothing", startF: "Follow, then a first message; if theirs are closed, write once they follow back", risk: "mid", lim: { first: 10, msgs: 25, visits: 50 }, max: { first: 30, msgs: 60, visits: 120 } },
+  { k: "tiktok", label: "TikTok", ico: I.tt, color: "#ee1d52", start: "A first message straight away, when their messages are open", startF: "Follow, and write once they follow back", risk: "high", lim: { first: 10, msgs: 20, visits: 40 }, max: { first: 25, msgs: 50, visits: 100 } },
 ];
 const NET = Object.fromEntries(NETS.map((n) => [n.k, n])) as Record<Net, (typeof NETS)[number]>;
 interface Lim { first: number; msgs: number; visits: number }
-interface NetSet { on?: boolean; first?: number; msgs?: number; visits?: number; paused?: string | null; paused_at?: string | null }
+interface NetSet { on?: boolean; first?: number; msgs?: number; visits?: number; follow?: boolean; paused?: string | null; paused_at?: string | null }
 const flag = (k: string) => (/^[A-Z]{2}$/.test(k) ? String.fromCodePoint(...[...k].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "");
 
 interface LiSet {
@@ -116,6 +117,8 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "
 const netsOf = (st: LiSet, k: Net): Required<Pick<NetSet, "on" | "first" | "msgs" | "visits">> & { paused: string | null } => k === "linkedin"
   ? { on: st.nets?.linkedin?.on !== false, first: st.invites_day, msgs: st.msgs_day, visits: st.visits_day, paused: st.paused_reason }
   : { on: !!st.nets?.[k]?.on, first: st.nets?.[k]?.first ?? NET[k].lim.first, msgs: st.nets?.[k]?.msgs ?? NET[k].lim.msgs, visits: st.nets?.[k]?.visits ?? NET[k].lim.visits, paused: st.nets?.[k]?.paused ?? null };
+/** how it starts on a network with this company's choice (follow first or not) */
+const startOf = (st: LiSet | null, k: Net) => { const n = NET[k]; return n.startF && st?.nets?.[k]?.follow ? n.startF : n.start; };
 const Badge = ({ n, size = "md" }: { n: Net | null | undefined; size?: "sm" | "md" }) => {
   const m = NET[(n ?? "linkedin") as Net] ?? NET.linkedin;
   return <i className={`mdm-nb is-${size}`} style={{ ["--n" as string]: m.color } as CSSProperties} title={m.label} aria-label={m.label}>{m.ico}</i>;
@@ -356,7 +359,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
           </div>
         );
         aside = box("How each network starts", (
-          <ol className="mdm-starts">{NETS.map((n, j) => <li key={n.k} style={{ animationDelay: `${0.05 * j}s` }}><Badge n={n.k} size="sm" /><span><b>{n.label}</b><em>{n.start}</em></span></li>)}</ol>
+          <ol className="mdm-starts">{NETS.map((n, j) => <li key={n.k} style={{ animationDelay: `${0.05 * j}s` }}><Badge n={n.k} size="sm" /><span><b>{n.label}</b><em>{startOf(st, n.k)}</em></span></li>)}</ol>
         ), "is-preview");
         break;
       }
@@ -461,12 +464,13 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
             const put = (x: Partial<Lim>) => n.k === "linkedin" ? set({ ...(x.first != null ? { invites_day: x.first } : {}), ...(x.msgs != null ? { msgs_day: x.msgs } : {}), ...(x.visits != null ? { visits_day: x.visits } : {}) }) : setNet(n.k, x);
             return (
               <div key={n.k} className={`mdm-nc mpv-lit ${s.on ? "is-on" : ""}`} style={{ ["--n" as string]: n.color, animationDelay: `${j * 0.05}s` } as CSSProperties}>
-                <div className="mdm-nc-h"><Badge n={n.k} /><span><b>{n.label}</b><em>{n.start}</em></span>
+                <div className="mdm-nc-h"><Badge n={n.k} /><span><b>{n.label}</b><em>{startOf(st, n.k)}</em></span>
                   <u className={`is-${n.risk}`}>{n.risk === "high" ? "Strict" : n.risk === "mid" ? "Careful" : "Easy"}</u>
                   {sw(s.on, () => n.k === "linkedin" ? setNet("linkedin", { on: !s.on }) : setNet(n.k, { on: !s.on }), `${n.label} on or off`)}</div>
                 {s.on && (
                   <div className="mdm-nc-b">
-                    <span><em>{n.k === "linkedin" ? "Invitations" : n.k === "facebook" ? "First messages" : n.k === "x" ? "First messages / follows" : "Follows"}</em>{step(s.first, 1, n.max.first, (v) => put({ first: v }), "a day")}<small>{`${u.first} today`}</small></span>
+                    {n.startF && <span className="is-wide"><em>Follow before writing</em>{sw(!!st.nets?.[n.k]?.follow, () => setNet(n.k, { follow: !st.nets?.[n.k]?.follow }), `Follow before writing on ${n.label}`)}<small>{st.nets?.[n.k]?.follow ? `${AGENT.name} follows each person first — it shows on your account.` : "Off: nobody is followed; she only writes."}</small></span>}
+                    <span><em>{n.k === "linkedin" ? "Invitations" : st.nets?.[n.k]?.follow && n.startF ? "New people (follows)" : "First messages"}</em>{step(s.first, 1, n.max.first, (v) => put({ first: v }), "a day")}<small>{`${u.first} today`}</small></span>
                     <span><em>Messages</em>{step(s.msgs, 1, n.max.msgs, (v) => put({ msgs: v }), "a day")}<small>{`${u.msgs} today`}</small></span>
                     <span><em>Profile visits</em>{step(s.visits, 5, n.max.visits, (v) => put({ visits: v }), "a day")}<small>{`${u.visits} today`}</small></span>
                     {n.k === "linkedin" && <span><em>LinkedIn Premium</em>{sw(st.premium, () => set({ premium: !st.premium }), "Premium")}<small>Notes up to 300 characters (else 200)</small></span>}

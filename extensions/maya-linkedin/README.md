@@ -16,9 +16,10 @@ función `maya-linkedin`).
 ## Cómo trabaja
 - Cada minuto pregunta a Maya si toca algo. Maya decide el ritmo: solo en el horario y días fijados, unos minutos entre
   acciones, y cada red con sus propios límites diarios (primeros contactos, mensajes y visitas).
-- Cómo empieza en cada red: LinkedIn, invitación con nota; Instagram, seguir y un primer mensaje un rato después
-  (le llega a «Solicitudes»); Facebook y X, primer mensaje (en X, si tiene los mensajes cerrados, le sigue y escribe
-  si le sigue de vuelta); TikTok, seguir y escribir cuando le siga de vuelta.
+- Cómo empieza en cada red: LinkedIn, invitación con nota; Instagram, Facebook, X y TikTok, un primer mensaje
+  directamente (en Instagram y Facebook le llega a «Solicitudes»). Seguir antes de escribir es una opción por red en
+  Maya › Mensajes › Redes, apagada de serie: con ella, en Instagram y X sigue y escribe un rato después (X con los
+  mensajes cerrados: escribe si le sigue de vuelta) y en TikTok sigue y escribe cuando le siga de vuelta.
 - Lo hace en una pestaña propia, en segundo plano, y escribe a ritmo de persona.
 - Si una red muestra un aviso (acción bloqueada, demasiadas acciones, comprobación de seguridad, sesión cerrada), esa
   red se para y avisa. Nunca intenta saltarse una comprobación. Se reanuda desde la app.

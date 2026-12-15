@@ -9,9 +9,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
    lists, Find people searches and/or a free description. People's profiles on Instagram / Facebook / X / TikTok are
    looked up with web search (ai-gateway dm_find; kept in mk_dm_lookups, found or not); a free description finds new
    people on those networks.
-   How each network starts: LinkedIn — invitation with a note, then the conversation once they accept. Instagram —
-   follow, then a first message a little later. Facebook and X — a first message (X: if their messages are closed,
-   follow and wait for them to follow back). TikTok — follow, and write once they follow back. Then the same for all:
+   How each network starts: LinkedIn — invitation with a note, then the conversation once they accept. Instagram,
+   Facebook, X, TikTok — a first message straight away; following first is an option per network (nets[net].follow,
+   off by default: nobody is followed unless you want it): Instagram and X follow, then write a little later (X with
+   closed messages: wait for them to follow back); TikTok follows and writes once they follow back. Then the same for all:
    Maya reads their replies and answers 20–90 min later, one gentle nudge after ~5 quiet days, a handoff when only the
    real person should answer, a stop at any no. The goal reached → state 'consent' ("Goal reached"); the e-mail goal
    also saves the consent (mk_consents) and puts them in the chosen Maya campaign.
@@ -63,8 +64,11 @@ const b64url = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/
 type Net = "linkedin" | "instagram" | "facebook" | "x" | "tiktok";
 const NETS: Net[] = ["linkedin", "instagram", "facebook", "x", "tiktok"];
 const NET_NAME: Record<Net, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook", x: "X", tiktok: "TikTok" };
-/** how a network starts: invite (with a note) · follow (then write) · dm (write straight away) · follow_back (follow, write once they follow back) */
-const START: Record<Net, "invite" | "follow" | "dm" | "follow_back"> = { linkedin: "invite", instagram: "follow", facebook: "dm", x: "dm", tiktok: "follow_back" };
+/** how a network starts: invite (with a note) · follow (then write) · dm (write straight away) · follow_back (follow, write once they follow back).
+ *  Following first is the user's choice per network (Networks › "Follow before writing", off by default); Facebook always writes. */
+type Start = "invite" | "follow" | "dm" | "follow_back";
+const followsFirst = (st: any, net: Net) => net !== "linkedin" && net !== "facebook" && !!st?.nets?.[net]?.follow;
+const startOf = (st: any, net: Net): Start => net === "linkedin" ? "invite" : !followsFirst(st, net) ? "dm" : net === "tiktok" ? "follow_back" : "follow";
 /** each network's daily limits when not set: first contacts (invitations / follows / first messages), messages, visits */
 const LIM0: Record<Net, { first: number; msgs: number; visits: number }> = {
   linkedin: { first: 12, msgs: 25, visits: 60 }, instagram: { first: 8, msgs: 20, visits: 40 }, facebook: { first: 6, msgs: 20, visits: 40 },
@@ -320,7 +324,7 @@ const usedOf = (used: Record<string, any>, net: string) => used[net] ?? { first:
 
 /** a first contact on a network: LinkedIn invitation (note), a follow, or the first message */
 async function firstAction(dev: any, st: any, lead: any, net: Net, iso: string): Promise<any | null> {
-  const how = START[net];
+  const how = startOf(st, net);
   if (how === "invite") {
     const w = await aiTurn(dev, st, lead, "invite");
     const text = String(w?.text ?? "").trim().slice(0, st.premium ? 300 : 200);
@@ -578,7 +582,7 @@ async function fromDevice(dev: any, b: any): Promise<Response> {
       await admin.from("mk_li_actions").update({ status: "failed", done_at: iso, error: String(b?.error ?? code).slice(0, 300), result: b?.data ?? null }).eq("id", (a as any).id);
       if (lead) {
         // X with closed messages: follow instead, and write once they follow back
-        if (net === "x" && code === "cannot_message" && (a as any).msg_kind === "opener") {
+        if (net === "x" && code === "cannot_message" && (a as any).msg_kind === "opener" && followsFirst(st, net)) {
           await admin.from("mk_li_actions").insert({ tenant_id: dev.tenant_id, lead_id: (lead as any).id, network: net, kind: "invite", body: null, due_at: new Date(windowFrom(st, now + rnd(10, 60) * MIN)).toISOString() });
           await admin.from("mk_li_leads").update({ error: "Their messages are closed: Maya follows them and writes if they follow back.", updated_at: iso }).eq("id", (lead as any).id);
           return json({ ok: true });
@@ -598,7 +602,7 @@ async function fromDevice(dev: any, b: any): Promise<Response> {
         else {
           await admin.from("mk_li_leads").update({ state: "invited", invited_at: iso, next_check_at: new Date(now + (net === "linkedin" ? rnd(36, 54) : rnd(20, 40)) * HOUR).toISOString(), updated_at: iso }).eq("id", (lead as any).id);
           // Instagram: after the follow, the first message a little later (it lands in their requests)
-          if (START[net] === "follow") {
+          if (startOf(st, net) === "follow") {
             const w = await aiTurn(dev, st, lead, "opener");
             if (w?.text) await queueMsg(st, { ...(lead as any), state: "invited" }, "opener", String(w.text), rnd(45, 180) * MIN);
           }
