@@ -1862,6 +1862,7 @@ const PILOT_TOOL = {
             },
             photo_prompt: { type: "string", description: "A short English prompt for a photo that would go with it (used only if photos are on)." },
             video_script: { type: "string", description: "For TikTok / Reels: a 15–30 s script — hook, 3 scenes, close." },
+            source: { type: "string", description: "Auto improve only: the address (from the research) of the news or source this post is built on, if any." },
           },
           required: ["angle", "texts", "graphic"],
         },
@@ -2178,6 +2179,96 @@ function pilotDaysTz(days: number[], taken: Set<string>, want: number, tz: strin
   return out;
 }
 
+/* ---------------------------------------------------------------------
+   Auto improve (SQL 216, 2026-12-15): before Maya writes a series' next posts she researches — what is happening now
+   in the company's market (news, rules and standards, the economy: whatever affects the company, its clients or the
+   clients it wants), which posts on these subjects work for others (formats, hooks, angles), and what her own measured
+   posts of this series teach (the best and the worst at 48 h). The series' topics stay the general direction; the
+   research picks timely subjects within it. Web search (Anthropic's server tool; if this API key can't use it, she
+   works from her own posts only and says so). Kept on mk_social_series.research for the app to show. With it on, a
+   series is only planned for the next two days, so what she read is fresh for every post.
+   --------------------------------------------------------------------- */
+const SOCIAL_RESEARCH_MODEL = Deno.env.get("AI_MODEL_SOCIAL_RESEARCH") || PROSPECT_WEB_MODEL;
+const PILOT_RESEARCH_TOOL = {
+  name: "research",
+  description: "What you found, for the next posts.",
+  input_schema: {
+    type: "object",
+    properties: {
+      news: { type: "array", maxItems: 8, description: "What is happening now that matters to the company, its clients or its target clients — only items you found in your searches.",
+        items: { type: "object", properties: { title: { type: "string", description: "Max 120 characters." }, why: { type: "string", description: "Why it matters to them, one sentence, max 200." }, url: { type: "string" }, date: { type: "string", description: "YYYY-MM-DD if known." } }, required: ["title", "why", "url"] } },
+      working: { type: "array", maxItems: 6, description: "What works for others posting on these subjects: a format, hook or angle, and who does it well.",
+        items: { type: "object", properties: { what: { type: "string", description: "Max 160 characters." }, who: { type: "string", description: "A company, a creator or a kind of account. Max 80." }, url: { type: "string" } }, required: ["what"] } },
+      lessons: { type: "array", maxItems: 5, items: { type: "string" }, description: "What the company's own measured posts teach (from the data given), max 160 characters each. Empty if there are too few." },
+      angles: { type: "array", maxItems: 10, description: "The proposed posts, in order: one per moment asked for.",
+        items: { type: "object", properties: { topic: { type: "string", description: "Max 100 characters." }, angle: { type: "string", description: "How to tell it and why now, max 240." }, url: { type: "string", description: "The source it rests on, if any." } }, required: ["topic", "angle"] } },
+    },
+    required: ["news", "angles"],
+  },
+};
+const PILOT_RESEARCH_BRIEF = `You are the researcher of Maya, the social media manager of a B2B company. Before she writes the next posts you find out, with web searches:
+1. What is happening now (the last 30 days first) in the company's market that affects the company, its clients or the clients it wants: news, regulation and standards, the economy, technology, events. Work out the market from what the company does, who it sells to and its topics (e.g. a consolidation software company: IFRS and local GAAP changes, closing and reporting, auditors, CFO news, M&A). Search in the posts' language and in English.
+2. Which posts on these subjects work well for others on LinkedIn and the other networks: formats, hooks, angles, and who does it well.
+3. What the company's own measured posts teach — given to you as data; say nothing about it if there are too few.
+Then propose the posts asked for: each within the company's general direction (its topics), preferably tied to something current you found, each different from the others and from the recent ideas. Never invent news, figures or sources: every news item and every source must be an address from your searches. Answer with exactly one call to the "research" tool.`;
+/** the series' own measured posts (48 h after publishing), best and worst — what Maya can learn from */
+async function pilotOwn(svc: any, cfg: any) {
+  const since = new Date(Date.now() - 180 * 864e5).toISOString();
+  const { data } = await svc.from("marketing_posts").select("title, ai_brief, networks, results, published_at").eq("tenant_id", cfg.tenant_id).eq("pilot_series", cfg.id).eq("status", "published").gte("published_at", since).limit(400);
+  const rows: { angle: string; net: string; v: number; rate: boolean }[] = [];
+  for (const p of (data ?? []) as any[]) for (const n of (p.networks ?? []) as string[]) {
+    const m = p.results?.[n]?.m48;
+    if (!m) continue;
+    const eng = Number(m.likes ?? 0) + Number(m.comments ?? 0) + Number(m.shares ?? 0) + Number(m.saves ?? 0) + Number(m.clicks ?? 0);
+    const den = Number(m.impressions ?? 0) || Number(m.reach ?? 0);
+    rows.push({ angle: rs(String(p.ai_brief || p.title || "").split("\n")[0], 160), net: n, v: den > 0 ? eng / den : eng, rate: den > 0 });
+  }
+  // each post against the median of its own network (rates and counts never mixed)
+  const scored: { angle: string; net: string; x: number }[] = [];
+  for (const n of new Set(rows.map((r) => r.net))) {
+    const mine = rows.filter((r) => r.net === n), useRate = mine.filter((r) => r.rate).length >= mine.length / 2;
+    const keep = mine.filter((r) => r.rate === useRate), med = median(keep.map((r) => r.v)) || 1e-9;
+    for (const r of keep) scored.push({ angle: r.angle, net: n, x: Math.round(((r.v + 1e-4) / (med + 1e-4)) * 10) / 10 });
+  }
+  scored.sort((a, b) => b.x - a.x);
+  return { n: scored.length, best: scored.slice(0, 4), worst: scored.length >= 6 ? scored.slice(-3).reverse() : [] };
+}
+/** research the market, what works for others and the series' own results; kept on the series */
+async function pilotResearch(svc: any, cfg: any, info: any, want: number, meter: Spend[]) {
+  const own = await pilotOwn(svc, cfg);
+  const lang = rs(cfg.lang, 10) || "es";
+  const msg = `The company and the series:\n${JSON.stringify({ ...info, how_we_write: undefined })}\n\nIts own measured posts (x = engagement against the median of that network, 48 h after publishing; ${own.n} measured): ${JSON.stringify({ best: own.best, worst: own.worst })}\n\nPropose ${want} post${want === 1 ? "" : "s"}, written later in "${lang}". Today is ${new Date().toISOString().slice(0, 10)}.`;
+  const country = /^[a-z]{2}$/i.test(String(lang)) ? ({ es: "ES", pt: "PT", de: "DE", fr: "FR", it: "IT", nl: "NL" } as Record<string, string>)[lang.toLowerCase()] : undefined;
+  const tools: any[] = [{ type: "web_search_20250305", name: "web_search", max_uses: 6, ...(country ? { user_location: { type: "approximate", country } } : {}) }, PILOT_RESEARCH_TOOL];
+  let messages: any[] = [{ role: "user", content: msg }];
+  let web = true, out: any = null, searches = 0, got: any = null;
+  const ask = (ts: any[]) => claude(meter, { model: SOCIAL_RESEARCH_MODEL, max_tokens: 5000, system: [{ type: "text", text: PILOT_RESEARCH_BRIEF, cache_control: { type: "ephemeral" } }], tools: ts, messages });
+  try { out = await ask(tools); }
+  catch (e) {
+    if (!/web.?search|server tool|not enabled|tool type/i.test(String((e as Error).message))) throw e;
+    web = false; out = await ask([PILOT_RESEARCH_TOOL]);
+  }
+  for (let i = 0; i < 4; i++) {
+    searches += Number(out?.usage?.server_tool_use?.web_search_requests ?? 0);
+    const hit = (out?.content ?? []).find((c: any) => c.type === "tool_use" && c.name === "research");
+    if (hit) { got = hit.input; break; }
+    messages = [...messages, { role: "assistant", content: out?.content ?? [] }];
+    if (out?.stop_reason !== "pause_turn") messages.push({ role: "user", content: `Now give what you found with exactly one call to the "research" tool.` });
+    out = await ask(web ? tools : [PILOT_RESEARCH_TOOL]);
+  }
+  const url = (v: unknown) => (/^https?:\/\//.test(String(v ?? "")) ? String(v).slice(0, 500) : null);
+  const g = got ?? {};
+  const research = {
+    at: new Date().toISOString(), web, searches, own: { n: own.n },
+    news: (Array.isArray(g.news) ? g.news : []).map((x: any) => ({ title: rs(x?.title, 160), why: rs(x?.why, 260), url: url(x?.url), date: rs(x?.date, 10) || null })).filter((x: any) => x.title && (x.url || !web)).slice(0, 8),
+    working: (Array.isArray(g.working) ? g.working : []).map((x: any) => ({ what: rs(x?.what, 200), who: rs(x?.who, 100) || null, url: url(x?.url) })).filter((x: any) => x.what).slice(0, 6),
+    lessons: (Array.isArray(g.lessons) ? g.lessons : []).map((x: any) => rs(x, 200)).filter(Boolean).slice(0, 5),
+    angles: (Array.isArray(g.angles) ? g.angles : []).map((x: any) => ({ topic: rs(x?.topic, 120), angle: rs(x?.angle, 300), url: url(x?.url) })).filter((x: any) => x.topic).slice(0, 10),
+  };
+  await svc.from("mk_social_series").update({ research }).eq("id", cfg.id);
+  return research;
+}
+
 /** Plan one company's next posts (the free moments of the week, or the week after). */
 async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Promise<{ planned: number; posts: number; error?: string }> {
   const tenant = cfg.tenant_id;
@@ -2196,7 +2287,10 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
   const bm = cfg.timing === "best" ? await pilotModel(svc, cfg, nets, per) : null;
   const pick = bm ? bm.draw() : null;
   if (bm) await svc.from("mk_social_series").update({ best: bm.best }).eq("id", cfg.id);
-  const slots = bm && pick ? pilotDaysTz(pick.days, taken, want, bm.best.tz) : pilotSlots(cfg, taken, want);
+  const slots0 = bm && pick ? pilotDaysTz(pick.days, taken, want, bm.best.tz) : pilotSlots(cfg, taken, want);
+  // Auto improve (SQL 216): only the next two days, so the research is fresh for every post (the next run plans the rest)
+  const improve = !!cfg.auto_improve, soon = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+  const slots = improve ? slots0.filter((d) => d.slice(0, 10) <= soon) : slots0;
   if (!slots.length) return { planned: 0, posts: 0 };
   const [{ data: about }, { data: tn }, { data: past }, { data: voice }] = await Promise.all([
     svc.from("company_about").select("website, about, customers, mission, goal").eq("tenant_id", tenant).maybeSingle(),
@@ -2216,8 +2310,14 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
     recent_ideas: ((past ?? []) as any[]).map((p) => rs(p.ai_brief || p.title, 120)).filter(Boolean),
     how_we_write: ((voice ?? []) as any[]).map((p) => rs(p.variants?.linkedin?.text ?? p.body, 700)).filter(Boolean),
   };
+  let sys = system;
+  if (improve) {
+    const r = await pilotResearch(svc, cfg, info, slots.length, meter);
+    (info as any).research = { news: r.news, what_works_for_others: r.working, lessons_from_our_posts: r.lessons, proposed_posts: r.angles };
+    sys += ` Auto improve is on: "research" is what you found just now. Write idea i from proposed_posts[i] when there is one; the topics stay the general direction. Use the lessons and what works for others for the format and the hook. A news fact may be stated only as the research gives it, naming its source briefly in the text, and put its address in "source".`;
+  }
   const out = await claude(meter, {
-    model: MK_MODEL, max_tokens: 9000, system: [{ type: "text", text: system }],
+    model: MK_MODEL, max_tokens: 9000, system: [{ type: "text", text: sys }],
     tools: [PILOT_TOOL], tool_choice: { type: "tool", name: "posts" },
     messages: [{ role: "user", content: `The company:\n${JSON.stringify(info)}\n\nWrite ${slots.length} idea${slots.length === 1 ? "" : "s"} (one per moment: ${slots.map((s) => s.slice(0, 10)).join(", ")}), each with texts for: ${nets.join(", ")}. Today is ${new Date().toISOString().slice(0, 10)}.` }],
   });
@@ -2245,7 +2345,7 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
         tenant_id: tenant, title: rs(idea?.graphic?.title || idea?.angle, 160), body: text, variants: { [n]: { text } }, networks: [n],
         media: url ? [{ url, kind: "image", by: kind }] : [], link_url: idea?.use_link && n !== "instagram" && cfg.link_url ? String(cfg.link_url) : null,
         status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: bm && pick ? localToUtc(slots[i], pick.hours[n] ?? 10, bm.best.tz) : slots[i], series: "maya-pilot", pilot_series: cfg.id, source: "maya",
-        ai_brief: rs(idea?.angle, 300) + (idea?.video_script ? `\n\nVideo: ${rs(idea.video_script, 1200)}` : ""), created_by: user,
+        ai_brief: rs(idea?.angle, 300) + (/^https?:\/\//.test(String(idea?.source ?? "")) ? `\nSource: ${String(idea.source).slice(0, 400)}` : "") + (idea?.video_script ? `\n\nVideo: ${rs(idea.video_script, 1200)}` : ""), created_by: user,
         auto_accounts: Object.keys(acct).length ? acct : null,
       });
       if (!error) posts++;
@@ -2439,6 +2539,23 @@ Deno.serve(async (req) => {
       const { data: cfg } = await asUser.from("mk_social_series").select("*").eq("id", String(b?.series ?? "")).maybeSingle();
       if (!cfg) return json({ error: "That series isn't there any more." }, 400);
       return json(await pilotPlan(createClient(URL, SVC_KEY), cfg, meter, uid));
+    }
+    if (action === "pilot_research") {
+      feature = "marketing_social_pilot";
+      const { data: cfg } = await asUser.from("mk_social_series").select("*").eq("id", String(b?.series ?? "")).maybeSingle();
+      if (!cfg) return json({ error: "That series isn't there any more." }, 400);
+      const svc = createClient(URL, SVC_KEY);
+      const [{ data: about }, { data: tn }, { data: past }] = await Promise.all([
+        svc.from("company_about").select("website, about, customers, mission, goal").eq("tenant_id", cfg.tenant_id).maybeSingle(),
+        svc.from("tenants").select("name").eq("id", cfg.tenant_id).maybeSingle(),
+        svc.from("marketing_posts").select("title, ai_brief").eq("tenant_id", cfg.tenant_id).eq("pilot_series", cfg.id).order("created_at", { ascending: false }).limit(16),
+      ]);
+      const info = {
+        company: rs((tn as any)?.name, 120), website: rs((about as any)?.website, 200) || rs(cfg.link_url, 300), what_we_do: rs((about as any)?.about, 1500),
+        who_we_sell_to: rs((about as any)?.customers, 900), mission: rs((about as any)?.mission, 400), goal: rs((about as any)?.goal, 400), series: rs(cfg.name, 120), topics: rs(cfg.topics, 1500),
+        recent_ideas: ((past ?? []) as any[]).map((p) => rs(p.ai_brief || p.title, 120)).filter(Boolean),
+      };
+      return json({ research: await pilotResearch(svc, cfg, info, Math.min(3, Math.max(1, Number(cfg.per_week ?? 3))), meter) });
     }
     if (action === "mk_agent") {
       feature = "marketing_agent";

@@ -30,6 +30,16 @@ interface Series {
   launched_at: string | null; launched_by: string | null; last_plan_at: string | null; last_error: string | null;
   /** SQL 210: by hand (days + hour) or the best time Maya works out; best = what she chose last */
   timing?: "manual" | "best"; best?: Best | null;
+  /** SQL 216: before each post Maya researches the market, what works for others and her own results; research = what she found last */
+  auto_improve?: boolean; research?: Research | null;
+}
+/** SQL 216, ai-gateway pilotResearch: what Maya read before the last posts */
+interface Research {
+  at: string; web: boolean; searches: number; own?: { n: number };
+  news: { title: string; why: string; url: string | null; date: string | null }[];
+  working: { what: string; who: string | null; url: string | null }[];
+  lessons: string[];
+  angles: { topic: string; angle: string; url: string | null }[];
 }
 /** SQL 210/211, ai-gateway pilotModel: the best guess (days, each network's hour in the audience's zone), how sure (% of draws it wins),
  *  how many measured posts, whether they're rates (engagement / impressions), and where the audience is */
@@ -195,6 +205,7 @@ export default function MkSocial({ w }: { w: GrowWorld }) {
   const saveSeries = async (s: Series, extra: Partial<Series> = {}): Promise<Series | null> => {
     const row: any = { ...s, ...extra, updated_at: new Date().toISOString() };
     delete row.id; delete row.created_at; delete row.tenant_id; delete row.created_by;
+    delete row.research; // written by the server only (SQL 216)
     const { error } = await supabase.from("mk_social_series").update(row).eq("id", s.id);
     if (error) { w.toast(error.message); return null; }
     const next = { ...s, ...extra };
@@ -790,10 +801,22 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
     setCfg((c) => ({ ...c, best: b.best }));
     setSaved((x) => { try { return JSON.stringify({ ...JSON.parse(x), best: b.best }); } catch { return x; } });
   };
+  /** Auto improve (SQL 216): what Maya would read now, without writing posts (the AI, web search) */
+  const [looking, setLooking] = useState(false);
+  const look = async () => {
+    if (dirty && !(await save())) return;
+    if (!window.confirm(`${AGENT.name} uses the AI and web searches to read what's happening in your market now (within your company's AI allowance). Go ahead?`)) return;
+    setLooking(true);
+    const { data, error } = await supabase.functions.invoke("ai-gateway", { body: { action: "pilot_research", series: s.id } });
+    setLooking(false);
+    const r = (data as { research?: Research; error?: string } | null);
+    if (error || !r?.research) { w.toast(r?.error ?? "Couldn't read it now — Maya does it before the next posts."); return; }
+    setCfg((c) => ({ ...c, research: r.research }));
+  };
   const set = (x: Partial<Series>) => setCfg((c) => ({ ...c, ...x }));
   const setNet = (n: Net, x: Partial<NetSet>) => setCfg((c) => ({ ...c, networks: { ...c.networks, [n]: { ...(c.networks[n] ?? {}), ...x } } }));
   const setLook = (x: Partial<Look>) => setCfg((c) => ({ ...c, look: { ...c.look, ...x } }));
-  const strip = (x: Series) => JSON.stringify({ ...x, is_on: 0, launched_at: 0, launched_by: 0, last_plan_at: 0, last_error: 0, best: 0 });
+  const strip = (x: Series) => JSON.stringify({ ...x, is_on: 0, launched_at: 0, launched_by: 0, last_plan_at: 0, last_error: 0, best: 0, research: 0 });
   const dirty = strip(cfg) !== strip(JSON.parse(saved));
   const save = async () => { const r = await onSave(cfg); if (r) { setSaved(JSON.stringify(r)); w.toast("Saved"); } return r; };
   const netsOn = netsOf(cfg);
@@ -963,6 +986,19 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
           {fold("what", I.chat, "What", sumWhat, <>
             <label className="msp-f"><span>What to talk about</span>
               <AutoText value={cfg.topics ?? ""} onChange={(v) => set({ topics: v })} max={1500} placeholder="e.g. Group closing in days, intercompany, reporting for CFOs; our clients' stories; tips for finance teams" /></label>
+            {"auto_improve" in cfg && (
+              <div className={`msp-ai ${cfg.auto_improve ? "is-on" : ""}`}>
+                <div className="msp-ai-h">
+                  <i>{I.spark}</i>
+                  <span><b>Auto improve</b>
+                    <em>{cfg.auto_improve
+                      ? `Before each post ${AGENT.name} reads what's happening in your market, what works for others and how your posts did. Your topics stay the direction.`
+                      : `Only your topics. On: before each post ${AGENT.name} researches your market's news, what works for others and her own results, and improves by herself.`}</em></span>
+                  <button type="button" role="switch" aria-checked={!!cfg.auto_improve} aria-label="Auto improve" className={`gp-swb ${cfg.auto_improve ? "is-on" : ""}`} onClick={() => set({ auto_improve: !cfg.auto_improve })}><u /></button>
+                </div>
+                {cfg.auto_improve && <ResearchView r={cfg.research ?? null} busy={looking} onLook={() => void look()} />}
+              </div>
+            )}
             <div className="msp-f">
               <span>Tone <small className="msp-fh">one or several, in order of priority</small></span>
               <TonePick value={toneParse(cfg.tone)} onChange={(l) => set({ tone: ctaJoin(l) })} />
@@ -1021,6 +1057,44 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
           </main>
         )}
       </div>
+      )}
+    </div>
+  );
+}
+
+/** Auto improve (SQL 216): what Maya read before the last posts — your market's news, what works for others, what your posts teach, what's next */
+function ResearchView({ r, busy, onLook }: { r: Research | null; busy: boolean; onLook: () => void }) {
+  const when = r ? new Date(r.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const host = (u: string | null) => { try { return u ? new URL(u).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
+  return (
+    <div className="msp-ai-b">
+      <p className="msp-ai-meta">
+        <span>{r ? `Last read ${when}${r.web ? ` · ${r.searches} searches` : " · without web search (your posts only)"}` : `Nothing read yet — ${AGENT.name} does it before the next posts.`}
+          <small>Planned two days ahead at most, so what she read is fresh for every post.</small></span>
+        <button type="button" onClick={onLook} disabled={busy}>{busy ? <span className="mg-spin" /> : I.loop}{busy ? "Reading…" : "Look now"}</button>
+      </p>
+      {r && (
+        <div className="msp-ai-g">
+          <section><h5>In your market</h5>
+            {r.news.length ? r.news.slice(0, 5).map((n, i) => (
+              <a key={i} className="msp-ai-n" href={n.url ?? undefined} target="_blank" rel="noreferrer" style={{ animationDelay: `${i * 0.05}s` }}>
+                <b>{n.title}</b><em>{n.why}</em><small>{[host(n.url), n.date].filter(Boolean).join(" · ")}</small></a>
+            )) : <p className="msp-ai-none">Nothing new found.</p>}
+          </section>
+          <section><h5>Working for others</h5>
+            {r.working.length ? r.working.slice(0, 4).map((x, i) => (
+              <p key={i} className="msp-ai-w"><b>{x.what}</b>{x.who && <em>{x.who}</em>}</p>
+            )) : <p className="msp-ai-none">Nothing clear yet.</p>}
+            <h5>From your posts</h5>
+            {r.lessons.length ? r.lessons.map((x, i) => <p key={i} className="msp-ai-w"><b>{x}</b></p>)
+              : <p className="msp-ai-none">{`Too few measured yet (${r.own?.n ?? 0}) — she learns from each one at 48 h.`}</p>}
+          </section>
+          {r.angles.length > 0 && (
+            <section className="is-wide"><h5>Next posts</h5>
+              <ol>{r.angles.slice(0, 6).map((a, i) => <li key={i}><b>{a.topic}</b><em>{a.angle}</em></li>)}</ol>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );
