@@ -206,6 +206,8 @@ export interface CampMaya {
   /** the round's e-mail waits for your OK before it goes */
   round_ok?: boolean;
   rhythm: "daily" | "weekdays" | "weekly"; days: number[]; hour: number;
+  /** "best": each batch goes when Maya expects most replies (SQL 215); "fixed" / unset: every day at `hour` */
+  timing?: "best" | "fixed";
   /** @deprecated before the sequence: one e-mail (it becomes e-mail 1, version A) */ mail?: CampMail | null;
   signature: string; written_at?: string | null;
   /** the sequence (SQL 196): e-mail 1 when they come in, then the follow-ups; each e-mail with its versions (A/B) */
@@ -261,13 +263,15 @@ export interface Camp {
   created_at: string; updated_at: string;
   /** when Maya has writing to do (SQL 196): the next follow-up, an A/B round, or a round's new e-mail on its draft day */
   ai_due?: string | null;
+  /** what Maya chose for the next batch on "Best time", and why (SQL 215) */
+  best?: CampBest | null;
 }
-export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_account, from_address, reply_to, avoid_days, max_per_send, lang, next_at, sent_count, last_at, last_error, maya, series_avoid_days, only_since, created_at, updated_at, ai_due";
+export const CAMP_COLS = "id, name, status, list_id, schedule, emails, sender_account, from_address, reply_to, avoid_days, max_per_send, lang, next_at, sent_count, last_at, last_error, maya, series_avoid_days, only_since, created_at, updated_at, ai_due, best";
 /** a notification (Maya drafted a round's e-mail) opens its campaign: Growth › Campaigns takes it once */
 let campWant: string | null = null;
 export const setCampWant = (id: string | null) => { campWant = id; if (id) window.dispatchEvent(new CustomEvent("next:mk-camp")); };
 export const takeCampWant = () => { const x = campWant; campWant = null; return x; };
-export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 3, again_unit: "months", draft_days: 3, round_ok: true, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, signature, seq: blankSeq() });
+export const blankMaya = (signature = ""): CampMaya => ({ goals: ["demo", "reply"], links: {}, notes: "", lists: [], plans: [], start: "all", again: 4, again_unit: "days", draft_days: 3, round_ok: true, rhythm: "daily", days: [1, 2, 3, 4, 5], hour: 9, timing: "best", signature, seq: blankSeq() });
 export const mayaOf = (x: any, signature = "", listId: string | null = null): CampMaya => {
   const m = { ...blankMaya(signature), ...(x ?? {}) } as CampMaya;
   // the first version had one goal + one link + the series' own list
@@ -449,3 +453,73 @@ export const mailConv = async (series: string, email: string): Promise<{ conv: M
   const { data: m } = await supabase.from("mk_mail_msgs").select("id, dir, body, subject, at").eq("conv_id", (c as MailConv).id).order("at");
   return { conv: c as MailConv, msgs: (m ?? []) as MailMsg[] };
 };
+
+/* ---------- the best moment to send a Maya campaign (SQL 215, 2026-12-15) ----------
+   Each weekday × hour (Madrid, 7:00–19:00) is a Beta model of "this e-mail gets a reply": success = replies (1) and
+   clicks (½) of every e-mail the company sent in the last year, plus opens as a weak signal (×0.15). The prior is what
+   works in B2B (Tue–Thu mornings best, weekends worst) scaled to the company's own rate, worth 25 e-mails a slot — the
+   company's data takes over as it grows. Each run draws from every slot of the next 4 days (Thompson sampling: the best
+   on average wins most often, the uncertain ones still get tried) and goes at the earliest slot within 85% of the best,
+   so strong days aren't skipped for a slightly better one later. */
+export const ST_DAY = [0, 0.95, 1.1, 1.1, 1.05, 0.85, 0.35, 0.3];
+const ST_HOUR: Record<number, number> = { 7: 0.6, 8: 1.05, 9: 1.2, 10: 1.15, 11: 1, 12: 0.85, 13: 0.7, 14: 0.8, 15: 0.95, 16: 0.95, 17: 0.8, 18: 0.6, 19: 0.45 };
+const ST_HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+export interface StRow { dow: number; hour: number; n: number; pos: number | string; opens: number }
+interface StSlot { dow: number; hour: number; a: number; b: number; mean: number; n: number }
+export interface StModel { slots: StSlot[]; n: number; replies: number; conf: "low" | "medium" | "high" }
+export function stModel(rows: StRow[]): StModel {
+  const by = new Map(rows.map((r) => [`${r.dow}|${r.hour}`, r]));
+  let N = 0, W = 0, R = 0;
+  for (const r of rows) { const n = Number(r.n) || 0, pos = Number(r.pos) || 0, o = Number(r.opens) || 0; N += n; W += pos + 0.15 * o; R += pos; }
+  const p0 = Math.min(0.5, Math.max(0.005, (W + 0.5) / (N + 10)));
+  const slots: StSlot[] = [];
+  for (let dow = 1; dow <= 7; dow++) for (const h of ST_HOURS) {
+    const r = by.get(`${dow}|${h}`), n = Number(r?.n) || 0, w = (Number(r?.pos) || 0) + 0.15 * (Number(r?.opens) || 0);
+    const m = Math.min(0.9, Math.max(0.001, p0 * ST_DAY[dow] * ST_HOUR[h]));
+    const a = 25 * m + w, b = 25 * (1 - m) + Math.max(0, n - w);
+    slots.push({ dow, hour: h, a, b, mean: a / (a + b), n });
+  }
+  return { slots, n: N, replies: Math.round(R), conf: N < 150 ? "low" : N < 800 ? "medium" : "high" };
+}
+function stGamma(k: number): number {
+  if (k < 1) return stGamma(k + 1) * Math.pow(Math.random(), 1 / k);
+  const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    let x = 0, v = 0;
+    do { const u1 = Math.random() || 1e-12, u2 = Math.random(); x = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2); v = 1 + c * x; } while (v <= 0);
+    v = v * v * v; const u = Math.random();
+    if (u < 1 - 0.0331 * x ** 4 || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+const stBeta = (a: number, b: number) => { const x = stGamma(a), y = stGamma(b); return x / (x + y); };
+const stOff = (ms: number) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+};
+const stAt = (y: number, mo: number, d: number, h: number, mi: number) => { const wall = Date.UTC(y, mo, d, h, mi); let t = wall - stOff(wall); t = wall - stOff(t); return t; };
+/** the next moment to send: drawn (the server) or the plain best guess (the app) */
+export function stNext(model: StModel, fromMs: number, draw: boolean): { at: number; dow: number; hour: number } | null {
+  const loc = new Date(fromMs + stOff(fromMs));
+  const cand: { at: number; dow: number; hour: number; s: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const day = new Date(Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate() + i));
+    const dow = day.getUTCDay() || 7;
+    for (const sl of model.slots.filter((x) => x.dow === dow)) {
+      const at = stAt(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), sl.hour, 0);
+      if (at <= fromMs + 10 * 60_000) continue;
+      cand.push({ at, dow, hour: sl.hour, s: draw ? stBeta(sl.a, sl.b) : sl.mean });
+    }
+  }
+  if (!cand.length) return null;
+  const top = Math.max(...cand.map((c) => c.s));
+  const pick = cand.sort((a, b) => a.at - b.at).find((c) => c.s >= 0.85 * top)!;
+  return { at: pick.at + Math.round((draw ? 2 + Math.random() * 46 : 5) * 60_000), dow: pick.dow, hour: pick.hour };
+}
+/** the three best slots on average, for the campaign page */
+export const stTop = (model: StModel, k = 3) => [...model.slots].sort((a, b) => b.mean - a.mean).slice(0, k).map((s) => ({ dow: s.dow, hour: s.hour, rate: Math.round(s.mean * 1000) / 10 }));
+/** the company's e-mails by weekday × hour, as the model (null when SQL 215 isn't there yet) */
+export const sendModel = async (): Promise<StModel | null> => {
+  const { data, error } = await supabase.rpc("mk_send_times");
+  return error ? null : stModel((data ?? []) as StRow[]);
+};
+export interface CampBest { next: string; dow: number; hour: number; top: { dow: number; hour: number; rate: number }[]; n: number; replies: number; conf: "low" | "medium" | "high"; at: string }

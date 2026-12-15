@@ -16,7 +16,7 @@ import { recNext, madridToday, fmtSend, type SeriesSchedule } from "../series/se
 import {
   aboutFilled, loadAbout, capFirst, campFill, campHtml, campSchedule, campUrl, campWrite, CAMP_COLS, fmtAgo, fmtN, GOALS, hourText, listsReach, listsSample, mainLink, mayaOf, blankMaya,
   seqStats, addPeriod, MAIL_LANGS, campTranslate, langOf, listsCountries, srcKey, type CampTr, addSender, type SenderBox, againUnit, sigOf, listsCounts, listsPeople, type ListCounts, type ListPerson, campPeople, type CampPerson, againText, roundDate, campAi, campLists, campDemos, type CampAi, type CampList, roundFrom, roundNow, takeCampWant,
-  mailConv, PHASE, type MailConv, type MailMsg,
+  mailConv, PHASE, type MailConv, type MailMsg, sendModel, stNext, stTop, type StModel,
   type Camp, type CampGoal, type CampMail, type CampMaya, type CampSeq, type GrowWorld, type Sample, type SeqRound, type SeqStat, type SeqStep, type SeqVar,
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
@@ -150,7 +150,7 @@ export default function MkCampaigns({ w }: { w: GrowWorld }) {
     const on = c.status !== "active";
     if (on) { const why = notReady(c, w); if (why) { w.toast(why); return false; } }
     const sched = campSchedule(c.maya, madridToday()) as SeriesSchedule;
-    const next = on ? recNext(sched, Date.now()) : null;
+    const next = on ? await campNextAt(c.maya, sched) : null;
     // round 1 starts the first time it's switched on: "everyone again" counts from that day
     let maya: Record<string, unknown> | null = null;
     if (on && !c.maya.again_from) { const { data: cur } = await supabase.from("mk_recurring").select("maya").eq("id", c.id).single(); if (cur) maya = { ...((cur as { maya: Record<string, unknown> }).maya ?? {}), again_from: madridToday() }; }
@@ -510,6 +510,9 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     });
   }, []);
   useEffect(() => { void seqStats(camp.id).then(setSq); void loadAbout().then((a) => setAbout(aboutFilled(a))); }, [camp.id]);
+  /** when e-mail works best for this company (SQL 215): weekday × hour from its own e-mails */
+  const [stm, setStm] = useState<StModel | null>(null);
+  useEffect(() => { void sendModel().then(setStm); }, []);
   // who it reaches: the chosen lists + the lists of the chosen searches (those that have one yet)
   const ids = useMemo(() => [...new Set([...m.lists, ...plans.filter((p) => m.plans.includes(p.id) && p.list_id).map((p) => p.list_id!)])], [m.lists, m.plans, plans]);
   useEffect(() => {
@@ -536,8 +539,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   /** people per language (unknown country → the campaign's language), most first */
   const langN = useMemo(() => { const mp = new Map<string, number>(); for (const c of ctry) { const L = langOf(c.country) || d.lang; mp.set(L, (mp.get(L) ?? 0) + c.n); } return [...mp].sort((a, b) => b[1] - a[1]); }, [ctry, d.lang]);
   const needL = autoL ? langN.map(([L]) => L).filter((L) => L !== d.lang) : [];
-  useEffect(() => { setD((x) => ({ ...x, status: camp.status, next_at: camp.next_at, last_at: camp.last_at, last_error: camp.last_error, sent_count: camp.sent_count, only_since: camp.only_since, ai_due: camp.ai_due })); }, [camp.status, camp.next_at, camp.last_at, camp.last_error, camp.sent_count, camp.only_since, camp.ai_due]);
-  const strip = (c: Camp) => JSON.stringify({ ...c, status: 0, next_at: 0, last_at: 0, last_error: 0, sent_count: 0, only_since: 0, updated_at: 0, emails: 0, schedule: 0, list_id: 0, ai_due: 0, maya: { ...c.maya, list_ids: 0 } });
+  useEffect(() => { setD((x) => ({ ...x, status: camp.status, next_at: camp.next_at, last_at: camp.last_at, last_error: camp.last_error, sent_count: camp.sent_count, only_since: camp.only_since, ai_due: camp.ai_due, best: camp.best })); }, [camp.status, camp.next_at, camp.last_at, camp.last_error, camp.sent_count, camp.only_since, camp.ai_due]);
+  const strip = (c: Camp) => JSON.stringify({ ...c, status: 0, next_at: 0, last_at: 0, last_error: 0, sent_count: 0, only_since: 0, updated_at: 0, emails: 0, schedule: 0, list_id: 0, ai_due: 0, best: 0, maya: { ...c.maya, list_ids: 0 } });
   const dirty = strip(d) !== strip(camp);
   const lists = w.lists.filter((l) => l.entity === "contacts" && !plans.some((p) => p.list_id === l.id));
 
@@ -628,7 +631,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       // e-mail 1 goes once per person: "everyone again" is a new e-mail per round now (seq.rounds), not e-mail 1 again
       series_avoid_days: 36500, schedule: sched, ...(aiDue ? { ai_due: aiDue } : {}),
       emails: first ? [{ subject: first.mail.subject, preheader: first.mail.preheader || null, body_html: first.html }] : [],
-      ...(x.status === "active" ? { next_at: (() => { const n = recNext(sched, Date.now()); return n ? new Date(n).toISOString() : null; })(), only_since: mm.start === "new" ? (x.only_since ?? new Date().toISOString()) : null } : {}),
+      ...(x.status === "active" ? { next_at: await (async () => { const n = await campNextAt(mm, sched); return n ? new Date(n).toISOString() : null; })(), only_since: mm.start === "new" ? (x.only_since ?? new Date().toISOString()) : null } : {}),
       updated_at: new Date().toISOString(),
     }).eq("id", camp.id);
     if (error) { setErr(error.message); return false; }
@@ -654,8 +657,8 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
         return;
       }
       const has1 = !!seq.steps[0]?.variants.some(varOk);
-      const first = recNext(campSchedule(m, madridToday()) as SeriesSchedule, Date.now());
-      if (!window.confirm(`Launch “${d.name}”?\n\n${has1 ? `${AGENT.name} writes` : `${AGENT.name} writes e-mail 1 now and`} each “everyone again” e-mail when its time comes, with the AI — you see them all in The e-mails, to read, change or ask for changes.\n\nFirst send ${first ? fmtSend(first) : "soon"}: e-mail 1 to everyone the mailboxes can take (${fmtN(Math.max(1, senders.length) * (m.sender_cap ?? 40))} a day), then every day at ${hourText(m.hour)} the new people${m.again ? `; a new e-mail for everyone ${againText(m)}` : ""}.`)) return;
+      const first = await campNextAt(m, campSchedule(m, madridToday()) as SeriesSchedule);
+      if (!window.confirm(`Launch “${d.name}”?\n\n${has1 ? `${AGENT.name} writes` : `${AGENT.name} writes e-mail 1 now and`} each “everyone again” e-mail when its time comes, with the AI — you see them all in The e-mails, to read, change or ask for changes.\n\nFirst send ${first ? fmtSend(first) : "soon"}: e-mail 1 to everyone the mailboxes can take (${fmtN(Math.max(1, senders.length) * (m.sender_cap ?? 40))} a day), then every day ${m.timing === "best" ? "at the moment Maya expects most replies" : `at ${hourText(m.hour)}`} the new people${m.again ? `; a new e-mail for everyone ${againText(m)}` : ""}.`)) return;
       x = { ...x, maya: { ...x.maya, seq: { ...x.maya.seq, auto: true } } };
       if (!has1) {
         setBusy("write");
@@ -752,7 +755,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       q: "What do you want them to do?", qs: `${AGENT.name} writes every e-mail for it. Pick one or more — the first is the main one.` },
     { k: "who", n: 2, label: "Who", sub: nWho ? `${reach == null ? "…" : fmtN(reach)} people` : "Lists and searches", done: nWho > 0,
       q: "Who do we write to?", qs: "Pick one or more lists, or one of Maya's searches. Whoever is in two gets it once." },
-    { k: "when", n: 3, label: "When it goes", sub: `Every day · ${hourText(m.hour)}`, done: nWho > 0 || isOn,
+    { k: "when", n: 3, label: "When it goes", sub: m.timing === "best" ? "Every day · best time" : `Every day · ${hourText(m.hour)}`, done: nWho > 0 || isOn,
       q: "When does it go?", qs: "Every day at this hour: the e-mail to whoever is new." },
     { k: "how", n: 4, label: "How it goes out", sub: senders.length ? (senders.length > 1 ? `${senders.length} mailboxes` : boxOf(senders[0]).email) : "Mailbox, language, signature", done: senders.length > 0,
       q: "How does it go out?", qs: "The mailboxes it goes from, the language and how you sign." },
@@ -855,9 +858,11 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   /* step 3 and step 4: the same standard rows as before, one step each */
   const WHEN_ROWS = (
     <div className="mcv-sendx is-one"><div className="mcv-sets">
-                <SetRow ico={I.clock} label="Hour" hint="Every day at this hour · Madrid time">
-                  <span className="mcv-ctl-s"><Select value={String(m.hour)} onChange={(v) => setM({ hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} aria-label="Hour" /></span>
+                <SetRow ico={I.clock} label="Hour" hint={m.timing === "best" ? `${AGENT.name} picks the moment — e-mail 1 and the follow-up` : "Every day at this hour · Madrid time"}>
+                  <div className="gp-seg mcv-seg">{([["best", "Best time"], ["fixed", "Fixed"]] as const).map(([k, l]) => <button key={k} type="button" className={(m.timing === "best" ? "best" : "fixed") === k ? "is-on" : ""} onClick={() => setM({ timing: k })}>{l}</button>)}</div>
+                  {m.timing !== "best" && <span className="mcv-ctl-s"><Select value={String(m.hour)} onChange={(v) => setM({ hour: Number(v) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))} aria-label="Hour" /></span>}
                 </SetRow>
+                {m.timing === "best" && <BestTime model={stm} best={d.best ?? null} next={isOn ? d.next_at : null} />}
                 <SetRow ico={I.ab} label="Try two versions" hint={seq.ab ? "The one with more replies stays, a new one tries to beat it" : "Off — one version of each e-mail"}>
                   <button type="button" role="switch" aria-checked={seq.ab} className="mcv-sw" onClick={() => setSeq((y) => ({ ...y, ab: !y.ab }))} aria-label="Try two versions">{sw(seq.ab)}</button>
                 </SetRow>
@@ -1485,4 +1490,53 @@ function MayaThread({ w, series, email }: { w: GrowWorld; series: string; email:
       )}
     </div>
   );
+}
+
+/* ================================================================== "Best time": what Maya knows (SQL 215) */
+const DOW3 = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function BestTime({ model, best, next }: { model: StModel | null; best: Camp["best"]; next: string | null }) {
+  const top = model ? stTop(model) : best?.top ?? [];
+  const n = model?.n ?? best?.n ?? 0, replies = model?.replies ?? best?.replies ?? 0, conf = model?.conf ?? best?.conf ?? "low";
+  const means = model?.slots.map((x) => x.mean) ?? [];
+  const lo = means.length ? Math.min(...means) : 0, hi = means.length ? Math.max(...means) : 1;
+  const nx = next ? (() => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(next)).map((x) => [x.type, x.value])); return { dow: DOW3.indexOf(String(p.weekday)), hour: Number(p.hour) }; })() : null;
+  const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+  return (
+    <div className="mps-best">
+      <div className="mps-best-h">
+        <b>{`When your e-mails get answered`}</b>
+        <u className={`is-${conf}`}>{conf === "high" ? "Confident" : conf === "medium" ? "Learning" : "Starting out"}</u>
+      </div>
+      {model ? (
+        <div className="mps-heat" role="img" aria-label="Weekday by hour">
+          <span />{HOURS.map((h) => <em key={h}>{h}</em>)}
+          {[1, 2, 3, 4, 5, 6, 7].map((dw, r) => (
+            <Fragment key={dw}>
+              <b>{DOW3[dw]}</b>
+              {HOURS.map((h, c) => {
+                const sl = model.slots.find((x) => x.dow === dw && x.hour === h);
+                const v = sl ? (sl.mean - lo) / Math.max(1e-9, hi - lo) : 0;
+                const isTop = top.some((t) => t.dow === dw && t.hour === h), isNext = nx?.dow === dw && nx?.hour === h;
+                return <i key={h} className={`${isTop ? "is-top" : ""} ${isNext ? "is-next" : ""} ${sl?.n ? "has-n" : ""}`} style={{ ["--v" as string]: v.toFixed(3), animationDelay: `${(r * 13 + c) * 0.006}s` }} title={`${DOW3[dw]} ${hourText(h)} · ${sl?.n ? `${fmtN(sl.n)} e-mails sent` : "no e-mails yet"}`} />;
+              })}
+            </Fragment>
+          ))}
+        </div>
+      ) : null}
+      <div className="mps-best-k">
+        {top.map((t) => <span key={`${t.dow}-${t.hour}`}><s />{`${DOW3[t.dow]} ${hourText(t.hour)}`}</span>)}
+        {nx && <span className="is-next"><s />{`Next batch: ${fmtSend(Date.parse(next!))}`}</span>}
+      </div>
+      <p>{n ? `From ${fmtN(n)} e-mails and ${fmtN(replies)} replies of yours — replies count most, clicks half, opens a little. ` : "No e-mails of yours yet: it starts from what works in B2B (Tuesday to Thursday mornings) and learns from every reply. "}Each day's batch goes at the best moment of the next days, and Maya keeps testing other moments a little.</p>
+    </div>
+  );
+}
+/** the next send: "Best time" → the model's best guess now (the server draws each next one); else the fixed hour */
+async function campNextAt(mm: CampMaya, sched: SeriesSchedule): Promise<number | null> {
+  if (mm.timing === "best") {
+    const model = await sendModel();
+    const nx = model ? stNext(model, Date.now(), false) : null;
+    if (nx) return nx.at;
+  }
+  return recNext(sched, Date.now());
 }

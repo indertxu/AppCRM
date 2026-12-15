@@ -1265,11 +1265,91 @@ function recNext(s: RecSchedule, afterMs: number, sent = 0): number | null {
 }
 const recFmt = (ms: number) => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(ms));
 
-/** the series moves on: its next date, or it ends */
+
+/* ---------- the best moment to send a Maya campaign (SQL 215, 2026-12-15) ----------
+   Each weekday × hour (Madrid, 7:00–19:00) is a Beta model of "this e-mail gets a reply": success = replies (1) and
+   clicks (½) of every e-mail the company sent in the last year, plus opens as a weak signal (×0.15). The prior is what
+   works in B2B (Tue–Thu mornings best, weekends worst) scaled to the company's own rate, worth 25 e-mails a slot — the
+   company's data takes over as it grows. Each run draws from every slot of the next 4 days (Thompson sampling: the best
+   on average wins most often, the uncertain ones still get tried) and goes at the earliest slot within 85% of the best,
+   so strong days aren't skipped for a slightly better one later. */
+const ST_DAY = [0, 0.95, 1.1, 1.1, 1.05, 0.85, 0.35, 0.3];
+const ST_HOUR: Record<number, number> = { 7: 0.6, 8: 1.05, 9: 1.2, 10: 1.15, 11: 1, 12: 0.85, 13: 0.7, 14: 0.8, 15: 0.95, 16: 0.95, 17: 0.8, 18: 0.6, 19: 0.45 };
+const ST_HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+interface StRow { dow: number; hour: number; n: number; pos: number | string; opens: number }
+interface StSlot { dow: number; hour: number; a: number; b: number; mean: number; n: number }
+interface StModel { slots: StSlot[]; n: number; replies: number; conf: "low" | "medium" | "high" }
+function stModel(rows: StRow[]): StModel {
+  const by = new Map(rows.map((r) => [`${r.dow}|${r.hour}`, r]));
+  let N = 0, W = 0, R = 0;
+  for (const r of rows) { const n = Number(r.n) || 0, pos = Number(r.pos) || 0, o = Number(r.opens) || 0; N += n; W += pos + 0.15 * o; R += pos; }
+  const p0 = Math.min(0.5, Math.max(0.005, (W + 0.5) / (N + 10)));
+  const slots: StSlot[] = [];
+  for (let dow = 1; dow <= 7; dow++) for (const h of ST_HOURS) {
+    const r = by.get(`${dow}|${h}`), n = Number(r?.n) || 0, w = (Number(r?.pos) || 0) + 0.15 * (Number(r?.opens) || 0);
+    const m = Math.min(0.9, Math.max(0.001, p0 * ST_DAY[dow] * ST_HOUR[h]));
+    const a = 25 * m + w, b = 25 * (1 - m) + Math.max(0, n - w);
+    slots.push({ dow, hour: h, a, b, mean: a / (a + b), n });
+  }
+  return { slots, n: N, replies: Math.round(R), conf: N < 150 ? "low" : N < 800 ? "medium" : "high" };
+}
+function stGamma(k: number): number {
+  if (k < 1) return stGamma(k + 1) * Math.pow(Math.random(), 1 / k);
+  const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    let x = 0, v = 0;
+    do { const u1 = Math.random() || 1e-12, u2 = Math.random(); x = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2); v = 1 + c * x; } while (v <= 0);
+    v = v * v * v; const u = Math.random();
+    if (u < 1 - 0.0331 * x ** 4 || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+const stBeta = (a: number, b: number) => { const x = stGamma(a), y = stGamma(b); return x / (x + y); };
+const stOff = (ms: number) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+};
+const stAt = (y: number, mo: number, d: number, h: number, mi: number) => { const wall = Date.UTC(y, mo, d, h, mi); let t = wall - stOff(wall); t = wall - stOff(t); return t; };
+/** the next moment to send: drawn (the server) or the plain best guess (the app) */
+function stNext(model: StModel, fromMs: number, draw: boolean): { at: number; dow: number; hour: number } | null {
+  const loc = new Date(fromMs + stOff(fromMs));
+  const cand: { at: number; dow: number; hour: number; s: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const day = new Date(Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate() + i));
+    const dow = day.getUTCDay() || 7;
+    for (const sl of model.slots.filter((x) => x.dow === dow)) {
+      const at = stAt(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), sl.hour, 0);
+      if (at <= fromMs + 10 * 60_000) continue;
+      cand.push({ at, dow, hour: sl.hour, s: draw ? stBeta(sl.a, sl.b) : sl.mean });
+    }
+  }
+  if (!cand.length) return null;
+  const top = Math.max(...cand.map((c) => c.s));
+  const pick = cand.sort((a, b) => a.at - b.at).find((c) => c.s >= 0.85 * top)!;
+  return { at: pick.at + Math.round((draw ? 2 + Math.random() * 46 : 5) * 60_000), dow: pick.dow, hour: pick.hour };
+}
+/** the three best slots on average, for the campaign page */
+const stTop = (model: StModel, k = 3) => [...model.slots].sort((a, b) => b.mean - a.mean).slice(0, k).map((s) => ({ dow: s.dow, hour: s.hour, rate: Math.round(s.mean * 1000) / 10 }));
+
+/** a Maya campaign on "Best time": the next batch's moment, drawn from the company's own e-mails (SQL 215) */
+async function stBestFor(series: any, fromMs: number): Promise<{ at: number; best: any } | null> {
+  const { data, error } = await admin.rpc("mk_send_times_for", { p_tenant: series.tenant_id });
+  if (error) return null;
+  const model = stModel((data ?? []) as StRow[]);
+  const nx = stNext(model, Math.max(fromMs, Date.now()), true);
+  if (!nx) return null;
+  return { at: nx.at, best: { next: new Date(nx.at).toISOString(), dow: nx.dow, hour: nx.hour, top: stTop(model), n: model.n, replies: model.replies, conf: model.conf, at: new Date().toISOString() } };
+}
+
+/** the series moves on: its next date, or it ends (a Maya campaign on "Best time": the moment Maya draws, SQL 215) */
 async function recAdvance(series: any, fromMs: number, campaignId: string | null) {
   const sent = (Number(series.sent_count) || 0) + (campaignId ? 1 : 0);
-  const next = recNext(series.schedule ?? {}, fromMs, sent);
+  let next = recNext(series.schedule ?? {}, fromMs, sent);
+  let best: any = null;
+  if (next != null && series.kind === "maya" && series.maya?.timing === "best") {
+    try { const b = await stBestFor(series, fromMs); if (b) { next = b.at; best = b.best; } } catch { /* the fixed hour, as before */ }
+  }
   await admin.from("mk_recurring").update({
+    ...(best ? { best } : {}),
     sent_count: sent, ...(campaignId ? { last_at: new Date().toISOString(), last_campaign_id: campaignId } : {}),
     next_at: next == null ? null : new Date(next).toISOString(),
     ...(next == null ? { status: "ended", ended_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString(),
