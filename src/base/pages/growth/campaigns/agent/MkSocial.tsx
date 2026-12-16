@@ -17,6 +17,7 @@ import { AGENT } from "./MkAgent";
 import { fmtN, hourText, useMayaNew, type GrowWorld } from "./grow";
 import "./MkGrow.css";
 import "./MkSocial.css";
+import "./MayaLight.css";
 
 type Net = "linkedin" | "facebook" | "instagram" | "x" | "tiktok";
 type Mode = "review" | "auto";

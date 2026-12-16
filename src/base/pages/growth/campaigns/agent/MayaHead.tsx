@@ -5,6 +5,7 @@
    the left rail (MayaBack). Used by Maya › Campaigns, Find people and Messages; CSS .mx-* in MkGrow.css.
    ===================================================================== */
 import type { KeyboardEvent, ReactNode } from "react";
+import "./MayaLight.css";
 
 export type HeadTone = "on" | "off" | "paused" | "draft" | "busy" | "warn";
 export interface HeadToggle { on: boolean; label: string; onClick: () => void; disabled?: boolean; busy?: boolean; title?: string }

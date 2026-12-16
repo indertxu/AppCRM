@@ -1,0 +1,126 @@
+/* Maya — light look (2026-12-16). Every Maya page (Campaigns, Find people, Messages, Social, Privacy) used near-black
+   green surfaces: icon tiles, the chosen item of each rail, selected pills, hero bands, primary buttons. This sheet
+   turns them light: mint tiles with an emerald icon, a soft lime-mint for what's chosen, emerald (not black) for the
+   main buttons and switches, and light bands with dark text. Lime stays as the accent.
+   Each rule is the original selector with `html:root` in front, so it wins whatever order the sheets load in.
+   The other near-black backgrounds (small chosen states, buttons, dots) were changed in place in MkGrow / MkLinkedIn /
+   MkPrivacy / MkSocial.css to var(--ml-forest) — a forest green on which white and lime still read. */
+html:root {
+  --ml-forest: radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%);
+  --ml-ink: #0b241a; --ml-ink2: #3d5c4f; --ml-mute: #7d978b; --ml-em: #0c875f; --ml-em2: #12a374;
+  --ml-tile: linear-gradient(160deg, #f5fcf0 0%, #e2f5e9 100%);
+  --ml-tile-sh: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(18, 163, 116, 0.18), 0 8px 16px -12px rgba(12, 135, 95, 0.55);
+  --ml-sel: linear-gradient(180deg, #f4fbe3 0%, #e4f5d3 100%);
+  --ml-sel-sh: inset 0 1px 0 #fff, inset 0 0 0 1.5px rgba(120, 175, 40, 0.42), 0 10px 20px -14px rgba(90, 130, 20, 0.55);
+  --ml-pill: linear-gradient(180deg, #ebf9f0 0%, #d9f2e3 100%);
+  --ml-pill-sh: inset 0 0 0 1.5px rgba(18, 163, 116, 0.45), 0 6px 12px -8px rgba(12, 135, 95, 0.45);
+  --ml-main: linear-gradient(180deg, #23bf8c 0%, #12a374 100%);
+  --ml-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 18px -10px rgba(12, 135, 95, 0.75);
+  --ml-band: radial-gradient(520px 220px at 0% 100%, rgba(216, 243, 78, 0.32), transparent 70%), radial-gradient(600px 260px at 100% 0%, rgba(31, 185, 138, 0.16), transparent 65%), linear-gradient(135deg, #fbfefc 0%, #eef8f2 100%);
+  --ml-band-sh: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(10, 111, 77, 0.08), 0 14px 30px -20px rgba(7, 37, 25, 0.3);
+}
+
+/* ---- icon tiles: mint with an emerald icon ---- */
+html:root .mx-ent-ico, html:root .mx-rback > i, html:root .mdm-rback > i, html:root .mg.gp.mcv.is-a .mcv-mico, html:root .mg.gp.mcv.is-a .mcv-sk > i, html:root .mcv-sk > i,
+html:root .mcv-empty > i, html:root .mpv-panel > header > i, html:root .mdm-sec > header > i, html:root .mdm-rh-c > i, html:root .mdm-flow li.is-goal > i,
+html:root .mpv-flow li.is-on > i, html:root .mpv-empty > i, html:root .mpv-av:not(.is-contract), html:root .gp-plan-ico, html:root .msp-ovl-r.is-on .msp-ovl-name > i,
+html:root .mdm-card.is-new > i, html:root .mdm-hero > i, html:root .mpv-brand > i, html:root .mcv-wgh > i, html:root .mcv-rfind > i, html:root .gp-sug-av {
+  color: var(--ml-em); background: var(--ml-tile); box-shadow: var(--ml-tile-sh);
+}
+html:root .mx-ent-ico::before, html:root .mx-ent-ico::after, html:root .mpv-brand > i::after { opacity: 0.35; }
+html:root .mx-rback:hover > i, html:root .mdm-rback:hover > i { color: #fff; background: var(--ml-main); box-shadow: var(--ml-main-sh); }
+html:root .mpv-li:hover .mpv-chev, html:root .mpv-step button:hover { color: var(--ml-em); background: var(--ml-pill); box-shadow: var(--ml-pill-sh); }
+html:root .mli-steps li::before { color: var(--ml-em); background: var(--ml-tile); box-shadow: var(--ml-tile-sh); }
+
+/* ---- the chosen item of each rail: soft lime-mint with dark text ---- */
+html:root .mpv-ind { background: var(--ml-sel); box-shadow: var(--ml-sel-sh); }
+html:root .mpv-ind::after { display: none; }
+html:root .mpv-nav button.is-on { color: var(--ml-ink); }
+html:root .mpv-nav button.is-on > i { color: #fff; background: var(--ml-main); box-shadow: var(--ml-main-sh); }
+html:root .mpv-nav button.is-on > u { color: var(--ml-ink2); background: rgba(255, 255, 255, 0.75); }
+html:root .mpv-nav button.is-on > u.is-ok { color: #0b7350; background: #fff; }
+html:root .mpv-nav button.is-on > u.is-warn { color: #8a5a00; background: #fff4dc; }
+@media (max-width: 1100px) { html:root .mpv-nav button.is-on { background: var(--ml-sel); } }
+html:root .mg.gp.mcv.is-a .mcv-rs.is-on { background: var(--ml-sel); box-shadow: var(--ml-sel-sh); }
+html:root .mg.gp.mcv.is-a .mcv-rs.is-on > i { color: #fff; background: var(--ml-main); box-shadow: var(--ml-main-sh); }
+html:root .mg.gp.mcv.is-a .mcv-rs.is-on b { color: var(--ml-ink); }
+html:root .mg.gp.mcv.is-a .mcv-rs.is-on em { color: var(--ml-ink2); }
+html:root .mg.gp.mcv.is-a .mcv-rs.is-on.is-done > i { color: #3d5400; background: linear-gradient(160deg, #f3ffb8, #d8f34e); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 1px rgba(150, 190, 0, 0.3); }
+html:root .mcv-gt.is-on { color: var(--ml-ink); background: var(--ml-sel); box-shadow: var(--ml-sel-sh); }
+html:root .mcv-gt.is-on em { color: var(--ml-ink2); }
+html:root .mcv-gt > u.is-2 { color: var(--ml-ink2); background: rgba(10, 111, 77, 0.08); }
+html:root .mdm-idea.is-on { background: var(--ml-sel); box-shadow: var(--ml-sel-sh); }
+html:root .mdm-idea.is-on, html:root .mdm-idea.is-on b { color: var(--ml-ink); }
+html:root .mdm-idea.is-on em { color: var(--ml-ink2); }
+
+/* ---- selected pills and segments: mint with an emerald ring ---- */
+html:root .mli-days button.is-on, html:root .mdm-seg > button.is-on, html:root .mli-pipe button.is-on, html:root .mdm-presets button.is-on, html:root .gp-sug-c.is-on {
+  color: #0a6e4d; background: var(--ml-pill); box-shadow: var(--ml-pill-sh);
+}
+html:root .gp-sug-c.is-on svg { color: var(--ml-em2); }
+html:root .msp-bseg .mk-seg-ink, html:root .mk-seg.msp-bseg > i.mk-seg-ink { background: var(--ml-pill); box-shadow: var(--ml-pill-sh); }
+html:root .mk-seg.msp-bseg button.is-on, html:root .mk-seg.msp-bseg button[aria-selected="true"], html:root .mk-seg.msp-bseg button.on { color: #0a6e4d; }
+html:root .mpv-chip { color: #0a6e4d; background: var(--ml-pill); box-shadow: var(--ml-pill-sh); }
+html:root .mpv-chip s { background: rgba(255, 255, 255, 0.8); }
+html:root .mpv-chip:hover s { color: #fff; background: #e5574a; }
+html:root :is(.mxp, .mxp-pop) u.is-p2 { color: #fff; background: var(--ml-em2); }
+/* switches: emerald track, not black */
+html:root .mx-sw.is-on .mx-sw-t { background: var(--ml-em); }
+html:root .mx-sw.is-on .mx-sw-t > u { background: #fff; }
+html:root .mcv .gp-swb.is-on, html:root .gc-go.is-on .gp-swb, html:root .mcv-onoff.is-on .gp-swb { background: var(--ml-main); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12), 0 4px 10px -5px rgba(12, 135, 95, 0.6); }
+
+/* ---- main buttons: emerald ---- */
+html:root .mpv-b.is-main { color: #fff; background: var(--ml-main); box-shadow: var(--ml-main-sh); }
+html:root .mpv-b.is-main svg { color: #fff; }
+html:root .mpv-b.is-main:hover { filter: brightness(1.05); }
+html:root .mg-tools .gp-newb, html:root .gp-newb { color: #fff; background: var(--ml-main); box-shadow: var(--ml-main-sh); }
+html:root .mcv-jr-tg { color: #fff; background: var(--ml-main); }
+html:root .mcv-jr-st > i { color: var(--ml-em); background: var(--ml-tile); box-shadow: var(--ml-tile-sh); }
+html:root .mcv-jr-kp .is-ai { background: var(--ml-sel); box-shadow: var(--ml-sel-sh); }
+html:root .mcv-jr-kp .is-ai b { color: var(--ml-ink); }
+html:root .mcv-jr-kp .is-ai em { color: var(--ml-ink2); }
+
+/* ---- bands and dark cards: light, with dark text ---- */
+html:root .gp-band:not(.msp-sband) { color: var(--ml-ink); background: var(--ml-band); box-shadow: var(--ml-band-sh); }
+html:root .gp-band:not(.msp-sband) .gp-glow { opacity: 0.45; }
+html:root .gp-band:not(.msp-sband) .gp-name { color: var(--ml-ink); }
+html:root .gp-band:not(.msp-sband) .gp-name:hover, html:root .gp-band:not(.msp-sband) .gp-name:focus { background: rgba(10, 111, 77, 0.06); }
+html:root .gp-band:not(.msp-sband) .gp-chip { color: var(--ml-ink2); background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.1); }
+html:root .gp-band:not(.msp-sband) .gp-chip i { background: #b9c8c0; }
+html:root .gp-band:not(.msp-sband) .gp-chip.is-on i { background: var(--ml-em2); box-shadow: 0 0 0 4px rgba(18, 163, 116, 0.15); }
+html:root .gp-band:not(.msp-sband) :is(.gp-id, .gp-ov-t, .gp-eyebrow) :is(b, h1, h2, strong) { color: var(--ml-ink); }
+html:root .gp-band:not(.msp-sband) :is(.gp-id, .gp-meta) :is(em, small, span:not(.gp-chip)) { color: var(--ml-ink2); }
+html:root .gp-band:not(.msp-sband) .gp-kpi:not(.is-lime) { color: var(--ml-ink); background: linear-gradient(180deg, #fff, #f6faf8); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 111, 77, 0.08), 0 10px 20px -16px rgba(7, 37, 25, 0.35); }
+html:root .gp-band:not(.msp-sband) .gp-kpi:not(.is-lime) > span { color: var(--ml-ink2); }
+html:root .gp-band:not(.msp-sband) .gp-kpi:not(.is-lime) > em { color: var(--ml-mute); }
+html:root .gp-band:not(.msp-sband) .gp-kpi::before { display: none; }
+html:root .gp-band:not(.msp-sband) .gp-kpi-m { background: #e6efea; }
+html:root .gp-band:not(.msp-sband) .gp-kpi:not(.is-lime) .gp-kpi-m u { background: linear-gradient(90deg, var(--ml-em2), #d8f34e); }
+
+html:root .mg.gp.mcv.is-a .mcv-rh { color: var(--ml-ink); background: var(--ml-band); box-shadow: var(--ml-band-sh); }
+html:root .mg.gp.mcv.is-a .mcv-rh::before { opacity: 0.6; }
+html:root .mg.gp.mcv.is-a .mcv-rname { color: var(--ml-ink); }
+html:root .mg.gp.mcv.is-a .mcv-rh em { color: var(--ml-ink2); }
+
+html:root .mpv-sc { color: var(--ml-ink); background: var(--ml-band); box-shadow: var(--ml-band-sh); }
+html:root .mpv-sc-h b { color: var(--ml-ink); }
+html:root .mpv-sc-h em { color: var(--ml-ink2); }
+html:root .mpv-sc-bar > button { background: #e2ebe6; }
+html:root .mpv-sc-bar > button.is-ok { background: linear-gradient(90deg, var(--ml-em2), #b9e23a); box-shadow: none; }
+
+html:root .mpv-page-h { color: var(--ml-ink); background: var(--ml-band); box-shadow: inset 0 -1px 0 rgba(10, 111, 77, 0.08); }
+html:root .mpv-page-h > i { color: var(--ml-em); background: var(--ml-tile); box-shadow: var(--ml-tile-sh); }
+html:root .mpv-page-h em { color: var(--ml-em); }
+html:root .mpv-page-h b { color: var(--ml-ink); }
+
+html:root .mdm-find { color: var(--ml-ink); background: var(--ml-band); box-shadow: var(--ml-band-sh); }
+html:root .mdm-find > span:first-child b { color: var(--ml-em); }
+html:root .mdm-find > span:first-child em, html:root .mdm-find-t { color: var(--ml-ink2); }
+html:root .mdm-find-n u { color: var(--ml-ink); background: #fff; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.1); }
+html:root .mdm-cols .mdm-find > .mdm-find-t { border-top-color: rgba(10, 111, 77, 0.1); }
+
+/* chat bubbles that were dark: mint */
+html:root .mli-demo p.is-me, html:root .mli-chat p.is-me { color: var(--ml-ink); background: linear-gradient(180deg, #e9f8ef, #dcf3e5); box-shadow: inset 0 0 0 1px rgba(18, 163, 116, 0.18); }
+
+/* bars that were black */
+html:root .mcv-bars s, html:root .mg.gp.mcv.is-a .mcv-prog s.is-done, html:root .mcv-prog s.is-done { background: linear-gradient(90deg, var(--ml-em2), #5fcf9f); }

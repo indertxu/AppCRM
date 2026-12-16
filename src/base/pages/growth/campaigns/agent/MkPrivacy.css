@@ -32,7 +32,7 @@
 .mpv-rail { padding: 18px 12px 12px; gap: 14px; overflow: hidden;
   background: var(--pv-noise), radial-gradient(380px 240px at 0% 0%, rgba(216, 243, 78, 0.14), transparent 65%), linear-gradient(180deg, #fff 0%, #f7fbf9 100%); }
 .mpv-brand { display: flex; align-items: center; gap: 12px; padding: 0 6px 2px; }
-.mpv-brand > i { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 15px; color: var(--pv-lime); background: var(--pv-dkg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 20px -10px rgba(3, 20, 13, 0.9); }
+.mpv-brand > i { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 15px; color: var(--pv-lime); background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 20px -10px rgba(3, 20, 13, 0.9); }
 .mpv-brand > i::after { content: ""; position: absolute; inset: -5px; border-radius: 19px; border: 1.5px solid rgba(18, 163, 116, 0.4); animation: mpvHalo 3.2s ease-out infinite; }
 @keyframes mpvHalo { 0% { opacity: 0.9; transform: scale(0.9); } 70%, 100% { opacity: 0; transform: scale(1.16); } }
 .mpv-brand svg { width: 21px; height: 21px; }
@@ -41,7 +41,7 @@
 .mpv-brand em { font-style: normal; font-size: 12px; color: var(--g-mute); }
 .mpv-nav { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0 -8px; padding: 4px 8px 14px; overflow-y: auto; scrollbar-width: none; }
 .mpv-nav::-webkit-scrollbar { display: none; }
-.mpv-ind { position: absolute; top: 4px; left: 8px; right: 8px; height: 50px; border-radius: 17px; text-decoration: none; pointer-events: none; z-index: 0; background: var(--pv-dkg);
+.mpv-ind { position: absolute; top: 4px; left: 8px; right: 8px; height: 50px; border-radius: 17px; text-decoration: none; pointer-events: none; z-index: 0; background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 0 0 1px rgba(216, 243, 78, 0.08), 0 14px 24px -12px rgba(3, 20, 13, 0.85); transition: transform 0.55s var(--spring); }
 .mpv-ind::after { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(216, 243, 78, 0.5), transparent); }
 .mpv-nav button { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; flex: none; height: 50px; padding: 0 10px 0 7px; border: 0; border-radius: 17px; background: transparent; text-align: left; font: 620 13.5px "Inter", system-ui, sans-serif; color: var(--g-ink2); cursor: pointer; transition: background 0.3s var(--ez), color 0.25s; }
@@ -75,7 +75,7 @@
     linear-gradient(180deg, #fff, #fbfdfc); }
 .mpv-panel > header { position: relative; display: flex; align-items: center; gap: 14px; height: 84px; flex: none; box-sizing: border-box; padding: 14px 18px 14px 22px; }
 .mpv-panel > header::after { content: ""; position: absolute; left: 22px; right: 22px; bottom: 0; height: 1px; background: linear-gradient(90deg, rgba(10, 60, 40, 0.12), rgba(10, 60, 40, 0.05) 60%, transparent); }
-.mpv-panel > header > i { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 16px; color: var(--pv-lime); background: var(--pv-dkg);
+.mpv-panel > header > i { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 16px; color: var(--pv-lime); background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 4px rgba(216, 243, 78, 0.12), 0 14px 22px -10px rgba(3, 20, 13, 0.8); animation: mpvPop 0.6s var(--spring) both; }
 .mpv-panel > header > i svg { width: 22px; height: 22px; }
 .mpv-panel > header > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; animation: mpvInDn 0.5s var(--ez) both; }
@@ -160,7 +160,7 @@
 .mpv-step { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px; background: linear-gradient(180deg, #f4f8f6, #fff); box-shadow: inset 0 1px 2px rgba(7, 37, 25, 0.07), 0 0 0 1px rgba(10, 60, 40, 0.09); }
 .mpv-step b { min-width: 86px; text-align: center; font-size: 13px; font-weight: 720; font-variant-numeric: tabular-nums; }
 .mpv-step button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #fff; color: var(--g-ink2); cursor: pointer; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.08), 0 3px 8px -5px rgba(7, 37, 25, 0.4); transition: background 0.2s, color 0.2s, box-shadow 0.25s; }
-.mpv-step button:hover { background: var(--pv-dk); color: var(--pv-lime); box-shadow: 0 6px 12px -6px rgba(3, 20, 13, 0.8); }
+.mpv-step button:hover { background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); color: var(--pv-lime); box-shadow: 0 6px 12px -6px rgba(3, 20, 13, 0.8); }
 .mpv-step svg { width: 14px; height: 14px; }
 .mpv-src { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: linear-gradient(180deg, #f4f8f6, #fff); box-shadow: inset 0 1px 2px rgba(7, 37, 25, 0.07), 0 0 0 1px rgba(10, 60, 40, 0.08); }
 .mpv-src button, .mpv-rels button { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 13px 0 10px; border: 0; border-radius: 999px; font: 650 12.5px "Inter", system-ui, sans-serif; cursor: pointer; transition: background 0.25s var(--ez), color 0.2s, box-shadow 0.25s; }
@@ -169,7 +169,7 @@
 .mpv-src button:hover { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 60, 40, 0.18), 0 6px 12px -8px rgba(7, 37, 25, 0.4); }
 .mpv-src button svg, .mpv-rels button svg { width: 13px; height: 13px; }
 .mpv-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.mpv-chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 11px; border: 0; border-radius: 999px; color: #fff; font: 650 12.5px "Inter", system-ui, sans-serif; cursor: pointer; background: var(--pv-dkg);
+.mpv-chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 11px; border: 0; border-radius: 999px; color: #fff; font: 650 12.5px "Inter", system-ui, sans-serif; cursor: pointer; background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 12px -8px rgba(3, 20, 13, 0.8); animation: mpvChip 0.4s var(--spring) both; transition: box-shadow 0.25s; }
 .mpv-chip:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 3px rgba(216, 243, 78, 0.28), 0 8px 14px -8px rgba(3, 20, 13, 0.8); }
 .mpv-chip em { font-style: normal; font-size: 15px; line-height: 1; }
@@ -201,7 +201,7 @@
 .mpv-mail-b p { margin: 8px 0 0; padding-top: 11px; border-top: 1px dashed #dfe8e3; font-size: 11px; line-height: 1.6; color: #7b8a83; }
 .mpv-mail-b a { color: var(--pv-g2); text-decoration: underline; text-underline-offset: 2px; }
 .mpv-page { border-radius: 20px; background: #fff; overflow: hidden; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.08), 0 18px 32px -22px rgba(7, 37, 25, 0.55); }
-.mpv-page-h { display: flex; align-items: center; gap: 11px; padding: 14px; color: #fff; background: var(--pv-dkg); }
+.mpv-page-h { display: flex; align-items: center; gap: 11px; padding: 14px; color: #fff; background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); }
 .mpv-page-h > i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 11px; background: rgba(216, 243, 78, 0.14); color: var(--pv-lime); }
 .mpv-page-h svg { width: 16px; height: 16px; }
 .mpv-page-h > span { display: flex; flex-direction: column; min-width: 0; }
@@ -245,7 +245,7 @@
 .mpv-flow li > span { flex: 1; min-width: 0; }
 .mpv-flow li > u { padding: 2px 9px; border-radius: 999px; background: #eef3f0; color: #6f837a; font-size: 10.5px; font-weight: 720; text-decoration: none; }
 .mpv-flow li.is-on { color: var(--g-ink); }
-.mpv-flow li.is-on > i { color: var(--pv-lime); background: var(--pv-dkg); box-shadow: 0 4px 10px -5px rgba(3, 20, 13, 0.8); }
+.mpv-flow li.is-on > i { color: var(--pv-lime); background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); box-shadow: 0 4px 10px -5px rgba(3, 20, 13, 0.8); }
 .mpv-flow li.is-on > u { background: #e2f5ea; color: #0b7350; }
 .mpv-ring { position: relative; display: grid; justify-items: center; gap: 10px; padding: 18px 14px 14px; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.08), 0 18px 32px -22px rgba(7, 37, 25, 0.55); text-align: center; }
 .mpv-ring svg { width: 132px; height: 132px; transform: rotate(-90deg); }
@@ -255,7 +255,7 @@
 .mpv-ring > b { position: absolute; top: 18px; left: 0; right: 0; height: 132px; display: grid; place-items: center; font: 780 26px "Inter", system-ui, sans-serif; letter-spacing: -0.02em; color: var(--g-ink); font-variant-numeric: tabular-nums; }
 .mpv-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 0; padding: 44px 20px; border-radius: 24px; text-align: center; font-size: 13px; color: var(--g-mute);
   background: radial-gradient(rgba(10, 60, 40, 0.07) 1px, transparent 1.3px) 0 0 / 16px 16px, #fbfdfc; box-shadow: inset 0 0 0 1.5px rgba(10, 60, 40, 0.08); }
-.mpv-empty > i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 18px; color: var(--pv-lime); background: var(--pv-dkg); box-shadow: 0 14px 24px -12px rgba(3, 20, 13, 0.8); }
+.mpv-empty > i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 18px; color: var(--pv-lime); background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); box-shadow: 0 14px 24px -12px rgba(3, 20, 13, 0.8); }
 .mpv-empty svg { width: 22px; height: 22px; }
 
 /* ---------- lists: campaigns, consents, requests */
@@ -266,7 +266,7 @@
 .mpv-li > span:nth-of-type(1), .mpv-ci > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .mpv-li b, .mpv-ci b { font-size: 14px; font-weight: 660; color: var(--g-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mpv-li em, .mpv-ci em { display: flex; align-items: center; gap: 6px; font-style: normal; font-size: 12px; color: var(--g-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mpv-av { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 14px; font: 780 15px "Inter", system-ui, sans-serif; font-style: normal; color: var(--pv-lime); background: var(--pv-dkg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 14px -8px rgba(3, 20, 13, 0.8); transition: box-shadow 0.35s; }
+.mpv-av { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 14px; font: 780 15px "Inter", system-ui, sans-serif; font-style: normal; color: var(--pv-lime); background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 14px -8px rgba(3, 20, 13, 0.8); transition: box-shadow 0.35s; }
 .mpv-li:hover .mpv-av, .mpv-ci:hover .mpv-av { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 3px rgba(216, 243, 78, 0.25), 0 8px 14px -8px rgba(3, 20, 13, 0.8); }
 .mpv-av.is-contract { color: #fff; background: linear-gradient(150deg, #17b582, #0b7a56); }
 .mpv-dot { position: relative; width: 7px; height: 7px; flex: none; border-radius: 50%; background: #b9c7c0; text-decoration: none; }
@@ -279,7 +279,7 @@
 .mpv-li u svg, .mpv-dlg header u svg { width: 13px; height: 13px; }
 .mpv-chev { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; color: #a3b5ad; transition: background 0.25s, color 0.25s, box-shadow 0.25s; }
 .mpv-chev svg { width: 15px; height: 15px; transition: transform 0.35s var(--spring); }
-.mpv-li:hover .mpv-chev { background: var(--pv-dkg); color: var(--pv-lime); box-shadow: 0 6px 12px -6px rgba(3, 20, 13, 0.8); }
+.mpv-li:hover .mpv-chev { background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); color: var(--pv-lime); box-shadow: 0 6px 12px -6px rgba(3, 20, 13, 0.8); }
 .mpv-li:hover .mpv-chev svg { transform: translateX(2px); }
 .mpv-ci > button { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 50%; background: #f3f7f5; color: var(--g-mute); cursor: pointer; opacity: 0.55; transition: opacity 0.2s, background 0.2s, color 0.2s; }
 .mpv-ci:hover > button { opacity: 1; }
@@ -297,7 +297,7 @@
 .mpv-b { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 17px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #fff, #f6f9f7); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 60, 40, 0.11), 0 4px 10px -6px rgba(7, 37, 25, 0.3); font: 650 13px "Inter", system-ui, sans-serif; color: var(--g-ink, #0b241a); cursor: pointer; transition: box-shadow 0.3s var(--ez), background 0.2s; }
 .mpv-b:hover:not(:disabled) { box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(18, 163, 116, 0.45), 0 10px 18px -10px rgba(7, 37, 25, 0.4); }
 .mpv-b svg { width: 15px; height: 15px; }
-.mpv-b.is-main { background: var(--pv-dkg, radial-gradient(120% 160% at 100% 0%, #24503e 0%, #0f2a20 55%, #07140f 100%)); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 8px 16px -10px rgba(3, 20, 13, 0.9); }
+.mpv-b.is-main { background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 8px 16px -10px rgba(3, 20, 13, 0.9); }
 .mpv-b.is-main svg { color: var(--pv-lime, #d8f34e); }
 .mpv-b.is-main:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 0 0 3px rgba(216, 243, 78, 0.32), 0 12px 20px -10px rgba(3, 20, 13, 0.9); }
 .mpv-b:disabled { opacity: 0.5; cursor: default; }
@@ -310,7 +310,7 @@
 .mpv-dlg { --g-ink: #0b241a; --g-ink2: #3d5c4f; --g-mute: #7d978b; --ez: cubic-bezier(0.22, 1, 0.36, 1); --pv-g: #12a374; --pv-g2: #0a7a56; --pv-dk: #0b3a2b; --pv-lime: #d8f34e;
   width: min(780px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; border-radius: 30px; background: linear-gradient(180deg, #fff, #fbfdfc); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4), 0 50px 100px -30px rgba(3, 20, 13, 0.7); animation: mpvDlg 0.5s var(--ez) both; overflow: hidden; }
 @keyframes mpvDlg { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
-.mpv-dlg > header { display: flex; align-items: center; gap: 14px; padding: 18px 18px 18px 20px; color: #fff; background: radial-gradient(120% 220% at 100% 0%, #1f4636 0%, #0e211a 55%, #07120e 100%); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06); }
+.mpv-dlg > header { display: flex; align-items: center; gap: 14px; padding: 18px 18px 18px 20px; color: #fff; background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06); }
 .mpv-dlg > header > i { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 15px; background: rgba(216, 243, 78, 0.12); color: var(--pv-lime); box-shadow: inset 0 0 0 1px rgba(216, 243, 78, 0.22); }
 .mpv-dlg > header > i svg { width: 21px; height: 21px; }
 .mpv-dlg > header > span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -332,7 +332,7 @@
 .mpv-q:not(:last-child)::before { content: ""; position: absolute; left: 16px; top: 38px; bottom: 0; width: 2px; border-radius: 1px; background: #e6eee9; }
 .mpv-q.is-done:not(:last-child)::before { background: linear-gradient(180deg, rgba(18, 163, 116, 0.5), #e6eee9); }
 .mpv-q > i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 760 13px "Inter", system-ui, sans-serif; font-style: normal; color: var(--g-ink2); background: #fff; box-shadow: 0 0 0 1.5px #dfe8e3; transition: background 0.3s, color 0.3s, box-shadow 0.3s; }
-.mpv-q.is-done > i { color: var(--pv-lime); background: radial-gradient(120% 160% at 100% 0%, #1f4636 0%, #0e211a 60%, #07120e 100%); box-shadow: 0 6px 12px -6px rgba(3, 20, 13, 0.8); }
+.mpv-q.is-done > i { color: var(--pv-lime); background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); box-shadow: 0 6px 12px -6px rgba(3, 20, 13, 0.8); }
 .mpv-q > i svg { width: 15px; height: 15px; }
 .mpv-q > label { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .mpv-q > label > span { display: flex; flex-direction: column; gap: 1px; padding: 6px 0 0 2px; }
@@ -355,7 +355,7 @@
   .mpv-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .mpv-rail { padding: 10px; } .mpv-brand, .mpv-legal, .mpv-ind { display: none; }
   .mpv-nav { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
-  .mpv-nav button.is-on { background: var(--pv-dkg); }
+  .mpv-nav button.is-on { background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); }
   .mpv-nav button > u { display: none; }
   .mpv-form, .mpv-cadd { grid-template-columns: minmax(0, 1fr); } .mpv-cadd { border-radius: 24px; }
 }
@@ -367,7 +367,7 @@
 
 /* ---------- v5 (2026-12-15, inside Maya's own app): no second "Privacy" title — the rail opens with how ready the
    five settings are (a segmented bar, each segment opens its part); lists and empty states use the whole panel. */
-.mpv-sc { flex: none; display: flex; flex-direction: column; gap: 12px; margin: 0 2px; padding: 14px 14px 13px; border-radius: 22px; background: var(--pv-dkg); color: #fff;
+.mpv-sc { flex: none; display: flex; flex-direction: column; gap: 12px; margin: 0 2px; padding: 14px 14px 13px; border-radius: 22px; background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #36b386 0%, #1f8c66 55%, #187a59 100%)); color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(216, 243, 78, 0.08), 0 16px 28px -16px rgba(3, 20, 13, 0.85); position: relative; overflow: hidden; animation: mpvInDn 0.55s var(--ez) both; }
 .mpv-sc::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(260px 120px at 100% 0%, rgba(216, 243, 78, 0.18), transparent 70%); }
 .mpv-sc-h { position: relative; display: flex; align-items: center; gap: 11px; }

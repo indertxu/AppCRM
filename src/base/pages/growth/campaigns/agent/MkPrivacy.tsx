@@ -17,6 +17,7 @@ import { AGENT } from "./MkAgent";
 import { fmtN, type GrowWorld } from "./grow";
 import "./MkGrow.css";
 import "./MkPrivacy.css";
+import "./MayaLight.css";
 
 const P = (d: ReactNode) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
 const I = {
