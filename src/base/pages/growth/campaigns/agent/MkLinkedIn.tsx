@@ -361,7 +361,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     <div className="mli-meter"><span><b>{label}</b><em>{`${n} / ${max}`}</em></span><i><s style={{ width: `${Math.min(100, (n / Math.max(1, max)) * 100)}%` }} /></i></div>
   );
   const sect = (title: string, sub: string, body: ReactNode, ico: ReactNode) => (
-    <section className="mdm-sec mpv-lit"><header><i>{ico}</i><span><b>{title}</b><em>{sub}</em></span></header>{body}</section>
+    <section className="mdm-sec mpv-lit"><header><i>{ico}</i><span><b>{title}</b>{sub && <em>{sub}</em>}</span></header>{body}</section>
   );
 
   let main: ReactNode = null, aside: ReactNode = null;
@@ -435,7 +435,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
                 <MxPick ordered own max={4} value={prioParse(ed.tone)} onChange={(l) => setE({ tone: prioJoin(l) })} options={TONE_OPTS.map((o) => ({ ...o, ico: I.dm }))} empty="Choose the tone" note="The order you pick them in is the priority" /></div>
             </>
           ), I.target)}
-          {sect("Who", "Your lists and searches — Maya finds their profiles on each network — and/or people she looks for from a description", (
+          {sect("Who", "", (
             <>
               <div className="mpv-f is-wide"><span>Lists and searches <small className="mdm-fh">your fixed lists and everyone a Find people search finds</small></span>
                 <MxPick search value={[...(aud.lists ?? []).map((x) => `l:${x}`), ...(aud.plans ?? []).map((x) => `s:${x}`)]}
