@@ -1409,11 +1409,14 @@ async function liTurn(b: any, meter: Spend[]) {
     referral: `find out who in their company handles the topic and get an introduction or a name${offer ? ` (${offer})` : ""}. The goal is reached when they name the right person or introduce you.`,
   };
   const goalTxt = GOALS[gk] ?? `${rs(g.label, 120) || "the campaign's goal"}: ${rs(g.ask, 500) || "—"}. The goal is reached when ${rs(g.success, 300) || "they clearly agree"}.`;
+  // 2026-12-16: several goals in order of priority — the first leads; the next ones only when it doesn't fit this person
+  const also = (Array.isArray(g.also) ? g.also : []).slice(0, 3).map((x: any) => rs(x?.label, 80) || ({ demo: "a demo", call: "a short call", email: "the permission to e-mail", resource: "a resource", event: "an event", relationship: "a relationship", referral: "the right person" } as Record<string, string>)[String(x?.key)] || "").filter(Boolean);
+  const alsoTxt = also.length ? `\nNEXT GOALS, in order of priority (only when the first clearly doesn't fit this person, or once it's reached): ${also.join(" → ")}. Reaching any of them also counts as goal_met.` : "";
   const cold = net !== "linkedin";
   const system = `You write ${netName} direct messages for ${rs(seller.person, 80) || "a person"}, who works at ${rs(seller.company, 120) || "their company"}${seller.website ? ` (${rs(seller.website, 120)})` : ""}. You write AS them, in the first person, exactly as ${NET_STYLE[net] ?? NET_STYLE.linkedin}.
 What the company does: ${rs(seller.about, 700) || "—"}. Who it helps: ${rs(seller.customers, 500) || "—"}.
 
-THE GOAL: ${goalTxt}${rs(g.ask, 500) && GOALS[gk] ? `\nWhat the team adds: ${rs(g.ask, 500)}` : ""}
+THE GOAL: ${goalTxt}${alsoTxt}${rs(g.ask, 500) && GOALS[gk] ? `\nWhat the team adds: ${rs(g.ask, 500)}` : ""}
 
 RULES
 - Write in ${lang}. Tone: ${rs(st.tone, 300) || "warm and professional"}${/\b2[.)]\s/.test(String(st.tone ?? "")) ? " (in order of priority: mainly tone 1, the next ones only colour it, never against tone 1)" : ""}. Use their first name. Short, like a real person; no greetings stacked, no sign-off formulas, no emojis unless they use them, no bullet points, no hashtags, no exclamation-mark enthusiasm, no flattery.

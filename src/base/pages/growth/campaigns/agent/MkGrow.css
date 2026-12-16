@@ -2854,3 +2854,22 @@ input.mx-ent-name:focus { background: #fff; box-shadow: 0 0 0 1.5px #12a374, 0 0
 .mxp-own button svg { width: 14px; height: 14px; color: #d8f34e; }
 .mxp-own button:disabled, .mxp-own input:disabled { opacity: 0.45; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .mxp-c, .mxp-pop { animation: none; } }
+/* MxPick v2 (2026-12-16): the search box never collapses (the app's own input styles can't reach it), a roomier list
+   with a thin scrollbar and the groups' names pinned while you scroll */
+.mxp-pop { padding: 8px; gap: 8px; }
+.mxp-pop .mxp-q { position: relative; flex: none; display: flex; align-items: center; gap: 10px; height: 46px !important; min-height: 46px; margin: 0; padding: 0 8px 0 16px !important; border: 0 !important; border-radius: 16px !important; box-sizing: border-box;
+  background: linear-gradient(180deg, #f4f8f6, #eef4f1) !important; box-shadow: inset 0 1px 2px rgba(7, 37, 25, 0.06) !important; color: #7d978b; transition: background 0.2s, box-shadow 0.2s; }
+.mxp-pop .mxp-q:focus-within { background: #fff !important; box-shadow: 0 0 0 1.5px #12a374, 0 0 0 5px rgba(18, 163, 116, 0.12) !important; color: #0c875f; }
+.mxp-pop .mxp-q > svg { width: 16px; height: 16px; flex: none; }
+.mxp-pop .mxp-q input { flex: 1 1 auto; min-width: 0; width: auto !important; height: 44px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important; outline: none !important; font: 500 14px "Inter", system-ui, sans-serif !important; color: #0b241a !important; }
+.mxp-pop .mxp-q input::placeholder { color: #a3b3ab; }
+.mxp-pop .mxp-q button { flex: none; width: 28px; height: 28px; padding: 0; }
+.mxp-pop .mxp-l { gap: 2px; padding-right: 2px; scrollbar-width: thin; scrollbar-color: rgba(10, 111, 77, 0.25) transparent; }
+.mxp-pop .mxp-l::-webkit-scrollbar { width: 8px; }
+.mxp-pop .mxp-l::-webkit-scrollbar-thumb { background: rgba(10, 111, 77, 0.25); border-radius: 999px; border: 2px solid #fff; }
+.mxp-pop .mxp-g { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 10px 6px; background: linear-gradient(180deg, #fff 75%, rgba(255, 255, 255, 0)); }
+.mxp-pop .mxp-o { min-height: 54px; padding: 8px 10px 8px 8px; }
+.mxp-pop .mxp-o.is-on { background: #f1f8f3; }
+.mxp-pop .mxp-o.is-on:hover { background: #e9f4ee; }
+.mxp-pop .mxp-h { margin: 4px 10px 0; line-height: 1.45; }
