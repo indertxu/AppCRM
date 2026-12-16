@@ -480,7 +480,6 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
             </>
           ), I.people)}
           </div>
-          <div className="mdm-danger"><span><b>Delete this campaign</b><em>The people and their conversations stay in People.</em></span><button type="button" className="mpv-b" onClick={() => void dropCamp(ed)}>{I.trash}Delete</button></div>
         </div>
       );
       break;
@@ -719,7 +718,8 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       tone={ed.last_error ? "warn" : ed.is_on ? "on" : edDirty ? "draft" : "off"}
       status={ed.is_on ? "On" : edDirty ? "Draft · not saved yet" : "Off"} sub={goalName(ed.goal)}
       extra={ed.networks.length ? ed.networks.map((k) => <Badge key={k} n={k} size="sm" />) : null}
-      toggle={{ on: ed.is_on, label: ed.is_on ? "On" : "Switch it on", onClick: () => void toggleCamp(ed) }} />
+      toggle={{ on: ed.is_on, label: ed.is_on ? "On" : "Switch it on", onClick: () => void toggleCamp(ed) }}
+      actions={<button type="button" className="mx-del" onClick={() => void dropCamp(ed)} title="Delete this campaign — the people and their conversations stay in People" aria-label="Delete this campaign">{I.trash}</button>} />
   ) : (
     <MayaHead ico={I.pace} name="Networks & extension" tone={paused.length ? "paused" : allOn ? "on" : "off"}
       status={paused.length ? `${paused.map((n) => n.label).join(", ")} paused` : allOn ? `${campsOn.length} campaign${campsOn.length === 1 ? "" : "s"} working` : !live.length ? "Extension not seen" : "Nothing going out"}

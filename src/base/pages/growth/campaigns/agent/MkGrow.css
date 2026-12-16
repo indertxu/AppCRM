@@ -2873,3 +2873,9 @@ input.mx-ent-name:focus { background: #fff; box-shadow: 0 0 0 1.5px #12a374, 0 0
 .mxp-pop .mxp-o.is-on { background: #f1f8f3; }
 .mxp-pop .mxp-o.is-on:hover { background: #e9f4ee; }
 .mxp-pop .mxp-h { margin: 4px 10px 0; line-height: 1.45; }
+/* the header's delete button (2026-12-16): a quiet round icon that turns red on hover — never at the bottom of a form */
+.mx-del { display: grid; place-items: center; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: #8a9a92;
+  background: linear-gradient(180deg, #fff, #f3f7f5); box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.08), 0 8px 16px -12px rgba(7, 37, 25, 0.5); transition: color 0.25s, background 0.25s, box-shadow 0.25s, transform 0.35s var(--spring, cubic-bezier(.34,1.56,.64,1)); }
+.mx-del svg { width: 18px; height: 18px; }
+.mx-del:hover { color: #b3261e; background: linear-gradient(180deg, #fff, #fdf0ed); box-shadow: 0 0 0 1px rgba(180, 60, 40, 0.3), 0 10px 18px -12px rgba(150, 40, 20, 0.5); transform: translateY(-1px); }
+.mx-del:active { transform: scale(0.95); }
