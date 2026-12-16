@@ -43,7 +43,7 @@ const cors = {
 };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-interface Spend { model: string; input: number; output: number }
+interface Spend { model: string; input: number; output: number; eur?: number }
 const spend = (meter: Spend[], out: any, model: string) => {
   const u = out?.usage;
   if (!u) return;
@@ -1995,7 +1995,17 @@ const PILOT_TOOL = {
               },
               required: ["template", "title"],
             },
-            photo_prompt: { type: "string", description: "A short English prompt for a photo that would go with it (used only if photos are on)." },
+            photo_prompt: { type: "string", description: "Older field — leave empty; use image." },
+            image: {
+              type: "object", description: "Only when AI pictures are on: the picture that goes with the post.",
+              properties: {
+                brief: { type: "string", description: "In English, 40–90 words: what the picture shows — subject, setting, composition, light, mood — a concrete visual metaphor of the post's message for its readers, not a generic office. Never real people, logos or text unless kind is text." },
+                kind: { type: "string", enum: ["photo", "illustration", "3d", "text"], description: "photo: a realistic scene · illustration: a concept · 3d: an object or metaphor · text: the words ARE the picture (rare)." },
+                words: { type: "string", description: "kind text only: the exact words, max 6, in the post's language." },
+                avoid: { type: "string", description: "Anything to keep out, if needed." },
+              },
+              required: ["brief", "kind"],
+            },
             video_script: { type: "string", description: "For TikTok / Reels: a 15–30 s script — hook, 3 scenes, close." },
             source: { type: "string", description: "Auto improve only: the address (from the research) of the news or source this post is built on, if any." },
           },
@@ -2119,6 +2129,215 @@ async function pilotPhoto(prompt: string): Promise<Uint8Array | null> {
     const b64 = j?.data?.[0]?.b64_json;
     return r.ok && b64 ? Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) : null;
   } catch { return null; }
+}
+
+/* ---------- AI images (2026-12-16): several engines, and for each picture Maya uses the one that does it best ----------
+   Engines (each on only when its key is in the Supabase secrets — never in the app): google (Nano Banana, GEMINI_API_KEY,
+   GEMINI_IMAGE_MODEL), openai (GPT Image, OPENAI_API_KEY, OPENAI_IMAGE_MODEL), flux (Black Forest Labs, BFL_API_KEY,
+   BFL_MODEL, EU host by default), ideogram (IDEOGRAM_API_KEY — text inside the picture). Claude writes the brief and says
+   what kind of picture it is (photo · illustration · 3d · text); the order to try comes from what each engine does best,
+   the series can force one, and a failing engine hands over to the next. Each picture is metered at its list price (€). */
+type ImgEngine = "google" | "openai" | "flux" | "ideogram";
+type ImgKind = "photo" | "illustration" | "3d" | "text";
+const IMG_ENGINES: ImgEngine[] = ["google", "openai", "flux", "ideogram"];
+const IMG_KEY: Record<ImgEngine, string> = { google: "GEMINI_API_KEY", openai: "OPENAI_API_KEY", flux: "BFL_API_KEY", ideogram: "IDEOGRAM_API_KEY" };
+/** € per 1K picture (list prices, December 2026) — what platform_ai_usage counts */
+const IMG_EUR: Record<ImgEngine, number> = { google: 0.032, openai: 0.04, flux: 0.045, ideogram: 0.03 };
+const imgHas = (e: ImgEngine) => !!Deno.env.get(IMG_KEY[e]);
+const IMG_BEST: Record<ImgKind, ImgEngine[]> = {
+  photo: ["flux", "google", "openai", "ideogram"],
+  illustration: ["google", "openai", "flux", "ideogram"],
+  "3d": ["google", "openai", "flux", "ideogram"],
+  text: ["ideogram", "openai", "google", "flux"],
+};
+/** the engines to try, best first: by kind; with reference pictures only the ones that read them; the series' choice first */
+function imgOrder(kind: ImgKind, refs: boolean, want?: string): ImgEngine[] {
+  let o = [...(IMG_BEST[kind] ?? IMG_BEST.illustration)];
+  if (refs) o = o.filter((e) => e === "google" || e === "openai");
+  if (want && (IMG_ENGINES as string[]).includes(want)) o = [want as ImgEngine, ...o.filter((e) => e !== want)];
+  return o.filter(imgHas);
+}
+interface ImgOut { bytes: Uint8Array; mime: string; engine: ImgEngine; model: string }
+interface ImgRef { mime: string; data: string }
+const b64of = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+async function imgFetch(url: string, headers: Record<string, string> = {}): Promise<{ bytes: Uint8Array; mime: string }> {
+  const r = await fetch(url, { headers });
+  if (!r.ok) throw new Error(`image ${r.status}`);
+  return { bytes: new Uint8Array(await r.arrayBuffer()), mime: (r.headers.get("content-type") ?? "image/png").split(";")[0] };
+}
+async function imgGoogle(prompt: string, refs: ImgRef[]): Promise<ImgOut> {
+  const model = Deno.env.get("GEMINI_IMAGE_MODEL") || "gemini-nano-banana-2.1";
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST", headers: { "x-goog-api-key": Deno.env.get("GEMINI_API_KEY")!, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [...refs.map((x) => ({ inlineData: { mimeType: x.mime, data: x.data } })), { text: prompt }] }],
+      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "1:1" } },
+    }),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(`google ${r.status} ${j?.error?.message ?? ""}`.slice(0, 240));
+  const p = (j?.candidates?.[0]?.content?.parts ?? []).find((x: any) => x?.inlineData?.data || x?.inline_data?.data);
+  const d = p?.inlineData ?? p?.inline_data;
+  if (!d?.data) throw new Error(`google: no picture (${j?.candidates?.[0]?.finishReason ?? "?"})`);
+  return { bytes: bytesOf(d.data), mime: d.mimeType ?? d.mime_type ?? "image/png", engine: "google", model };
+}
+async function imgOpenai(prompt: string, refs: ImgRef[]): Promise<ImgOut> {
+  const key = Deno.env.get("OPENAI_API_KEY")!, quality = Deno.env.get("OPENAI_IMAGE_QUALITY") || "medium";
+  const tryModel = async (model: string): Promise<ImgOut> => {
+    let r: Response;
+    if (refs.length) {
+      const f = new FormData();
+      f.append("model", model); f.append("prompt", prompt); f.append("size", "1024x1024"); f.append("quality", quality);
+      refs.forEach((x, i) => f.append("image[]", new Blob([bytesOf(x.data)], { type: x.mime }), `ref${i}.${x.mime.split("/")[1] || "png"}`));
+      r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: f });
+    } else {
+      r = await fetch("https://api.openai.com/v1/images/generations", {
+        method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model, prompt: prompt.slice(0, 3800), size: "1024x1024", quality, n: 1 }),
+      });
+    }
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw Object.assign(new Error(`openai ${r.status} ${j?.error?.message ?? ""}`.slice(0, 240)), { status: r.status });
+    const b64 = j?.data?.[0]?.b64_json;
+    if (b64) return { bytes: bytesOf(b64), mime: "image/png", engine: "openai", model };
+    if (j?.data?.[0]?.url) return { ...(await imgFetch(j.data[0].url)), engine: "openai", model };
+    throw new Error("openai: no picture");
+  };
+  const model = Deno.env.get("OPENAI_IMAGE_MODEL") || "gpt-image-2.6-flare";
+  try { return await tryModel(model); }
+  catch (e) { if (model !== "gpt-image-1" && [400, 404].includes((e as any)?.status) && /model/i.test(String((e as Error).message))) return await tryModel("gpt-image-1"); throw e; }
+}
+async function imgFlux(prompt: string): Promise<ImgOut> {
+  const key = Deno.env.get("BFL_API_KEY")!, host = (Deno.env.get("BFL_HOST") || "https://api.eu.bfl.ai").replace(/\/$/, "");
+  const model = Deno.env.get("BFL_MODEL") || "flux-2-pro";
+  const r = await fetch(`${host}/v1/${model}`, {
+    method: "POST", headers: { "x-key": key, "Content-Type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ prompt: prompt.slice(0, 3000), width: 1024, height: 1024, output_format: "png" }),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j?.polling_url) throw new Error(`flux ${r.status} ${JSON.stringify(j?.detail ?? j?.error ?? "").slice(0, 160)}`);
+  for (let i = 0; i < 60; i++) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const p = await fetch(j.polling_url, { headers: { "x-key": key, accept: "application/json" } }).then((x) => x.json()).catch(() => null);
+    const s = String(p?.status ?? "");
+    if (s === "Ready" && p?.result?.sample) return { ...(await imgFetch(p.result.sample)), engine: "flux", model };
+    if (/error|fail|moderat/i.test(s)) throw new Error(`flux: ${s}`);
+  }
+  throw new Error("flux: took too long");
+}
+async function imgIdeogram(prompt: string): Promise<ImgOut> {
+  const path = Deno.env.get("IDEOGRAM_PATH") || "/v1/ideogram-v3/generate";
+  const f = new FormData();
+  f.append("prompt", prompt.slice(0, 3000)); f.append("aspect_ratio", "1x1"); f.append("rendering_speed", "DEFAULT"); f.append("magic_prompt", "OFF");
+  const r = await fetch(`https://api.ideogram.ai${path}`, { method: "POST", headers: { "Api-Key": Deno.env.get("IDEOGRAM_API_KEY")! }, body: f });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j?.data?.[0]?.url) throw new Error(`ideogram ${r.status} ${JSON.stringify(j?.error ?? j?.message ?? "").slice(0, 160)}`);
+  return { ...(await imgFetch(j.data[0].url)), engine: "ideogram", model: path.split("/").filter(Boolean).slice(-2, -1)[0] || "ideogram" };
+}
+const IMG_STYLE: Record<ImgKind, string> = {
+  photo: "A real editorial photograph: natural light, believable setting, shallow depth of field, high detail, no stock-photo clichés.",
+  illustration: "A modern editorial illustration: clean flat-vector shapes, a few colours, generous negative space.",
+  "3d": "A soft 3D render: rounded clay and frosted-glass materials, studio lighting, gentle shadows.",
+  text: "A clean graphic-design poster with bold, perfectly spelled typography.",
+};
+/** what the engine is asked: the style, Claude's brief, the brand colours and the rules */
+function imgPrompt(o: { brief: string; kind: ImgKind; words?: string; avoid?: string; look?: any; forBrand?: boolean; edit?: string }): string {
+  if (o.edit) return `Edit this picture: ${rs(o.edit, 600)}. Keep everything else as it is — the same scene, framing and style. No text, letters or logos unless asked.`;
+  const hex = (v: unknown) => (/^#[0-9a-f]{6}$/i.test(String(v ?? "")) ? String(v) : "");
+  const colours = [hex(o.look?.accent), hex(o.look?.bg)].filter(Boolean);
+  return [
+    IMG_STYLE[o.kind] ?? IMG_STYLE.illustration,
+    rs(o.brief, 1400),
+    colours.length ? `Colour accents that fit the brand: ${colours.join(", ")} (subtle, never a flat fill).` : "",
+    o.forBrand ? "Composition: the main subject in the upper half; the lower 45% calm and simple — a text panel goes over it." : "",
+    o.kind === "text" && o.words ? `The picture shows exactly this text, spelled exactly: "${rs(o.words, 80)}". No other text.` : "No text, letters, numbers, logos or watermarks anywhere in the picture.",
+    "No recognisable real people and no other companies' logos or products.",
+    o.avoid ? `Avoid: ${rs(o.avoid, 300)}.` : "",
+    "Square format.",
+  ].filter(Boolean).join("\n");
+}
+/** one picture: the engines in order until one gives it (null when none is set up or all failed) */
+async function aiImage(meter: Spend[], o: { brief: string; kind: ImgKind; words?: string; avoid?: string; look?: any; forBrand?: boolean; engine?: string; refs?: ImgRef[]; edit?: string }): Promise<ImgOut | null> {
+  const refs = o.refs ?? [], prompt = imgPrompt(o);
+  for (const e of imgOrder(o.kind, refs.length > 0, o.engine)) {
+    try {
+      const out = e === "google" ? await imgGoogle(prompt, refs) : e === "openai" ? await imgOpenai(prompt, refs) : e === "flux" ? await imgFlux(prompt) : await imgIdeogram(prompt);
+      meter.push({ model: out.model, input: 0, output: 0, eur: IMG_EUR[e] });
+      return out;
+    } catch (err) { console.warn(`ai image · ${e}:`, String((err as Error)?.message ?? err)); }
+  }
+  return null;
+}
+/** the kind of picture: the series' style when it sets one, else what Maya chose for this post */
+const imgKindOf = (look: any, k: unknown): ImgKind => {
+  const s = String(look?.style ?? "auto");
+  if (["photo", "illustration", "3d"].includes(s)) return s as ImgKind;
+  return (["photo", "illustration", "3d", "text"].includes(String(k)) ? k : "photo") as ImgKind;
+};
+/** the series' AI picture mode: off (the brand designs) · brand (AI picture + the brand panel on it) · full (only the AI picture) */
+const imgModeOf = (look: any): "off" | "brand" | "full" => (["brand", "full", "off"].includes(look?.ai) ? look.ai : look?.photos ? "full" : "off");
+/** AI picture with the brand on it: the picture full-bleed, a panel in the brand's colours rising from the bottom, the
+ *  kicker, the line (or the figure) and the brand footer — the words always exact, whatever the engine */
+function pilotSvgPhoto(g: any, look: any, img: ImgOut): string {
+  const light = look.theme === "light";
+  const hex = (v: unknown, d: string) => (/^#[0-9a-f]{6}$/i.test(String(v ?? "")) ? String(v) : d);
+  const bg = hex(look.bg, light ? "#f3f7f4" : "#0b3a2b"), bg2 = hex(look.bg2, light ? "#e6efe9" : "#05190f");
+  const ink = hex(look.ink, light ? "#0b241a" : "#ffffff"), acc = hex(look.accent, light ? "#12a374" : "#d8f34e");
+  const accInk = hex(look.accentInk, light ? "#ffffff" : "#1c2400");
+  const brand = pilotEsc(String(look.brand ?? "").slice(0, 40));
+  const site = pilotEsc(String(look.site ?? "").replace(/^https?:\/\//, "").replace(/\/$/, "").slice(0, 40));
+  const W = 1080, X = 88, t = String(g?.template ?? "headline");
+  const isStat = t === "stat" && g?.stat, isQuote = t === "quote";
+  const raw = isStat ? (g.stat_label || g.title) : isQuote ? `“${String(g?.title ?? "").replace(/^[“"]|[”"]$/g, "")}”` : g?.title;
+  const lines = pilotWrap(raw, isQuote ? 30 : 24, 3), fs = isQuote ? 50 : 62, lh = Math.round(fs * 1.12);
+  const yT = 905 - (lines.length - 1) * lh;
+  const yS = yT - fs - 18;
+  const top = isStat ? yS - 150 : yT - fs;
+  const kicker = g?.kicker ? (() => {
+    const k = String(g.kicker).toUpperCase().slice(0, 30), y = top - 76;
+    return `<rect x="${X}" y="${y}" width="${Math.round(k.length * 19.5 + 52)}" height="52" rx="26" fill="${acc}"/><text x="${X + 24}" y="${y + 35}" font-size="26" font-weight="700" letter-spacing="2" fill="${accInk}">${pilotEsc(k)}</text>`;
+  })() : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${W}" viewBox="0 0 ${W} ${W}" font-family="Inter">
+  <defs><linearGradient id="sc" x1="0" y1="0" x2="0" y2="1"><stop offset="0.34" stop-color="${bg}" stop-opacity="0"/><stop offset="0.6" stop-color="${bg}" stop-opacity="0.86"/><stop offset="1" stop-color="${bg2}" stop-opacity="0.97"/></linearGradient></defs>
+  <rect width="${W}" height="${W}" fill="${bg}"/>
+  <image x="0" y="0" width="${W}" height="${W}" preserveAspectRatio="xMidYMid slice" href="data:${img.mime};base64,${b64of(img.bytes)}"/>
+  <rect width="${W}" height="${W}" fill="url(#sc)"/>
+  ${kicker}
+  ${isStat ? `<text x="${X - 6}" y="${yS}" font-size="150" font-weight="700" letter-spacing="-5" fill="${acc}">${pilotEsc(String(g.stat).slice(0, 8))}</text>` : ""}
+  <text font-size="${fs}" font-weight="700" letter-spacing="-1.5" fill="${ink}">${pilotSpans(lines, X, yT, lh)}</text>
+  <rect x="${X}" y="958" width="44" height="44" rx="12" fill="${acc}"/><text x="${X + 22}" y="989" text-anchor="middle" font-size="24" font-weight="700" fill="${accInk}">${pilotEsc((String(look.brand ?? "") || "·").slice(0, 1).toUpperCase())}</text>
+  <text x="${X + 62}" y="989" font-size="28" font-weight="600" fill="${ink}">${brand}</text>
+  ${site ? `<text x="${W - X}" y="989" text-anchor="end" font-size="26" font-weight="500" fill="${ink}" fill-opacity="0.7">${site}</text>` : ""}
+</svg>`;
+}
+/** the post's picture as the series wants it; returns the file to keep and what it is (graphic · ai_brand · ai) */
+async function pilotPicture(svc: any, meter: Spend[], tenant: string, folder: string, g: any, look: any, im: any, extra: { refs?: ImgRef[]; edit?: string; engine?: string; mode?: "brand" | "full" } = {}): Promise<{ url: string | null; by: string; ai?: any }> {
+  const mode = extra.mode ?? imgModeOf(look);
+  let bytes: Uint8Array | null = null, mime = "image/png", by = "graphic", ai: any = undefined;
+  if (mode !== "off" && (im?.brief || extra.edit)) {
+    const kind = imgKindOf(look, im?.kind);
+    const out = await aiImage(meter, { brief: String(im?.brief ?? g?.title ?? ""), kind, words: im?.words, avoid: im?.avoid, look, forBrand: mode === "brand", engine: extra.engine ?? look?.engine, refs: extra.refs, edit: extra.edit });
+    if (out) {
+      const ext = out.mime.includes("jpeg") ? "jpg" : out.mime.includes("webp") ? "webp" : "png";
+      const rawPath = `${tenant}/ai/${crypto.randomUUID()}.${ext}`;
+      const up = await svc.storage.from("mk-media").upload(rawPath, out.bytes, { contentType: out.mime, upsert: false });
+      const raw = up.error ? null : svc.storage.from("mk-media").getPublicUrl(rawPath).data.publicUrl;
+      ai = { engine: out.engine, model: out.model, kind, brief: rs(im?.brief ?? "", 1400), raw };
+      if (mode === "brand") {
+        const fonts = await pilotFonts();
+        bytes = new Resvg(pilotSvgPhoto(g, look, out), { font: { fontBuffers: fonts, defaultFontFamily: "Inter", loadSystemFonts: false } }).render().asPng(); by = "ai_brand";
+      } else if (/png|jpe?g/.test(out.mime)) { bytes = out.bytes; mime = out.mime; by = "ai"; }
+      else { // a WebP from an engine: put it through resvg so LinkedIn and Instagram take it
+        const fonts = await pilotFonts();
+        bytes = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080"><image width="1080" height="1080" preserveAspectRatio="xMidYMid slice" href="data:${out.mime};base64,${b64of(out.bytes)}"/></svg>`, { font: { fontBuffers: fonts, loadSystemFonts: false } }).render().asPng(); by = "ai";
+      }
+    }
+  }
+  if (!bytes) bytes = await pilotPng(g ?? { template: "headline", title: im?.brief ?? "" }, look);
+  const path = `${tenant}/${folder}/${crypto.randomUUID()}.${mime.includes("jpeg") ? "jpg" : "png"}`;
+  const up = await svc.storage.from("mk-media").upload(path, bytes, { contentType: mime, upsert: false });
+  return { url: up.error ? null : svc.storage.from("mk-media").getPublicUrl(path).data.publicUrl, by, ai };
 }
 /** the days and times to fill: the next 14 days at the pilot's days (1 = Monday) and hour, Madrid time */
 function pilotSlots(cfg: any, taken: Set<string>, want: number): string[] {
@@ -2446,6 +2665,8 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
     how_we_write: ((voice ?? []) as any[]).map((p) => rs(p.variants?.linkedin?.text ?? p.body, 700)).filter(Boolean),
   };
   let sys = system;
+  const aiMode = imgModeOf(cfg.look);
+  if (aiMode !== "off") sys += ` AI pictures are on${aiMode === "brand" ? " (the brand panel with your graphic's kicker and line goes over the lower part of the picture)" : " (the picture goes alone, without your graphic)"}: for every idea write "image" — a vivid, specific brief of what the picture shows for this post's message${["photo", "illustration", "3d"].includes(String(cfg.look?.style)) ? `, as a ${cfg.look.style}` : ", and the kind that suits it best"}. Vary the pictures across the ideas.`;
   if (improve) {
     const r = await pilotResearch(svc, cfg, info, slots.length, meter);
     (info as any).research = { news: r.news, what_works_for_others: r.working, lessons_from_our_posts: r.lessons, proposed_posts: r.angles };
@@ -2461,12 +2682,11 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
   let posts = 0, planned = 0;
   for (let i = 0; i < Math.min(ideas.length, slots.length); i++) {
     const idea = ideas[i];
-    let png: Uint8Array | null = null, kind = "graphic";
-    if (cfg.look?.photos && idea?.photo_prompt) { png = await pilotPhoto(String(idea.photo_prompt)); if (png) kind = "photo"; }
-    if (!png) png = await pilotPng(idea?.graphic ?? { template: "headline", title: idea?.angle }, look);
-    const path = `${tenant}/${slots[i].slice(0, 7)}/${crypto.randomUUID()}.png`;
-    const up = await svc.storage.from("mk-media").upload(path, png, { contentType: "image/png", upsert: false });
-    const url = up.error ? null : svc.storage.from("mk-media").getPublicUrl(path).data.publicUrl;
+    // 2026-12-16: the picture — the brand design, or an AI picture (several engines, Maya picks) with or without the brand on it
+    const g0 = idea?.graphic ?? { template: "headline", title: idea?.angle };
+    const im = idea?.image?.brief ? idea.image : idea?.photo_prompt ? { brief: String(idea.photo_prompt), kind: "photo" } : null;
+    const pic = await pilotPicture(svc, meter, tenant, slots[i].slice(0, 7), g0, look, im);
+    const url = pic.url, kind = pic.by;
     planned++;
     for (const n of nets) {
       const text = String(idea?.texts?.[n] ?? "").trim();
@@ -2478,7 +2698,7 @@ async function pilotPlan(svc: any, cfg: any, meter: Spend[], user: string): Prom
       if ((n === "facebook" || n === "instagram") && set.asset) acct[n] = String(set.asset);
       const { error } = await svc.from("marketing_posts").insert({
         tenant_id: tenant, title: rs(idea?.graphic?.title || idea?.angle, 160), body: text, variants: { [n]: { text } }, networks: [n],
-        media: url ? [{ url, kind: "image", by: kind }] : [], link_url: idea?.use_link && n !== "instagram" && cfg.link_url ? String(cfg.link_url) : null,
+        media: url ? [{ url, kind: "image", by: kind, graphic: g0, ...(pic.ai ? { ai: pic.ai } : {}), ...(im ? { brief: im } : {}) }] : [], link_url: idea?.use_link && n !== "instagram" && cfg.link_url ? String(cfg.link_url) : null,
         status: auto ? "scheduled" : "draft", pilot_state: auto ? "approved" : "review", scheduled_at: bm && pick ? localToUtc(slots[i], pick.hours[n] ?? 10, bm.best.tz) : slots[i], series: "maya-pilot", pilot_series: cfg.id, source: "maya",
         ai_brief: rs(idea?.angle, 300) + (/^https?:\/\//.test(String(idea?.source ?? "")) ? `\nSource: ${String(idea.source).slice(0, 400)}` : "") + (idea?.video_script ? `\n\nVideo: ${rs(idea.video_script, 1200)}` : ""), created_by: user,
         auto_accounts: Object.keys(acct).length ? acct : null,
@@ -2506,7 +2726,7 @@ async function pilotDue() {
       await svc.from("mk_social_series").update({ last_plan_at: new Date().toISOString(), last_error: msg }).eq("id", cfg.id);
       done.push({ series: cfg.id, error: msg });
     } finally {
-      if (m.length && user) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: cfg.tenant_id, user_id: user, feature: "marketing_social_pilot", model: x.model, input_tokens: x.input, output_tokens: x.output }))); } catch { /* never block */ } }
+      if (m.length && user) { try { await svc.from("platform_ai_usage").insert(m.map((x) => ({ tenant_id: cfg.tenant_id, user_id: user, feature: x.eur != null ? "marketing_social_image" : "marketing_social_pilot", model: x.model, input_tokens: x.input, output_tokens: x.output, ...(x.eur != null ? { cost_eur: x.eur } : {}) }))); } catch { /* never block */ } }
     }
   }
   return { done };
@@ -2620,6 +2840,8 @@ Deno.serve(async (req) => {
     }
 
     // Maya › Social (SQL 210): work out the best time for a series now (no AI) and keep it on the series
+    // 2026-12-16: which picture engines have their key (shown in Look; no AI used)
+    if (action === "img_engines") return json({ engines: Object.fromEntries(IMG_ENGINES.map((e) => [e, imgHas(e)])) });
     if (action === "pilot_best") {
       const { data: cfg } = await asUser.from("mk_social_series").select("*").eq("id", String(b?.series ?? "")).maybeSingle();
       if (!cfg) return json({ error: "That series isn't there any more." }, 400);
@@ -2714,6 +2936,31 @@ Deno.serve(async (req) => {
       };
       return json({ research: await pilotResearch(svc, cfg, info, Math.min(3, Math.max(1, Number(cfg.per_week ?? 3))), meter) });
     }
+    // 2026-12-16: a new picture for a post (same brief, or another engine) or the same one changed with words; every
+    // network's copy of that post (same picture) gets it, unless already published
+    if (action === "pilot_image") {
+      feature = "marketing_social_image";
+      const { data: post } = await asUser.from("marketing_posts").select("id, tenant_id, title, media, pilot_series, status").eq("id", String(b?.post ?? "")).maybeSingle();
+      if (!post) return json({ error: "That post isn't there any more." }, 400);
+      const svc = createClient(URL, SVC_KEY);
+      const { data: cfg } = await svc.from("mk_social_series").select("*").eq("id", (post as any).pilot_series).maybeSingle();
+      const { data: tn } = await svc.from("tenants").select("name").eq("id", (post as any).tenant_id).maybeSingle();
+      const m0 = ((post as any).media ?? [])[0] ?? {};
+      const look = { ...((cfg as any)?.look ?? {}), brand: rs((cfg as any)?.look?.brand, 40) || rs((tn as any)?.name, 40), site: rs((cfg as any)?.look?.site, 80) || rs((cfg as any)?.link_url, 80) };
+      const say = rs(b?.say, 600);
+      const im = m0.brief ?? (m0.ai?.brief ? { brief: m0.ai.brief, kind: m0.ai.kind } : { brief: `A picture for a post about: ${rs((post as any).title, 200)}`, kind: "photo" });
+      let refs: ImgRef[] | undefined;
+      if (say && m0.ai?.raw) { try { const f = await imgFetch(m0.ai.raw); refs = [{ mime: f.mime, data: b64of(f.bytes) }]; } catch { /* a new one then */ } }
+      const mode = imgModeOf(look) === "full" ? "full" : "brand";
+      const pic = await pilotPicture(svc, meter, (post as any).tenant_id, "edit", m0.graphic ?? { template: "headline", title: (post as any).title }, look,
+        refs ? im : { ...im, brief: say ? `${im.brief}\nChange: ${say}` : im.brief }, { refs, edit: refs ? say : undefined, engine: rs(b?.engine, 20) || undefined, mode });
+      if (!pic.url || pic.by === "graphic") return json({ error: "No picture engine answered — check the keys in Supabase (Look › Engines)." }, 502);
+      const media = [{ ...m0, url: pic.url, kind: "image", by: pic.by, ai: pic.ai, brief: im }];
+      let q = svc.from("marketing_posts").update({ media }).eq("tenant_id", (post as any).tenant_id).neq("status", "published");
+      q = m0.url ? q.contains("media", [{ url: m0.url }]) : q.eq("id", (post as any).id);
+      await q;
+      return json({ url: pic.url, engine: pic.ai?.engine ?? null });
+    }
     if (action === "mk_agent") {
       feature = "marketing_agent";
       return json(await mkAgent(b, meter));
@@ -2728,7 +2975,7 @@ Deno.serve(async (req) => {
   } finally {
     if (asUser && uid && meter.length) {
       try {
-        await asUser.from("platform_ai_usage").insert(meter.map((m) => ({ user_id: uid, feature, model: m.model, input_tokens: m.input, output_tokens: m.output, ...(ref ? { ref_id: ref } : {}) })));
+        await asUser.from("platform_ai_usage").insert(meter.map((m) => ({ user_id: uid, feature: m.eur != null ? "marketing_social_image" : feature, model: m.model, input_tokens: m.input, output_tokens: m.output, ...(m.eur != null ? { cost_eur: m.eur } : {}), ...(ref ? { ref_id: ref } : {}) })));
       } catch { /* never let metering break the answer */ }
     }
   }

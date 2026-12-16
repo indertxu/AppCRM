@@ -23,6 +23,9 @@ type Net = "linkedin" | "facebook" | "instagram" | "x" | "tiktok";
 type Mode = "review" | "auto";
 interface NetSet { on?: boolean; mode?: Mode; account?: string; as?: string; asset?: string }
 interface Look { theme?: "dark" | "light" | "custom"; accent?: string; brand?: string; site?: string; photos?: boolean;
+  /** 2026-12-16 AI pictures: off (the designs) · brand (AI picture + the brand panel) · full (only the AI picture); the style
+   *  (auto: Maya chooses per post) and the engine (auto: the best one for each picture) */
+  ai?: "off" | "brand" | "full"; style?: "auto" | "photo" | "illustration" | "3d"; engine?: "auto" | "google" | "openai" | "flux" | "ideogram";
   /** your own colours (theme custom; the pictures read them as they are: background, its second tone, text, text on the accent) */
   bg?: string; bg2?: string; ink?: string; accentInk?: string }
 interface Series {
@@ -50,7 +53,7 @@ interface Best {
   tz?: string; country?: string | null; tz_source?: "instagram" | "crm" | "default";
 }
 interface Post {
-  id: string; title: string | null; body: string; variants: Record<string, { text?: string }> | null; networks: Net[]; media: { url: string; kind?: string }[] | null;
+  id: string; title: string | null; body: string; variants: Record<string, { text?: string }> | null; networks: Net[]; media: { url: string; kind?: string; by?: string; ai?: { engine?: string } }[] | null;
   link_url: string | null; status: string; scheduled_at: string | null; published_at: string | null; results: Record<string, any> | null; pilot_state: string | null;
   ai_brief: string | null; auto_accounts: Record<string, string> | null; pilot_series: string | null;
 }
@@ -304,7 +307,66 @@ function usePostActs(w: GrowWorld, reload: () => Promise<void>, seriesOf: (p: Po
     w.toast(`Published on ${NET[n].label}`); await reload();
   };
   const copy = async (p: Post) => { try { await navigator.clipboard.writeText(textOf(p)); w.toast("Text copied"); } catch { w.toast("Couldn't copy — select the text instead."); } };
-  return { busy, edit, setEdit, update, approve, publishNow, copy };
+  /** 2026-12-16: a new AI picture for the post, or the same one changed with words (every network's copy gets it) */
+  const picture = async (p: Post, say: string) => {
+    setBusy(p.id);
+    const { data, error } = await supabase.functions.invoke("ai-gateway", { body: { action: "pilot_image", post: p.id, ...(say.trim() ? { say: say.trim() } : {}) } });
+    setBusy(null);
+    const r = data as any;
+    if (error || r?.error) { w.toast(r?.error || "The picture couldn't be made now."); return false; }
+    w.toast(say.trim() ? "Picture changed" : "New picture"); await reload(); return true;
+  };
+  return { busy, edit, setEdit, update, approve, publishNow, copy, picture };
+}
+
+/** Look › AI pictures (2026-12-16): the designs, an AI picture with the brand on it, or only the AI picture; the style;
+ *  the engine — Auto lets Maya pick the best one for each picture among the ones set up (keys in Supabase) */
+const ENGINES: { k: NonNullable<Look["engine"]>; label: string; hint: string }[] = [
+  { k: "auto", label: "Auto", hint: "The best one for each picture" },
+  { k: "google", label: "Google", hint: "Nano Banana · concepts, consistency" },
+  { k: "openai", label: "OpenAI", hint: "GPT Image · editing with words" },
+  { k: "flux", label: "FLUX", hint: "Black Forest Labs · photos" },
+  { k: "ideogram", label: "Ideogram", hint: "Words inside the picture" },
+];
+function AiLook({ look, setLook }: { look: Look; setLook: (x: Partial<Look>) => void }) {
+  const mode = look.ai ?? (look.photos ? "full" : "off");
+  const [have, setHave] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    if (mode === "off" || have) return;
+    let live = true;
+    void supabase.functions.invoke("ai-gateway", { body: { action: "img_engines" } }).then(({ data }) => { if (live) setHave(((data as any)?.engines ?? {}) as Record<string, boolean>); });
+    return () => { live = false; };
+  }, [mode, have]);
+  const none = have && !Object.values(have).some(Boolean);
+  return (
+    <div className="msp-pix">
+      <div className="msp-pix-h"><i>{I.wand}</i><span><b>Pictures</b><em>{mode === "off" ? `${AGENT.name} draws a design for each post` : mode === "brand" ? `An AI picture for each post, with your brand on it` : "Only the AI picture, without the design"}</em></span></div>
+      <div className="msp-seg" role="group" aria-label="Pictures">
+        <button type="button" className={mode === "off" ? "is-on" : ""} onClick={() => setLook({ ai: "off", photos: false })}>Design</button>
+        <button type="button" className={mode === "brand" ? "is-on" : ""} onClick={() => setLook({ ai: "brand", photos: false })}>AI + brand</button>
+        <button type="button" className={mode === "full" ? "is-on" : ""} onClick={() => setLook({ ai: "full", photos: false })}>AI only</button>
+      </div>
+      {mode !== "off" && <>
+        <span className="msp-cl">Style</span>
+        <div className="msp-seg is-sm" role="group" aria-label="Style">
+          {([["auto", `${AGENT.name} chooses`], ["photo", "Photo"], ["illustration", "Illustration"], ["3d", "3D"]] as const).map(([k, l]) =>
+            <button key={k} type="button" className={(look.style ?? "auto") === k ? "is-on" : ""} onClick={() => setLook({ style: k })}>{l}</button>)}
+        </div>
+        <span className="msp-cl">Engine</span>
+        <div className="msp-eng">
+          {ENGINES.map((e) => {
+            const on = (look.engine ?? "auto") === e.k, ready = e.k === "auto" ? !none : have ? !!have[e.k] : null;
+            return (
+              <button key={e.k} type="button" className={`${on ? "is-on" : ""} ${ready === false ? "is-off" : ""}`} onClick={() => setLook({ engine: e.k })} title={ready === false ? `${e.label} isn't set up yet — its key goes in Supabase` : e.hint}>
+                <b>{e.label}</b><em>{ready === false ? "Not set up" : e.hint}</em>
+              </button>
+            );
+          })}
+        </div>
+        {none && <p className="msp-pix-n">{I.wand}<span>{`No picture engine is set up yet: until one is, ${AGENT.name} keeps drawing the designs.`}</span></p>}
+      </>}
+    </div>
+  );
 }
 
 /** the posts as cards with their picture, network, time and what can be done in that tab */
@@ -339,7 +401,8 @@ function Cards({ shown, tab, acts, seriesName }: { shown: Post[]; tab: Tab; acts
 
 /** what you can do with a post, by its tab (the cards and the list share it). Setting a post aside asks twice. */
 function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts; all?: boolean }) {
-  const { busy, edit, setEdit, update, approve, publishNow, copy } = acts;
+  const { busy, edit, setEdit, update, approve, publishNow, copy, picture } = acts;
+  const [pic, setPic] = useState<string | null>(null);
   const n = netOf(p), N = NET[n], img = p.media?.find((m) => m.url)?.url, res = p.results?.[n];
   const editing = edit?.id === p.id;
   const [sure, setSure] = useState(false);
@@ -348,6 +411,16 @@ function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts
   const pen = !all && <button type="button" onClick={() => setEdit({ id: p.id, text: textOf(p) })} title="Edit the text">{I.pen}</button>;
   const cp = (all || !N.can) && <button type="button" onClick={() => void copy(p)} title="Copy the text">{I.copy}</button>;
   const dl = img ? <a href={img} download target="_blank" rel="noreferrer" title="Download the picture">{I.down}</a> : all && <button type="button" disabled title="No picture">{I.down}</button>;
+  const pb = !all && tab !== "done" && <button type="button" disabled={busy === p.id} onClick={() => setPic("")} title={`New picture, or change this one — ${AGENT.name} uses the AI picture engines`}>{I.wand}</button>;
+  if (pic !== null) return (
+    <span className="msp-picq" role="dialog" aria-label="The picture">
+      <input value={pic} onChange={(e) => setPic(e.target.value)} placeholder="What to change — or empty for a new one" autoFocus
+        onKeyDown={(e) => { if (e.key === "Escape") setPic(null); if (e.key === "Enter") void picture(p, pic).then((ok) => ok && setPic(null)); }} />
+      <button type="button" className="is-txt" onClick={() => setPic(null)}>Cancel</button>
+      <button type="button" className="is-go" disabled={busy === p.id} onClick={() => void picture(p, pic).then((ok) => ok && setPic(null))}>
+        {busy === p.id ? <i className="mg-spin is-sm" /> : I.wand}{pic.trim() ? "Change it" : "New picture"}</button>
+    </span>
+  );
   if (sure) return (
     <span className="msp-sure" role="alertdialog" aria-label="Discard this post?">
       <em>{all ? "Discard?" : "Discard this post?"}</em>
@@ -365,7 +438,7 @@ function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts
     ) : tab === "review" ? (
       <>
         <button type="button" className={`is-main ${ico}`} disabled={busy === p.id} onClick={() => void approve(p)} title="Approve" aria-label="Approve">{I.check}<span>Approve</span></button>
-        {pen}{cp}{dl}
+        {pen}{pb}{cp}{dl}
         <button type="button" className="is-x" disabled={busy === p.id} onClick={() => setSure(true)} title="Discard">{I.x}</button>
       </>
     ) : tab === "next" ? (
@@ -373,7 +446,7 @@ function PostActs({ p, tab, acts, all = false }: { p: Post; tab: Tab; acts: Acts
         {N.can
           ? <button type="button" className={`is-main ${ico}`} disabled={busy === p.id} onClick={() => void publishNow(p)} title="Publish now" aria-label="Publish now">{I.send}<span>Publish now</span></button>
           : <button type="button" className={`is-main ${ico}`} disabled={busy === p.id} onClick={() => void update(p, { status: "published", published_at: new Date().toISOString() })} title="I posted it" aria-label="I posted it">{I.check}<span>I posted it</span></button>}
-        {cp}{dl}{pen}
+        {cp}{dl}{pen}{pb}
         <button type="button" disabled={busy === p.id} onClick={() => void update(p, { status: "draft", pilot_state: "review" })} title="Back to review">{I.back}</button>
       </>
     ) : (
@@ -841,7 +914,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
   const sumWhere = netsOn.length ? <>{netsOn.map((n) => <i key={n.k} className="msp-dot" style={{ background: n.color }} title={n.label} />)}<span>{netsOn.map((n) => n.label).join(", ")}{autoN ? (autoN === 1 ? " · 1 publishes by itself" : ` · ${autoN} publish by themselves`) : " · shown to you first"}</span></> : "No network on";
   const sumWhen = rhythm(cfg);
   const sumWhat = cfg.topics?.trim() ? `${cfg.topics.trim().split(/[\n.;]/)[0].slice(0, 46)} · ${toneParse(cfg.tone).join(" + ") || "—"}` : "Tell Maya what to talk about";
-  const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : cfg.look.theme === "custom" ? "Your colours" : "Dark"} · ${cfg.look.brand || w.me.company}`}</span></>;
+  const sumLook = <><i className="msp-dot" style={{ background: cfg.look.accent ?? ACCENTS[0] }} /><span>{`${cfg.look.theme === "light" ? "Light" : cfg.look.theme === "custom" ? "Your colours" : "Dark"} · ${cfg.look.brand || w.me.company}${(cfg.look.ai ?? (cfg.look.photos ? "full" : "off")) === "brand" ? " · AI + brand" : (cfg.look.ai ?? (cfg.look.photos ? "full" : "off")) === "full" ? " · AI pictures" : ""}`}</span></>;
   const pal = palette(cfg.look);
   const ctas = ctaParse(cfg.cta);
 
@@ -1042,7 +1115,7 @@ function SeriesPage({ w, s, posts, accs, assets, acts, onBack, onSave, onToggle,
               <label className="msp-f"><span>Name on the pictures</span><input value={cfg.look.brand ?? ""} onChange={(e) => setLook({ brand: e.target.value })} placeholder={w.me.company} /></label>
               <label className="msp-f"><span>Website on them</span><input value={cfg.look.site ?? ""} onChange={(e) => setLook({ site: e.target.value })} placeholder="yourcompany.com" /></label>
             </div>
-            <label className="msp-chk"><input type="checkbox" checked={!!cfg.look.photos} onChange={(e) => setLook({ photos: e.target.checked })} /><span>AI photos instead of designs, when the platform has an image AI</span></label>
+            <AiLook look={cfg.look} setLook={setLook} />
           </>)}
           <div className={`msp-save ${dirty ? "is-on" : ""}`} aria-hidden={!dirty}>
             <span>Unsaved changes</span>

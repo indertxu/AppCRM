@@ -816,3 +816,34 @@ i.is-pub { background: #12a374; } i.is-sch { background: #2f6fd6; } i.is-rev { b
 .msp-ai-g li b { font-size: 12.5px; font-weight: 680; color: var(--g-ink); }
 .msp-ai-g li em { font-style: normal; font-size: 11.5px; line-height: 1.4; color: var(--g-ink2); }
 @media (prefers-reduced-motion: reduce) { .msp-ai-b, .msp-ai-n, .msp-ai.is-on .msp-ai-h > i svg { animation: none; } }
+
+/* Look › Pictures (2026-12-16): design · AI + brand · AI only, the style and the engine (Auto = the best per picture) */
+.msp-pix { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 20px; background: linear-gradient(180deg, #fbfdfc, #f3f8f5); box-shadow: inset 0 0 0 1px rgba(10, 60, 40, 0.07); }
+.msp-pix-h { display: flex; align-items: center; gap: 11px; }
+.msp-pix-h > i { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 11px; color: #d8f34e; background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #3a8a6c 0%, #22644c 50%, #194f3c 100%)); box-shadow: 0 8px 14px -8px rgba(3, 20, 13, 0.7); }
+.msp-pix-h > i svg { width: 16px; height: 16px; }
+.msp-pix-h > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.msp-pix-h b { font-size: 13.5px; font-weight: 700; color: var(--g-ink); } .msp-pix-h em { font-style: normal; font-size: 12px; color: var(--g-mute); }
+.msp-pix .msp-cl { margin-top: 2px; padding-left: 4px; }
+.msp-seg.is-sm button { height: 32px; font-size: 12px; }
+.msp-eng { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.msp-eng button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; padding: 9px 12px; border: 0; border-radius: 14px; cursor: pointer; text-align: left; font: inherit;
+  background: #fff; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.08), 0 6px 12px -10px rgba(7, 37, 25, 0.4); transition: box-shadow 0.25s, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.msp-eng button:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(18, 163, 116, 0.35), 0 10px 18px -12px rgba(7, 37, 25, 0.45); }
+.msp-eng b { font-size: 12.5px; font-weight: 700; color: var(--g-ink); }
+.msp-eng em { max-width: 100%; overflow: hidden; font-style: normal; font-size: 11px; color: var(--g-mute); text-overflow: ellipsis; white-space: nowrap; }
+.msp-eng button.is-on { background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #3a8a6c 0%, #22644c 50%, #194f3c 100%)); box-shadow: 0 10px 18px -10px rgba(3, 20, 13, 0.75); }
+.msp-eng button.is-on b { color: #fff; } .msp-eng button.is-on em { color: rgba(226, 246, 236, 0.72); }
+.msp-eng button.is-off:not(.is-on) { opacity: 0.6; }
+.msp-eng button.is-off em { color: #a26a00; }
+.msp-pix-n { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 14px; background: #fff7e6; font-size: 12px; color: #7a5200; }
+.msp-pix-n svg { width: 14px; height: 14px; flex: none; }
+/* a post's picture: new one or change it with words */
+.msp-picq { display: inline-flex; align-items: center; gap: 6px; min-width: min(420px, 100%); height: 38px; padding: 3px 3px 3px 14px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1.5px rgba(18, 163, 116, 0.5), 0 10px 20px -14px rgba(7, 37, 25, 0.5); animation: mspSure 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.msp-picq input { flex: 1 1 auto; min-width: 0; height: 30px; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none; font: 500 12.5px "Inter", system-ui, sans-serif; color: var(--g-ink); }
+.msp-picq button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer; font: 650 12px "Inter", system-ui, sans-serif; white-space: nowrap; }
+.msp-picq button svg { width: 13px; height: 13px; }
+.msp-picq .is-txt { background: none; color: var(--g-mute); }
+.msp-picq .is-go { color: #fff; background: var(--ml-forest, radial-gradient(120% 160% at 100% 0%, #3a8a6c 0%, #22644c 50%, #194f3c 100%)); }
+.msp-picq .is-go svg { color: #d8f34e; }
+.msp-picq .is-go:disabled { opacity: 0.7; cursor: default; }
