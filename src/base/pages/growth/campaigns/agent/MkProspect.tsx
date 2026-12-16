@@ -638,7 +638,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
       sub={[d.icp.titles.slice(0, 2).join(", "), srcN0 ? (srcN0 === 1 ? "1 source" : `${srcN0} sources`) : ""].filter(Boolean).join(" · ") || undefined}
       toggle={{ on: isOn, label: isOn ? "On" : d.status === "paused" ? "Paused" : "Switch it on", onClick: () => void flip(), disabled: busy === "on" || busy === "save" }}
       actions={<>
-        <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+        {(dirty || busy === "save") && <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!!busy}>{busy === "save" ? "Saving…" : "Save"}</button>}
         <button type="button" className="gp-newb" onClick={onNew} title="New search" aria-label="New search">{I.plus}</button>
       </>} />
   );
