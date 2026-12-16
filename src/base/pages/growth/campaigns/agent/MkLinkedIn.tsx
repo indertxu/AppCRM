@@ -374,9 +374,21 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       const aud = ed.audience ?? {};
       const mine = leads.filter((l) => l.campaign_id === ed.id);
       const cs = ed.countries ?? [];
+      // 2026-12-16: no right panel — "How it goes" is a strip on top, Goal and Who side by side
+      const flow: [string, string][] = [
+        [ed.networks.includes("linkedin") ? "Invitation with a note" : "A first, personal message", ed.networks.includes("linkedin") ? "On LinkedIn · a message elsewhere" : "Short, about them"],
+        ["One open question", "About their work"],
+        ["A real conversation", "Replies within the hour"],
+        [goalName1(g), "Only when it's natural"],
+        ["A no stops it", "Hard ones come to you"],
+      ];
       main = (
-        <>
+        <div className="mdm-cfg">
           {ed.last_error && <p className="mli-why is-warn">{I.warn}<span>{ed.last_error}</span></p>}
+          <ol className="mdm-flow" aria-label="How it goes">
+            <li className="mdm-flow-t"><b>How it goes</b></li>
+            {flow.map(([t, h], j) => <li key={j} className={j === 3 ? "is-goal" : j === 4 ? "is-stop" : ""} style={{ animationDelay: `${0.05 * j}s` }}><i>{j === 3 ? I.target : j + 1}</i><span><b>{t}</b><em>{h}</em></span></li>)}
+          </ol>
           {sect("Networks", "Where Maya writes for this campaign", (
             <div className="mdm-nets">{NETS.map((n) => {
               const on = ed.networks.includes(n.k), s = netsOf(st, n.k);
@@ -388,7 +400,8 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
               );
             })}</div>
           ), I.globe)}
-          {sect("Goal", "What Maya works towards in each conversation — she proposes some for your company", (
+          <div className="mdm-cols">
+          {sect("Goal", "What Maya works towards — she proposes some for you", (
             <>
               {(() => {
                 const ideas = ed.ideas ?? [];
@@ -463,14 +476,10 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
               </div>
             </>
           ), I.people)}
+          </div>
           <div className="mdm-danger"><span><b>Delete this campaign</b><em>The people and their conversations stay in People.</em></span><button type="button" className="mpv-b" onClick={() => void dropCamp(ed)}>{I.trash}Delete</button></div>
-        </>
+        </div>
       );
-      aside = box("How it goes", (
-        <ol className="mpv-flow">
-          {[ed.networks.includes("linkedin") ? "LinkedIn: invitation with a note" : "A first, personal message", "One open question about how they work", "A real conversation — she answers within the hour", `${goalName(g)} — only when it's natural`, "Any no stops it; a hard question comes to you"].map((t, j) => <li key={t} className="is-on" style={{ animationDelay: `${0.05 * j}s` }}><i>{j + 1}</i><span>{t}</span></li>)}
-        </ol>
-      ), "is-preview");
       break;
     }
     case "nets":

@@ -288,3 +288,46 @@
 .mdm-own.is-on svg { color: #1c2400; }
 @media (max-width: 1200px) { .mdm-two { grid-template-columns: minmax(0, 1fr); } }
 .mxp-o .mdm-idea-n { display: flex; flex-direction: row; flex: none; gap: 4px; }
+
+/* Messages › Set-up v2 (2026-12-16): no right panel — "How it goes" is a strip on top, Goal and Who side by side,
+   cleaner section headers */
+.mpv-split.is-one > .mpv-main:has(> .mdm-cfg) { max-width: none; }
+.mdm-cfg { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.mdm-cfg > * { animation: mpvInDn 0.55s var(--ez) both; }
+.mdm-cfg > :nth-child(2) { animation-delay: 0.05s; } .mdm-cfg > :nth-child(3) { animation-delay: 0.1s; } .mdm-cfg > :nth-child(n+4) { animation-delay: 0.15s; }
+.mdm-flow { list-style: none; margin: 0; padding: 6px; display: grid; grid-template-columns: auto repeat(5, minmax(0, 1fr)); gap: 6px; border-radius: 24px;
+  background: linear-gradient(180deg, #f6faf8, #eef5f1); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(10, 60, 40, 0.06); }
+.mdm-flow li { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px 9px 9px; border-radius: 18px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.06), 0 8px 16px -14px rgba(7, 37, 25, 0.5); animation: mpvInDn 0.5s var(--ez) both; transition: transform 0.35s var(--spring), box-shadow 0.35s; }
+.mdm-flow li:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.08), 0 14px 22px -14px rgba(7, 37, 25, 0.45); }
+.mdm-flow li:not(.mdm-flow-t):not(:last-child)::after { content: ""; position: absolute; z-index: 1; top: 50%; right: -7px; width: 8px; height: 2px; border-radius: 2px; background: #cfe0d7; }
+.mdm-flow li > i { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 10px; font-style: normal; font-size: 12px; font-weight: 780; color: var(--pv-g2, #0c875f); background: #eef6f1; box-shadow: inset 0 0 0 1px rgba(10, 111, 77, 0.12); }
+.mdm-flow li > i svg { width: 15px; height: 15px; }
+.mdm-flow li > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mdm-flow li b { overflow: hidden; font-size: 12.5px; font-weight: 700; line-height: 1.25; color: var(--g-ink); text-overflow: ellipsis; white-space: nowrap; }
+.mdm-flow li em { overflow: hidden; font-style: normal; font-size: 11px; line-height: 1.3; color: var(--g-mute); text-overflow: ellipsis; white-space: nowrap; }
+.mdm-flow li.mdm-flow-t { padding: 0 10px 0 12px; background: none; box-shadow: none; }
+.mdm-flow li.mdm-flow-t:hover { transform: none; }
+.mdm-flow li.mdm-flow-t b { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 760; letter-spacing: 0.08em; text-transform: uppercase; color: #5f7d70; }
+.mdm-flow li.mdm-flow-t b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--pv-lime); box-shadow: 0 0 0 3px rgba(216, 243, 78, 0.3), 0 0 0 1px rgba(10, 60, 40, 0.2) inset; }
+.mdm-flow li.is-goal { background: radial-gradient(180px 80px at 0% 0%, rgba(216, 243, 78, 0.35), transparent 75%), #fff; box-shadow: 0 0 0 1px rgba(150, 190, 40, 0.35), 0 10px 18px -14px rgba(90, 120, 10, 0.6); }
+.mdm-flow li.is-goal > i { color: var(--pv-lime); background: var(--pv-dkg); box-shadow: 0 8px 14px -8px rgba(3, 20, 13, 0.7); }
+.mdm-flow li.is-stop > i { color: #8a5a50; background: #fbf1ee; box-shadow: inset 0 0 0 1px rgba(160, 80, 60, 0.15); }
+.mdm-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.mdm-cols > .mdm-sec { min-width: 0; }
+.mdm-cols .mdm-find { margin-top: auto; }
+.mdm-cfg .mdm-sec { gap: 14px; padding: 18px 20px 20px; border-radius: 26px; }
+.mdm-cfg .mdm-sec > header { padding-bottom: 14px; margin-bottom: 2px; border-bottom: 1px solid rgba(10, 60, 40, 0.07); }
+.mdm-cfg .mdm-sec > header > i { width: 38px; height: 38px; border-radius: 13px; }
+.mdm-cfg .mdm-sec > header b { font-size: 15px; letter-spacing: -0.01em; }
+.mdm-cfg .mdm-sec .mpv-form { gap: 12px; }
+.mdm-cfg .mdm-danger { margin-top: 2px; }
+@media (max-width: 1480px) { .mdm-flow { grid-template-columns: repeat(5, minmax(0, 1fr)); } .mdm-flow li.mdm-flow-t { display: none; } }
+@media (max-width: 1320px) { .mdm-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 980px) { .mdm-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mdm-flow li::after { display: none; } }
+@media (prefers-reduced-motion: reduce) { .mdm-cfg > *, .mdm-flow li { animation: none; } .mdm-flow li:hover { transform: none; } }
+/* the find bar inside the narrower Who card: count, networks and the button on one line, the note under them */
+.mdm-cols .mdm-find { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 14px 14px 14px 18px; border-radius: 22px; }
+.mdm-cols .mdm-find > .mdm-find-n { grid-column: 2; grid-row: 1; justify-self: start; }
+.mdm-cols .mdm-find > .mpv-b { grid-column: 3; grid-row: 1; }
+.mdm-cols .mdm-find > .mdm-find-t { grid-column: 1 / -1; grid-row: 2; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); }

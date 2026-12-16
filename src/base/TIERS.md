@@ -231,6 +231,8 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+- 2026-12-16 · Base · Maya › Messages › Set-up v2 (no SQL, no deploy): no right panel any more — "How it goes" is a strip of 5 steps on top (the goal step in lime, "a no stops it" in soft red), Networks full width, **Goal and Who side by side** (`.mdm-cfg` / `.mdm-flow` / `.mdm-cols`, one column under 1320 px), roomier section headers with a divider, the "people so far" bar on two lines inside Who (button on the right, note below). i18n en/es.
+
 - 2026-12-16 · Base · Maya › Messages › Set-up: the "Who" section has no sub-line any more (sect() hides an empty sub). No SQL, no deploy.
 
 - 2026-12-16 · Base · Maya › Messages: **several goals in order of priority** (no SQL): `goal` keeps the first (with what's shared: ask, offer, link, success) and `goal.also[]` the next ones; MxPick ordered (max 4) with Maya's ideas + the goals; the fields show when any chosen goal needs them; header/list show "+N". ai-gateway li_turn: NEXT GOALS line (only when the first doesn't fit or once it's reached; any reached = goal_met). **Who**: one searchable drop-down with two groups (Find people searches · Lists) instead of two. MxPick v2 CSS: the search box can't be collapsed by the app's input styles (46 px, !important), thin scrollbar, sticky group names, roomier rows. i18n en/es. Deploy: **ai-gateway**.
