@@ -776,11 +776,11 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
   const tools = (
     <MayaHead ico={GOAL_ICO[m.goals[0]] ?? I.mail} name={d.name} onName={(v) => setD((x) => ({ ...x, name: v }))} placeholder="Campaign name"
       tone={busy === "write" ? "busy" : isOn ? "on" : d.status === "paused" ? "paused" : "draft"}
-      status={busy === "write" ? `${AGENT.name} is writing e-mail 1…` : isOn ? "On" : d.status === "paused" ? "Paused" : dirty ? "Draft · not saved yet" : "Draft · saved"}
+      status={busy === "write" ? `${AGENT.name} is writing e-mail 1…` : isOn ? "On" : d.status === "paused" ? "Paused" : dirty ? "Draft · not saved yet" : "Draft"}
       sub={m.goals.map(goalName).join(" · ")}
       toggle={{ on: isOn, label: isOn ? "On" : d.status === "paused" ? "Paused" : "Launch it", onClick: () => void flip(), disabled: !!busy, busy: busy === "write" }}
       actions={<>
-        <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{trBusy ? "Translating…" : busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+        {(dirty || busy === "save" || trBusy) && <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!!busy}>{trBusy ? "Translating…" : busy === "save" ? "Saving…" : "Save"}</button>}
         <button type="button" className="gp-newb" onClick={onNew} title="New campaign" aria-label="New campaign">{I.plus}</button>
       </>} />
   );
