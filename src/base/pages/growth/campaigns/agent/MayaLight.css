@@ -10,23 +10,30 @@ html:root {
   --ml-ink: #0b241a; --ml-ink2: #3d5c4f; --ml-mute: #7d978b; --ml-em: #0c875f; --ml-em2: #12a374;
   --ml-tile: linear-gradient(160deg, #f5fcf0 0%, #e2f5e9 100%);
   --ml-tile-sh: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(18, 163, 116, 0.18), 0 8px 16px -12px rgba(12, 135, 95, 0.55);
-  --ml-sel: linear-gradient(180deg, #f4fbe3 0%, #e4f5d3 100%);
-  --ml-sel-sh: inset 0 1px 0 #fff, inset 0 0 0 1.5px rgba(120, 175, 40, 0.42), 0 10px 20px -14px rgba(90, 130, 20, 0.55);
-  --ml-pill: linear-gradient(180deg, #ebf9f0 0%, #d9f2e3 100%);
-  --ml-pill-sh: inset 0 0 0 1.5px rgba(18, 163, 116, 0.45), 0 6px 12px -8px rgba(12, 135, 95, 0.45);
+  /* v2 (2026-12-16, "too soft"): what's chosen is vivid lime, selected pills solid emerald, main tiles emerald */
+  --ml-sel: radial-gradient(120% 150% at 20% 0%, #f7ffcf 0%, #dff76a 45%, #c8ea2c 100%);
+  --ml-sel-sh: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 0 0 1px rgba(140, 180, 0, 0.35), 0 14px 26px -14px rgba(120, 160, 0, 0.85);
+  --ml-pill: linear-gradient(180deg, #23bf8c 0%, #0f9a6c 100%);
+  --ml-pill-sh: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 14px -8px rgba(12, 135, 95, 0.75);
   --ml-main: linear-gradient(180deg, #23bf8c 0%, #12a374 100%);
   --ml-main-sh: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 10px 18px -10px rgba(12, 135, 95, 0.75);
-  --ml-band: radial-gradient(520px 220px at 0% 100%, rgba(216, 243, 78, 0.32), transparent 70%), radial-gradient(600px 260px at 100% 0%, rgba(31, 185, 138, 0.16), transparent 65%), linear-gradient(135deg, #fbfefc 0%, #eef8f2 100%);
-  --ml-band-sh: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(10, 111, 77, 0.08), 0 14px 30px -20px rgba(7, 37, 25, 0.3);
+  --ml-band: radial-gradient(520px 240px at 0% 100%, rgba(216, 243, 78, 0.55), transparent 70%), radial-gradient(640px 280px at 100% 0%, rgba(31, 185, 138, 0.28), transparent 65%), linear-gradient(135deg, #fcfffd 0%, #e8f6ee 100%);
+  --ml-band-sh: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(10, 111, 77, 0.12), 0 18px 34px -20px rgba(7, 37, 25, 0.38);
 }
 
 /* ---- icon tiles: mint with an emerald icon ---- */
-html:root .mx-ent-ico, html:root .mx-rback > i, html:root .mdm-rback > i, html:root .mg.gp.mcv.is-a .mcv-mico, html:root .mg.gp.mcv.is-a .mcv-sk > i, html:root .mcv-sk > i,
-html:root .mcv-empty > i, html:root .mpv-panel > header > i, html:root .mdm-sec > header > i, html:root .mdm-rh-c > i, html:root .mdm-flow li.is-goal > i,
-html:root .mpv-flow li.is-on > i, html:root .mpv-empty > i, html:root .mpv-av:not(.is-contract), html:root .gp-plan-ico, html:root .msp-ovl-r.is-on .msp-ovl-name > i,
-html:root .mdm-card.is-new > i, html:root .mdm-hero > i, html:root .mpv-brand > i, html:root .mcv-wgh > i, html:root .mcv-rfind > i, html:root .gp-sug-av {
+html:root .mx-rback > i, html:root .mdm-rback > i, html:root .mg.gp.mcv.is-a .mcv-sk > i, html:root .mcv-sk > i,
+html:root .mpv-flow li.is-on > i, html:root .mpv-av:not(.is-contract), html:root .mcv-wgh > i, html:root .gp-sug-av {
   color: var(--ml-em); background: var(--ml-tile); box-shadow: var(--ml-tile-sh);
 }
+/* the tiles that name a page, a section or a panel: emerald with a white icon — the clear accent of each screen */
+html:root .mx-ent-ico, html:root .mg.gp.mcv.is-a .mcv-mico, html:root .mcv-empty > i, html:root .mpv-panel > header > i, html:root .mdm-sec > header > i, html:root .mdm-rh-c > i,
+html:root .mdm-flow li.is-goal > i, html:root .mpv-empty > i, html:root .gp-plan-ico, html:root .msp-ovl-r.is-on .msp-ovl-name > i, html:root .mdm-card.is-new > i, html:root .mdm-hero > i,
+html:root .mpv-brand > i, html:root .mcv-rfind > i, html:root .mpv-page-h > i {
+  color: #fff; background: radial-gradient(120% 130% at 25% 0%, #3fd39f 0%, #17ab7b 50%, #0d8b62 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 0 rgba(0, 60, 40, 0.18), 0 10px 18px -10px rgba(12, 135, 95, 0.8);
+}
+html:root .mx-ent.is-off .mx-ent-ico, html:root .mx-ent.is-draft .mx-ent-ico { color: var(--ml-em); background: var(--ml-tile); box-shadow: var(--ml-tile-sh); }
 html:root .mx-ent-ico::before, html:root .mx-ent-ico::after, html:root .mpv-brand > i::after { opacity: 0.35; }
 html:root .mx-rback:hover > i, html:root .mdm-rback:hover > i { color: #fff; background: var(--ml-main); box-shadow: var(--ml-main-sh); }
 html:root .mpv-li:hover .mpv-chev, html:root .mpv-step button:hover { color: var(--ml-em); background: var(--ml-pill); box-shadow: var(--ml-pill-sh); }
@@ -55,13 +62,13 @@ html:root .mdm-idea.is-on em { color: var(--ml-ink2); }
 
 /* ---- selected pills and segments: mint with an emerald ring ---- */
 html:root .mli-days button.is-on, html:root .mdm-seg > button.is-on, html:root .mli-pipe button.is-on, html:root .mdm-presets button.is-on, html:root .gp-sug-c.is-on {
-  color: #0a6e4d; background: var(--ml-pill); box-shadow: var(--ml-pill-sh);
+  color: #fff; background: var(--ml-pill); box-shadow: var(--ml-pill-sh);
 }
-html:root .gp-sug-c.is-on svg { color: var(--ml-em2); }
+html:root .gp-sug-c.is-on svg { color: #eaffb0; }
 html:root .msp-bseg .mk-seg-ink, html:root .mk-seg.msp-bseg > i.mk-seg-ink { background: var(--ml-pill); box-shadow: var(--ml-pill-sh); }
-html:root .mk-seg.msp-bseg button.is-on, html:root .mk-seg.msp-bseg button[aria-selected="true"], html:root .mk-seg.msp-bseg button.on { color: #0a6e4d; }
-html:root .mpv-chip { color: #0a6e4d; background: var(--ml-pill); box-shadow: var(--ml-pill-sh); }
-html:root .mpv-chip s { background: rgba(255, 255, 255, 0.8); }
+html:root .mk-seg.msp-bseg button.is-on, html:root .mk-seg.msp-bseg button[aria-selected="true"], html:root .mk-seg.msp-bseg button.on { color: #fff; }
+html:root .mpv-chip { color: #fff; background: var(--ml-pill); box-shadow: var(--ml-pill-sh); }
+html:root .mpv-chip s { background: rgba(255, 255, 255, 0.22); }
 html:root .mpv-chip:hover s { color: #fff; background: #e5574a; }
 html:root :is(.mxp, .mxp-pop) u.is-p2 { color: #fff; background: var(--ml-em2); }
 /* switches: emerald track, not black */
@@ -109,7 +116,6 @@ html:root .mpv-sc-bar > button { background: #e2ebe6; }
 html:root .mpv-sc-bar > button.is-ok { background: linear-gradient(90deg, var(--ml-em2), #b9e23a); box-shadow: none; }
 
 html:root .mpv-page-h { color: var(--ml-ink); background: var(--ml-band); box-shadow: inset 0 -1px 0 rgba(10, 111, 77, 0.08); }
-html:root .mpv-page-h > i { color: var(--ml-em); background: var(--ml-tile); box-shadow: var(--ml-tile-sh); }
 html:root .mpv-page-h em { color: var(--ml-em); }
 html:root .mpv-page-h b { color: var(--ml-ink); }
 

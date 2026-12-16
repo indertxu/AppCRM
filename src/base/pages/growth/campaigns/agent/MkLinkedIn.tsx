@@ -521,7 +521,6 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
             return (
               <div key={n.k} className={`mdm-nc mpv-lit ${s.on ? "is-on" : ""}`} style={{ ["--n" as string]: n.color, animationDelay: `${j * 0.05}s` } as CSSProperties}>
                 <div className="mdm-nc-h"><Badge n={n.k} /><span><b>{n.label}</b><em>{startOf(st, n.k)}</em></span>
-                  <u className={`is-${n.risk}`}>{n.risk === "high" ? "Strict" : n.risk === "mid" ? "Careful" : "Easy"}</u>
                   {sw(s.on, () => setNet(n.k, { on: !s.on }), `${n.label} on or off`)}</div>
                 {s.on && (
                   <div className="mdm-nc-b2">
@@ -544,7 +543,6 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
               </div>
             );
           })}</div>
-          <p className="mdm-safe"><i>{I.warn}</i><span>If a network shows a warning, a security check or signs you out, that network stops and you get a notice — Maya never tries to get past one.</span></p>
         </div>
       );
       break;
@@ -750,7 +748,6 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
               </button>
             ))}
           </div>
-          <p className="mpv-legal"><i>{I.warn}</i><span>None of these networks allows automation in its terms, and they can restrict the account. Keep the limits low.</span></p>
         </nav>
         <section className="mpv-card mpv-panel">
           <header>
