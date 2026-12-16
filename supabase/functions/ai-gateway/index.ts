@@ -1416,7 +1416,7 @@ What the company does: ${rs(seller.about, 700) || "—"}. Who it helps: ${rs(sel
 THE GOAL: ${goalTxt}${rs(g.ask, 500) && GOALS[gk] ? `\nWhat the team adds: ${rs(g.ask, 500)}` : ""}
 
 RULES
-- Write in ${lang}. Tone: ${rs(st.tone, 80) || "warm and professional"}. Use their first name. Short, like a real person; no greetings stacked, no sign-off formulas, no emojis unless they use them, no bullet points, no hashtags, no exclamation-mark enthusiasm, no flattery.
+- Write in ${lang}. Tone: ${rs(st.tone, 300) || "warm and professional"}${/\b2[.)]\s/.test(String(st.tone ?? "")) ? " (in order of priority: mainly tone 1, the next ones only colour it, never against tone 1)" : ""}. Use their first name. Short, like a real person; no greetings stacked, no sign-off formulas, no emojis unless they use them, no bullet points, no hashtags, no exclamation-mark enthusiasm, no flattery.
 - Links: none, except the goal's own link and only at the moment described in THE GOAL.
 - Never pitch in the first messages: no product description, no prices. The conversation comes first; the ask only when there is a natural reason.
 - Only use facts you were given (their role, company, sector, what they wrote). Never invent shared contacts, events, posts or compliments.

@@ -19,6 +19,7 @@ import Select from "../../../../framework/Select";
 import { AGENT } from "./MkAgent";
 import { fmtN, type GrowWorld } from "./grow";
 import { MayaHead, MayaBack } from "./MayaHead";
+import { MxPick, TONE_OPTS, prioParse, prioJoin, type PickOption } from "./Pick";
 import "./MkGrow.css";
 import "./MkPrivacy.css";
 import "./MkLinkedIn.css";
@@ -51,6 +52,7 @@ const I = {
   play: P(<path d="M8 5l11 7-11 7z" />),
   user: P(<><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-3.5 4.4-5 8-5s6.5 1.5 8 5" /></>),
   trash: P(<><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></>),
+  cal: P(<><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>),
   globe: P(<><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></>),
 };
 
@@ -66,6 +68,9 @@ const NETS: { k: Net; label: string; ico: ReactNode; color: string; start: strin
 const NET = Object.fromEntries(NETS.map((n) => [n.k, n])) as Record<Net, (typeof NETS)[number]>;
 interface Lim { first: number; msgs: number; visits: number }
 interface NetSet { on?: boolean; first?: number; msgs?: number; visits?: number; follow?: boolean; paused?: string | null; paused_at?: string | null }
+/** the countries offered in Who (any other ISO code can be added) */
+const COUNTRIES: [string, string][] = [["ES", "Spain"], ["PT", "Portugal"], ["FR", "France"], ["DE", "Germany"], ["IT", "Italy"], ["NL", "Netherlands"], ["BE", "Belgium"], ["GB", "United Kingdom"], ["IE", "Ireland"],
+  ["AT", "Austria"], ["CH", "Switzerland"], ["LU", "Luxembourg"], ["DK", "Denmark"], ["SE", "Sweden"], ["PL", "Poland"], ["MX", "Mexico"], ["CO", "Colombia"], ["AR", "Argentina"], ["CL", "Chile"], ["PE", "Peru"], ["US", "United States"]];
 const flag = (k: string) => (/^[A-Z]{2}$/.test(k) ? String.fromCodePoint(...[...k].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "");
 
 interface LiSet {
@@ -169,6 +174,15 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
   const [edSaved, setEdSaved] = useState("");
   const [proposing, setProposing] = useState(false);
   const [finding, setFinding] = useState(false);
+  /** your own booking page (SQL 195): its link, for the demo and call goals — as in Campaigns */
+  const [myBk, setMyBk] = useState<string | null>(null);
+  useEffect(() => {
+    void supabase.auth.getUser().then(async ({ data }) => {
+      const uid = data.user?.id; if (!uid) return;
+      const { data: pg, error } = await supabase.from("mk_booking_pages").select("slug").eq("user_id", uid).maybeSingle();
+      setMyBk(!error && pg ? `${window.location.origin}/b/${(pg as { slug: string }).slug}` : null);
+    });
+  }, []);
 
   const load = async () => {
     const r = await supabase.from("mk_li_settings").select("*").maybeSingle();
@@ -370,51 +384,64 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
           ), I.globe)}
           {sect("Goal", "What Maya works towards in each conversation — she proposes some for your company", (
             <>
-              <div className="mdm-ideas">
-                {(ed.ideas ?? []).map((x, j) => {
-                  const on = g.key === x.key && (g.label ?? "") === (x.label ?? "");
-                  return (
-                    <button key={`${x.key}-${j}`} type="button" className={`mdm-idea is-maya ${on ? "is-on" : ""}`} style={{ animationDelay: `${j * 0.05}s` }} onClick={() => setE({ goal: { key: x.key, label: x.label, ask: x.ask, offer: x.offer, success: x.success, link: g.link } })}>
-                      <span><i>{I.spark}</i><b>{x.label}</b></span><em>{x.why}</em>{x.networks?.length ? <span className="mdm-idea-n">{x.networks.map((k) => <Badge key={k} n={k} size="sm" />)}</span> : null}
-                    </button>
-                  );
-                })}
-                <button type="button" className="mdm-idea is-ask" onClick={() => void propose()} disabled={proposing}>
-                  <span><i>{proposing ? <span className="mg-spin" /> : I.spark}</i><b>{ed.ideas?.length ? "Propose again" : `${AGENT.name}, propose goals`}</b></span><em>For what you sell and to whom</em>
-                </button>
-              </div>
-              <div className="mdm-presets">{GOALS.map((x) => (
-                <button key={x.key} type="button" className={g.key === x.key && !(ed.ideas ?? []).some((i) => i.label === g.label) ? "is-on" : ""} onClick={() => setE({ goal: { key: x.key, link: g.link } })} title={x.hint}>{x.ico}{x.label}</button>
-              ))}</div>
+              {(() => {
+                const ideas = ed.ideas ?? [];
+                const opts: PickOption[] = [
+                  ...ideas.map((x, k) => ({ k: `idea:${k}`, label: x.label ?? "", ico: I.spark, hint: x.why, group: `${AGENT.name} proposes`, badge: x.networks?.length ? <span className="mdm-idea-n">{x.networks.map((n) => <Badge key={n} n={n} size="sm" />)}</span> : undefined })),
+                  ...GOALS.map((x) => ({ k: `p:${x.key}`, label: x.label, ico: x.ico, hint: x.hint, group: ideas.length ? "Goals" : undefined })),
+                ];
+                const at = ideas.findIndex((x) => x.key === g.key && (x.label ?? "") === (g.label ?? ""));
+                const cur = at >= 0 ? `idea:${at}` : `p:${g.key}`;
+                return (
+                  <div className="mdm-goalrow">
+                    <MxPick single value={[cur]} options={opts} empty="Choose the goal" note={ideas.length ? undefined : `Press “${AGENT.name}, propose goals” for ones made for your company`}
+                      onChange={([k]) => {
+                        if (k?.startsWith("idea:")) { const x = ideas[Number(k.slice(5))]; if (x) setE({ goal: { key: x.key, label: x.label, ask: x.ask, offer: x.offer, success: x.success, link: g.link } }); }
+                        else if (k?.startsWith("p:")) setE({ goal: { key: k.slice(2), link: g.link } });
+                      }} />
+                    <button type="button" className="mdm-propose" onClick={() => void propose()} disabled={proposing} title="For what you sell and to whom">
+                      {proposing ? <span className="mg-spin is-sm" /> : I.spark}<span>{ideas.length ? "Propose again" : `${AGENT.name}, propose goals`}</span></button>
+                  </div>
+                );
+              })()}
               <div className="mpv-form">
                 {g.key === "custom" && <label className="mpv-f is-wide"><span>The goal</span><span className="mpv-in"><i>{I.target}</i><input value={g.label ?? ""} onChange={(e) => setGoal({ label: e.target.value })} placeholder="e.g. A visit to our stand at the fair" /></span></label>}
                 <label className="mpv-f is-wide"><span>{g.key === "relationship" ? "What Maya wants to learn or share" : "What Maya offers or asks"}</span>
                   <textarea className="mdm-ta" rows={2} value={g.ask ?? ""} onChange={(e) => setGoal({ ask: e.target.value })} placeholder={g.key === "demo" ? "e.g. A 20-minute demo of the group close, with their own figures" : g.key === "email" ? "e.g. The benchmark of closing days in Spanish groups, and now and then an e-mail on reporting" : "In one or two lines, for this company"} /></label>
                 {["resource", "event", "email", "referral"].includes(g.key) && <label className="mpv-f is-wide"><span>{g.key === "event" ? "The event" : g.key === "referral" ? "Who you're looking for" : "What exactly"}</span><span className="mpv-in"><i>{I.doc}</i><input value={g.offer ?? ""} onChange={(e) => setGoal({ offer: e.target.value })} placeholder={g.key === "event" ? "Webinar: IFRS 18 in practice, 20 Jan" : g.key === "referral" ? "Whoever runs the consolidation" : "Benchmark: closing days in Spanish groups"} /></span></label>}
-                {["demo", "call", "resource", "event"].includes(g.key) && <label className="mpv-f is-wide"><span>{g.key === "demo" || g.key === "call" ? "Booking link (given only when they say yes)" : "Link (given only when they say yes)"}</span><span className="mpv-in"><i>{I.link}</i><input value={g.link ?? ""} onChange={(e) => setGoal({ link: e.target.value })} placeholder="https://…" /></span></label>}
+                {["demo", "call", "resource", "event"].includes(g.key) && <label className="mpv-f is-wide"><span>{g.key === "demo" || g.key === "call" ? "Booking link (given only when they say yes)" : "Link (given only when they say yes)"}</span>
+                  <span className="mpv-in mdm-link"><i>{I.link}</i><input value={g.link ?? ""} onChange={(e) => setGoal({ link: e.target.value })} placeholder="https://…" />
+                    {(g.key === "demo" || g.key === "call") && (myBk
+                      ? <button type="button" className={`mdm-own ${g.link === myBk ? "is-on" : ""}`} onClick={(e) => { e.preventDefault(); setGoal({ link: myBk }); }} title={myBk}>{g.link === myBk ? I.ok : I.cal}<span>My booking page</span></button>
+                      : <a className="mdm-own" href="/calendar" title="Make your booking page in Calendar">{I.cal}<span>Make my booking page</span></a>)}</span></label>}
                 {g.key === "custom" && <label className="mpv-f is-wide"><span>When it counts as reached</span><span className="mpv-in"><i>{I.ok}</i><input value={g.success ?? ""} onChange={(e) => setGoal({ success: e.target.value })} placeholder="They say they'll come" /></span></label>}
               </div>
               {g.key === "email" && row("After the yes", <span className="mli-sel" data-sel-modern=""><Select value={ed.series_id ?? ""} onChange={(v) => setE({ series_id: v || null })} aria-label="Maya campaign" placeholder="Choose a Maya campaign" options={mayaCamps.map((c) => ({ value: c.id, label: c.name }))} /></span>,
                 "Their yes is saved in Privacy › Consents with their words, and they join this Maya campaign's e-mails.")}
-              <label className="mpv-f is-wide"><span>Tone</span><span className="mpv-in"><i>{I.user}</i><input value={ed.tone} onChange={(e) => setE({ tone: e.target.value })} placeholder="cercano y profesional" /></span></label>
+              <div className="mpv-f is-wide"><span>Tone <small className="mdm-fh">one or several, in order of priority</small></span>
+                <MxPick ordered own max={4} value={prioParse(ed.tone)} onChange={(l) => setE({ tone: prioJoin(l) })} options={TONE_OPTS.map((o) => ({ ...o, ico: I.dm }))} empty="Choose the tone" note="The order you pick them in is the priority" /></div>
             </>
           ), I.target)}
           {sect("Who", "Your lists and searches — Maya finds their profiles on each network — and/or people she looks for from a description", (
             <>
-              <div className="mdm-pick"><span>Lists</span>
-                <div>{lists.length ? lists.map((l) => { const on = (aud.lists ?? []).includes(l.id); return <button key={l.id} type="button" className={on ? "is-on" : ""} onClick={() => setAud({ lists: on ? (aud.lists ?? []).filter((x) => x !== l.id) : [...(aud.lists ?? []), l.id] })}>{on ? I.ok : I.plus}{l.name}{l.n != null && <u>{fmtN(l.n)}</u>}</button>; }) : <em>No fixed lists yet (Audiences).</em>}</div></div>
-              <div className="mdm-pick"><span>Find people searches</span>
-                <div>{plans.length ? plans.map((p) => { const on = (aud.plans ?? []).includes(p.id); return <button key={p.id} type="button" className={on ? "is-on" : ""} onClick={() => setAud({ plans: on ? (aud.plans ?? []).filter((x) => x !== p.id) : [...(aud.plans ?? []), p.id] })}>{on ? I.ok : I.plus}{p.name}</button>; }) : <em>No searches yet.</em>}</div></div>
+              <div className="mdm-two">
+                <div className="mpv-f"><span>Lists</span>
+                  <MxPick search value={aud.lists ?? []} onChange={(v) => setAud({ lists: v })} empty={lists.length ? "Choose lists" : "No fixed lists yet (Audiences)"}
+                    options={lists.map((l) => ({ k: l.id, label: l.name, ico: I.people, hint: l.n != null ? `${fmtN(l.n)} people` : "Fixed list" }))} /></div>
+                <div className="mpv-f"><span>Find people searches</span>
+                  <MxPick search value={aud.plans ?? []} onChange={(v) => setAud({ plans: v })} empty={plans.length ? "Choose searches" : "No searches yet"}
+                    options={plans.map((p) => ({ k: p.id, label: p.name, ico: I.search, hint: "Everyone it finds" }))} /></div>
+              </div>
               <div className={`mdm-free ${aud.free_on ? "is-on" : ""}`}>
                 <div className="mdm-free-h"><i>{I.search}</i><span><b>Free search</b><em>{`${AGENT.name} looks for new people on the networks from your description`}</em></span>{sw(!!aud.free_on, () => setAud({ free_on: !aud.free_on }), "Free search")}</div>
                 {aud.free_on && <textarea className="mdm-ta" rows={2} value={aud.free ?? ""} onChange={(e) => setAud({ free: e.target.value })} placeholder="e.g. CFOs and controllers of Spanish groups with several companies who post about closing or reporting" />}
               </div>
-              {row("Countries", (
-                <span className="mdm-cs">
-                  <input value={cs.join(", ")} onChange={(e) => { const xs = e.target.value.toUpperCase().split(/[\s,;]+/).filter((x) => /^[A-Z]{2}$/.test(x)); setE({ countries: xs.length ? xs : e.target.value.trim() ? cs : null }); }} placeholder="Anyone" aria-label="Countries" />
-                  {consentCs.length > 0 && <button type="button" className="mpv-b" onClick={() => setE({ countries: consentCs })} title="The countries that need consent before e-mail (Privacy)">{consentCs.map(flag).join(" ")}</button>}
-                </span>
-              ), "ISO codes (ES, PT…). Empty: anyone.")}
+              <div className="mpv-f is-wide"><span>Countries <small className="mdm-fh">none chosen = anyone</small></span>
+                <div className="mdm-goalrow">
+                  <MxPick search own ownLabel="Another country (ISO code, e.g. NO)" value={cs} onChange={(v) => { const xs = v.map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z]{2}$/.test(x)); setE({ countries: xs.length ? xs : null }); }} empty="Anyone"
+                    options={COUNTRIES.map(([k, l]) => ({ k, label: l, ico: <span className="mdm-flag">{flag(k)}</span>, hint: k }))} />
+                  {consentCs.length > 0 && <button type="button" className="mdm-propose is-soft" onClick={() => setE({ countries: consentCs })} title="The countries that need consent before e-mail (Privacy)"><span>{consentCs.map(flag).join(" ")}</span><span>Consent countries</span></button>}
+                </div></div>
               <div className="mdm-find">
                 <span><b>{fmtN(mine.length)}</b><em>{mine.length === 1 ? "person so far" : "people so far"}</em></span>
                 <span className="mdm-find-n">{NETS.filter((n) => ed.networks.includes(n.k)).map((n) => <u key={n.k}><Badge n={n.k} size="sm" />{fmtN(mine.filter((l) => l.network === n.k).length)}</u>)}</span>
