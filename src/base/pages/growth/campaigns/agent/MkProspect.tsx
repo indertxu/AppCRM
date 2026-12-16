@@ -20,6 +20,7 @@ import { countryList } from "../../../contacts/contactProfile";
 import { ColumnHead } from "../../../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../../../companies/CompaniesPage";
 import { AGENT } from "./MkAgent";
+import { MayaHead, MayaBack } from "./MayaHead";
 import { peopleStatus, PHASE, type PersonStatus, aboutFilled, blankIcp, fmtAgo, loadAbout, loadSuggest, prospectSuggest, saveSuggest, type About, type IcpSuggest, fmtN, icpOf, lushaCredits, monthStartIso, prospectCompanies, prospectReveal, prospectStart, prospectWeb, isLive, nextRunAt, whenOf, hourText, DAYS, myTz, ROLE_IDEAS, SIZE_KEYS, srcStatus, type Account, type GrowWorld, type Icp, type Plan, type Prospect, type Run, type SrcState, useMayaNew } from "./grow";
 import "./MkPeopleStatus.css";
 import "./MkGrow.css";
@@ -627,11 +628,19 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
   const wh = whenOf(d);
   /** how many in each tab: from the people loaded here when they are, else the server's counts */
   const cn = (t: Tab) => (all ? tabN(t) : counts[t] ?? 0);
+  const srcN0 = srcsOf(d).filter((k) => SRC_BY[k]).length;
+  /* the header (2026-12-16, MayaHead): the search's tile, its name (saves when you leave it), how it is and on / off, then Save and New */
   const tools = (
-    <div className="em-tools mg-tools gp-tools">
-      <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
-      <button type="button" className="gp-newb" onClick={onNew} title="New search" aria-label="New search">{I.plus}</button>
-    </div>
+    <MayaHead ico={I.search} name={d.name} onName={(v) => set({ name: v })} onNameBlur={() => void saveName()} placeholder="Search name"
+      onNameKey={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { esc.current = true; set({ name: plan.name }); (e.target as HTMLInputElement).blur(); } }}
+      tone={searching ? "busy" : isOn ? "on" : d.status === "paused" ? "paused" : dirty ? "draft" : "off"}
+      status={searching ? "Searching…" : isOn ? wh.what : d.status === "paused" ? "Paused" : dirty ? "Draft · not saved yet" : "Off"}
+      sub={[d.icp.titles.slice(0, 2).join(", "), srcN0 ? (srcN0 === 1 ? "1 source" : `${srcN0} sources`) : ""].filter(Boolean).join(" · ") || undefined}
+      toggle={{ on: isOn, label: isOn ? "On" : d.status === "paused" ? "Paused" : "Switch it on", onClick: () => void flip(), disabled: busy === "on" || busy === "save" }}
+      actions={<>
+        <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+        <button type="button" className="gp-newb" onClick={onNew} title="New search" aria-label="New search">{I.plus}</button>
+      </>} />
   );
   const sw = (on: boolean) => <span className={`gp-swb ${on ? "is-on" : ""}`}><u /></span>;
   const srcN = srcsOf(d).filter((k) => SRC_BY[k]).length;
@@ -658,14 +667,7 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
       {w.bar && createPortal(tools, w.bar)}
       {/* the rail: the search, its four steps with what you chose, then the people it found, find now and on / off */}
       <aside className="mcv-rail2" style={stag(0)}>
-        <div className="mcv-rh">
-          <button type="button" className="mcv-rback" onClick={() => void goBack()} aria-label="All searches" title="All searches">{I.back}</button>
-          <span>
-            <input className="mcv-rname" value={d.name} onChange={(e) => set({ name: e.target.value })} onBlur={() => void saveName()} maxLength={80} aria-label="Search name"
-              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { esc.current = true; set({ name: plan.name }); (e.target as HTMLInputElement).blur(); } }} />
-            <em>{searching ? "Searching…" : isOn ? wh.what : d.status === "paused" ? "Paused" : dirty ? "Draft · not saved yet" : "Off"}</em>
-          </span>
-        </div>
+        <MayaBack label="All searches" onClick={() => void goBack()} ico={I.back} />
         <nav className="mcv-rsteps" aria-label="Steps">
           {STEPS.map((x) => (
             <button key={x.k} type="button" className={`mcv-rs ${x.k === step ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => setStep(x.k)} aria-current={x.k === step ? "step" : undefined}>
@@ -680,10 +682,6 @@ function PlanView({ w, plan, onNew, onChanged, onBack }: { w: GrowWorld; plan: P
         <div className="mcv-rfoot">
           <button type="button" className="mcv-rfind" onClick={() => void find()} disabled={!!busy || searching} title={searching ? "Searching… it goes on even if you leave" : "Find people now · free"}>
             <i>{searching ? <span className="mg-spin is-sm" /> : I.search}</i><b>{searching ? "Searching…" : "Find people now"}</b>
-          </button>
-          <button type="button" role="switch" aria-checked={isOn} className={`mcv-onoff ${isOn ? "is-on" : ""}`} onClick={() => void flip()} disabled={busy === "on" || busy === "save"}>
-            {sw(isOn)}
-            <span><b>{isOn ? "On" : d.status === "paused" ? "Paused" : "Switch it on"}</b></span>
           </button>
         </div>
       </aside>

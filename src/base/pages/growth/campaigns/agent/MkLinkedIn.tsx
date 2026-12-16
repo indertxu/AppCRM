@@ -18,6 +18,7 @@ import { supabase } from "../../../../../components/api/supabase";
 import Select from "../../../../framework/Select";
 import { AGENT } from "./MkAgent";
 import { fmtN, type GrowWorld } from "./grow";
+import { MayaHead, MayaBack } from "./MayaHead";
 import "./MkGrow.css";
 import "./MkPrivacy.css";
 import "./MkLinkedIn.css";
@@ -355,10 +356,6 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       const cs = ed.countries ?? [];
       main = (
         <>
-          <div className="mdm-ed-h">
-            <label className="mpv-in mdm-name"><i>{I.target}</i><input value={ed.name} onChange={(e) => setE({ name: e.target.value })} placeholder="Campaign name" aria-label="Name" /></label>
-            <button type="button" className="mpv-b" onClick={() => void dropCamp(ed)} aria-label="Delete" title="Delete">{I.trash}</button>
-          </div>
           {ed.last_error && <p className="mli-why is-warn">{I.warn}<span>{ed.last_error}</span></p>}
           {sect("Networks", "Where Maya writes for this campaign", (
             <div className="mdm-nets">{NETS.map((n) => {
@@ -426,6 +423,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
               </div>
             </>
           ), I.people)}
+          <div className="mdm-danger"><span><b>Delete this campaign</b><em>The people and their conversations stay in People.</em></span><button type="button" className="mpv-b" onClick={() => void dropCamp(ed)}>{I.trash}Delete</button></div>
         </>
       );
       aside = box("How it goes", (
@@ -637,19 +635,18 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     );
   }
 
-  /* the page's header: the way back, and — in a campaign — its name, goal, networks and on / off (the rail keeps only the tabs) */
-  const head = (
-    <div className="em-tools mg-tools gp-tools mdm-hd">
-      <button type="button" className="mcv-rback mdm-hback" onClick={toList} aria-label="All campaigns" title="All campaigns">{I.back}</button>
-      {ed ? (
-        <>
-          <span className="mdm-hd-t"><b>{ed.name || "Campaign"}</b><em>{GOALS.find((x) => x.key === ed.goal?.key)?.ico}{goalName(ed.goal)}</em></span>
-          <span className="mdm-hd-n">{ed.networks.map((k) => <Badge key={k} n={k} size="sm" />)}</span>
-          <button type="button" role="switch" aria-checked={ed.is_on} className={`mdm-hd-on ${ed.is_on ? "is-on" : ""}`} onClick={() => void toggleCamp(ed)}>
-            <u />{ed.is_on ? "On" : "Off"}</button>
-        </>
-      ) : <span className="mdm-hd-t"><b>Networks &amp; extension</b><em>{I.pace}Shared by every campaign</em></span>}
-    </div>
+  /* the page's header (2026-12-16, MayaHead, as in Campaigns and Find people): in a campaign its tile, name, how it is,
+     its networks and on / off; in Networks & extension what they are. The way back is first in the rail. */
+  const head = ed ? (
+    <MayaHead ico={GOALS.find((x) => x.key === ed.goal?.key)?.ico ?? I.target} name={ed.name} onName={(v) => setE({ name: v })} placeholder="Campaign name"
+      tone={ed.last_error ? "warn" : ed.is_on ? "on" : edDirty ? "draft" : "off"}
+      status={ed.is_on ? "On" : edDirty ? "Draft · not saved yet" : "Off"} sub={goalName(ed.goal)}
+      extra={ed.networks.length ? ed.networks.map((k) => <Badge key={k} n={k} size="sm" />) : null}
+      toggle={{ on: ed.is_on, label: ed.is_on ? "On" : "Switch it on", onClick: () => void toggleCamp(ed) }} />
+  ) : (
+    <MayaHead ico={I.pace} name="Networks & extension" tone={paused.length ? "paused" : allOn ? "on" : "off"}
+      status={paused.length ? `${paused.map((n) => n.label).join(", ")} paused` : allOn ? `${campsOn.length} campaign${campsOn.length === 1 ? "" : "s"} working` : !live.length ? "Extension not seen" : "Nothing going out"}
+      sub="Shared by every campaign" />
   );
   return (
     <div className="mkx-page mg gp mpv mli mdm">
@@ -657,6 +654,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       {missing && <div className="mpv-warn">{I.warn}<span>Messages needs <b>sql/217_base_mk_dm.sql</b> in Supabase and the <b>maya-linkedin</b> function deployed.</span></div>}
       <div className="mpv-shell" onMouseMove={light}>
         <nav className="mpv-card mpv-rail" aria-label="Messages">
+          <MayaBack label="All campaigns" onClick={toList} ico={I.back} />
           {!ed && (
           <div className={`mpv-sc ${allOn ? "is-all" : ""}`}>
               <div className="mpv-sc-h"><i>{I.dm}</i>

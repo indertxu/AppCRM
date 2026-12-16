@@ -21,6 +21,7 @@ import {
 } from "./grow";
 import { SignatureManager, cleanSignature, useSignatures } from "../../../homepage/shared/MailSignatures";
 import { LiaModal, type PrivacyRow } from "./MkPrivacy";
+import { MayaHead, MayaBack } from "./MayaHead";
 import "./MkGrow.css";
 import "./MkPeopleStatus.css";
 
@@ -771,11 +772,17 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
     setM({ goals: has ? m.goals.filter((x) => x !== g) : [...m.goals, g] });
   };
 
+  /* the header (2026-12-16, MayaHead): the campaign's tile, its name, how it is and on / off, then Save and New */
   const tools = (
-    <div className="em-tools mg-tools gp-tools">
-      <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{trBusy ? "Translating…" : busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
-      <button type="button" className="gp-newb" onClick={onNew} title="New campaign" aria-label="New campaign">{I.plus}</button>
-    </div>
+    <MayaHead ico={GOAL_ICO[m.goals[0]] ?? I.mail} name={d.name} onName={(v) => setD((x) => ({ ...x, name: v }))} placeholder="Campaign name"
+      tone={busy === "write" ? "busy" : isOn ? "on" : d.status === "paused" ? "paused" : "draft"}
+      status={busy === "write" ? `${AGENT.name} is writing e-mail 1…` : isOn ? "On" : d.status === "paused" ? "Paused" : dirty ? "Draft · not saved yet" : "Draft · saved"}
+      sub={m.goals.map(goalName).join(" · ")}
+      toggle={{ on: isOn, label: isOn ? "On" : d.status === "paused" ? "Paused" : "Launch it", onClick: () => void flip(), disabled: !!busy, busy: busy === "write" }}
+      actions={<>
+        <button type="button" className="mg-btn" onClick={() => void doSave()} disabled={!dirty || !!busy}>{trBusy ? "Translating…" : busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+        <button type="button" className="gp-newb" onClick={onNew} title="New campaign" aria-label="New campaign">{I.plus}</button>
+      </>} />
   );
   const sw = (on: boolean) => <span className={`gp-swb ${on ? "is-on" : ""}`}><u /></span>;
 
@@ -938,13 +945,7 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
       {w.bar && createPortal(tools, w.bar)}
       {/* the rail: the campaign, its four steps with what you chose, then Maya's e-mails and on / off */}
       <aside className="mcv-rail2" style={stag(0)}>
-        <div className="mcv-rh">
-          <button type="button" className="mcv-rback" onClick={() => void goBack()} aria-label="All campaigns" title="All campaigns">{I.back}</button>
-          <span>
-            <input className="mcv-rname" value={d.name} onChange={(e) => setD((x) => ({ ...x, name: e.target.value }))} maxLength={80} aria-label="Campaign name" />
-            <em>{isOn ? "On" : d.status === "paused" ? "Paused" : dirty ? "Draft · not saved yet" : "Draft · saved"}</em>
-          </span>
-        </div>
+        <MayaBack label="All campaigns" onClick={() => void goBack()} ico={I.back} />
         <nav className="mcv-rsteps" aria-label="Steps">
           {STEPS.map((x) => (
             <button key={x.k} type="button" className={`mcv-rs ${x.k === step ? "is-on" : ""} ${x.done ? "is-done" : ""}`} onClick={() => setStep(x.k)} aria-current={x.k === step ? "step" : undefined}>
@@ -959,12 +960,6 @@ function CampView({ w, camp, plans, onBack, onChanged, onNew, onToggle }: { w: G
             <i>{I.people}</i><span><b>Who got it</b><em>{(d.sent_count ?? 0) > 0 ? `${fmtN(d.sent_count)} sent` : "Nobody yet"}</em></span>
           </button>
         </nav>
-        <div className="mcv-rfoot">
-          <button type="button" role="switch" aria-checked={isOn} className={`mcv-onoff ${isOn ? "is-on" : ""}`} onClick={() => void flip()} disabled={!!busy}>
-            {sw(isOn)}
-            <span><b>{busy === "write" ? `${AGENT.name} is writing e-mail 1…` : isOn ? "On" : d.status === "paused" ? "Paused" : "Launch it"}</b></span>
-          </button>
-        </div>
       </aside>
 
       {cur >= 0 && (

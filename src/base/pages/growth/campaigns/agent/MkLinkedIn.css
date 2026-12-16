@@ -258,3 +258,8 @@
 .mdm-hd-on.is-on { color: #0b3a2b; background: radial-gradient(120% 120% at 30% 20%, #f3ffb8, #d8f34e 50%, #b9e02a); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 12px 22px -14px rgba(150, 190, 0, 0.9); }
 .mdm-hd-on.is-on u { background: #0f2a20; }
 .mdm-hd-on.is-on u::after { transform: translateX(14px); background: #d8f34e; }
+/* deleting a campaign: at the end of its set-up */
+.mdm-danger { display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; border-radius: 22px; background: linear-gradient(180deg, #fffafa, #fdf3f1); box-shadow: inset 0 0 0 1px rgba(180, 60, 40, 0.1); }
+.mdm-danger > span { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mdm-danger b { font-size: 13px; font-weight: 680; color: #7a2a1c; } .mdm-danger em { font-style: normal; font-size: 12px; color: #a0675d; }
+.mdm-danger .mpv-b:hover { color: #b3261e; box-shadow: 0 0 0 1px rgba(180, 60, 40, 0.35); }
