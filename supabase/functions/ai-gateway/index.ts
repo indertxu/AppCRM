@@ -1370,6 +1370,7 @@ const LI_TURN_TOOL = {
       consent_quote: { type: "string", description: "Their own words that say yes (verbatim), or empty." },
       goal_met: { type: "boolean", description: "True when, with this exchange, the campaign's goal was reached (see THE GOAL)." },
       why: { type: "string", description: "One short line for the user: what happened and why this action." },
+      subject: { type: "string", description: "Only for a LinkedIn opener to someone you're not connected with: a plain 3–6 word subject (it may go as an InMail). Otherwise empty." },
     },
     required: ["action", "text", "intent", "consent", "why"],
   },
@@ -1412,7 +1413,8 @@ async function liTurn(b: any, meter: Spend[]) {
   // 2026-12-16: several goals in order of priority — the first leads; the next ones only when it doesn't fit this person
   const also = (Array.isArray(g.also) ? g.also : []).slice(0, 3).map((x: any) => rs(x?.label, 80) || ({ demo: "a demo", call: "a short call", email: "the permission to e-mail", resource: "a resource", event: "an event", relationship: "a relationship", referral: "the right person" } as Record<string, string>)[String(x?.key)] || "").filter(Boolean);
   const alsoTxt = also.length ? `\nNEXT GOALS, in order of priority (only when the first clearly doesn't fit this person, or once it's reached): ${also.join(" → ")}. Reaching any of them also counts as goal_met.` : "";
-  const cold = net !== "linkedin";
+  // 2026-12-16: LinkedIn can start without an invitation too (settings.cold: a direct message to someone not connected)
+  const cold = net !== "linkedin" || !!st.cold;
   const system = `You write ${netName} direct messages for ${rs(seller.person, 80) || "a person"}, who works at ${rs(seller.company, 120) || "their company"}${seller.website ? ` (${rs(seller.website, 120)})` : ""}. You write AS them, in the first person, exactly as ${NET_STYLE[net] ?? NET_STYLE.linkedin}.
 What the company does: ${rs(seller.about, 700) || "—"}. Who it helps: ${rs(seller.customers, 500) || "—"}.
 
@@ -1458,6 +1460,7 @@ Answer with exactly one call to the "li_turn" tool.`;
     consent_quote: String(x.consent_quote ?? "").slice(0, 500),
     goal_met: !!x.goal_met || (gk === "email" && !!x.consent && okMail),
     why: String(x.why ?? "").slice(0, 300),
+    subject: cold && stage === "opener" ? String(x.subject ?? "").replace(/\s+/g, " ").trim().slice(0, 80) : "",
     model: LI_MODEL,
   };
 }

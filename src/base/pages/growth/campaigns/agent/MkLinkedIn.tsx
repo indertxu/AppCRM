@@ -67,7 +67,9 @@ const NETS: { k: Net; label: string; ico: ReactNode; color: string; start: strin
 ];
 const NET = Object.fromEntries(NETS.map((n) => [n.k, n])) as Record<Net, (typeof NETS)[number]>;
 interface Lim { first: number; msgs: number; visits: number }
-interface NetSet { on?: boolean; first?: number; msgs?: number; visits?: number; follow?: boolean; paused?: string | null; paused_at?: string | null }
+interface NetSet { on?: boolean; first?: number; msgs?: number; visits?: number; follow?: boolean; paused?: string | null; paused_at?: string | null;
+  /** LinkedIn (2026-12-16): start with an invitation (default) or a direct message without one; InMail credits allowed; and when someone can't get a message, skip them or invite them */
+  start?: "invite" | "dm"; inmail?: boolean; fallback?: "skip" | "invite" }
 /** the countries offered in Who (any other ISO code can be added) */
 const COUNTRIES: [string, string][] = [["ES", "Spain"], ["PT", "Portugal"], ["FR", "France"], ["DE", "Germany"], ["IT", "Italy"], ["NL", "Netherlands"], ["BE", "Belgium"], ["GB", "United Kingdom"], ["IE", "Ireland"],
   ["AT", "Austria"], ["CH", "Switzerland"], ["LU", "Luxembourg"], ["DK", "Denmark"], ["SE", "Sweden"], ["PL", "Poland"], ["MX", "Mexico"], ["CO", "Colombia"], ["AR", "Argentina"], ["CL", "Chile"], ["PE", "Peru"], ["US", "United States"]];
@@ -131,7 +133,11 @@ const netsOf = (st: LiSet, k: Net): Required<Pick<NetSet, "on" | "first" | "msgs
   ? { on: st.nets?.linkedin?.on !== false, first: st.invites_day, msgs: st.msgs_day, visits: st.visits_day, paused: st.paused_reason }
   : { on: !!st.nets?.[k]?.on, first: st.nets?.[k]?.first ?? NET[k].lim.first, msgs: st.nets?.[k]?.msgs ?? NET[k].lim.msgs, visits: st.nets?.[k]?.visits ?? NET[k].lim.visits, paused: st.nets?.[k]?.paused ?? null };
 /** how it starts on a network with this company's choice (follow first or not) */
-const startOf = (st: LiSet | null, k: Net) => { const n = NET[k]; return n.startF && st?.nets?.[k]?.follow ? n.startF : n.start; };
+const liDm = (st: LiSet | null) => st?.nets?.linkedin?.start === "dm";
+const startOf = (st: LiSet | null, k: Net) => {
+  if (k === "linkedin" && liDm(st)) return st?.nets?.linkedin?.inmail ? "A direct message, no invitation — Open Profiles free, the rest with InMail" : "A direct message, no invitation — only to Open Profiles";
+  const n = NET[k]; return n.startF && st?.nets?.[k]?.follow ? n.startF : n.start;
+};
 const Badge = ({ n, size = "md" }: { n: Net | null | undefined; size?: "sm" | "md" }) => {
   const m = NET[(n ?? "linkedin") as Net] ?? NET.linkedin;
   return <i className={`mdm-nb is-${size}`} style={{ ["--n" as string]: m.color } as CSSProperties} title={m.label} aria-label={m.label}>{m.ico}</i>;
@@ -211,7 +217,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     const n: Record<string, Lim> = {};
     for (const x of (a.data ?? []) as { kind: string; msg_kind: string | null; network: string | null }[]) {
       const k = (n[x.network ?? "linkedin"] ??= { first: 0, msgs: 0, visits: 0 });
-      if (x.kind === "invite" || (x.kind === "message" && x.msg_kind === "opener" && x.network !== "linkedin")) k.first++; else if (x.kind === "message") k.msgs++; else k.visits++;
+      if (x.kind === "invite" || (x.kind === "message" && (x.msg_kind === "cold" || (x.msg_kind === "opener" && x.network !== "linkedin")))) k.first++; else if (x.kind === "message") k.msgs++; else k.visits++;
     }
     setToday(n);
     setCamps(((c.data ?? []) as Camp[]).map((x) => ({ ...x, networks: (x.networks ?? ["linkedin"]) as Net[], goal: x.goal ?? { key: "demo" }, audience: x.audience ?? {} })));
@@ -357,9 +363,6 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
     <span className="mpv-step"><button type="button" onClick={() => put(Math.max(lo, v - 1))} aria-label="Fewer">{I.minus}</button><b>{unit.startsWith(":") ? `${v}${unit}` : unit ? `${v} ${unit}` : String(v)}</b><button type="button" onClick={() => put(Math.min(hi, v + 1))} aria-label="More">{I.plus}</button></span>
   );
   const box = (title: string, body: ReactNode, cls = "") => <div className={`mpv-box ${cls}`}><b className="mpv-box-t">{title}</b>{body}</div>;
-  const meter = (label: string, n: number, max: number) => (
-    <div className="mli-meter"><span><b>{label}</b><em>{`${n} / ${max}`}</em></span><i><s style={{ width: `${Math.min(100, (n / Math.max(1, max)) * 100)}%` }} /></i></div>
-  );
   const sect = (title: string, sub: string, body: ReactNode, ico: ReactNode) => (
     <section className="mdm-sec mpv-lit"><header><i>{ico}</i><span><b>{title}</b>{sub && <em>{sub}</em>}</span></header>{body}</section>
   );
@@ -376,7 +379,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       const cs = ed.countries ?? [];
       // 2026-12-16: no right panel — "How it goes" is a strip on top, Goal and Who side by side
       const flow: [string, string][] = [
-        [ed.networks.includes("linkedin") ? "Invitation with a note" : "A first, personal message", ed.networks.includes("linkedin") ? "On LinkedIn · a message elsewhere" : "Short, about them"],
+        [ed.networks.includes("linkedin") && !liDm(st) ? "Invitation with a note" : "A first, personal message", ed.networks.includes("linkedin") && !liDm(st) ? "On LinkedIn · a message elsewhere" : "Short, about them"],
         ["One open question", "About their work"],
         ["A real conversation", "Replies within the hour"],
         [goalName1(g), "Only when it's natural"],
@@ -482,46 +485,71 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
       );
       break;
     }
-    case "nets":
+    case "nets": {
+      // 2026-12-16 v2: no right panel — each network shows today's use in its own limits; rhythm (on/off, hours, days) on top
+      const li = st.nets?.linkedin ?? {};
+      const opt = (label: string, hint: string, ctl: ReactNode, cls = "") => <div className={`mdm-opt ${cls}`}><span><b>{label}</b><em>{hint}</em></span>{ctl}</div>;
+      const seg = <T extends string>(v: T, opts: [T, string, ReactNode?][], put: (x: T) => void, label: string) => (
+        <span className="mdm-seg" role="radiogroup" aria-label={label}>{opts.map(([k, l, ico]) => <button key={k} type="button" role="radio" aria-checked={v === k} className={v === k ? "is-on" : ""} onClick={() => put(k)}>{ico}<span>{l}</span></button>)}</span>
+      );
+      const lim = (label: string, v: number, lo: number, hi: number, used: number, put: (n: number) => void) => (
+        <div className="mdm-lim"><span><em>{label}</em><small>{`${used} of ${v} today`}</small></span>{step(v, lo, hi, put, "a day")}
+          <i><s style={{ width: `${Math.min(100, (used / Math.max(1, v)) * 100)}%` }} /></i></div>
+      );
       main = (
-        <>
+        <div className="mdm-cfg mdm-netpage">
           {paused.map((n) => (
             <div key={n.k} className="mli-paused mpv-lit"><i>{I.warn}</i><span><b>{`${n.label} paused`}</b><em>{netsOf(st, n.k).paused}</em></span>
               <button type="button" className="mpv-b is-main" onClick={async () => { if (await call({ action: "resume", network: n.k })) { w.toast("Resumed"); void load(); } }}>{I.play}Resume</button></div>
           ))}
-          {row(`${AGENT.name} writes by direct message`, sw(st.is_on, () => set({ is_on: !st.is_on }), "On"), "Off: the extension waits and does nothing, on every network.")}
+          <div className="mdm-rh">
+            <div className={`mdm-rh-c mdm-rh-on ${st.is_on ? "is-on" : ""}`}>
+              <i>{I.dm}</i><span><b>{`${AGENT.name} writes by direct message`}</b><em>{st.is_on ? "Start low and raise slowly — like a person" : "Off: the extension waits and does nothing, on every network."}</em></span>
+              {sw(st.is_on, () => set({ is_on: !st.is_on }), "On")}
+            </div>
+            <div className="mdm-rh-c mdm-rh-t">
+              <i>{I.pace}</i><span><b>When</b><em>{st.tz}</em></span>
+              <span className="mpv-ctl">{step(st.hour_from, 0, 23, (n) => set({ hour_from: Math.min(n, st.hour_to - 1) }), ":00")}<em className="mli-to">to</em>{step(st.hour_to, 1, 24, (n) => set({ hour_to: Math.max(n, st.hour_from + 1) }), ":00")}</span>
+              <span className="mli-days">{DAYS.map(([d, l]) => <button key={d} type="button" className={st.days.includes(d) ? "is-on" : ""} onClick={() => set({ days: st.days.includes(d) ? st.days.filter((x) => x !== d) : [...st.days, d].sort() })}>{l}</button>)}</span>
+            </div>
+          </div>
           <div className="mdm-netcards">{NETS.map((n, j) => {
             const s = netsOf(st, n.k), u = today[n.k] ?? { first: 0, msgs: 0, visits: 0 };
             const put = (x: Partial<Lim>) => n.k === "linkedin" ? set({ ...(x.first != null ? { invites_day: x.first } : {}), ...(x.msgs != null ? { msgs_day: x.msgs } : {}), ...(x.visits != null ? { visits_day: x.visits } : {}) }) : setNet(n.k, x);
+            const fol = !!st.nets?.[n.k]?.follow;
+            const dm = n.k === "linkedin" && li.start === "dm";
+            const firstL = n.k === "linkedin" ? (dm ? "First messages" : "Invitations") : fol && n.startF ? "New people (follows)" : "First messages";
             return (
               <div key={n.k} className={`mdm-nc mpv-lit ${s.on ? "is-on" : ""}`} style={{ ["--n" as string]: n.color, animationDelay: `${j * 0.05}s` } as CSSProperties}>
                 <div className="mdm-nc-h"><Badge n={n.k} /><span><b>{n.label}</b><em>{startOf(st, n.k)}</em></span>
                   <u className={`is-${n.risk}`}>{n.risk === "high" ? "Strict" : n.risk === "mid" ? "Careful" : "Easy"}</u>
-                  {sw(s.on, () => n.k === "linkedin" ? setNet("linkedin", { on: !s.on }) : setNet(n.k, { on: !s.on }), `${n.label} on or off`)}</div>
+                  {sw(s.on, () => setNet(n.k, { on: !s.on }), `${n.label} on or off`)}</div>
                 {s.on && (
-                  <div className="mdm-nc-b">
-                    {n.startF && <span className="is-wide"><em>Follow before writing</em>{sw(!!st.nets?.[n.k]?.follow, () => setNet(n.k, { follow: !st.nets?.[n.k]?.follow }), `Follow before writing on ${n.label}`)}<small>{st.nets?.[n.k]?.follow ? `${AGENT.name} follows each person first — it shows on your account.` : "Off: nobody is followed; she only writes."}</small></span>}
-                    <span><em>{n.k === "linkedin" ? "Invitations" : st.nets?.[n.k]?.follow && n.startF ? "New people (follows)" : "First messages"}</em>{step(s.first, 1, n.max.first, (v) => put({ first: v }), "a day")}<small>{`${u.first} today`}</small></span>
-                    <span><em>Messages</em>{step(s.msgs, 1, n.max.msgs, (v) => put({ msgs: v }), "a day")}<small>{`${u.msgs} today`}</small></span>
-                    <span><em>Profile visits</em>{step(s.visits, 5, n.max.visits, (v) => put({ visits: v }), "a day")}<small>{`${u.visits} today`}</small></span>
-                    {n.k === "linkedin" && <span><em>LinkedIn Premium</em>{sw(st.premium, () => set({ premium: !st.premium }), "Premium")}<small>Notes up to 300 characters (else 200)</small></span>}
+                  <div className="mdm-nc-b2">
+                    {n.k === "linkedin" && <div className="mdm-opts">
+                      {opt("Start with", dm ? "LinkedIn only lets you write without being connected to Open Profiles (free) or with InMail credits (Premium)." : "They accept, then the conversation starts",
+                        seg<"invite" | "dm">(dm ? "dm" : "invite", [["invite", "Invitation with a note", I.user], ["dm", "Direct message", I.send]], (v) => setNet("linkedin", { start: v }), "Start with"), "is-wide")}
+                      {dm && opt("Use InMail credits", li.inmail ? "Premium: people without an Open Profile get an InMail (it uses your credits)" : "Off: only people with an Open Profile", sw(!!li.inmail, () => setNet("linkedin", { inmail: !li.inmail }), "Use InMail credits"))}
+                      {dm && opt("If they can't get a message", li.fallback === "invite" ? "Maya sends them an invitation with a note instead" : "Maya leaves them out — nobody gets an invitation",
+                        seg<"skip" | "invite">(li.fallback === "invite" ? "invite" : "skip", [["skip", "Skip them"], ["invite", "Invite them"]], (v) => setNet("linkedin", { fallback: v }), "If they can't get a message"))}
+                      {(!dm || li.fallback === "invite") && opt("LinkedIn Premium", "Invitation notes up to 300 characters (else 200)", sw(st.premium, () => set({ premium: !st.premium }), "Premium"))}
+                    </div>}
+                    {n.startF && <div className="mdm-opts">{opt("Follow before writing", fol ? `${AGENT.name} follows each person first — it shows on your account.` : "Off: nobody is followed; she only writes.", sw(fol, () => setNet(n.k, { follow: !fol }), `Follow before writing on ${n.label}`), "is-wide")}</div>}
+                    <div className="mdm-lims">
+                      {lim(firstL, s.first, 1, n.max.first, u.first, (v) => put({ first: v }))}
+                      {lim("Messages", s.msgs, 1, n.max.msgs, u.msgs, (v) => put({ msgs: v }))}
+                      {lim("Profile visits", s.visits, 5, n.max.visits, u.visits, (v) => put({ visits: v }))}
+                    </div>
                   </div>
                 )}
               </div>
             );
           })}</div>
-          {row("From", <span className="mpv-ctl">{step(st.hour_from, 0, 23, (n) => set({ hour_from: Math.min(n, st.hour_to - 1) }), ":00")}<em className="mli-to">to</em>{step(st.hour_to, 1, 24, (n) => set({ hour_to: Math.max(n, st.hour_from + 1) }), ":00")}</span>, st.tz)}
-          <div className="mpv-line mpv-lit"><span><b>Days</b></span><span className="mli-days">{DAYS.map(([d, l]) => <button key={d} type="button" className={st.days.includes(d) ? "is-on" : ""} onClick={() => set({ days: st.days.includes(d) ? st.days.filter((x) => x !== d) : [...st.days, d].sort() })}>{l}</button>)}</span></div>
-        </>
-      );
-      aside = box("Today", (
-        <div className="mli-meters">
-          {onNets.length ? onNets.map((n) => { const s = netsOf(st, n.k), u = today[n.k] ?? { first: 0, msgs: 0, visits: 0 }; return <div key={n.k} className="mdm-today"><span><Badge n={n.k} size="sm" /><b>{n.label}</b></span>{meter("New", u.first, s.first)}{meter("Messages", u.msgs, s.msgs)}</div>; })
-            : <p className="mpv-hint">No network is on yet.</p>}
-          <p className="mpv-hint">Start low and raise slowly. If a network shows a warning, a security check or signs you out, that network stops and you get a notice — Maya never tries to get past one.</p>
+          <p className="mdm-safe"><i>{I.warn}</i><span>If a network shows a warning, a security check or signs you out, that network stops and you get a notice — Maya never tries to get past one.</span></p>
         </div>
-      ), "is-preview");
+      );
       break;
+    }
     case "conn":
       main = (
         <>
@@ -530,7 +558,7 @@ export default function MkLinkedIn({ w }: { w: GrowWorld }) {
             return (
               <div key={d.id} className="mpv-ci mpv-lit">
                 <i className="mpv-av" aria-hidden="true">{I.plug}</i>
-                <span><b>{d.li_name || d.label || "Chrome"}</b><em><s className={`mpv-dot ${on ? "is-active" : ""}`} />{on ? `Working · seen ${ago(d.last_seen)}` : d.last_seen ? `Last seen ${ago(d.last_seen)}` : "Paired — waiting for the extension"}{d.version ? ` · v${d.version}` : ""}{d.version && /^1\./.test(d.version) ? " · update it for the new networks" : ""}</em></span>
+                <span><b>{d.li_name || d.label || "Chrome"}</b><em><s className={`mpv-dot ${on ? "is-active" : ""}`} />{on ? `Working · seen ${ago(d.last_seen)}` : d.last_seen ? `Last seen ${ago(d.last_seen)}` : "Paired — waiting for the extension"}{d.version ? ` · v${d.version}` : ""}{d.version && /^1\./.test(d.version) ? " · update it for the new networks" : d.version && /^2\.0\./.test(d.version) && liDm(st) ? " · update it to write on LinkedIn without invitations" : ""}</em></span>
                 <button type="button" onClick={async () => { if (await call({ action: "revoke", device: d.id })) { w.toast("Disconnected"); void load(); } }} aria-label="Disconnect" title="Disconnect">{I.x}</button>
               </div>
             );

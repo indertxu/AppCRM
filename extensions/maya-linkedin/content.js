@@ -3,6 +3,9 @@
      invite  → Connect (directly or under "More"), "Add a note" with the text, Send. Already connected / pending: says so.
      message → Message → types the text in the chat box at a person's speed → Send → checks it appears → closes the chat.
      check   → connected? pending? and, if connected, the conversation as it is (whose each message is), without typing.
+     cold (2.1.0, "Start with: Direct message"): message/check also work without a connection — the Message button (or
+             under "More") opens a free Open Profile message, or an InMail only when inmail is allowed (subject filled
+             in); an InMail when it isn't allowed, or a Premium offer: code needs_inmail. Never pays for anything.
      probe   → only looks: which buttons it finds (the popup's "Probar"), clicks nothing.
    Before and after each step it looks for LinkedIn's warnings (invitation limit, security check, restriction, signed
    out): it stops and reports, never tries to get past one. Buttons are found by their text or label in Spanish and
@@ -170,14 +173,35 @@
     }
     return out;
   }
-  async function openChat(card) {
+  /** the Message button: on the card, or (not connected) under "More" */
+  async function messageBtn(card, cold) {
     const m = findBtn(RX.message, card);
+    if (m || !cold) return m;
+    const more = findBtn(RX.more, card);
+    if (!more) return null;
+    await click(more);
+    const menu = await waitFor(() => [...document.querySelectorAll('[role="menu"], .artdeco-dropdown__content--is-open, .artdeco-dropdown__content')].find(visible), 3000);
+    const b = menu && [...menu.querySelectorAll('[role="button"], [role="menuitem"], li, div.artdeco-dropdown__item')].filter(visible).find((x) => RX.message.test(txt(x)) || RX.message.test(x.getAttribute("aria-label") || ""));
+    if (!b) { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await pause(300, 600); }
+    return b || null;
+  }
+  const INMAIL = /inmail|cr[eé]ditos?|credits?|premium/i;
+  /** closes a Premium offer or a composer we won't use, without sending anything */
+  async function closeAny(b) {
+    const x = (b && (findBtn(RX.closeChat, b) || findBtn(RX.dismiss, b))) || (dialog() && findBtn(RX.dismiss, dialog()));
+    if (x) await click(x);
+  }
+  async function openChat(card, a) {
+    const cold = !!a?.cold;
+    const m = await messageBtn(card, cold);
     if (!m) return null;
     await click(m);
-    const b = await waitFor(bubble, 8000);
+    const b = await waitFor(() => bubble() || (cold && dialog()), 8000);
     if (!b) return null;
     // InMail / Premium upsell instead of a chat: not connected
-    if (!b.querySelector('[contenteditable="true"], textarea')) return null;
+    if (!b.querySelector('[contenteditable="true"], textarea')) { if (cold) { await closeAny(b); return { needsInmail: true }; } return null; }
+    // a cold message that would spend an InMail credit, when that isn't allowed
+    if (cold && !a.inmail && INMAIL.test(txt(b.querySelector(".msg-form, form, footer") || b)) && !/free message|mensaje gratuito|open profile|perfil abierto/i.test(txt(b))) { await closeAny(b); return { needsInmail: true }; }
     await waitFor(() => b.querySelector(".msg-s-message-list, .msg-s-message-list-content"), 5000);
     await pause(900, 1600);
     return b;
@@ -191,10 +215,14 @@
     const card = await waitFor(topCard, 10000);
     if (!card) return { ok: false, code: "not_found", error: "No se encontró el perfil." };
     const s = state(card);
-    if (!s.connected) return { ok: false, code: "cannot_message", error: "Aún no estáis conectados (no se envían InMails)." };
-    const b = await openChat(card);
-    if (!b) return { ok: false, code: "cannot_message", error: "No se pudo abrir la conversación (¿no estáis conectados?)." };
+    if (!s.connected && !a.cold) return { ok: false, code: "cannot_message", error: "Aún no estáis conectados (no se envían InMails)." };
+    const b = await openChat(card, a);
+    if (b?.needsInmail) return { ok: false, code: "needs_inmail", error: "Solo se le puede escribir con InMail (créditos de Premium), y no está permitido." };
+    if (!b) return { ok: false, code: "cannot_message", error: s.connected ? "No se pudo abrir la conversación." : "No acepta mensajes sin conectar (no tiene Perfil abierto)." };
     const before = readChat(b);
+    // an InMail / Open Profile message has a subject
+    const subj = b.querySelector('input[name="subject"], input.msg-form__subject, input[placeholder*="ubject" i], input[placeholder*="sunto" i]');
+    if (subj && visible(subj) && !subj.value) { await click(subj); await type(subj, String(a.subject || (a.text || "").split(/[.?!]/)[0]).slice(0, 60)); }
     const box = b.querySelector('.msg-form__contenteditable[contenteditable="true"], [contenteditable="true"], textarea');
     await click(box);
     await type(box, a.text);
@@ -203,7 +231,7 @@
     if (!send || send.disabled) return { ok: false, code: "no_send", error: "El botón Enviar no está disponible." };
     await click(send);
     const head = String(a.text).replace(/\s+/g, " ").trim().slice(0, 40).toLowerCase();
-    const ok = await waitFor(() => readChat(b).slice(-3).some((m) => m.me && m.text.toLowerCase().includes(head)), 8000);
+    const ok = await waitFor(() => readChat(b).slice(-3).some((m) => m.me && m.text.toLowerCase().includes(head)) || (!!a.cold && (!b.isConnected || !txt(box))), 8000);
     w = warning(); if (w) return stop(w, "LinkedIn mostró un aviso tras enviar.");
     const after = readChat(b);
     await pause(800, 1600);
@@ -211,14 +239,15 @@
     return ok ? { ok: true, data: { messages: after.length ? after : before } } : { ok: false, code: "unconfirmed", error: "No se vio el mensaje enviado." };
   }
 
-  async function check() {
+  async function check(a) {
     const card = await waitFor(topCard, 10000);
     if (!card) return { ok: false, code: "not_found", error: "No se encontró el perfil." };
     const s = state(card);
     const data = { connected: s.connected, pending: s.pending, messages: [] };
-    if (s.connected) {
-      const b = await openChat(card);
-      if (b) { data.connected = true; data.messages = readChat(b); await pause(1200, 2600); await closeChat(b); }
+    if (s.connected || (a?.cold && !s.pending)) {
+      const b = await openChat(card, a);
+      if (b?.needsInmail) return { ok: true, data };
+      if (b) { if (s.connected) data.connected = true; data.messages = readChat(b); await pause(1200, 2600); await closeChat(b); }
     }
     return { ok: true, data };
   }
@@ -237,7 +266,7 @@
         const w0 = warning();
         if (w0) return { ...stop(w0, "LinkedIn pide atención antes de empezar."), me: me() };
         await pause(1200, 3000);   // a moment to look at the page
-        const r = a.kind === "invite" ? await invite(a) : a.kind === "message" ? await message(a) : a.kind === "check" ? await check() : await probe();
+        const r = a.kind === "invite" ? await invite(a) : a.kind === "message" ? await message(a) : a.kind === "check" ? await check(a) : await probe();
         return { ...r, me: me() };
       } catch (e) {
         return { ok: false, code: "script", error: String(e?.message || e), me: me() };

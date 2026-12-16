@@ -68,7 +68,12 @@ const NET_NAME: Record<Net, string> = { linkedin: "LinkedIn", instagram: "Instag
  *  Following first is the user's choice per network (Networks › "Follow before writing", off by default); Facebook always writes. */
 type Start = "invite" | "follow" | "dm" | "follow_back";
 const followsFirst = (st: any, net: Net) => net !== "linkedin" && net !== "facebook" && !!st?.nets?.[net]?.follow;
-const startOf = (st: any, net: Net): Start => net === "linkedin" ? "invite" : !followsFirst(st, net) ? "dm" : net === "tiktok" ? "follow_back" : "follow";
+/** LinkedIn (2026-12-16): an invitation by default, or — Networks › "Start with: Direct message" — a message without one
+ *  (Open Profiles; InMail credits only when allowed), with `fallback` "invite" or "skip" for who can't get one */
+const liDm = (st: any) => st?.nets?.linkedin?.start === "dm";
+const startOf = (st: any, net: Net): Start => net === "linkedin" ? (liDm(st) ? "dm" : "invite") : !followsFirst(st, net) ? "dm" : net === "tiktok" ? "follow_back" : "follow";
+/** a first message on LinkedIn to someone you're not connected with */
+const isCold = (k: any) => k === "cold";
 /** each network's daily limits when not set: first contacts (invitations / follows / first messages), messages, visits */
 const LIM0: Record<Net, { first: number; msgs: number; visits: number }> = {
   linkedin: { first: 12, msgs: 25, visits: 60 }, instagram: { first: 8, msgs: 20, visits: 40 }, facebook: { first: 6, msgs: 20, visits: 40 },
@@ -185,6 +190,7 @@ async function aiTurn(dev: any, st: any, lead: any, stage: "invite" | "opener" |
     history: ((msgs ?? []) as any[]).map((m) => ({ me: m.dir === "out", kind: m.kind, text: m.body })),
     settings: {
       goal, tone: camp?.tone ?? st.tone ?? null, premium: !!st.premium,
+      cold: (lead.network ?? "linkedin") === "linkedin" && !lead.connected_at && liDm(st),
       hooks: goal.key === "email" && (goal.offer || st.report_title) ? ["question", "report"] : ["question"],
       report_title: goal.offer || st.report_title || null, report_desc: st.report_desc ?? null, report_url: goal.link || st.report_url || null,
     },
@@ -314,7 +320,7 @@ async function doneToday(tenant: string, tz: string) {
   const n: Record<string, { first: number; msgs: number; visits: number }> = {};
   for (const r of (data ?? []) as any[]) {
     const k = (n[r.network ?? "linkedin"] ??= { first: 0, msgs: 0, visits: 0 });
-    if (r.kind === "invite" || (r.kind === "message" && r.msg_kind === "opener" && r.network !== "linkedin")) k.first++;
+    if (r.kind === "invite" || (r.kind === "message" && (isCold(r.msg_kind) || (r.msg_kind === "opener" && r.network !== "linkedin")))) k.first++;
     else if (r.kind === "message") k.msgs++;
     else k.visits++;
   }
@@ -337,7 +343,9 @@ async function firstAction(dev: any, st: any, lead: any, net: Net, iso: string):
   }
   const w = await aiTurn(dev, st, lead, "opener");
   if (!w?.text) return null;
-  const { data: a } = await admin.from("mk_li_actions").insert({ tenant_id: dev.tenant_id, lead_id: lead.id, network: net, kind: "message", msg_kind: "opener", body: String(w.text), due_at: iso }).select("*").single();
+  const li = net === "linkedin";
+  const { data: a } = await admin.from("mk_li_actions").insert({ tenant_id: dev.tenant_id, lead_id: lead.id, network: net, kind: "message", msg_kind: li ? "cold" : "opener", body: String(w.text),
+    ...(li ? { result: { subject: String(w.subject ?? "").trim().slice(0, 80) || null } } : {}), due_at: iso }).select("*").single();
   return a;
 }
 
@@ -362,7 +370,7 @@ async function plan(dev: any, st: any, used: Record<string, any>): Promise<any |
   // 2 · someone new, on a network with room, for one of the campaigns that are on
   for (const net of nets) {
     if (usedOf(used, net).first >= netOf(st, net).first) continue;
-    const { data: wait } = await admin.from("mk_li_actions").select("id").eq("tenant_id", dev.tenant_id).eq("network", net).in("kind", ["invite", "message"]).eq("msg_kind", "opener").in("status", ["pending", "claimed"]).limit(1);
+    const { data: wait } = await admin.from("mk_li_actions").select("id").eq("tenant_id", dev.tenant_id).eq("network", net).in("kind", ["invite", "message"]).in("msg_kind", ["opener", "cold"]).in("status", ["pending", "claimed"]).limit(1);
     const { data: wait2 } = await admin.from("mk_li_actions").select("id").eq("tenant_id", dev.tenant_id).eq("network", net).eq("kind", "invite").in("status", ["pending", "claimed"]).limit(1);
     if ((wait ?? []).length || (wait2 ?? []).length) continue;
     for (const camp of camps.filter((c) => (c.networks ?? []).includes(net)).sort(() => Math.random() - 0.5)) {
@@ -555,7 +563,7 @@ async function fromDevice(dev: any, b: any): Promise<Response> {
     const room = (x: any) => {
       const n = (x.network ?? "linkedin") as Net, s = netOf(st, n), u = usedOf(used, n);
       if (!live(n)) return false;
-      if (x.kind === "invite" || (x.kind === "message" && x.msg_kind === "opener" && n !== "linkedin")) return u.first < s.first;
+      if (x.kind === "invite" || (x.kind === "message" && (isCold(x.msg_kind) || (x.msg_kind === "opener" && n !== "linkedin")))) return u.first < s.first;
       return x.kind === "message" ? u.msgs < s.msgs : u.visits < s.visits;
     };
     const { data: due } = await admin.from("mk_li_actions").select("*").eq("tenant_id", dev.tenant_id).eq("status", "pending").lte("due_at", iso).order("due_at", { ascending: true }).limit(30);
@@ -566,10 +574,13 @@ async function fromDevice(dev: any, b: any): Promise<Response> {
     if (!(took ?? []).length) return json({ wait: 30, why: "race" });
     const gap = a.kind === "check" ? rnd(1.5, 4) : rnd(4, 11);
     await admin.from("mk_li_devices").update({ next_at: new Date(now + gap * MIN).toISOString() }).eq("id", dev.id);
-    const { data: lead } = await admin.from("mk_li_leads").select("profile_url, first_name, last_name, handle, network").eq("id", a.lead_id).maybeSingle();
+    const { data: lead } = await admin.from("mk_li_leads").select("profile_url, first_name, last_name, handle, network, connected_at").eq("id", a.lead_id).maybeSingle();
     const net = (lead as any)?.network ?? a.network ?? "linkedin";
     // a follow on X when messages were closed is still a follow; on Instagram it is a follow too
-    return json({ act: { id: a.id, kind: a.kind, network: net, url: (lead as any)?.profile_url, text: a.body ?? null, name: [(lead as any)?.first_name, (lead as any)?.last_name].filter(Boolean).join(" ") || (lead as any)?.handle || "" } });
+    // LinkedIn without a connection (Start with: Direct message): the extension may write through Open Profile / InMail
+    const cold = net === "linkedin" && !(lead as any)?.connected_at && liDm(st);
+    const li = cold ? { cold: true, inmail: !!st.nets?.linkedin?.inmail, subject: a.result?.subject ?? null } : {};
+    return json({ act: { id: a.id, kind: a.kind, network: net, ...li, url: (lead as any)?.profile_url, text: a.body ?? null, name: [(lead as any)?.first_name, (lead as any)?.last_name].filter(Boolean).join(" ") || (lead as any)?.handle || "" } });
   }
 
   if (action === "done") {
@@ -587,7 +598,15 @@ async function fromDevice(dev: any, b: any): Promise<Response> {
           await admin.from("mk_li_leads").update({ error: "Their messages are closed: Maya follows them and writes if they follow back.", updated_at: iso }).eq("id", (lead as any).id);
           return json({ ok: true });
         }
-        const gone = ["not_found", "cannot_invite", "cannot_message", "out_of_network", "private"].includes(code);
+        // LinkedIn direct message that couldn't go (no Open Profile, no InMail): an invitation if the user wants one, else skip
+        if (net === "linkedin" && isCold((a as any).msg_kind) && ["cannot_message", "needs_inmail"].includes(code) && st.nets?.linkedin?.fallback === "invite") {
+          const w = await aiTurn(dev, st, { ...(lead as any), connected_at: null }, "invite").catch(() => null);
+          const text = String(w?.text ?? "").trim().slice(0, st.premium ? 300 : 200);
+          await admin.from("mk_li_actions").insert({ tenant_id: dev.tenant_id, lead_id: (lead as any).id, network: net, kind: "invite", body: text || null, due_at: new Date(windowFrom(st, now + rnd(10, 60) * MIN)).toISOString() });
+          await admin.from("mk_li_leads").update({ error: "They can't get a message without connecting: Maya sends an invitation instead.", updated_at: iso }).eq("id", (lead as any).id);
+          return json({ ok: true });
+        }
+        const gone = ["not_found", "cannot_invite", "cannot_message", "needs_inmail", "out_of_network", "private"].includes(code);
         await admin.from("mk_li_leads").update(gone ? { state: "skipped", error: String(b?.error ?? code).slice(0, 300), next_check_at: null, updated_at: iso } : { error: String(b?.error ?? code).slice(0, 300), next_check_at: new Date(now + 6 * HOUR).toISOString(), updated_at: iso }).eq("id", (lead as any).id);
       }
       return json({ ok: true });
