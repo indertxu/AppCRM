@@ -1014,3 +1014,672 @@ html body .sl.sl-detail.sl-dmod .sl-mt-edit .mf-kinds > button span { white-spac
 @container (max-width: 360px) {
   html body .sl.sl-detail.sl-dmod .sl-mt-edit .mf-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* =====================================================================
+   The task composer (rh573) — the meeting composer's family: a live preview of the task as it will sit
+   in the list over the fields that fill it, one wide button that lights up once it has a name and a day.
+   Its colour follows the priority (--tk / --tk-bg).
+   ===================================================================== */
+html body .sl.sl-detail.sl-dmod .ah-compose:has(> .tkd) > .ah-compose-x { display: none; }
+html body .sl.sl-detail.sl-dmod .tkd { --tk: #12a374; --tk-bg: #e2f6ec; --tk-ink: #0a6a4a; }
+html body .sl.sl-detail.sl-dmod .tkd.is-urgent { --tk: #d8432a; --tk-bg: #ffe7e2; --tk-ink: #a3321f; }
+html body .sl.sl-detail.sl-dmod .tkd.is-high { --tk: #e07b1a; --tk-bg: #fff0de; --tk-ink: #9a520c; }
+html body .sl.sl-detail.sl-dmod .tkd.is-low { --tk: #8a968f; --tk-bg: #eef1ef; --tk-ink: #4f5d56; }
+html body .sl.sl-detail.sl-dmod .ah-compose > .tkd {
+  container-type: inline-size; display: flex; flex-direction: column; gap: 12px; padding: 10px; border-radius: 22px; background: #f3f6f4;
+  box-shadow: inset 0 0 0 1px #e6ece9; transition: box-shadow 0.3s ease, background 0.3s ease;
+}
+html body .sl.sl-detail.sl-dmod .ah-compose > .tkd:focus-within { background: #f0f5f2; box-shadow: inset 0 0 0 1px #d8e6de; }
+html body .sl.sl-detail.sl-dmod .ah-compose > .tkd > * { animation: mtd-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+html body .sl.sl-detail.sl-dmod .ah-compose > .tkd > .tkd-fields { animation-delay: 70ms; }
+html body .sl.sl-detail.sl-dmod .ah-compose > .tkd > .tkd-foot { animation-delay: 140ms; }
+
+/* the preview: the task as it will look */
+html body .sl.sl-detail.sl-dmod .tkd-prev {
+  position: relative; display: flex; align-items: flex-start; gap: 13px; padding: 14px 16px 13px 14px; border-radius: 16px; background: #fff;
+  box-shadow: 0 1px 2px rgba(14, 26, 21, 0.05), 0 12px 26px -20px rgba(10, 60, 40, 0.55);
+  transition: transform 0.4s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.3s ease;
+}
+html body .sl.sl-detail.sl-dmod .tkd.is-ready .tkd-prev { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tk) 55%, transparent), 0 1px 2px rgba(14, 26, 21, 0.05), 0 14px 28px -20px color-mix(in srgb, var(--tk) 60%, transparent); }
+html body .sl.sl-detail.sl-dmod .tkd-prev:hover { transform: translateY(-1px); }
+html body .sl.sl-detail.sl-dmod .tkd.is-ready .tkd-prev { animation: mtd-ring 0.9s ease-out; }
+html body .sl.sl-detail.sl-dmod .tkd-check {
+  flex: none; width: 26px; height: 26px; margin-top: 1px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center;
+  border: 2px solid var(--tk); background: #fff; color: var(--tk); animation: mtd-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: background 0.3s ease, border-color 0.3s ease, color 0.3s ease, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html body .sl.sl-detail.sl-dmod .tkd-check svg { width: 14px; height: 14px; stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset 0.45s cubic-bezier(0.65, 0, 0.35, 1); }
+html body .sl.sl-detail.sl-dmod .tkd-prev:hover .tkd-check { background: var(--tk-bg); transform: scale(1.08) rotate(-6deg); }
+html body .sl.sl-detail.sl-dmod .tkd-prev:hover .tkd-check svg { stroke-dashoffset: 0; }
+html body .sl.sl-detail.sl-dmod .tkd-sum { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-right: 70px; }
+html body .sl.sl-detail.sl-dmod .tkd-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; line-height: 26px; color: #0b241a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .sl.sl-detail.sl-dmod .tkd-title.is-ph { color: #a3aea9; font-weight: 600; }
+html body .sl.sl-detail.sl-dmod .tkd:has(.tkd-name:focus) .tkd-title::after { content: ""; display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -0.15em; border-radius: 1px; background: var(--tk); animation: mtd-caret 1s steps(1) infinite; }
+html body .sl.sl-detail.sl-dmod .tkd:has(.tkd-name:focus) .tkd-title.is-ph::after { display: none; }
+html body .sl.sl-detail.sl-dmod .tkd-meta { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > span {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 650; background: #f2f5f3; color: #3f564b; animation: mtd-fade 0.3s ease;
+}
+html body .sl.sl-detail.sl-dmod .tkd-meta svg { width: 12px; height: 12px; flex: none; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-prio { background: var(--tk-bg); color: var(--tk-ink); }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-due svg { color: #12a374; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-due em { margin-left: 3px; font-style: normal; font-weight: 600; opacity: 0.7; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-due.is-none { background: none; padding: 0 4px; color: #9aaaa2; font-weight: 600; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-due.is-none svg { color: #b7c3bd; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-due.is-late { background: #ffe7e2; color: #a3321f; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-due.is-late svg { color: #d8432a; }
+html body .sl.sl-detail.sl-dmod .tkd-meta > .tkd-kind { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 22px; }
+html body .sl.sl-detail.sl-dmod .tkd-who { height: 24px; }
+html body .sl.sl-detail.sl-dmod .tkd.is-ready .tkd-badge { background: var(--tk-bg); color: var(--tk-ink); }
+html body .sl.sl-detail.sl-dmod .tkd.is-ready .tkd-badge::before { background: var(--tk); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tk) 22%, transparent); }
+
+/* the fields */
+html body .sl.sl-detail.sl-dmod .tkd-fields { display: flex; flex-direction: column; gap: 8px; padding: 0 4px; }
+html body .sl.sl-detail.sl-dmod .tkd-fields .mi-wrap { margin: 0; }
+html body .sl.sl-detail.sl-dmod .tkd-namerow { position: relative; }
+html body .sl.sl-detail.sl-dmod .tkd-namerow .htpl-btn { position: absolute; top: 8px; right: 8px; z-index: 2; width: 30px; height: 30px; border-radius: 10px; }
+html body .sl.sl-detail.sl-dmod .tkd-namerow:has(.htpl-btn) .mi-editor.tkd-name { padding-right: 46px !important; }
+html body .sl.sl-detail.sl-dmod .tkd-fields .mi-editor:is(.tkd-name, .tkd-desc) {
+  min-height: 46px !important; padding: 12px 14px !important; border: 0 !important; border-radius: 14px !important; background: #fff !important;
+  box-shadow: 0 0 0 1px #e2ebe6 !important; font-size: 15px !important; font-weight: 600; line-height: 22px !important; color: #0b241a;
+  transition: box-shadow 0.2s ease, background 0.2s ease !important;
+}
+html body .sl.sl-detail.sl-dmod .tkd-fields .mi-editor.tkd-desc { min-height: 46px !important; max-height: 160px; font-size: 14px !important; font-weight: 450; color: #2d4238; }
+html body .sl.sl-detail.sl-dmod .tkd-fields .mi-editor:is(.tkd-name, .tkd-desc):hover { box-shadow: 0 0 0 1px #cfdcd5 !important; }
+html body .sl.sl-detail.sl-dmod .tkd-fields .mi-editor:is(.tkd-name, .tkd-desc):not(.mi-empty) { box-shadow: 0 0 0 1px #cfe3d8 !important; }
+html body .sl.sl-detail.sl-dmod .tkd-fields .mi-editor:is(.tkd-name, .tkd-desc):focus { box-shadow: 0 0 0 1.5px #12b57f, 0 0 0 5px rgba(18, 181, 127, 0.13) !important; }
+html body .sl.sl-detail.sl-dmod .tkd-fields .mi-editor.mi-empty::before { font-weight: 500; color: #9aa8a1; }
+html body .sl.sl-detail.sl-dmod .tkd-from {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; border-radius: 999px;
+  background: #f1fad3; color: #4d6b12; font-size: 12px; font-weight: 650; animation: mtd-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html body .sl.sl-detail.sl-dmod .tkd-from svg { width: 13px; height: 13px; }
+html body .sl.sl-detail.sl-dmod .tkd-from button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+html body .sl.sl-detail.sl-dmod .tkd-from button:hover { background: rgba(77, 107, 18, 0.12); }
+
+/* priority and kind: white switches with a pill that slides to the pick */
+html body .sl.sl-detail.sl-dmod .tkd-opts { display: flex; flex-direction: column; gap: 8px; }
+html body .sl.sl-detail.sl-dmod .tkd-seg {
+  position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; padding: 4px;
+  border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px #e2ebe6;
+}
+html body .sl.sl-detail.sl-dmod .tkd-seg-pill {
+  --w: calc((100% - 8px - (var(--n) - 1) * 3px) / var(--n));
+  position: absolute; z-index: -1; top: 4px; bottom: 4px; left: calc(4px + var(--at) * (var(--w) + 3px)); width: var(--w); border-radius: 10px;
+  background: #e2f6ec; box-shadow: inset 0 0 0 1px rgba(18, 181, 127, 0.28), 0 4px 10px -6px rgba(10, 106, 74, 0.5);
+  transition: left 0.45s cubic-bezier(0.34, 1.32, 0.5, 1), background 0.3s ease, box-shadow 0.3s ease;
+}
+html body .sl.sl-detail.sl-dmod .tkd-prios .tkd-seg-pill { background: var(--tk-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tk) 35%, transparent), 0 4px 10px -6px color-mix(in srgb, var(--tk) 70%, transparent); }
+html body .sl.sl-detail.sl-dmod .tkd-seg > button {
+  min-width: 0; height: 34px; padding: 0 6px; border: 0; border-radius: 10px; background: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: 600 12.5px "Inter", sans-serif; color: #56635d; cursor: pointer;
+  transition: color 0.3s ease 0.05s, background 0.25s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .tkd-seg > button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .sl.sl-detail.sl-dmod .tkd-seg > button svg { width: 13px; height: 13px; flex: none; }
+html body .sl.sl-detail.sl-dmod .tkd-seg > button:hover:not(.is-on) { background: #f3f6f4; color: #111815; }
+html body .sl.sl-detail.sl-dmod .tkd-seg > button:active { transform: scale(0.95); }
+html body .sl.sl-detail.sl-dmod .tkd-seg > button.is-on { color: #0a6a4a; }
+html body .sl.sl-detail.sl-dmod .tkd-seg > button.is-on svg { animation: mtd-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+html body .sl.sl-detail.sl-dmod .tkd-prios > button.is-on { color: var(--tk-ink); }
+html body .sl.sl-detail.sl-dmod .tkd-prios > button.is-urgent svg { color: #d8432a; }
+html body .sl.sl-detail.sl-dmod .tkd-prios > button.is-high svg { color: #e07b1a; }
+html body .sl.sl-detail.sl-dmod .tkd-prios > button.is-normal svg { color: #12a374; }
+html body .sl.sl-detail.sl-dmod .tkd-prios > button.is-low svg { color: #9aa6a0; }
+html body .sl.sl-detail.sl-dmod .tkd-kinds > button.is-on svg { color: #0c875f; }
+
+/* when it's due: today · tomorrow · next week, or any day and time */
+html body .sl.sl-detail.sl-dmod .tkd-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html body .sl.sl-detail.sl-dmod .tkd-quick { display: grid; grid-template-columns: repeat(3, auto); gap: 3px; padding: 4px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px #e2ebe6; }
+html body .sl.sl-detail.sl-dmod .tkd-quick > button {
+  height: 32px; padding: 0 11px; border: 0; border-radius: 10px; background: none; color: #3f564b; font: 600 12.5px "Inter", sans-serif; white-space: nowrap; cursor: pointer;
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .tkd-quick > button:hover:not(.is-on) { background: #f3f6f4; color: #0b241a; }
+html body .sl.sl-detail.sl-dmod .tkd-quick > button:active { transform: scale(0.95); }
+html body .sl.sl-detail.sl-dmod .tkd-quick > button.is-on { background: #f1fad3; color: #4d6b12; box-shadow: inset 0 0 0 1px rgba(155, 209, 58, 0.55); animation: mtd-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+html body .sl.sl-detail.sl-dmod .tkd-when :is(.dp-trigger, .tp-trigger) {
+  height: 40px !important; padding: 0 12px !important; border: 0 !important; border-radius: 12px !important; background: #fff !important;
+  box-shadow: 0 0 0 1px #e2ebe6 !important; font-size: 13px !important; font-weight: 600 !important; color: #0b241a !important;
+  transition: box-shadow 0.2s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1) !important;
+}
+html body .sl.sl-detail.sl-dmod .tkd-when :is(.dp-trigger, .tp-trigger):hover { box-shadow: 0 0 0 1px #c7d6ce, 0 6px 14px -10px rgba(10, 60, 40, 0.5) !important; transform: translateY(-1px); }
+
+/* the foot */
+html body .sl.sl-detail.sl-dmod .tkd-foot { display: flex; align-items: center; gap: 8px; padding: 2px 4px 4px; }
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go {
+  position: relative; overflow: hidden; flex: 1; width: auto; height: 46px !important; margin: 0 !important; padding: 0 18px !important; border: 0; border-radius: 13px !important;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 650 14px "Inter", sans-serif !important;
+  background: linear-gradient(120deg, #0c875f, #12a374) !important; color: #fff !important; box-shadow: 0 12px 22px -14px rgba(10, 106, 74, 0.9) !important;
+  transition: transform 0.35s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.3s ease, background 0.3s ease, color 0.3s ease !important;
+}
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go svg { width: 16px; height: 16px; flex: none; transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%); transform: translateX(-120%); pointer-events: none;
+}
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd.is-ready .tkd-go::after { animation: mtd-shine 0.9s ease 0.1s; }
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 16px 28px -14px rgba(10, 106, 74, 0.95) !important; }
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go:hover:not(:disabled) svg { transform: rotate(90deg) scale(1.1); }
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go:active:not(:disabled) { transform: scale(0.98); }
+html body .sl.sl-detail.sl-dmod .ah-compose .tkd .tkd-go:disabled { background: #e3e9e6 !important; color: #94a39c !important; box-shadow: none !important; cursor: not-allowed; opacity: 1; }
+
+/* wide: priority and kind side by side, the day row in one line */
+@container (min-width: 600px) {
+  html body .sl.sl-detail.sl-dmod .tkd-opts { flex-direction: row; }
+  html body .sl.sl-detail.sl-dmod .tkd-opts > .tkd-prios { flex: 1 1 auto; }
+  html body .sl.sl-detail.sl-dmod .tkd-opts > .tkd-kinds { flex: 0 0 220px; }
+}
+/* narrow: the quick days take the whole line */
+@container (max-width: 440px) {
+  html body .sl.sl-detail.sl-dmod .tkd-quick { flex: 1 1 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html body .sl.sl-detail.sl-dmod .tkd-quick > button { padding: 0 4px; }
+  html body .sl.sl-detail.sl-dmod .tkd-sum { padding-right: 0; }
+  html body .sl.sl-detail.sl-dmod .tkd-badge { display: none; }
+}
+@container (max-width: 360px) {
+  html body .sl.sl-detail.sl-dmod .tkd-prios > button svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .sl.sl-detail.sl-dmod :is(.tkd, .tkd > *, .tkd-check, .tkd-meta > span, .tkd-from, .tkd-quick > button) { animation: none !important; }
+}
+/* =====================================================================
+   Activity cards — a task and a meeting share one frame (rh575):
+   [ tile ] title ............................ when   (edit · delete slide in over "when")
+            what it's about (2 lines)
+            facts · facts · facts ............ join  people
+   The tile is 52 wide for both: the meeting's day, the task's check (tinted by its priority), so every
+   title starts on the same line; facts are plain words with icons, not a row of loose chips.
+   ===================================================================== */
+@keyframes tkc-burst { 0% { box-shadow: 0 0 0 0 rgba(181, 230, 74, 0.75); } 100% { box-shadow: 0 0 0 12px rgba(181, 230, 74, 0); } }
+@keyframes tkc-tick { 0% { transform: scale(0.6); } 55% { transform: scale(1.22); } 100% { transform: scale(1); } }
+
+/* the frame */
+html body .sl.sl-detail.sl-dmod .ac {
+  position: relative; display: grid !important; grid-template-columns: 52px minmax(0, 1fr) !important; align-items: start; gap: 14px !important;
+  padding: 12px 14px 12px 12px !important; border: 0 !important; border-radius: 18px !important; background: #fff !important;
+  box-shadow: 0 0 0 1px #e6ece9, 0 1px 2px rgba(10, 40, 28, 0.04) !important;
+  transition: transform 0.4s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.3s ease, background 0.3s ease !important;
+}
+html body .sl.sl-detail.sl-dmod .ac:not(.is-editing):hover { transform: translateY(-2px); box-shadow: 0 0 0 1.5px var(--ac-ring, rgba(181, 230, 74, 0.95)), 0 16px 30px -22px rgba(40, 80, 20, 0.55) !important; }
+html body .sl.sl-detail.sl-dmod .ac.is-editing { box-shadow: 0 0 0 1.5px #12b57f, 0 0 0 5px rgba(18, 181, 127, 0.12) !important; }
+html body .sl.sl-detail.sl-dmod .ac-main { min-width: 0; padding: 0 !important; display: flex; flex-direction: column; }
+
+/* the tile: 52 × 58 */
+html body .sl.sl-detail.sl-dmod .ac-lead {
+  width: 52px !important; height: 58px !important; margin: 0 !important; padding: 0 !important; box-sizing: border-box; border: 0; border-radius: 14px !important;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+}
+html body .sl.sl-detail.sl-dmod .sl-mt.ac .sl-mt-date small { font-size: 9.5px; letter-spacing: 0.08em; line-height: 1.25; }
+html body .sl.sl-detail.sl-dmod .sl-mt.ac .sl-mt-date b { font-size: 22px; line-height: 1.05; }
+
+/* line 1: the title, and when (edit / delete take its place on hover) */
+html body .sl.sl-detail.sl-dmod .ac-head { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: 26px; }
+html body .sl.sl-detail.sl-dmod .ac-title {
+  flex: 1; min-width: 0; margin: 0 !important; padding-top: 2px; font-size: 14.5px !important; font-weight: 650 !important; letter-spacing: -0.01em; line-height: 1.4 !important;
+  color: #0b241a; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+html body .sl.sl-detail.sl-dmod p.ac-title.is-expanded { display: block; -webkit-line-clamp: unset; }
+html body .sl.sl-detail.sl-dmod .ac-when {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; white-space: nowrap;
+  font-size: 11.5px; font-weight: 700; background: #e2f6ec; color: #0a6a4a; transition: opacity 0.2s ease, transform 0.3s ease;
+}
+html body .sl.sl-detail.sl-dmod .ac-when svg { width: 12px; height: 12px; }
+html body .sl.sl-detail.sl-dmod .ac-when.is-today, html body .sl.sl-detail.sl-dmod .ac-when.is-soon { background: #f1fad3; color: #4d6b12; }
+html body .sl.sl-detail.sl-dmod .ac-when.is-later { background: #e2f6ec; color: #0a6a4a; }
+html body .sl.sl-detail.sl-dmod .ac-when.is-late { background: #ffe7e2; color: #a3321f; }
+html body .sl.sl-detail.sl-dmod .ac-when.is-live { background: #0c875f; color: #fff; }
+html body .sl.sl-detail.sl-dmod .ac-when.is-done { background: #eef1ef; color: #6f817a; }
+html body .sl.sl-detail.sl-dmod .ac-acts {
+  position: absolute; top: -2px; right: -4px; display: flex; gap: 4px; padding: 2px; border-radius: 999px; background: #fff;
+  opacity: 0; pointer-events: none; transform: translateX(6px); transition: opacity 0.22s ease, transform 0.32s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .ac:hover .ac-acts, html body .sl.sl-detail.sl-dmod .ac:focus-within .ac-acts { opacity: 1; pointer-events: auto; transform: none; }
+html body .sl.sl-detail.sl-dmod .ac:hover .ac-when, html body .sl.sl-detail.sl-dmod .ac:focus-within .ac-when { opacity: 0; transform: scale(0.92); }
+html body .sl.sl-detail.sl-dmod .ac-acts button {
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: #fff; color: #4f6b5f; box-shadow: 0 0 0 1px #e2ebe6;
+  transition: background 0.2s, color 0.2s, box-shadow 0.2s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .ac-acts button svg { width: 14px; height: 14px; }
+html body .sl.sl-detail.sl-dmod .ac-acts button:hover { background: #e2f6ec; color: #0a6a4a; box-shadow: 0 0 0 1px rgba(18, 181, 127, 0.35); transform: scale(1.08); }
+html body .sl.sl-detail.sl-dmod .ac-acts button.is-danger:hover { background: #fde9e4; color: #c2482f; box-shadow: 0 0 0 1px rgba(224, 88, 63, 0.3); }
+@media (hover: none) {
+  html body .sl.sl-detail.sl-dmod .ac-acts { position: static; opacity: 1; pointer-events: auto; transform: none; }
+  html body .sl.sl-detail.sl-dmod .ac:hover .ac-when { opacity: 1; transform: none; }
+}
+
+/* line 2: what it's about */
+html body .sl.sl-detail.sl-dmod .ac-desc {
+  margin: 3px 0 0 !important; font-size: 13px !important; font-weight: 450 !important; line-height: 1.5 !important; color: #56695f !important; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+html body .sl.sl-detail.sl-dmod p.ac-desc.is-expanded { display: block; }
+html body .sl.sl-detail.sl-dmod .ac .sl-mt-more { align-self: flex-start; margin-top: 2px; }
+
+/* line 3: the facts on the left, the call and the people on the right */
+html body .sl.sl-detail.sl-dmod .ac-foot { display: flex; align-items: center; gap: 10px; min-height: 26px; margin-top: 8px; }
+html body .sl.sl-detail.sl-dmod .ac-foot:not(:has(.ac-fact, .sl-ol-chip, .ac-right > *)) { display: none; }
+html body .sl.sl-detail.sl-dmod .ac-facts { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; column-gap: 0; }
+html body .sl.sl-detail.sl-dmod .ac-fact, html body .sl.sl-detail.sl-dmod .ac-facts > .sl-ol-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: #3f564b;
+}
+html body .sl.sl-detail.sl-dmod .ac-facts > * + *::before { content: ""; flex: none; width: 3px; height: 3px; margin: 0 9px 0 4px; border-radius: 50%; background: #c3cec8; }
+html body .sl.sl-detail.sl-dmod .ac-fact svg { width: 13px; height: 13px; flex: none; }
+html body .sl.sl-detail.sl-dmod .ac-fact em { font-style: normal; font-weight: 600; opacity: 0.7; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-time { font-variant-numeric: tabular-nums; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-time svg { color: #12a374; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-kind.is-teams { color: #4b53bc; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-kind.is-meet { color: #0b6b78; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-kind.is-phone { color: #2a6aa3; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-kind.is-in_person { color: #8a5a10; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-prio.is-urgent { color: #b2361f; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-prio.is-high { color: #a8530f; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-prio.is-low { color: #6f817a; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-prio.is-urgent svg { color: #d8432a; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-prio.is-high svg { color: #e07b1a; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-prio.is-low svg { color: #9aa6a0; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-st i { width: 7px; height: 7px; border-radius: 50%; background: #9aa6a0; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-st.is-in_progress { color: #0a6a4a; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-st.is-in_progress i { background: #12b57f; animation: slmt-pulse 1.8s ease-out infinite; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-st.is-blocked { color: #9a520c; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-st.is-blocked i { background: #e07b1a; }
+html body .sl.sl-detail.sl-dmod .ac-fact.is-steps i {
+  width: 13px; height: 13px; border-radius: 50%; flex: none;
+  background: conic-gradient(#12a374 var(--sp), #dfe7e3 0); -webkit-mask: radial-gradient(circle, transparent 3px, #000 3.5px); mask: radial-gradient(circle, transparent 3px, #000 3.5px);
+}
+/* the calendar status reads as one more fact: "✓ Outlook", or a quiet "Add" / "Retry" to click */
+html body .sl.sl-detail.sl-dmod .ac-facts > .sl-ol-chip { margin: 0; padding: 0; border: 0; border-radius: 0; background: none !important; box-shadow: none !important; font: 600 12.5px "Inter", sans-serif; }
+html body .sl.sl-detail.sl-dmod .ac-facts > .sl-ol-chip svg { width: 13px; height: 13px; }
+html body .sl.sl-detail.sl-dmod .ac-facts > .sl-ol-chip.is-ok { color: #0a6a4a; }
+html body .sl.sl-detail.sl-dmod .ac-facts > .sl-ol-chip.is-syncing { color: #8aa298; }
+html body .sl.sl-detail.sl-dmod .ac-facts > button.sl-ol-chip { cursor: pointer; color: #5a7d6d; text-decoration: underline; text-decoration-color: rgba(90, 125, 109, 0.35); text-underline-offset: 3px; }
+html body .sl.sl-detail.sl-dmod .ac-facts > button.sl-ol-chip.is-err { color: #9a5a10; }
+html body .sl.sl-detail.sl-dmod .ac-facts > button.sl-ol-chip:hover { filter: none; color: #0a6a4a; text-decoration-color: currentColor; }
+html body .sl.sl-detail.sl-dmod .ac-right { flex: none; display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+html body .sl.sl-detail.sl-dmod .ac-right:empty { display: none; }
+html body .sl.sl-detail.sl-dmod .ac-right .sl-mt-chip.is-join { height: 26px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+html body .sl.sl-detail.sl-dmod .ac-right .sl-mini-av { width: 24px; height: 24px; margin-left: -7px; border: 0; box-shadow: 0 0 0 2px #fff; overflow: hidden; font-size: 10.5px; }
+html body .sl.sl-detail.sl-dmod .ac-right .sl-mini-av:first-child { margin-left: 0; }
+html body .sl.sl-detail.sl-dmod .ac-right .sl-mini-av img { width: 100%; height: 100%; object-fit: cover; }
+html body .sl.sl-detail.sl-dmod .ac-right .sl-mini-more { height: 24px; min-width: 24px; margin-left: 4px; }
+html body .sl.sl-detail.sl-dmod .ac-right .sl-mini-av { transition: margin 0.3s cubic-bezier(0.34, 1.45, 0.5, 1); }
+html body .sl.sl-detail.sl-dmod .ac:hover .ac-right .sl-mini-av:not(:first-child) { margin-left: 2px; }
+
+/* ---- the task's tile (rh576): the day it's due, outlined (a meeting's tile is filled), coloured by how near it is;
+        its checkbox sits on the corner in the priority's colour; hovering turns the tile into "Done" ---- */
+html body .sl.sl-detail.sl-dmod .sl-tkc { --tk: #c4d0ca; --ac-ring: rgba(181, 230, 74, 0.95); }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-p-urgent { --tk: #d8432a; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-p-high { --tk: #e07b1a; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-p-low { --tk: #b3bdb8; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-late:not(.is-done) { --ac-ring: rgba(216, 67, 42, 0.5); }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-openable { cursor: pointer; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile {
+  --t-bg: #fff; --t-ring: #dfe7e3; --t-ink: #3f564b; --t-num: #0b241a;
+  position: relative; overflow: visible !important; cursor: pointer; background: var(--t-bg) !important; color: var(--t-ink);
+  box-shadow: inset 0 0 0 1.5px var(--t-ring); transition: transform 0.45s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.25s ease, background 0.25s ease;
+}
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile.is-late { --t-bg: #fff6f4; --t-ring: #f3b9ac; --t-ink: #b2361f; --t-num: #a3321f; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile.is-soon { --t-bg: #fbfee8; --t-ring: #cbe874; --t-ink: #5a7a12; --t-num: #33470a; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile.is-week { --t-bg: #fbfefc; --t-ring: #bfe5d1; --t-ink: #0f7a55; --t-num: #0a5a3f; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile.is-none { --t-ring: #d3ddd8; --t-ink: #8a9a92; box-shadow: none; background-image: none; outline: 1.5px dashed #cfdad4; outline-offset: -1.5px; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile.is-done { --t-bg: #f1fad3; --t-ring: #d3ec8a; --t-ink: #4d6b12; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile > :is(.sl-tkc-date, .sl-tkc-done) {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: inherit;
+  transition: opacity 0.22s ease, transform 0.35s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .sl-tkc-date small { font-size: 9.5px; font-weight: 750; letter-spacing: 0.08em; line-height: 1.25; text-transform: uppercase; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-date b { font-family: "Inter", sans-serif; font-size: 22px; font-weight: 760; letter-spacing: -0.03em; line-height: 1.05; color: var(--t-num); }
+html body .sl.sl-detail.sl-dmod .sl-tkc-date svg { width: 17px; height: 17px; margin-bottom: 3px; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile.is-none .sl-tkc-date small { letter-spacing: 0.02em; text-transform: none; font-size: 10px; }
+/* the "Done" face: lime, with the check */
+html body .sl.sl-detail.sl-dmod .sl-tkc-done { gap: 2px; background: linear-gradient(160deg, #e6fb8f 0%, #cdef4c 85%); color: #233006; opacity: 0; transform: scale(0.85); }
+html body .sl.sl-detail.sl-dmod .sl-tkc-done svg { width: 22px; height: 22px; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 0.4s cubic-bezier(0.65, 0, 0.35, 1) 0.05s; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-done small { font-size: 9.5px; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile:hover .sl-tkc-date { opacity: 0; transform: scale(0.85); }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile:hover .sl-tkc-done { opacity: 1; transform: none; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile:hover .sl-tkc-done svg { stroke-dashoffset: 0; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile:hover { transform: perspective(260px) rotateY(-10deg) rotateX(4deg) scale(1.04); box-shadow: inset 0 0 0 1.5px #b5e64a, 0 10px 18px -12px rgba(120, 160, 20, 0.9); }
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile:active { transform: scale(0.95); }
+/* ticked off: the tile stays on its "Done" face (the day under the check); hovering offers to undo it */
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .sl-tkc-date { opacity: 0; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .sl-tkc-done { opacity: 1; transform: none; background: linear-gradient(160deg, #f1fbcd 0%, #e2f5a0 100%); }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .sl-tkc-done svg { stroke-dashoffset: 0; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .sl-tkc-tile:hover .sl-tkc-done { background: #fff; color: #6f817a; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .sl-tkc-tile:hover { box-shadow: inset 0 0 0 1.5px #dfe7e3; transform: none; }
+/* the checkbox on the corner, in the priority's colour */
+html body .sl.sl-detail.sl-dmod .sl-tkc-box {
+  position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center;
+  background: #fff; border: 2px solid var(--tk); color: #fff; box-shadow: 0 0 0 2.5px #fff, 0 3px 8px -3px rgba(10, 40, 28, 0.35);
+  transition: background 0.25s ease, border-color 0.25s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+}
+html body .sl.sl-detail.sl-dmod .sl-tkc-box svg { width: 11px; height: 11px; stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset 0.35s cubic-bezier(0.65, 0, 0.35, 1); }
+/* the face says it once hovered or ticked off: the box steps aside */
+html body .sl.sl-detail.sl-dmod .sl-tkc-tile:hover .sl-tkc-box, html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .sl-tkc-box { opacity: 0; transform: scale(0.5); }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-pop .sl-tkc-tile { animation: tkc-tick 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), tkc-burst 0.7s ease-out; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-strike {
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 58% / 0 1.5px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-size 0.45s cubic-bezier(0.65, 0, 0.35, 1);
+}
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done { background: #f9fbfa !important; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .ac-title { color: #7d8c85; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .sl-tkc-strike { background-size: 100% 1.5px; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-done .ac-desc { color: #98a59f !important; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-bar { position: relative; display: block; height: 5px; margin-top: 10px; border-radius: 999px; background: #edf2ef; overflow: hidden; }
+html body .sl.sl-detail.sl-dmod .sl-tkc-bar i {
+  position: absolute; left: 0; top: 0; bottom: 0; width: var(--pct); min-width: 5px; border-radius: inherit; background: linear-gradient(90deg, #5fe0a8, #12a873);
+  transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-s-todo .sl-tkc-bar i { background: #c3cfc9; }
+html body .sl.sl-detail.sl-dmod .sl-tkc.is-s-blocked .sl-tkc-bar i { background: repeating-linear-gradient(135deg, #f0a052 0 6px, #d9822b 6px 12px); }
+
+/* ---- the meeting's tile keeps its colours (lime soon, mint later, grey done, pulsing live) ---- */
+html body .sl.sl-detail.sl-dmod .sl-mt.ac { --ac-ring: rgba(181, 230, 74, 0.95); }
+html body .sl.sl-detail.sl-dmod .sl-mt.ac.is-past { background: #f9fbfa !important; }
+html body .sl.sl-detail.sl-dmod .sl-mt.ac.is-past .ac-title { color: #4f6b60; }
+html body .sl.sl-detail.sl-dmod .sl-mt.ac.is-editing { grid-template-columns: 52px minmax(0, 1fr) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html body .sl.sl-detail.sl-dmod :is(.ac, .sl-tkc-tile, .ac-fact i) { animation: none !important; }
+}
+
+/* =====================================================================
+   Activity: Up next and History fold to their headers (rh577). The card keeps its size: a folded section
+   drops to the bottom of the card as a slim bar, and the composer has the room above it.
+   ===================================================================== */
+@keyframes ah-pop { 0% { opacity: 0; transform: scale(0.5); } 70% { transform: scale(1.12); } 100% { opacity: 1; transform: none; } }
+/* the section title is the toggle */
+html body .sl.sl-detail.sl-dmod .ah-sec-t {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; margin: 0 2px 0 -8px; padding: 0 9px 0 6px; border: 0; border-radius: 9px;
+  background: none; color: var(--z-mute, #6f817a); font: inherit; cursor: pointer; transition: background 0.2s ease, color 0.2s ease;
+}
+html body .sl.sl-detail.sl-dmod .ah-sec-t:hover { background: #f2f5f3; color: #0b241a; }
+html body .sl.sl-detail.sl-dmod .ah-sec-t:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(18, 181, 127, 0.25); }
+html body .sl.sl-detail.sl-dmod .ah-sec-t > b { font-size: 12.5px; font-weight: 650; color: inherit; text-transform: none; letter-spacing: 0; }
+html body .sl.sl-detail.sl-dmod .ah-sec-chev { width: 14px; height: 14px; flex: none; transition: transform 0.52s cubic-bezier(0.45, 0, 0.2, 1); }
+html body .sl.sl-detail.sl-dmod .ah-sec.is-folded .ah-sec-chev { transform: rotate(-90deg); }
+html body .sl.sl-detail.sl-dmod .ah-sec-n {
+  display: none; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 6px; border-radius: 999px; place-items: center;
+  background: #e2f6ec; color: #0a6a4a; font-style: normal; font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums;
+}
+html body .sl.sl-detail.sl-dmod .ah-sec.is-folded .ah-sec-n { display: inline-grid; animation: ah-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* the list slides shut / open */
+/* (the motion itself is run from TrackingDetail: height + fade of the list, FLIP for what moves) */
+html body .sl.sl-detail.sl-dmod .ah-fold-b { display: block; }
+html body .sl.sl-detail.sl-dmod .ah-sec.is-folded .ah-fold-b { height: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+html body .sl.sl-detail.sl-dmod .ah-sec.is-folded .ah-fold-in { visibility: hidden; transition: visibility 0s linear 0.52s; }
+/* folded: a slim bar — the header alone, its extra controls step aside */
+html body .sl.sl-detail.sl-dmod .ah-sec { transition: padding 0.52s cubic-bezier(0.45, 0, 0.2, 1), border-color 0.3s ease; }
+html body .sl.sl-detail.sl-dmod .ah-sec.is-folded { padding-top: 8px !important; padding-bottom: 8px !important; }
+html body .sl.sl-detail.sl-dmod .ah-sec.is-folded > .ah-sec-h { margin-bottom: 0; }
+html body .sl.sl-detail.sl-dmod .ah-hist.is-folded .ah-chips, html body .sl.sl-detail.sl-dmod .ah-next.is-folded .ah-link { display: none; }
+html body .sl.sl-detail.sl-dmod .ah-sec.is-folded .ah-sec-h > em { animation: ah-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* in the card: the sections stack, and folded ones drop to the bottom */
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body { display: flex; flex-direction: column; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body > * { flex-shrink: 0; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist > .ah-hist { margin-top: auto !important; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-next { margin-top: auto !important; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-next + .ah-hist { margin-top: 0 !important; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body > .ah-sec.is-folded { border-top: 1px solid #eef0ef; }
+/* wide: Up next and History stay side by side; folded, they sit on the bottom row */
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body { display: grid; grid-template-rows: auto 1fr; align-content: stretch; }
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body > .ah-sec { align-self: start; margin-top: 0 !important; }
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body > .ah-sec.is-folded { align-self: end; }
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-sec { align-self: end; }
+/* both folded: the composer takes the room — a note becomes a writing pad down to the bars */
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-compose:has(> .sl-note-add) { flex: 1 0 auto; display: flex; flex-direction: column; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-compose > .sl-note-add { flex: 1 0 auto; min-height: 120px; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-compose > .sl-note-add > .mi-wrap { align-self: stretch; display: flex; flex-direction: column; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-compose > .sl-note-add > .mi-wrap > .mi-editor { flex: 1 0 auto; max-height: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html body .sl.sl-detail.sl-dmod :is(.ah-fold-b, .ah-sec-chev, .ah-sec) { transition: none !important; }
+  html body .sl.sl-detail.sl-dmod :is(.ah-sec-n, .ah-sec-h > em) { animation: none !important; }
+}
+html body .sl.sl-detail.sl-dmod .ah-sec > .ah-sec-h { transition: margin 0.52s cubic-bezier(0.45, 0, 0.2, 1); }
+/* folding moves things inside the scroll box: the browser must not "correct" the scroll while it runs */
+html body .sl.sl-detail.sl-dmod .ah-body { overflow-anchor: none; }
+
+/* Activity: it still scrolls (wheel, trackpad, touch, keys), but the bar isn't drawn and takes no width (rh579) */
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body,
+html body .sl.sl-detail.sl-dmod .dk .hb-card:hover .hb-slot > .ah > .ah-body { scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* =====================================================================
+   Activity: three zones you can tell apart (rh580) — the composer stays on the card; Up next and History are
+   each a tray of their own (a soft tint, rounded, a hairline ring), with a header that carries an icon tile and
+   sticks to the top while its list scrolls. The cards inside are white, so they stand off the tray.
+   ===================================================================== */
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec {
+  --sec-bg: #f5f7f6; --sec-ring: #e7ece9; --sec-ico: #e6ece9; --sec-ink: #4f6b5f;
+  margin: 14px 8px 0 !important; padding: 0 10px 10px !important; border: 0 !important; border-radius: 20px;
+  background: var(--sec-bg) !important; box-shadow: inset 0 0 0 1px var(--sec-ring);
+}
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec.ah-next { --sec-bg: #f5f9ef; --sec-ring: #e3eed4; --sec-ico: #e2f3b8; --sec-ink: #4d6b12; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec.ah-hist { --sec-bg: #f4f7f6; --sec-ring: #e5ebe8; --sec-ico: #dff1e8; --sec-ink: #0a6a4a; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec > .ah-sec-h {
+  position: sticky; top: 0; z-index: 4; min-height: 44px; box-sizing: border-box; margin: 0 -10px 4px; padding: 8px 12px 6px 14px;
+  border-radius: 20px 20px 0 0; background: var(--sec-bg);
+}
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec.is-folded > .ah-sec-h { margin-bottom: 0; border-radius: 20px; padding-bottom: 8px; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec.is-folded { padding-bottom: 0 !important; padding-top: 0 !important; }
+/* the toggle: icon tile · name · count · chevron */
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-sec-t { height: 30px; margin-left: -6px; padding: 0 8px 0 4px; gap: 8px; color: #0b241a; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-sec-t:hover { background: rgba(255, 255, 255, 0.75); }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-sec-t > b { font-size: 13px; font-weight: 700; letter-spacing: -0.005em; }
+html body .sl.sl-detail.sl-dmod .ah-sec-ico {
+  flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: var(--sec-ico); color: var(--sec-ink);
+  transition: transform 0.4s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .ah-sec-ico svg { width: 14px; height: 14px; }
+html body .sl.sl-detail.sl-dmod .ah-sec-t:hover .ah-sec-ico { transform: rotate(-8deg) scale(1.08); }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-sec-chev { color: #8a9a92; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-sec-n { background: #fff; color: var(--sec-ink); box-shadow: inset 0 0 0 1px var(--sec-ring); }
+/* the header's other bits sit on the tray: white chips */
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-hist .ah-chips > button:not(.is-on) { background: transparent !important; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-hist .ah-chips > button.is-on { background: #fff !important; box-shadow: 0 0 0 1px var(--sec-ring), 0 4px 10px -8px rgba(10, 40, 28, 0.4) !important; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-open { background: #fff; box-shadow: inset 0 0 0 1px var(--sec-ring); }
+/* the lists inside a tray */
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-list { gap: 8px; }
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-empty { padding: 18px 8px 10px; }
+/* folded bars docked at the bottom: a little gap between the two */
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-next + .ah-hist { margin-top: 8px !important; }
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body > .ah-sec.is-folded { border-top: 0 !important; }
+/* wide: the two trays side by side with a gap */
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body { column-gap: 0; }
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body > .ah-next + .ah-hist { border-left: 0 !important; margin-left: 4px !important; }
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body > .ah-next { margin-right: 4px !important; }
+/* the body's own end: room under the last tray */
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .ah > .ah-body { padding-bottom: 12px; }
+html body .sl.sl-detail.sl-dmod .dk .dk-wide .hb-slot > .ah > .ah-body.is-fold-hist.is-fold-next > .ah-next + .ah-hist { margin-top: 0 !important; }
+
+/* Cards inside a deal card (contacts, documents, the calculator…): their scroll box gets 6 px of air on the left and
+   on top — taken back with a negative margin, so nothing moves — so a card that lifts on hover keeps its whole ring
+   and shadow instead of being cut by the box's edge (rh581) */
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .sl-fold > .sl-fold-body,
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .sl-panel-calc > .sl-calc-fold,
+html body .sl.sl-detail.sl-dmod .dk .hb-slot > .sl-panel-docs > .tf > .tf-grid {
+  margin-left: -6px; padding-left: 6px; margin-top: -6px; padding-top: 6px;
+}
+/* contacts: the hover lift and shadow fit the box (a softer drop, the lime ring kept) */
+html body .sl.sl-detail.sl-dmod .sl-panel-people .sl-ppl:hover { box-shadow: 0 0 0 1.5px rgba(160, 205, 60, 0.6), 0 10px 22px -16px rgba(16, 26, 21, 0.32) !important; }
+html body .sl.sl-detail.sl-dmod .sl-panel-people .sl-ppl-list { padding-bottom: 2px; }
+
+/* =====================================================================
+   Contacts (rh584): a person per row, everything on one axis — a round avatar in its own colour (€ badge for the
+   billing contact) · name over role · on the right, call + mail in one pill and ⌄ for the rest, all centred on the
+   row. Hovering call or mail puts that number / address on the second line with Copy.
+   ===================================================================== */
+html body .sl.sl-detail.sl-dmod .sl-panel-people .sl-fold-body { container-type: inline-size; }
+html body .sl.sl-detail.sl-dmod .sl-panel-people .sl-ppl-list { gap: 6px; }
+html body .sl.sl-detail.sl-dmod .sl-ppl.ppc {
+  position: relative; display: grid !important; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: auto auto;
+  grid-template-areas: "av nm side" "av l2 side"; align-content: center; align-items: center !important; column-gap: 12px; row-gap: 1px;
+  min-height: 62px; box-sizing: border-box; padding: 10px 10px 10px 11px !important; border: 0 !important; border-radius: 18px !important;
+  background: #fff !important; box-shadow: 0 0 0 1px #e6ece9, 0 1px 2px rgba(10, 40, 28, 0.04) !important;
+  transition: transform 0.35s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.25s ease, background 0.25s ease !important;
+}
+html body .sl.sl-detail.sl-dmod .sl-ppl.ppc:not(.is-deal) { background: #f6f8f7 !important; box-shadow: 0 0 0 1px #edf1ef !important; }
+html body .sl.sl-detail.sl-dmod .sl-ppl.ppc:hover { background: #fff !important; transform: translateY(-1px); box-shadow: 0 0 0 1.5px rgba(160, 205, 60, 0.65), 0 12px 22px -18px rgba(16, 40, 20, 0.45) !important; }
+html body .sl.sl-detail.sl-dmod .sl-ppl.ppc.is-asking { box-shadow: 0 0 0 1.5px rgba(214, 69, 69, 0.45) !important; }
+/* the avatar */
+html body .sl.sl-detail.sl-dmod .ppc .ppc-av {
+  grid-area: av; position: relative; width: 40px !important; height: 40px !important; padding: 0; border: 0; border-radius: 50% !important; display: grid; place-items: center;
+  background: var(--av-bg) !important; color: var(--av-ink) !important; font: 750 13px "Inter", sans-serif !important; letter-spacing: 0.02em; cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(14, 26, 21, 0.05); transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html body .sl.sl-detail.sl-dmod .ppc:not(.is-deal) .ppc-av { filter: saturate(0.35); opacity: 0.9; }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-av:hover { transform: scale(1.06) rotate(-4deg); }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-bill {
+  position: absolute; right: -3px; bottom: -3px; width: 17px; height: 17px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(150deg, #ffc65c, #f0a52a); color: #fff; border: 2px solid #fff; font: 800 9.5px/1 "Inter", sans-serif;
+}
+/* name and second line */
+html body .sl.sl-detail.sl-dmod .ppc .sl-ppl-name {
+  grid-area: nm; align-self: end; display: flex; min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
+  font: 650 14px/1.3 "Inter", sans-serif !important; color: #0b241a; letter-spacing: -0.005em;
+}
+html body .sl.sl-detail.sl-dmod .ppc .ppc-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .sl.sl-detail.sl-dmod .ppc .sl-ppl-name:hover { color: #0a6a4a; }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-l2 {
+  grid-area: l2; align-self: start; display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 12.5px; line-height: 20px; color: #6a7d74; animation: ppc-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html body .sl.sl-detail.sl-dmod .ppc .ppc-l2:not(.ppc-reach) { display: block; }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-l2.is-other { color: #9a520c; }
+@keyframes ppc-in { from { opacity: 0; transform: translateY(3px); } }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; letter-spacing: -0.01em; color: #0b241a; text-decoration: none; font-variant-numeric: tabular-nums; }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-val:hover { color: #0a6a4a; text-decoration: underline; text-underline-offset: 2px; }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-copy {
+  flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 7px; display: grid; place-items: center; cursor: pointer;
+  background: #eef3f0; color: #3f564b; transition: background 0.2s, color 0.2s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .ppc .ppc-copy svg { width: 12px; height: 12px; }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-copy:hover { background: #c3ef5c; color: #16220a; transform: scale(1.08); }
+html body .sl.sl-detail.sl-dmod .ppc .ppc-copy.is-done { background: #12a374; color: #fff; animation: mtd-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* the right side, centred on the row: the call / mail pill and ⌄ */
+html body .sl.sl-detail.sl-dmod .ppc .sl-ppl-side { grid-area: side; align-self: center; display: flex; align-items: center; gap: 6px; margin: 0; }
+html body .sl.sl-detail.sl-dmod .ppc-pill {
+  display: inline-flex; align-items: center; gap: 2px; height: 34px; box-sizing: border-box; padding: 2px; border-radius: 999px;
+  background: #fff; box-shadow: inset 0 0 0 1px #e2ebe6;
+}
+html body .sl.sl-detail.sl-dmod .ppc-q {
+  width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #3f564b; text-decoration: none;
+  transition: background 0.2s, color 0.2s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail.sl-dmod .ppc-q:hover, html body .sl.sl-detail.sl-dmod .ppc-q.is-on { background: #c3ef5c; color: #16220a; }
+html body .sl.sl-detail.sl-dmod .ppc-q:active { transform: scale(0.92); }
+html body .sl.sl-detail.sl-dmod .ppc .sl-ql { display: inline-flex; }
+html body .sl.sl-detail.sl-dmod .ppc .sl-ql-btn { width: 30px !important; height: 30px !important; border-radius: 50% !important; background: none; color: #3f564b; box-shadow: none; }
+html body .sl.sl-detail.sl-dmod .ppc .sl-ql-btn:hover, html body .sl.sl-detail.sl-dmod .ppc .sl-ql-btn.is-on { background: #eef3f0; color: #0b241a; }
+/* a hairline between the call / mail buttons and ⌄ */
+html body .sl.sl-detail.sl-dmod .ppc-pill > .ppc-q + .sl-ql { position: relative; margin-left: 3px; }
+html body .sl.sl-detail.sl-dmod .ppc-pill > .ppc-q + .sl-ql::before { content: ""; position: absolute; left: -3px; top: 7px; bottom: 7px; width: 1px; background: #e2ebe6; }
+html body .sl.sl-detail.sl-dmod .ppc .sl-ppl-add { height: 34px; padding: 0 13px; border-radius: 999px; }
+html body .sl.sl-detail.sl-dmod .ppc .sl-ppl-ask { height: 34px; }
+html body .sl.sl-detail.sl-dmod .ppc .sl-ppl-ask button { border-radius: 999px; }
+/* narrow card: the pill steps aside (call and mail are in ⌄) */
+html body .sl.sl-detail.sl-dmod .ppc .ppc-bill-in { display: none; flex: none; width: 15px; height: 15px; margin-left: 5px; border-radius: 50%; place-items: center; background: linear-gradient(150deg, #ffc65c, #f0a52a); color: #fff; font: 800 9px/1 "Inter", sans-serif; align-self: center; }
+/* narrow card: no avatar (the € moves beside the name), so the name and a revealed number keep the room */
+@container (max-width: 290px) {
+  html body .sl.sl-detail.sl-dmod .sl-ppl.ppc { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nm side" "l2 side"; column-gap: 8px; padding-left: 12px !important; padding-right: 8px !important; }
+  html body .sl.sl-detail.sl-dmod .ppc .ppc-av { display: none; }
+  html body .sl.sl-detail.sl-dmod .ppc .ppc-bill-in { display: inline-grid; }
+  html body .sl.sl-detail.sl-dmod .ppc-pill { height: 32px; }
+  html body .sl.sl-detail.sl-dmod .ppc-q { width: 28px; height: 28px; }
+  html body .sl.sl-detail.sl-dmod .ppc .sl-ql-btn { width: 28px !important; height: 28px !important; }
+}
+@container (max-width: 240px) {
+  html body .sl.sl-detail.sl-dmod .ppc-pill > .ppc-q { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .sl.sl-detail.sl-dmod :is(.ppc, .ppc-l2, .ppc-av, .ppc-copy) { animation: none !important; transition: none !important; }
+}
+
+/* the ⌄ menus float over the page now (fixed, in a portal): no card cuts them */
+.sl-ql-menu.is-float { --forest: #0a6a4a; --muted: #6a7d74; position: fixed !important; top: auto; bottom: auto; right: auto !important; z-index: 1200; width: 256px; box-sizing: border-box; font-family: "Inter", sans-serif; font-size: 13px; }
+.sl-ql-menu.is-float.is-up { animation-name: sl-ql-up; }
+@keyframes sl-ql-up { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.sl-ql-scrim { z-index: 1199; }
+.sl-ql-menu.is-float .sl-ql-t b { font-size: 13px; font-weight: 650; color: #0e1a15; }
+.sl-ql-menu.is-float .sl-ql-t small { font-size: 11.5px; color: #6a7d74; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-ql-menu .is-danger .sl-ql-t b { color: #b8452f; }
+.sl-ql-menu .is-danger .sl-ql-ico { background: #fdeee9; color: #c2482f; }
+.sl-ql-menu a.is-danger:hover, .sl-ql-menu button.is-danger:hover { background: #fdf2ee; }
+
+/* =====================================================================
+   "All notes / tasks / meetings" dialog (rh588) — the documents dialog's look: light, an icon tile, a count
+   line, soft search and selects, chips for task stages; the notes timeline with quiet day labels that stick
+   while you scroll, white note cards on a soft page.
+   ===================================================================== */
+html body .sl.sl-detail .sl-im-backdrop { background: rgba(9, 24, 17, 0.32) !important; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+html body .sl.sl-detail .sl-im {
+  width: min(720px, 100%) !important; max-height: min(86vh, 860px) !important; border: 0 !important; border-radius: 26px !important; overflow: hidden;
+  background: #fff !important; box-shadow: 0 0 0 1px rgba(14, 26, 21, 0.06), 0 40px 80px -30px rgba(9, 30, 20, 0.55) !important;
+  font-family: "Inter", system-ui, sans-serif; animation: tfm-in 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes tfm-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+html body .sl.sl-detail .sl-im-head {
+  display: flex !important; align-items: center; justify-content: flex-start !important; gap: 14px !important; padding: 20px 20px 14px 22px !important;
+  background: #fff !important; border: 0 !important; color: #0b241a;
+}
+html body .sl.sl-detail .sl-im-ico { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #e2f6ec; color: #0a6a4a; }
+html body .sl.sl-detail .sl-im-ico.is-tasks { background: #f1fad3; color: #4d6b12; }
+html body .sl.sl-detail .sl-im-ico.is-meetings { background: #e1edfb; color: #2a5c94; }
+html body .sl.sl-detail .sl-im-ico svg { width: 21px; height: 21px; }
+html body .sl.sl-detail .sl-im-t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+html body .sl.sl-detail .sl-im-title { margin: 0 !important; font: 750 19px/1.2 "Inter", sans-serif !important; letter-spacing: -0.02em; color: #0b241a !important; }
+html body .sl.sl-detail .sl-im-t small { font-size: 12.5px; color: #6a7d74; font-variant-numeric: tabular-nums; }
+html body .sl.sl-detail .sl-im-x {
+  flex: none; width: 40px !important; height: 40px !important; padding: 0; border: 0 !important; border-radius: 50% !important; display: grid; place-items: center;
+  background: #f2f5f3 !important; color: #3f564b !important; box-shadow: none !important; transition: background 0.2s, transform 0.3s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+html body .sl.sl-detail .sl-im-x svg { width: 16px; height: 16px; }
+html body .sl.sl-detail .sl-im-x:hover { background: #e7ebe9 !important; color: #0b241a !important; transform: rotate(90deg); }
+/* tools */
+html body .sl.sl-detail .sl-im-toolbar { gap: 8px !important; padding: 0 20px 12px 22px !important; background: #fff !important; }
+html body .sl.sl-detail .sl-im-search { height: 42px; }
+html body .sl.sl-detail .sl-im-search svg { left: 13px; color: #6a7d74; }
+html body .sl.sl-detail .sl-im-search input {
+  height: 42px !important; padding: 0 36px 0 38px !important; border: 0 !important; border-radius: 14px !important; background: #f4f7f5 !important;
+  box-shadow: inset 0 0 0 1px #e6ece9 !important; font: 500 14px "Inter", sans-serif !important; color: #0b241a;
+}
+html body .sl.sl-detail .sl-im-search input:focus { background: #fff !important; box-shadow: inset 0 0 0 1.5px #12b57f, 0 0 0 4px rgba(18, 181, 127, 0.12) !important; }
+html body .sl.sl-detail .sl-im-sort .sel-trigger { min-height: 42px !important; border-radius: 14px !important; border-color: #e6ece9 !important; background: #f4f7f5 !important; font-size: 13px !important; }
+html body .sl.sl-detail .sl-im-statusrow { gap: 6px !important; padding: 0 20px 12px 22px !important; background: #fff !important; }
+html body .sl.sl-detail .sl-im-statusbtn {
+  height: 30px; padding: 0 12px !important; border: 0 !important; border-radius: 999px !important; background: #f4f7f5 !important; color: #3f564b !important;
+  font: 600 12.5px "Inter", sans-serif !important; box-shadow: none !important;
+}
+html body .sl.sl-detail .sl-im-statusbtn:hover { background: #eaf0ec !important; color: #0b241a !important; }
+html body .sl.sl-detail .sl-im-statusbtn.is-on { background: #e2f6ec !important; color: #0a6a4a !important; box-shadow: inset 0 0 0 1px rgba(18, 181, 127, 0.35) !important; }
+html body .sl.sl-detail .sl-im-statusbtn.is-late.is-on { background: #ffe7e2 !important; color: #a3321f !important; box-shadow: inset 0 0 0 1px rgba(216, 67, 42, 0.3) !important; }
+html body .sl.sl-detail .sl-im-statusbtn.is-urgent.is-on { background: #fff0de !important; color: #9a520c !important; box-shadow: inset 0 0 0 1px rgba(224, 123, 26, 0.35) !important; }
+html body .sl.sl-detail .sl-im-statusbtn.is-blocked.is-on { background: #fff0de !important; color: #9a520c !important; }
+/* the list on a soft page */
+html body .sl.sl-detail .sl-im-body {
+  flex: 1 1 auto; min-height: 0; padding: 10px 18px 20px 20px !important; background: #f6f8f7 !important; border-top: 1px solid #eef1ef;
+  scrollbar-width: thin; scrollbar-color: rgba(10, 111, 77, 0.22) transparent;
+}
+/* notes timeline: a hairline, small dots, day labels that stick to the top while you scroll */
+html body .sl.sl-detail .sl-im-body .sl-notes-timeline { padding-left: 22px; }
+html body .sl.sl-detail .sl-im-body .sl-notes-timeline::before { left: 7px; top: 14px; bottom: 16px; width: 1.5px; background: #dfe6e2; }
+html body .sl.sl-detail .sl-im-body .sl-nt-item { padding-bottom: 8px; }
+html body .sl.sl-detail .sl-im-body .sl-nt-item::before { left: -19px; top: 22px; width: 9px; height: 9px; border: 2px solid #b9c7c0; background: #f6f8f7; }
+html body .sl.sl-detail .sl-im-body .sl-nt-item:hover::before { border-color: #9bd13a; background: #f1fad3; }
+html body .sl.sl-detail .sl-im-body .sl-nt-item:has(.sl-nt-day)::before { top: 62px; }
+html body .sl.sl-detail .sl-im-body .sl-nt-day {
+  position: sticky; top: 0; z-index: 3; margin: 0 0 6px -42px; padding: 14px 0 8px 42px;
+  background: linear-gradient(#f6f8f7 75%, rgba(246, 248, 247, 0));
+}
+html body .sl.sl-detail .sl-im-body .sl-nt-day span {
+  height: auto; padding: 0; border-radius: 0; background: none !important; box-shadow: none !important; color: #6a7d74 !important;
+  font: 700 11px/1.2 "Inter", sans-serif !important; letter-spacing: 0.06em; text-transform: uppercase;
+}
+html body .sl.sl-detail .sl-im-body .sl-note-card {
+  border: 0 !important; border-radius: 18px !important; background: #fff !important; box-shadow: 0 0 0 1px #e6ece9, 0 1px 2px rgba(10, 40, 28, 0.04) !important;
+  transition: transform 0.35s cubic-bezier(0.34, 1.45, 0.5, 1), box-shadow 0.25s ease !important;
+}
+html body .sl.sl-detail .sl-im-body .sl-note-card:hover { transform: translateY(-1px); box-shadow: 0 0 0 1.5px rgba(181, 230, 74, 0.95), 0 14px 26px -20px rgba(40, 80, 20, 0.5) !important; }
+html body .sl.sl-detail .sl-im-body .sl-note-card .sl-note-tools { background: #fff; box-shadow: -10px 0 10px 2px #fff; }
+html body .sl.sl-detail .sl-im-body .sl-hint { padding: 40px 0; text-align: center; color: #6a7d74; font-size: 13.5px; }
+html body .sl.sl-detail .sl-im-body :is(.sl-tasks, .sl-meetings) { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }

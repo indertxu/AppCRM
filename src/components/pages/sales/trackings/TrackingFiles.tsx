@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../../../api/supabase";
 import { FoldOpen } from "../extras/TrackingFieldsPanel";
@@ -7,6 +7,8 @@ import Select from "../../../framework/Select";
 import { listDocTemplates, saveDocTemplate, pickDocTemplate, docThemeSeed, uploadDocImage, printDocHtml, docToPdfBlob, downloadBlob, loadDocVariables, type DocTemplateRow } from "./proposalApi";
 import { defaultDocTemplate, DEFAULT_DOC_THEME, setDocCustomVars, type DocKind, type DocTemplate, type DocInstance, type ProposalData, type ContractTerms, type DocTheme, type DocBlock } from "./proposalGen";
 import { DocBuilder, docHtmlFor, StartFrom, AiReview, type DocCtxIn, type StartPicked } from "../../settings/ProposalTemplateEditor";
+import { appLocale } from "../../../framework/i18n/i18n";
+import FileLogo, { fileLogoKey } from "../../../framework/FileLogo";
 import "./TrackingFiles.css";
 
 interface TFile {
@@ -54,35 +56,64 @@ export const kindOf = (name: string, mime: string | null): string => {
   return ext ? ext.slice(0, 3).toUpperCase() : "•";
 };
 
-// A coloured document icon per file type (a folded-corner page with the label).
-const KIND_COLOR: Record<string, string> = {
-  PDF: "#d64545", DOC: "#2b6cb0", XLS: "#1f9d55", PPT: "#dd6b20", IMG: "#7c5cd6", ZIP: "#8a6d3b",
+/*
+ * File-type icons (2026-12-16): drawn here, no CDN — a white page with a folded corner on a tile tinted in the
+ * type's colour, a small glyph of what's inside (text lines, a sheet's grid, a slide, a picture, code…) and the
+ * type on a coloured tag. Same look for every kind, so a mixed list reads as one set.
+ */
+const FI_KIND: Record<string, { c: string; l: string; g: string }> = {
+  PDF: { c: "#e5484d", l: "PDF", g: "lines" }, DOC: { c: "#2f6fed", l: "DOC", g: "lines" }, XLS: { c: "#13a05b", l: "XLS", g: "grid" },
+  PPT: { c: "#f07124", l: "PPT", g: "slide" }, IMG: { c: "#8e4ec6", l: "IMG", g: "image" }, ZIP: { c: "#b0852b", l: "ZIP", g: "zip" },
+  HTM: { c: "#0d9488", l: "HTML", g: "code" }, HTML: { c: "#0d9488", l: "HTML", g: "code" }, TXT: { c: "#64766e", l: "TXT", g: "lines" },
+  MD: { c: "#64766e", l: "MD", g: "lines" }, RTF: { c: "#2f6fed", l: "RTF", g: "lines" }, XML: { c: "#0d9488", l: "XML", g: "code" },
+  JSO: { c: "#0d9488", l: "JSON", g: "code" }, JS: { c: "#c99a06", l: "JS", g: "code" }, TS: { c: "#2f6fed", l: "TS", g: "code" },
+  SQL: { c: "#5b6fd6", l: "SQL", g: "code" }, PY: { c: "#2f6fed", l: "PY", g: "code" }, CSS: { c: "#7c5cd6", l: "CSS", g: "code" },
+  EML: { c: "#2f6fed", l: "EML", g: "mail" }, MSG: { c: "#2f6fed", l: "MSG", g: "mail" },
+  MP4: { c: "#e93d82", l: "MP4", g: "play" }, MOV: { c: "#e93d82", l: "MOV", g: "play" }, AVI: { c: "#e93d82", l: "AVI", g: "play" }, WEB: { c: "#e93d82", l: "WEBM", g: "play" },
+  MP3: { c: "#6e56cf", l: "MP3", g: "audio" }, WAV: { c: "#6e56cf", l: "WAV", g: "audio" }, M4A: { c: "#6e56cf", l: "M4A", g: "audio" }, OGG: { c: "#6e56cf", l: "OGG", g: "audio" },
 };
-// Font Awesome file-type icons (loaded via CDN <link> in index.html).
-const KIND_FA: Record<string, string> = {
-  PDF: "fa-file-pdf", DOC: "fa-file-word", XLS: "fa-file-excel",
-  PPT: "fa-file-powerpoint", IMG: "fa-file-image", ZIP: "fa-file-zipper",
+export const fileKindStyle = (kind: string) => FI_KIND[kind] ?? { c: "#64766e", l: (kind || "FILE").slice(0, 4), g: "lines" };
+const FI_GLYPH: Record<string, ReactNode> = {
+  lines: <path d="M9.5 10.5h9M9.5 14h13M9.5 17.5h10.5" />,
+  grid: <><rect x="9" y="9" width="15" height="12" rx="1.6" /><path d="M9 13h15M9 17h15M14 9v12" /></>,
+  slide: <><rect x="9" y="9.5" width="15" height="11" rx="1.6" /><path d="M12 17.5l3-3 2.2 2.2 3.3-3.3" /></>,
+  image: <><rect x="9" y="9" width="15" height="12" rx="1.6" /><circle cx="13" cy="12.6" r="1.4" /><path d="M9.5 20l4.5-4.4 3.3 3.2 2.2-2.1 4 3.3" /></>,
+  zip: <path d="M16.5 6v2M16.5 10v2M16.5 14v2M16.5 18v2" strokeWidth="2.4" />,
+  code: <path d="M13.5 11l-3.5 4 3.5 4M19.5 11l3.5 4-3.5 4" />,
+  mail: <><rect x="9" y="10" width="15" height="10" rx="1.6" /><path d="M9.5 10.8l7 5 7-5" /></>,
+  play: <path d="M14 10.5v9l7.5-4.5z" fill="currentColor" />,
+  audio: <><path d="M14 19.5V11l8-1.8v8.6" /><circle cx="12.2" cy="19.5" r="1.9" /><circle cx="20.2" cy="17.8" r="1.9" /></>,
 };
-// (2026-12-02) The official file-type icons (PDF, Word, Excel, PowerPoint, HTML…) — Microsoft's Fluent UI
-// "item-types" set, loaded from Microsoft's own CDN (the same icons OneDrive / SharePoint show). If one doesn't
-// load (offline, blocked), the Font Awesome glyph above takes its place.
-const OFFICE_ICONS = "https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/item-types/48/";
-const KIND_OFFICE: Record<string, string> = {
-  PDF: "pdf", DOC: "docx", XLS: "xlsx", PPT: "pptx", IMG: "photo", ZIP: "zip",
-  HTM: "html", TXT: "txt", RTF: "rtf", XML: "xml", EML: "email", MSG: "email", ONE: "one", VSD: "vsdx", MPP: "mpp",
-  MP4: "video", MOV: "video", AVI: "video", WEB: "video", MP3: "audio", WAV: "audio", M4A: "audio", OGG: "audio",
-  JS: "code", TS: "code", TSX: "code", JSX: "code", PY: "code", SQL: "code", JSO: "code", CSS: "code", MD: "txt", LOG: "txt",
+/** A file name standing for each kind, so callers that only know the kind still get the right app logo. */
+const KIND_SAMPLE: Record<string, string> = {
+  PDF: "x.pdf", DOC: "x.docx", XLS: "x.xlsx", PPT: "x.pptx", IMG: "x.png", ZIP: "x.zip", HTM: "x.html", HTML: "x.html",
+  TXT: "x.txt", MD: "x.md", RTF: "x.rtf", JSO: "x.json", EML: "x.eml", MSG: "x.msg", MP4: "x.mp4", MOV: "x.mov", AVI: "x.avi",
+  WEB: "x.webm", MP3: "x.mp3", WAV: "x.wav", M4A: "x.m4a", OGG: "x.ogg", ONE: "x.one",
 };
-export function FileIcon({ kind }: { kind: string }) {
-  const [broken, setBroken] = useState(false);
-  const color = KIND_COLOR[kind] ?? "#5a7d6d";
-  const fa = KIND_FA[kind] ?? "fa-file-lines";
-  const office = KIND_OFFICE[kind] ?? "genericfile";
+/**
+ * The file's icon: the app logo people know (Excel, Word, PowerPoint, PDF, HTML, Outlook… — the same set as
+ * Management › Departments, framework/FileLogo) on a light tile; a kind without a logo gets the drawn page below.
+ */
+export function FileIcon({ kind, name, mime }: { kind: string; name?: string; mime?: string | null }) {
+  const sample = name ?? KIND_SAMPLE[kind] ?? "";
+  if (sample && fileLogoKey(sample, mime)) {
+    return (
+      <span className="tf-fi is-v2 is-logo" style={{ ["--fi" as any]: fileKindStyle(kind).c }} aria-hidden="true">
+        <FileLogo name={sample} mime={mime} size={26} className="tf-fi-logo" />
+      </span>
+    );
+  }
+  const k = fileKindStyle(kind);
+  const tagW = 7 + k.l.length * 5.1;
   return (
-    <span className={`tf-fi ${broken ? "" : "is-off"}`} style={{ ["--fi" as any]: color }}>
-      {broken
-        ? <i className={`fa-solid ${fa}`} aria-hidden="true" />
-        : <img src={`${OFFICE_ICONS}${office}.svg`} alt="" aria-hidden="true" draggable={false} onError={() => setBroken(true)} />}
+    <span className="tf-fi is-v2" style={{ ["--fi" as any]: k.c }} aria-hidden="true">
+      <svg viewBox="0 0 34 40" className="tf-fi-svg">
+        <path className="tf-fi-page" d="M7.5 1.5h13L29.5 10.5v25a3 3 0 0 1-3 3h-19a3 3 0 0 1-3-3v-31a3 3 0 0 1 3-3z" />
+        <path className="tf-fi-fold" d="M20.5 1.5v6a3 3 0 0 0 3 3h6" />
+        <g className="tf-fi-glyph" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{FI_GLYPH[k.g] ?? FI_GLYPH.lines}</g>
+        <rect className="tf-fi-tag" x="1" y="24.5" width={tagW} height="11" rx="3.4" />
+        <text className="tf-fi-l" x={1 + tagW / 2} y="32.4" textAnchor="middle">{k.l}</text>
+      </svg>
     </span>
   );
 }
@@ -103,6 +134,8 @@ export default function TrackingFiles({ trackingId, phaseId, phases = [], onFile
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"recent" | "old" | "name">("recent");
   const [fPhase, setFPhase] = useState("");
+  const [fKind, setFKind] = useState("");
+  const [askDel, setAskDel] = useState<string | null>(null);
   const phaseName = (id: string | null) => phases.find((p) => p.id === id)?.name ?? "No phase";
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -157,13 +190,6 @@ export default function TrackingFiles({ trackingId, phaseId, phases = [], onFile
     }
   };
 
-  const download = async (f: TFile) => {
-    const { data, error } = await supabase.storage.from(BUCKET)
-      .createSignedUrl(f.storage_path, 60);
-    if (error || !data) { setErr(error?.message ?? "Could not open file."); return; }
-    window.open(data.signedUrl, "_blank");
-  };
-
   const rename = async (id: string, name: string) => {
     const clean = name.trim();
     setEditing(null);
@@ -184,110 +210,168 @@ export default function TrackingFiles({ trackingId, phaseId, phases = [], onFile
     await supabase.from("tracking_files").delete().eq("id", f.id);
   };
 
-  // Newest first; the card shows the 4 most recent in a 2x2 grid.
+  // Newest first; the card shows the most recent ones, the rest are one click away in the full list.
+  const SHOWN = 6;
   const sorted = [...files].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
   const norm = (s: string) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const modalFiles = [...files]
     .filter((f) => { const n = norm(q.trim()); return !n || norm(f.name).includes(n) || norm(f.note ?? "").includes(n); })
     .filter((f) => !fPhase || f.phase_id === fPhase)
+    .filter((f) => !fKind || kindOf(f.name, f.mime) === fKind)
     .sort((a, b) => {
       if (sort === "name") return a.name.localeCompare(b.name);
       const cmp = (a.created_at || "").localeCompare(b.created_at || "");
       return sort === "old" ? cmp : -cmp;
     });
-  // Phases actually present among the files, for the phase filter.
+  // Phases and kinds actually present among the files, for the filters.
   const filePhaseIds = Array.from(new Set(files.map((f) => f.phase_id).filter(Boolean))) as string[];
-  const recent = sorted.slice(0, 4);
+  const fileKinds = Array.from(new Set(files.map((f) => kindOf(f.name, f.mime))));
+  const recent = sorted.slice(0, SHOWN);
+  const more = Math.max(0, files.length - SHOWN);
+  const loc = appLocale();
+  const day = (iso: string, year = false) => (iso ? new Date(iso).toLocaleDateString(loc, { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) }).replace(".", "") : "");
+  const base = (n: string) => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(0, i) : n; };
+  const extOf = (n: string) => { const i = n.lastIndexOf("."); return i > 0 ? n.slice(i + 1).toUpperCase() : ""; };
+  const open = (f: TFile) => { void openTrackingFile(f.storage_path); };
+  const saveAs = async (f: TFile) => {
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(f.storage_path, 60, { download: f.name });
+    if (error || !data) { setErr(error?.message ?? "Could not download the file."); return; }
+    const a = document.createElement("a"); a.href = data.signedUrl; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+  };
+  const dropProps = {
+    onDragOver: (e: DragEvent) => { if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); setDragOver(true); } },
+    onDragLeave: (e: DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOver(false); },
+    onDrop: (e: DragEvent) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) void upload(e.dataTransfer.files); },
+  };
+  useEffect(() => {
+    if (!allOpen) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !editing && !noteFor) setAllOpen(false); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [allOpen, editing, noteFor]);
 
-  const cell = (f: TFile) => (
-    <div className="tf-cell" key={f.id}>
-      <button className="tf-cell-open" onClick={() => download(f)} title={`Download ${f.name}`}>
-        <FileIcon kind={kindOf(f.name, f.mime)} />
-        <span className="tf-cell-info">
-          <span className="tf-cell-name">{f.name}</span>
-          <span className="tf-cell-meta">
-            <span className="tf-cell-size">{prettySize(f.size_bytes)}</span>
-            {f.created_at && <span className="tf-cell-date">{new Date(f.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short" })}</span>}
+  const ICO = {
+    down: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" /></svg>,
+    del: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>,
+    open: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>,
+    edit: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>,
+    note: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>,
+    plus: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>,
+    list: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></svg>,
+    up: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5" /><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>,
+  };
+
+  /* a file in the card: its icon, its name (no extension), the type in its colour · size · day; open on click,
+     download / delete on hover (delete asks first) */
+  const cell = (f: TFile, i: number) => {
+    const k = fileKindStyle(kindOf(f.name, f.mime));
+    return (
+      <div className={`tfc ${askDel === f.id ? "is-asking" : ""}`} key={f.id} style={{ ["--i" as any]: Math.min(i, 8), ["--fi" as any]: k.c }}>
+        <button type="button" className="tfc-open" onClick={() => open(f)} title={f.note ? `${f.name}\n${f.note}` : f.name}>
+          <FileIcon kind={kindOf(f.name, f.mime)} name={f.name} mime={f.mime} />
+          <span className="tfc-info">
+            <span className="tfc-name">{base(f.name)}</span>
+            <span className="tfc-meta">
+              <b>{extOf(f.name) || k.l}</b>
+              {f.created_at && <span>{day(f.created_at)}</span>}
+              {f.note && <i className="tfc-hasnote" title={f.note}>{ICO.note}</i>}
+            </span>
           </span>
-        </span>
-      </button>
-      {f.note && <span className="tf-cell-note" title="Has a note">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
-      </span>}
-      {f.note && <span className="tf-cell-tip" role="tooltip">{f.note}</span>}
-      <span className="tf-cell-hover">
-        <button className="tf-cell-act" onClick={(e) => { e.stopPropagation(); download(f); }} title="Download" aria-label="Download">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
         </button>
-        <button className="tf-cell-act tf-cell-del" onClick={(e) => { e.stopPropagation(); remove(f); }} title="Remove" aria-label="Remove">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /></svg>
-        </button>
-      </span>
-    </div>
-  );
-
-  const fileRow = (f: TFile) => (
-    <div className={`tf-item ${f.note ? "has-note" : ""}`} key={f.id}>
-      {f.note && <span className="tf-note-tip" role="tooltip">{f.note}</span>}
-      <FileIcon kind={kindOf(f.name, f.mime)} />
-      <div className="tf-body">
-        {editing === f.id ? (
-          <input className="tf-rename" defaultValue={f.name} autoFocus
-            onBlur={(e) => rename(f.id, e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") rename(f.id, (e.target as HTMLInputElement).value); if (e.key === "Escape") setEditing(null); }} />
+        {askDel === f.id ? (
+          <span className="tfc-ask">
+            <span>Delete?</span>
+            <button type="button" className="is-yes" onClick={() => { setAskDel(null); void remove(f); }}>Yes</button>
+            <button type="button" onClick={() => setAskDel(null)}>No</button>
+          </span>
         ) : (
-          <button className="tf-name" onClick={() => download(f)} title="Download">
-            {f.name}
-            {f.note && <span className="tf-note-dot" aria-label="Has a note"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16v12H7l-3 3z" /></svg></span>}
-          </button>
+          <span className="tfc-acts">
+            <button type="button" onClick={() => void saveAs(f)} title="Download" aria-label="Download">{ICO.down}</button>
+            <button type="button" className="is-del" onClick={() => setAskDel(f.id)} title="Delete" aria-label="Delete">{ICO.del}</button>
+          </span>
         )}
-        <span className="tf-meta">{prettySize(f.size_bytes)}{f.size_bytes ? " · " : ""}{new Date(f.created_at).toLocaleDateString()}</span>
       </div>
-      <div className="tf-actions">
-        <button className="tf-act" title="Rename" onClick={() => setEditing(f.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg></button>
-        <button className={`tf-act ${f.note ? "has-note" : ""}`} title={f.note ? "Edit note" : "Add note"} onClick={() => setNoteFor(noteFor === f.id ? null : f.id)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg></button>
-        <button className="tf-act tf-del" title="Remove" onClick={() => remove(f)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /></svg></button>
-      </div>
-      {noteFor === f.id && (
-        <div className="tf-noteedit">
-          <textarea defaultValue={f.note ?? ""} placeholder="What's in this file? (shown on hover)" autoFocus
-            onBlur={(e) => { saveNote(f.id, e.target.value); setNoteFor(null); }}
-            onKeyDown={(e) => { if (e.key === "Escape") setNoteFor(null); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { saveNote(f.id, (e.target as HTMLTextAreaElement).value); setNoteFor(null); } }} />
-          <span className="tf-noteedit-hint">Enter ⌘ to save · Esc to cancel</span>
+    );
+  };
+
+  /* a file in the full list */
+  const fileRow = (f: TFile) => {
+    const kind = kindOf(f.name, f.mime);
+    const k = fileKindStyle(kind);
+    return (
+      <div className={`tfm-row ${askDel === f.id ? "is-asking" : ""} ${noteFor === f.id ? "is-noting" : ""}`} key={f.id} style={{ ["--fi" as any]: k.c }}>
+        <FileIcon kind={kind} name={f.name} mime={f.mime} />
+        <div className="tfm-main">
+          {editing === f.id ? (
+            <input className="tfm-rename" defaultValue={f.name} autoFocus
+              onBlur={(e) => rename(f.id, e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") rename(f.id, (e.target as HTMLInputElement).value); if (e.key === "Escape") setEditing(null); }} />
+          ) : (
+            <button type="button" className="tfm-name" onClick={() => open(f)} title={`Open ${f.name}`}>{f.name}</button>
+          )}
+          <span className="tfm-meta">
+            <b>{extOf(f.name) || k.l}</b>
+            {f.created_at && <span>{day(f.created_at, true)}</span>}
+            {phases.length > 0 && <span>{phaseName(f.phase_id)}</span>}
+          </span>
+          {f.note && noteFor !== f.id && <span className="tfm-note">{ICO.note}{f.note}</span>}
+          {noteFor === f.id && (
+            <div className="tfm-noteedit">
+              <textarea defaultValue={f.note ?? ""} placeholder="What's in this file?" autoFocus
+                onBlur={(e) => { saveNote(f.id, e.target.value); setNoteFor(null); }}
+                onKeyDown={(e) => { if (e.key === "Escape") setNoteFor(null); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { saveNote(f.id, (e.target as HTMLTextAreaElement).value); setNoteFor(null); } }} />
+              <span>⌘ Enter to save · Esc to cancel</span>
+            </div>
+          )}
         </div>
-      )}
-    </div>
-  );
+        {askDel === f.id ? (
+          <span className="tfm-ask">
+            <span>Delete this file?</span>
+            <button type="button" className="is-yes" onClick={() => { setAskDel(null); void remove(f); }}>Delete</button>
+            <button type="button" onClick={() => setAskDel(null)}>Keep</button>
+          </span>
+        ) : (
+          <span className="tfm-acts">
+            <button type="button" onClick={() => open(f)} title="Open" aria-label="Open">{ICO.open}</button>
+            <button type="button" onClick={() => void saveAs(f)} title="Download" aria-label="Download">{ICO.down}</button>
+            <button type="button" onClick={() => setEditing(f.id)} title="Rename" aria-label="Rename">{ICO.edit}</button>
+            <button type="button" className={f.note ? "is-on" : ""} onClick={() => setNoteFor(noteFor === f.id ? null : f.id)} title={f.note ? "Edit note" : "Add note"} aria-label={f.note ? "Edit note" : "Add note"}>{ICO.note}</button>
+            <button type="button" className="is-del" onClick={() => setAskDel(f.id)} title="Delete" aria-label="Delete">{ICO.del}</button>
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const KIND_WORD: Record<string, string> = { PDF: "PDF", DOC: "Word", XLS: "Excel", PPT: "PowerPoint", IMG: "Images", ZIP: "Archives", HTM: "Web pages", TXT: "Text", MD: "Text", MP4: "Video", MOV: "Video", AVI: "Video", MP3: "Audio", WAV: "Audio", EML: "Emails", MSG: "Emails" };
 
   return (
-    <div className="tf">
+    <div className={`tf ${dragOver && !allOpen ? "is-over" : ""}`} {...(allOpen ? {} : dropProps)}>
       <div className="tf-header">
         <h3 className="sl-panel-title">Documents{files.length > 0 && <span>{files.length}</span>}</h3>
-        {files.length > 0 && (
-          <button className="tf-manage-icon" onClick={() => setAllOpen(true)} title="Manage files" aria-label="Manage files">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
-          </button>
-        )}
-        {fold?.toggle && (
-          <button type="button" className="dk-fold" aria-expanded={fold.open} onClick={fold.toggle} title={fold.open ? "Collapse" : "Expand"} aria-label={fold.open ? "Collapse" : "Expand"}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-        )}
+        <span className="tf-hacts">
+          {files.length > 0 && (
+            <span className="tf-hpill">
+              <button type="button" className="tf-hbtn is-add" onClick={() => inputRef.current?.click()} disabled={busy} title="Add files" aria-label="Add files">{ICO.plus}<span>Add</span></button>
+              <button type="button" className="tf-hbtn" onClick={() => setAllOpen(true)} title="All documents" aria-label="All documents">{ICO.list}</button>
+            </span>
+          )}
+          {fold?.toggle && (
+            <button type="button" className="dk-fold" aria-expanded={fold.open} onClick={fold.toggle} title={fold.open ? "Collapse" : "Expand"} aria-label={fold.open ? "Collapse" : "Expand"}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+          )}
+        </span>
       </div>
 
       {files.length === 0 && (
         <div
           className={`tf-drop tf-drop-compact ${dragOver ? "is-over" : ""} ${busy ? "is-busy" : ""}`}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}
           onClick={() => inputRef.current?.click()}
           role="button" tabIndex={0}
           onKeyDown={(e) => { if (e.key === "Enter") inputRef.current?.click(); }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 16V4M8 8l4-4 4 4" /><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-          </svg>
+          {ICO.up}
           <span className="tf-drop-main">{busy ? "Uploading…" : "Drop files or click to attach"}</span>
         </div>
       )}
@@ -296,57 +380,75 @@ export default function TrackingFiles({ trackingId, phaseId, phases = [], onFile
       {err && <p className="tf-err">{err}</p>}
 
       {files.length > 0 && (
-        <div
-          className={`tf-grid ${dragOver ? "is-over" : ""}`}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}
-        >
+        <div className={`tf-grid tfc-grid ${dragOver ? "is-over" : ""}`}>
           {recent.map(cell)}
+          {busy && <div className="tfc tfc-busy"><span className="tfc-spin" />Uploading…</div>}
+          {more > 0 ? (
+            <button type="button" className="tfc tfc-more" onClick={() => setAllOpen(true)}>
+              <span className="tfc-stack">{sorted.slice(SHOWN, SHOWN + 3).map((f) => <FileIcon key={f.id} kind={kindOf(f.name, f.mime)} name={f.name} mime={f.mime} />)}</span>
+              <span className="tfc-info"><span className="tfc-name">+{more} more</span><span className="tfc-meta"><span>See all documents</span></span></span>
+            </button>
+          ) : (
+            <button type="button" className="tfc tfc-add" onClick={() => inputRef.current?.click()} disabled={busy}>
+              <span className="tfc-add-i">{ICO.plus}</span>
+              <span className="tfc-info"><span className="tfc-name">Add files</span><span className="tfc-meta"><span>or drop them here</span></span></span>
+            </button>
+          )}
+          {dragOver && <div className="tfc-veil">{ICO.up}<b>Drop to add to this deal</b></div>}
         </div>
       )}
 
-      {allOpen && (
-        <div className="tf-modal-backdrop" onMouseDown={() => setAllOpen(false)}>
-          <div className="tf-modal" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="tf-modal-head">
-              <h3 className="tf-modal-title">Documents<span>{files.length}</span></h3>
-              <div className="tf-modal-head-actions">
-                <button className="tf-modal-upload" onClick={() => inputRef.current?.click()} disabled={busy}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>
-                  {busy ? "Uploading…" : "Add files"}
-                </button>
-                <button className="tf-modal-x" onClick={() => setAllOpen(false)} aria-label="Close">×</button>
+      {allOpen && createPortal(
+        <div className="tfm-back" onMouseDown={() => setAllOpen(false)}>
+          <div className={`tfm ${dragOver ? "is-over" : ""}`} onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Documents" {...dropProps}>
+            <header className="tfm-head">
+              <span className="tfm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></svg></span>
+              <div className="tfm-t">
+                <h3>Documents</h3>
+                <small>{files.length} {files.length === 1 ? "file" : "files"}</small>
               </div>
-            </div>
-            <div className="tf-modal-toolbar">
-              <div className="tf-search">
+              <button type="button" className="tfm-add" onClick={() => inputRef.current?.click()} disabled={busy}>{ICO.plus}<span>{busy ? "Uploading…" : "Add files"}</span></button>
+              <button type="button" className="tfm-x" onClick={() => setAllOpen(false)} aria-label="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+              </button>
+            </header>
+            <div className="tfm-tools">
+              <label className="tfm-search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files…" />
-                {q && <button className="tf-search-x" onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>}
-              </div>
-              <div className="tf-sort">
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or note…" />
+                {q && <button type="button" onClick={() => setQ("")} aria-label="Clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M7 7l10 10M17 7 7 17" /></svg></button>}
+              </label>
+              <div className="tfm-sel">
                 <Select value={sort} onChange={(v) => setSort(v as any)}
                   options={[{ value: "recent", label: "Newest" }, { value: "old", label: "Oldest" }, { value: "name", label: "Name A–Z" }]} />
               </div>
               {filePhaseIds.length > 1 && (
-                <div className="tf-sort">
+                <div className="tfm-sel">
                   <Select value={fPhase} onChange={setFPhase}
                     options={[{ value: "", label: "All phases" }, ...filePhaseIds.map((id) => ({ value: id, label: phaseName(id) }))]} />
                 </div>
               )}
             </div>
-            <div className="tf-modal-body">
-              {modalFiles.length === 0 ? (
-                <p className="tf-empty">{q ? "No files match your search." : "No files."}</p>
-              ) : (
-                <div className="tf-list">
-                  {modalFiles.map(fileRow)}
-                </div>
-              )}
+            {fileKinds.length > 1 && (
+              <div className="tfm-kinds" role="group" aria-label="Type">
+                <button type="button" className={!fKind ? "is-on" : ""} onClick={() => setFKind("")}>All<em>{files.length}</em></button>
+                {fileKinds.map((k) => (
+                  <button type="button" key={k} className={fKind === k ? "is-on" : ""} onClick={() => setFKind(fKind === k ? "" : k)} style={{ ["--fi" as any]: fileKindStyle(k).c }}>
+                    <i />{KIND_WORD[k] ?? fileKindStyle(k).l}<em>{files.filter((f) => kindOf(f.name, f.mime) === k).length}</em>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="tfm-body">
+              {modalFiles.length === 0
+                ? <p className="tfm-empty">{q || fKind || fPhase ? "No files match." : "No files yet."}</p>
+                : <div className="tfm-list">{modalFiles.map(fileRow)}</div>}
             </div>
+            {err && <p className="tf-err tfm-err">{err}</p>}
+            {dragOver && <div className="tfm-veil">{ICO.up}<b>Drop to add to this deal</b></div>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -486,7 +588,7 @@ export function LineDocs({ trackingId, lineId, lineKind, phaseId, versionLabel }
         <div className="tf-line-list">
           {files.map((f) => (
             <div className="tf-line-file" key={f.id} title={f.name}>
-              <FileIcon kind={kindOf(f.name, f.mime)} />
+              <FileIcon kind={kindOf(f.name, f.mime)} name={f.name} mime={f.mime} />
               <button type="button" className="tf-line-name" onClick={() => openTrackingFile(f.storage_path)}>{f.name}</button>
               <span className="tf-line-size">{prettySize(f.size_bytes)}</span>
               {confirmDel === f.id ? (

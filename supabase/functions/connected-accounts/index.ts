@@ -503,8 +503,11 @@ async function outlookTokenOf(userId: string): Promise<string | null> {
 }
 async function entriesGone(userId: string, ids: string[]): Promise<string[]> {
   const { data } = await admin.from("calendar_entries")
-    .select("id, user_id, outlook_event_id, google_event_ids, outlook_source_id, split_of, invoice_id").in("id", ids.slice(0, 100)).eq("user_id", userId);
-  const rows = ((data ?? []) as any[]).filter((r) => !r.outlook_source_id && !r.split_of && !r.invoice_id);
+    .select("id, user_id, outlook_event_id, google_event_ids, outlook_source_id, split_of, invoice_id, billable, entry_date").in("id", ids.slice(0, 100)).eq("user_id", userId);
+  // never billable work and never past days: those are a record of work done, whatever happened to the calendar event
+  const today = new Date(Date.now() + 60 * 60_000).toISOString().slice(0, 10);
+  const rows = ((data ?? []) as any[]).filter((r) => !r.outlook_source_id && !r.split_of && !r.invoice_id
+    && !(Number(r.billable) > 0) && String(r.entry_date ?? "") >= today);
   type Check = { entry: string; cal: string; gone: boolean };
   const checks: Check[] = [];
   let ol: string | null | undefined;

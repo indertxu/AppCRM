@@ -368,6 +368,103 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 
 - 2026-12-09 · Base chat · App only (no SQL). Campaigns › Sending: the page no longer moves when you click a field, a dropdown or type — CampView snapshots the scroll of every container around the page (and the window) on mousedown/focusin/keydown/click and puts it back (rAF, 60 ms, 260 ms), so a dropdown's scrollIntoView or a focus can't shift the hub. "How it goes out" now uses the same rows as "When it goes": Mailboxes is one row with an "Add a mailbox…" select (first option "New sending mailbox…" opens the SMTP box, which now has a close ×); each mailbox is a sub-row with a × to remove it; "Each mailbox, at most a day" is a sub-row; the language counts moved into the hint of "Maya writes in"; Signature has Text/HTML in the control column and the editor fills the rest of the card, bottom level with the left card. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +4 s, +2 p.
 
+### 2026-12-17 20:10 · Enterprise · Calendar: billable or past entries are never deleted when their Outlook / Google event goes away
+- files: `supabase/functions/connected-accounts/index.ts` (`entriesGone`), `src/components/pages/calendar/CalendarPage.tsx` (the `entries_gone` check)
+- why: work entries for Grupo Soledad / Mundomóvil (7–18 Dec) went missing. Edge logs show `connected-accounts` → `entries_gone` deleting Ignacio's 1a765e06 (15 Dec 08:30) and Antonio's db6c3946 + 8b1df5da (16 Dec 15:28): own entries that had been pushed to Outlook/Google, whose event was then gone (deleted there or its id no longer found). Calendar entries are all `kind = delivery`, so the check also hit billable client work.
+- now: the check (client and edge function) only touches entries with billable = 0 and dated today or later; billable work and past days stay whatever happens to their calendar event. The client filter is live with the next deploy; the edge function needs `supabase functions deploy connected-accounts`.
+- the deleted rows can't be restored (no audit table, logs carry no row bodies): the people concerned must re-log them.
+- tags: PORT? (Base calendar, if it ever calls `entries_gone`)
+- deploy: written to the Mac / user to deploy the edge function and commit
+
+### 2026-12-16 10:55 · Enterprise · Deal: the "All notes / tasks / meetings" dialog redone
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (ItemsModal head: icon tile, title, "N notes" / "N of M" line, round ×; day labels in the app's language, capitalised), DealModern.css (`.sl-im*` block rh588)
+- the documents dialog's look: no dark green header — white, an icon tile per kind (notes mint, tasks lime, meetings blue), soft search and selects, task-stage chips as soft pills (overdue red, urgent orange when on); the list on a soft page with white cards that rise with a lime ring on hover; the notes timeline is a hairline with small dots and quiet uppercase day labels that stick to the top while you scroll (instead of dark green pills)
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 10:05 · Enterprise · Deal Documents: no file sizes; header buttons as one pill
+- files: src/components/pages/sales/trackings/TrackingFiles.tsx, TrackingFiles.css (`.tf-hpill`)
+- the file cards and the all-documents dialog no longer show how much each file weighs (nor the total; the "Largest" sort is gone): type · day only
+- the header's + and ⊞ are one soft grey pill like the fold button beside it — "+ Add" with a label, a hairline, then ⊞ (all documents); each half lights lime on hover (the + turns), presses in on click
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 09:35 · Enterprise · Deal documents use the app logos (same set as Management › Departments)
+- files: src/components/pages/sales/trackings/TrackingFiles.tsx (FileIcon takes optional name / mime and shows framework/FileLogo — the vscode-icons app logos already used by the client explorer — on a white tile; kinds without a logo keep the drawn page), TrackingFiles.css (`.tf-fi.is-logo`)
+- the deal's document cards, the all-documents dialog, version documents, the handoff and Incoming now show the Excel / Word / PowerPoint / PDF / HTML / Outlook / image / zip / text logos people know; callers that only pass a kind get the logo of a sample name for that kind
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 09:20 · Enterprise · Deal Documents redone: new file icons, file cards, a real "all documents" dialog
+- files: src/components/pages/sales/trackings/TrackingFiles.tsx, TrackingFiles.css (`.tf-fi.is-v2`, `.tfc*`, `.tfm*`, `.tf-hbtn`), i18n en/es (+20 strings, 1 pattern; de/nl untouched)
+- FileIcon (also used by line documents, the handoff and Incoming): no more Microsoft CDN / Font Awesome icons — drawn here: a white page with a folded corner on a tile tinted in the type's colour, a glyph of what's inside (lines, a sheet's grid, a slide, a picture, code, mail, play, audio) and the type on a coloured tag (PDF red, Word blue, Excel green, PowerPoint orange, HTML teal, images violet, zip amber…); `fileKindStyle()` exported
+- the card: up to 6 newest files as cards (icon · name without extension · TYPE in its colour · size · day; a corner mark when it has a note); click opens it (HTML as a page), hover slides in Download / Delete (Delete asks first); then "+N more" (stacked icons) or an "Add files" tile; header gets + (add) and ⊞ (all) round buttons; dropping files anywhere on the card shows a lime "Drop to add to this deal" veil
+- the full list used to render inside the card (fixed inside a transformed card → it sat over the board, cut by the next card, with a dark header): now a light dialog in a portal over the page — icon, "N files · total size", lime Add files, close; search (name or note), sort (newest / oldest / A–Z / largest), phase filter, type chips with counts; rows with open / download / rename / note / delete (asks), the note shown as a lime line; Esc closes; drop files onto it to upload
+- **PORT?** src/components/pages/sales/trackings/TrackingFiles.tsx (FileIcon)
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 08:35 · Enterprise · Deal Contacts redone; ⌄ menus float over the page
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (DealPeople row; LinksMenu renders its menu in a portal, fixed, opening up when there's no room below, closing on scroll / resize; QuickLink `danger`; QL_ICON `remove`), DealModern.css (rh582/583 contact rules replaced by `.ppc` rh584; `.sl-ql-menu.is-float`)
+- a contact: a round avatar in its own colour (from its id; desaturated for the company's others) with an amber € badge for the billing contact · name over role · on the right one pill — call · mail · ⌄ — centred on the row (avatar, text and pill share the axis). Hovering call or mail puts the number / address on the second line with a Copy button (✓ when copied). "Take off this deal" moved into ⌄ (red), with the Yes / No confirm in place of the pill. Narrow cards (< 290 px) drop the avatar (the € goes beside the name) so a number fits whole
+- every ⌄ menu (contacts, the company in the header, the client card) used to open inside its card and got cut by it; it now floats over the page
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 06:55 · Enterprise · Deal Contacts: the number / address shows on hover, with Copy
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (DealPeople: `reveal`, `copied`), DealModern.css (`.ppc` grid areas, `.ppc-reach`, `.ppc-copy`)
+- the second line shows the role only; hovering (or focusing) a contact's call or mail button swaps it for that phone number or e-mail (a link that calls / writes) and a Copy pill that turns into "✓ Copied"; leaving the contact puts the role back. The second line now runs under the buttons too (grid areas), so a long address has the whole width; every contact is 63 px whatever that line holds. Narrow cards (< 360 px) keep the call / mail buttons and drop the ⌄ menu and LinkedIn instead (the name opens the contact). Checked at 1280 / 1440 / 1913: clipboard gets the number, no overflow
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 06:40 · Enterprise · Deal Contacts: each person in two lines
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (DealPeople row), DealModern.css (`.ppc*`)
+- a contact is now 58 px instead of ~100: avatar · name (+ Billing) over role · phone (or e-mail when there's no phone); the deal's company isn't repeated on every row (it's in the header), someone from another company says so; quick call / mail / LinkedIn as small round buttons on the right, then the ⌄ links menu and take off / + Add. Contacts on the deal are white with a hairline ring, the company's others grey. Container queries: under 360 px the quick buttons step aside (they're in ⌄) and the role keeps the line; under 300 px the avatar shrinks. Checked at 1280 / 1440 / 1913: no overflow
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 03:30 · Enterprise · Deal page: hovered cards no longer cut by their box
+- files: src/components/pages/sales/trackings/DealModern.css
+- the scroll boxes inside deal cards (contacts, documents, calculator, folded panels) get 6 px of padding on the left and top, taken back by a negative margin (nothing moves), so a card that lifts on hover keeps its whole lime ring and shadow; the contacts' hover drop is a little softer. Checked in the harness with three contacts: the card's left edge sits where it was, its ring is whole
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 03:20 · Enterprise · Deal Activity: three zones you can tell apart
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (an icon tile in each section toggle; the chevron moves after the count), DealModern.css (`.ah-body > .ah-sec` trays, `.ah-sec-ico`)
+- the composer stays on the card; Up next and History are each a tray of their own (soft tint — lime-ish for Up next, mint-grey for History — rounded 20 px, hairline ring, 14 px apart) whose header carries an icon tile (clock / history), the name, the count and the chevron, and sticks to the top while its list scrolls; the white cards stand off the tray; History's filter chips and the full-list button sit white on it. Folded, each tray is a single rounded bar; wide cards keep the two trays side by side
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 03:05 · Enterprise · Deal Activity: no scrollbar drawn
+- files: src/components/pages/sales/trackings/DealModern.css
+- the Activity card's list still scrolls (wheel, trackpad, touch, keys) but its scrollbar is hidden and takes no width (scrollbar-width none + ::-webkit-scrollbar hidden), so the cards get those pixels; checked in the harness: clientWidth = offsetWidth, scrollTop moves
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 02:55 · Enterprise · Deal Activity: folding Up next / History is smooth
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (`toggleActFold` measures before, a layout effect animates after), DealModern.css (fold rules; the grid-rows transition dropped; `overflow-anchor: none` on the Activity body)
+- the fold is animated by hand (Web Animations, 520 ms, soft in-out): the list's height and fade run from what it was to what it will be, the composer's height likewise (the note pad grows into the room / gives it back), and a bar that docks to the bottom or leaves it slides there (FLIP); padding, header margin and chevron follow on the same curve. Before, the list collapsed on a grid trick while the bar jumped to the bottom in one frame and the note pad snapped. Measured in the harness: no move bigger than ~48 px per frame on a 520 px travel
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 02:40 · Enterprise · Deal Activity: Up next and History fold
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (Activity card: `actFold` state kept in localStorage "next.deal.actFold", section titles are toggles), DealModern.css (`.ah-sec-t`, `.ah-fold-b`, docking rules)
+- each section title is a button with a chevron; folded, the list slides shut, the header becomes a slim bar with the count (Up next keeps its overdue / urgent pills; History hides its filters) and drops to the bottom of the card — the card keeps its size and the composer gets the room above; with both folded the note box grows into a writing pad down to the bars. Wide cards keep Up next | History side by side, folded on the bottom row
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 01:35 · Enterprise · Deal Activity: a task's tile is its due day
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (TaskItem tile), DealModern.css (`.sl-tkc-tile`, `.sl-tkc-date`, `.sl-tkc-done`, `.sl-tkc-box`; the ring rules removed)
+- the empty grey tile with a circle is gone: the tile shows the day it's due (weekday · day · month), outlined — a meeting's tile is filled — and coloured by how near it is (red late, lime today/tomorrow, mint this week, plain later, dashed with no date); the checkbox sits on its corner in the priority's colour. Hovering the tile turns it into a lime "Done" face with the check drawing in; a click ticks it off (the tile stays lime with the check and the day, the name is struck through); hovering a done one offers to undo
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 01:15 · Enterprise · Deal Activity: tasks and meetings share one card layout
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (TaskItem and MeetingItem view mode; MiniAssignees avatars get their photo), DealModern.css (rh574 `.sl-tkc` block replaced by the shared `.ac*` frame)
+- one grid for both: a 52 × 58 tile (the meeting's day / the task's check on a tile tinted by its priority), so every title starts on the same line; line 1 = title + when ("Tomorrow", "In 6 days", "2 days late", "Done") on the right, where edit / delete slide in on hover; line 2 = what it's about (2 lines); line 3 = facts as plain words with icons and dot separators (time · kind · calendar status / time · priority · stage % · steps) on the left, and the Join button + tagged people's avatars on the right. A process keeps its progress bar under it
+- the calendar status reads as a fact ("Outlook", or a quiet underlined "Add" / "Retry"); tagged people show as photos instead of a "👥 1" count (notes keep the count)
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 00:40 · Enterprise · Deal Activity: a task once added, redone
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (TaskItem, view mode; the unused DueChip import dropped), DealModern.css (`.sl-tkc*`)
+- the scheduled meeting's card language: a white card that rises on hover with a ring in the priority's colour (lime for normal, orange high, red urgent, grey low); a check ring in that colour that ticks on hover and, when ticked off, bursts lime while the name is struck through with a drawn line; the due day in words ("Today", "Tomorrow", the weekday, "2 days late" in red) with its time; priority (urgent with a pulsing dot), stage with %, steps with a small progress ring, tagged people; a process keeps its progress bar; edit / delete slide in on hover like a meeting's
+- same data and handlers (toggle, edit, delete, open the task panel); editing still opens the edit card; the old `.sl-task` rules stay for other lists
+- deploy: written to the Mac; user to commit
+
+### 2026-12-16 00:15 · Enterprise · Deal Activity: the task composer redone
+- files: src/components/pages/sales/trackings/TrackingDetail.tsx (the Task tab of the Activity card), DealModern.css (`.tkd*`), i18n en/es (+7 strings; de/nl untouched)
+- the meeting composer's family: a live preview of the task as it will sit in the list (a check ring in the priority's colour that ticks on hover, the name with a caret while typed, priority / due "Tomorrow 18:00" / Quick·Process (+ template steps) chips, who is tagged with their photos, a Preview badge), then the fields (name with the template picker inside it, details), priority and kind as white switches with a sliding pill (the priority pill takes its colour), due as Today · Tomorrow · Next week or any day + time, and Discard + a wide "Add task" that lights up once it has a name and a day (Enter in the name adds it). Ready: the preview gets a ring in the priority colour and a light passes over the button
+- container queries: wide (≥600 px) priority and kind side by side; narrow, the quick days take the line, the badge and the flag icons go
+- same data and calls as before (addTask, templates, @ tags); the old `.sl-task-add` rules stay for older callers
+- deploy: written to the Mac; user to commit
+
 ### 2026-12-15 23:55 · Enterprise · Deal meetings: Teams or Google Meet, in Outlook and Google Calendar
 - files: src/components/pages/sales/sales/salesApi.ts, src/components/api/calendarPush.ts, src/components/pages/sales/trackings/TrackingDetail.tsx, DealModern.css, src/components/pages/homepage/shared/HomeCalendar.tsx, i18n en/es (+25 strings; de/nl untouched), sql/218_meeting_join_url.sql
 - a deal meeting now has four kinds: Teams · Google Meet · Call · In person (`MeetingKind` gains "meet"). One calendar invites and holds the call, as on the Calendar page: Teams → Outlook makes the Teams link and invites (the Google copy keeps only the time); Google Meet → the first Google calendar makes the Meet link and e-mails the people (Outlook keeps only the time); call / in person → Outlook when connected, else Google

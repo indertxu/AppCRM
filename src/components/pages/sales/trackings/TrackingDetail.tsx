@@ -81,7 +81,7 @@ import type { Company, Contact } from "../../companies/companiesApi";
 import type { Product } from "../../settings/catalogApi";
 import type { Employee } from "../sales/SalesPage";
 import { useInactiveIds } from "../../../framework/peopleStatus";
-import { TaskPanel, TaskWorkspace, TemplatePicker, FlagIcon, DueChip, PRIORITY_LABEL, STATUS_LABEL } from "../../homepage/shared/HomeTodo";
+import { TaskPanel, TaskWorkspace, TemplatePicker, FlagIcon, PRIORITY_LABEL, STATUS_LABEL } from "../../homepage/shared/HomeTodo";
 import {
   setTrackingPhase, setTrackingStatus, deleteTracking, setDealCloseProb, setDealCloseDate, setDealClosedOn,
   setLossReason, listLossReasons, addLossReason, updateLossReason, deleteLossReason, type LossReason,
@@ -1752,7 +1752,7 @@ const statusText = (s: string | null | undefined) => (s === "paused" ? "hold" : 
  * contacts (one click adds them to the deal).
  */
 /** Small "links" menu: a chevron that opens every place you can jump to. */
-type QuickLink = { label: string; sub?: string; icon: string; href?: string; ext?: boolean; onClick?: () => void };
+type QuickLink = { label: string; sub?: string; icon: string; href?: string; ext?: boolean; onClick?: () => void; danger?: boolean };
 const QL_ICON: Record<string, string> = {
   open: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3",
   phone: "M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z",
@@ -1761,31 +1761,55 @@ const QL_ICON: Record<string, string> = {
   linkedin: "M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   building: "M3 21h18M5 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M16 9h3a2 2 0 0 1 2 2v10M9 7h3M9 11h3M9 15h3",
   user: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  remove: "M18 6 6 18M6 6l12 12",
   pin: "M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
 };
 const QlIco = ({ n, s = 14 }: { n: string; s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} fill={n === "linkedin" ? "currentColor" : "none"} stroke={n === "linkedin" ? "none" : "currentColor"} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={QL_ICON[n] ?? QL_ICON.open} /></svg>
 );
 function LinksMenu({ links, label }: { links: QuickLink[]; label: string }) {
+  /* the menu floats over the page (fixed, in a portal), so no card or scroll box can cut it; it opens
+     upwards when there's no room below, and closes on scroll / resize */
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ style: CSSProperties; up: boolean }>({ style: {}, up: false });
+  const btn = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => { window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); };
+  }, [open]);
   if (!links.length) return null;
+  const toggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!open && btn.current) {
+      const r = btn.current.getBoundingClientRect();
+      const w = 256, h = links.length * 46 + 14;
+      const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+      const up = r.bottom + 6 + h > window.innerHeight - 8 && r.top > h + 14;
+      setPos({ up, style: up ? { left, bottom: window.innerHeight - r.top + 6 } : { left, top: r.bottom + 6 } });
+    }
+    setOpen((v) => !v);
+  };
   return (
     <span className="sl-ql">
-      <button type="button" className={`sl-ql-btn ${open ? "is-on" : ""}`} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }} aria-label={label} title={label}>
+      <button ref={btn} type="button" className={`sl-ql-btn ${open ? "is-on" : ""}`} onClick={toggle} aria-label={label} title={label} aria-expanded={open}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
       </button>
-      {open && (
+      {open && createPortal(
         <>
           <span className="sl-ql-scrim" onMouseDown={() => setOpen(false)} />
-          <span className="sl-ql-menu" role="menu">
+          <span className={`sl-ql-menu is-float ${pos.up ? "is-up" : ""}`} role="menu" style={pos.style}>
             {links.map((l) => {
               const body = <><span className="sl-ql-ico"><QlIco n={l.icon} /></span><span className="sl-ql-t"><b>{l.label}</b>{l.sub && <small>{l.sub}</small>}</span></>;
               return l.href
-                ? <a key={l.label} role="menuitem" href={l.href} {...(l.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => setOpen(false)}>{body}</a>
-                : <button key={l.label} role="menuitem" type="button" onClick={() => { setOpen(false); l.onClick?.(); }}>{body}</button>;
+                ? <a key={l.label} role="menuitem" className={l.danger ? "is-danger" : undefined} href={l.href} {...(l.ext ? { target: "_blank", rel: "noreferrer" } : {})} onClick={() => setOpen(false)}>{body}</a>
+                : <button key={l.label} role="menuitem" type="button" className={l.danger ? "is-danger" : undefined} onClick={() => { setOpen(false); l.onClick?.(); }}>{body}</button>;
             })}
           </span>
-        </>
+        </>,
+        document.body,
       )}
     </span>
   );
@@ -1816,6 +1840,12 @@ function DealPeople({ company, contacts, companyContactIds, dealIds, onChange, r
   const navigate = useNavigate();
   const [showAll, setShowAll] = useState(false);
   const [askOff, setAskOff] = useState<string | null>(null);
+  /** Hovering (or focusing) a contact's call / mail button shows that number or address on its second line, with Copy. */
+  const [reveal, setReveal] = useState<{ id: string; k: "phone" | "mail" } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = (key: string, text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => { setCopied(key); window.setTimeout(() => setCopied((c) => (c === key ? null : c)), 1400); }).catch(() => {});
+  };
   // 25,000 contacts: the lookup is built once per list, not on every render of the deal page.
   const byId = useMemo(() => new Map(contacts.map((c) => [c.id!, c])), [contacts]);
   const onDeal = dealIds.map((id) => byId.get(id)).filter((c): c is Contact => !!c);
@@ -1835,39 +1865,71 @@ function DealPeople({ company, contacts, companyContactIds, dealIds, onChange, r
     ...(company ? [{ label: `Open ${company.name}`, sub: "in Companies", icon: "building", onClick: openCompany }] : []),
   ];
   const companyLinks: QuickLink[] = company ? companyQuickLinks(company, openCompany) : [];
-  const row = (c: Contact, inDeal: boolean, i: number) => (
-    <div key={c.id} className={`sl-ppl ${inDeal ? "is-deal" : ""}`} style={{ ["--i" as string]: Math.min(i, 10) } as CSSProperties}>
-      <button type="button" className="sl-ppl-av" onClick={() => openContact(c)} title="Open in Contacts">{ini(c)}</button>
-      <span className="sl-ppl-main">
-        <button type="button" className="sl-ppl-name" onClick={() => openContact(c)} title="Open in Contacts">{name(c)}{c.is_billing && <em>Billing</em>}</button>
-        {(c.position || company) && (
-          <small>
-            {c.position}{c.position && company ? " · " : ""}
-            {company && <button type="button" className="sl-ppl-colink" onClick={openCompany} title="Open in Companies">{company.name}</button>}
+  /* a person: a round avatar in its own colour (a € badge for the billing contact) · name over role · on the right
+     call and mail in one pill (hover one: its number / address takes the second line, with Copy) and ⌄ for the rest —
+     taking someone off the deal lives in ⌄ too */
+  const AV_TONES = [["#dff4e9", "#0a6a4a"], ["#ecf7cf", "#4d6b12"], ["#e1edfb", "#2a5c94"], ["#ede6fb", "#5b3fa0"], ["#fdebdc", "#9a520c"], ["#fbe3ea", "#a03a5c"]];
+  const toneOf = (id: string) => AV_TONES[[...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % AV_TONES.length];
+  const row = (c: Contact, inDeal: boolean, i: number) => {
+    const [avBg, avInk] = toneOf(c.id ?? name(c));
+    const r = reveal?.id === c.id ? reveal?.k ?? null : null;
+    const val = r === "phone" ? c.phone : r === "mail" ? c.email : null;
+    const key = `${c.id}:${r}`;
+    const otherCo = !!(company?.id && c.companyIds?.length && !c.companyIds.includes(company.id));
+    const sub = c.position || (otherCo ? "Another company" : c.is_billing ? "Billing contact" : "");
+    const links = [
+      ...contactLinks(c),
+      ...(inDeal && !readOnly ? [{ label: "Take off this deal", icon: "remove", danger: true, onClick: () => setAskOff(c.id!) }] : []),
+    ];
+    return (
+      <div key={c.id} className={`sl-ppl ppc ${inDeal ? "is-deal" : ""} ${r ? "is-reveal" : ""} ${askOff === c.id ? "is-asking" : ""}`}
+        style={{ ["--i" as string]: Math.min(i, 10), ["--av-bg" as string]: avBg, ["--av-ink" as string]: avInk } as CSSProperties}
+        onMouseLeave={() => setReveal((x) => (x?.id === c.id ? null : x))}>
+        <button type="button" className="sl-ppl-av ppc-av" onClick={() => openContact(c)} title="Open in Contacts">
+          {ini(c)}
+          {c.is_billing && <span className="ppc-bill" title="Billing contact">€</span>}
+        </button>
+        <button type="button" className="sl-ppl-name" onClick={() => openContact(c)} title="Open in Contacts">
+          <span className="ppc-nm">{name(c)}</span>{c.is_billing && <span className="ppc-bill-in" title="Billing contact">€</span>}
+        </button>
+        {r && val ? (
+          <small className={`ppc-l2 ppc-reach is-${r}`} key={key}>
+            <a className="ppc-val" href={r === "phone" ? telOf(val) : `mailto:${val}`} title={val}>{val}</a>
+            <button type="button" className={`ppc-copy ${copied === key ? "is-done" : ""}`} onClick={() => copy(key, val)} title={copied === key ? "Copied" : "Copy"} aria-label={copied === key ? "Copied" : "Copy"}>
+              {copied === key
+                ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6a2 2 0 0 1 2-2h8" /></svg>}
+            </button>
           </small>
-        )}
-        {(c.phone || c.email || c.linkedin) && (
-          <span className="sl-ppl-acts">
-            {c.phone && <a className="sl-ppl-act" href={telOf(c.phone)} title={`Call ${c.phone}`}><QlIco n="phone" s={12} />{c.phone}</a>}
-            {c.email && <a className="sl-ppl-act is-icon" href={`mailto:${c.email}`} title={c.email}><QlIco n="mail" s={13} /></a>}
-            {c.linkedin && <a className="sl-ppl-act is-icon is-li" href={c.linkedin} target="_blank" rel="noreferrer" title="LinkedIn"><QlIco n="linkedin" s={12} /></a>}
-          </span>
-        )}
-      </span>
-      <span className="sl-ppl-side">
-        <LinksMenu links={contactLinks(c)} label={`Links for ${name(c)}`} />
-        {readOnly ? null : inDeal
-          ? askOff === c.id ? (
+        ) : sub ? <small className={`ppc-l2 ${otherCo ? "is-other" : ""}`} key="sub">{sub}</small> : null}
+        <span className="sl-ppl-side">
+          {askOff === c.id ? (
             <span className="sl-ppl-ask">
               Take off?
               <button type="button" className="is-yes" onClick={() => { setAskOff(null); onChange(dealIds.filter((x) => x !== c.id)); }}>Yes</button>
               <button type="button" onClick={() => setAskOff(null)}>No</button>
             </span>
-          ) : <button className="sl-ppl-x" onClick={() => setAskOff(c.id!)} title="Take off this deal" aria-label={`Take ${name(c)} off this deal`}>×</button>
-          : <button className="sl-ppl-add" onClick={() => onChange([...dealIds, c.id!])}>+ Add</button>}
-      </span>
-    </div>
-  );
+          ) : (
+            <>
+              {!inDeal && !readOnly && <button className="sl-ppl-add" onClick={() => onChange([...dealIds, c.id!])}>+ Add</button>}
+              {/* one pill: call · mail · ⌄ */}
+              <span className="ppc-pill">
+                {c.phone && (
+                  <a className={`ppc-q ${r === "phone" ? "is-on" : ""}`} href={telOf(c.phone)} aria-label={`Call ${c.phone}`}
+                    onMouseEnter={() => setReveal({ id: c.id!, k: "phone" })} onFocus={() => setReveal({ id: c.id!, k: "phone" })}><QlIco n="phone" s={14} /></a>
+                )}
+                {c.email && (
+                  <a className={`ppc-q ${r === "mail" ? "is-on" : ""}`} href={`mailto:${c.email}`} aria-label={`Email ${c.email}`}
+                    onMouseEnter={() => setReveal({ id: c.id!, k: "mail" })} onFocus={() => setReveal({ id: c.id!, k: "mail" })}><QlIco n="mail" s={14} /></a>
+                )}
+                <LinksMenu links={links} label={`More for ${name(c)}`} />
+              </span>
+            </>
+          )}
+        </span>
+      </div>
+    );
+  };
   return (
     <FoldPanel className="sl-panel-people" title="Contacts" count={onDeal.length} icon={FOLD_ICON.contacts} tone="#2b6ea3"
       summary={onDeal.length
@@ -3436,6 +3498,70 @@ export default function TrackingDetail({ tracking, companies, contacts, products
   const [composeTab, setComposeTab] = useState<Composer>("notes");
   useEffect(() => { if (composing) setComposeTab(composing); }, [composing]);
   const [histFilter, setHistFilter] = useState<"all" | "notes" | "tasks" | "meetings">("all");
+  /** Up next / History folded to their headers (kept per browser): the card keeps its size, the composer gets the room. */
+  const [actFold, setActFold] = useState<{ next: boolean; hist: boolean }>(() => {
+    try { const v = JSON.parse(localStorage.getItem("next.deal.actFold") || "{}"); return { next: !!v.next, hist: !!v.hist }; } catch { return { next: false, hist: false }; }
+  });
+  /*
+   * Folding is animated by hand so nothing jumps: the list's height runs from what it was to what it will be,
+   * the composer's height likewise (a note pad grows into the room / gives it back), and anything that
+   * changes place without growing (a bar docking to the bottom or leaving it) slides there (FLIP).
+   */
+  const actBodyRef = useRef<HTMLDivElement | null>(null);
+  const actFlip = useRef<{ k: "next" | "hist"; secs: Map<Element, number>; fold: number; compose: number } | null>(null);
+  const toggleActFold = (k: "next" | "hist") => {
+    const body = actBodyRef.current;
+    const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (body && !still) {
+      const secs = new Map<Element, number>();
+      body.querySelectorAll(":scope > .ah-sec").forEach((el) => secs.set(el, el.getBoundingClientRect().top));
+      const fb = body.querySelector(`:scope > .ah-${k} .ah-fold-b`);
+      const cp = body.querySelector(":scope > .ah-compose");
+      actFlip.current = { k, secs, fold: fb ? fb.getBoundingClientRect().height : 0, compose: cp ? cp.getBoundingClientRect().height : 0 };
+    }
+    setActFold((f) => {
+      const v = { ...f, [k]: !f[k] };
+      try { localStorage.setItem("next.deal.actFold", JSON.stringify(v)); } catch { /* private mode */ }
+      return v;
+    });
+  };
+  useLayoutEffect(() => {
+    const was = actFlip.current; actFlip.current = null;
+    const body = actBodyRef.current;
+    if (!was || !body) return;
+    const dur = 520, easing = "cubic-bezier(0.45, 0, 0.2, 1)";
+    const clip = (el: HTMLElement, a: Animation) => { el.style.overflow = "hidden"; a.onfinish = a.oncancel = () => { el.style.overflow = ""; }; };
+    // the composer: from its old height to its new one
+    const cp = body.querySelector<HTMLElement>(":scope > .ah-compose");
+    if (cp) {
+      const to = cp.getBoundingClientRect().height;
+      if (Math.abs(to - was.compose) > 1) {
+        // its height alone decides while it runs (not the free space it may grow into)
+        cp.style.flex = "none";
+        const a = cp.animate([{ height: `${was.compose}px` }, { height: `${to}px` }], { duration: dur, easing });
+        clip(cp, a);
+        const done = a.onfinish;
+        a.onfinish = a.oncancel = (e) => { cp.style.flex = ""; done?.call(a, e as AnimationPlaybackEvent); };
+      }
+    }
+    // the list that folds or opens: its height and its fade
+    const fb = body.querySelector<HTMLElement>(`:scope > .ah-${was.k} .ah-fold-b`);
+    if (fb) {
+      const opening = !body.querySelector(`:scope > .ah-${was.k}.is-folded`);
+      const to = opening ? fb.getBoundingClientRect().height : 0;
+      clip(fb, fb.animate(
+        [{ height: `${was.fold}px`, opacity: opening ? 0 : 1 }, { height: `${to}px`, opacity: opening ? 1 : 0 }],
+        { duration: dur, easing },
+      ));
+    }
+    // whatever still jumped (a bar docking or leaving the bottom) slides from where it was
+    body.querySelectorAll(":scope > .ah-sec").forEach((el) => {
+      const from = was.secs.get(el);
+      if (from == null) return;
+      const dy = from - el.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }], { duration: dur, easing });
+    });
+  }, [actFold]);
   const [histShown, setHistShown] = useState(HIST_STEP);
   type ActItem = { k: "note" | "task" | "meeting"; at: string; item: TrackNote | TrackTask | TrackMeeting };
   const meetEnds = (m: TrackMeeting) => new Date(m.end_at || m.meet_at || 0).getTime();
@@ -4330,7 +4456,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     if (list.length === 0) return null;
     const rows = list.map((a) => {
       const isEmp = a.kind === "employee";
-      return { key: a.id, isEmp, name: isEmp ? empName(a.employee_id!) : contactName(a.contact_id!) };
+      return { key: a.id, isEmp, pid: isEmp ? a.employee_id ?? undefined : undefined, name: isEmp ? empName(a.employee_id!) : contactName(a.contact_id!) };
     });
     const open = () => {
       const r = wrapRef.current?.getBoundingClientRect();
@@ -4341,7 +4467,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
       <span className="sl-tag-pop" style={{ position: "fixed", left: pop.left, top: pop.top, transform: "translate(-100%, calc(-100% - 6px))" }}>
         {rows.map((r) => (
           <span key={r.key} className="sl-tag-pop-row">
-            <span className={`sl-mini-av ${r.isEmp ? "sl-asg-int" : "sl-asg-ext"}`}><PicOr name={r.name}>{r.name.slice(0, 1).toUpperCase()}</PicOr></span>
+            <span className={`sl-mini-av ${r.isEmp ? "sl-asg-int" : "sl-asg-ext"}`}><PicOr id={r.pid} name={r.name}>{r.name.slice(0, 1).toUpperCase()}</PicOr></span>
             <span className="sl-tag-pop-name">{r.name}</span>
             <span className="sl-tag-pop-kind">{r.isEmp ? "Team" : "Contact"}</span>
           </span>
@@ -4365,7 +4491,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     return (
       <span className="sl-tagged-wrap" ref={wrapRef} onMouseEnter={open} onMouseLeave={() => setHover(false)}>
         <span className="sl-mini-asg">
-          {shown.map((r) => <span key={r.key} className={`sl-mini-av ${r.isEmp ? "sl-asg-int" : "sl-asg-ext"}`}><PicOr name={r.name}>{r.name.slice(0, 1).toUpperCase()}</PicOr></span>)}
+          {shown.map((r) => <span key={r.key} className={`sl-mini-av ${r.isEmp ? "sl-asg-int" : "sl-asg-ext"}`}><PicOr id={r.pid} name={r.name}>{r.name.slice(0, 1).toUpperCase()}</PicOr></span>)}
           {extra > 0 && <span className="sl-mini-more">+{extra}</span>}
         </span>
         {popup}
@@ -4546,7 +4672,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
           </button>
         </header>
 
-        <div className="ah-body">
+        <div ref={actBodyRef} className={`ah-body ${actFold.next || !upNext.length ? "is-fold-next" : ""} ${actFold.hist ? "is-fold-hist" : ""}`}>
         <div className="ah-compose" key={composeTab}>
           {composeTab === "notes" && (
             <div className={`sl-note-add sl-note-add-fluid ${cleanMentions(newNote).trim() ? "is-writing" : ""}`}>
@@ -4555,49 +4681,124 @@ export default function TrackingDetail({ tracking, companies, contacts, products
               <button className="sl-add-btn sl-add-btn-inline" onClick={submitNote} disabled={!cleanMentions(newNote).trim()}>Add</button>
             </div>
           )}
-          {composeTab === "tasks" && (
-            <div className="sl-task-add">
-              <div className="sl-task-name-row">
-                <MentionInput value={newTask} onChange={setNewTask} people={mentionPeople}
-                  onMention={() => {}} placeholder="Task name... use @ to mention" />
-                {!cleanMentions(newTask).trim() && <TemplatePicker templates={taskTemplates} kind="quick" onPick={pickTaskTemplate} compact />}
-              </div>
-              <div className={`sl-meet-reveal ${cleanMentions(newTask).trim() ? "is-writing" : ""}`}>
-                <MentionInput multiline value={newTaskDesc} onChange={setNewTaskDesc} people={mentionPeople} className="sl-task-desc-input"
-                  onMention={() => {}} placeholder="Description (optional) — the details, what done looks like…" />
-                {taskFrom && (
-                  <div className="hs-add-from">
-                    <span>✦ From a template{taskFrom.checklist.length ? ` · ${taskFrom.checklist.length} steps` : ""}</span>
-                    <button type="button" onClick={() => setTaskFrom(null)} aria-label="Don't use the template">×</button>
+          {composeTab === "tasks" && (() => {
+            /* The task composer — same family as the meeting one: a live preview of the task as it will sit in
+               the list (its priority ring, name, when it's due, quick or process, who is tagged), over the fields
+               that fill it, and one wide button that lights up once it has a name and a due day. */
+            const name = cleanMentions(newTask).trim();
+            const seen = new Set<string>();
+            const tagged = extractMentions(`${newTask} ${newTaskDesc}`).filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)));
+            const label = (m: { name: string }) => m.name.replace(/^@/, "");
+            const loc = appLocale();
+            const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const today = new Date(); today.setHours(12, 0, 0, 0);
+            const plus = (n: number) => { const d = new Date(today); d.setDate(d.getDate() + n); return isoOf(d); };
+            const monday = plus(((8 - today.getDay()) % 7) || 7);
+            const quick = [{ v: plus(0), l: "Today" }, { v: plus(1), l: "Tomorrow" }, { v: monday, l: "Next week" }];
+            const due = taskDue ? new Date(`${taskDue}T12:00:00`) : null;
+            const diff = due ? Math.round((due.getTime() - today.getTime()) / 864e5) : null;
+            const dueText = !due ? null
+              : diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : diff === -1 ? "Yesterday"
+              : diff != null && diff > 1 && diff < 7 ? due.toLocaleDateString(loc, { weekday: "long" })
+              : due.toLocaleDateString(loc, { day: "numeric", month: "short" }).replace(".", "");
+            const late = diff != null && diff < 0;
+            const ready = !!name && !!taskDue;
+            const dirty = !!name || !!cleanMentions(newTaskDesc).trim() || !!taskDue || !!taskFrom;
+            const steps = taskFrom?.checklist.length ?? 0;
+            return (
+              <div className={`tkd is-${taskPrio} ${ready ? "is-ready" : ""}`}>
+                <div className="tkd-prev" aria-live="polite">
+                  <span className="tkd-check" aria-hidden="true" key={taskPrio}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M6 12.5l4 4 8-9" /></svg>
+                  </span>
+                  <div className="tkd-sum">
+                    <b className={`tkd-title ${name ? "" : "is-ph"}`}>{name ? <span translate="no" className="notranslate">{name}</span> : "Untitled task"}</b>
+                    <span className="tkd-meta">
+                      <span className={`tkd-prio is-${taskPrio}`} key={`p-${taskPrio}`}><FlagIcon />{PRIORITY_LABEL[taskPrio]}</span>
+                      <span className={`tkd-due ${due ? "" : "is-none"} ${late ? "is-late" : ""}`} key={`d-${taskDue}`}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                        {dueText ? <>{dueText}<em>{taskDueTime}</em></> : "No due day yet"}
+                      </span>
+                      <span className="tkd-kind" key={`k-${taskKind}`}>{taskKind === "quick" ? "Quick" : "Process"}{steps ? ` · ${steps} steps` : ""}</span>
+                    </span>
+                    <span className="mtd-who tkd-who">
+                      {tagged.length ? (
+                        <>
+                          <span className="mtd-avs">
+                            {tagged.slice(0, 5).map((m, i) => {
+                              const [k, id] = m.id.split(":");
+                              return (
+                                <i key={m.id} className={k === "contact" ? "is-contact" : ""} style={{ ["--i" as string]: i } as CSSProperties} title={label(m)}>
+                                  {k === "employee" ? <PicOr id={id} name={label(m)}>{label(m)[0]?.toUpperCase()}</PicOr> : label(m)[0]?.toUpperCase()}
+                                </i>
+                              );
+                            })}
+                          </span>
+                          <span translate="no" className="notranslate mtd-names">{tagged.map(label).join(", ")}</span>
+                        </>
+                      ) : <span className="mtd-nobody">Nobody tagged · type @ to give it to someone</span>}
+                    </span>
                   </div>
-                )}
-                <div className="sl-task-opts">
-                  <div className="sl-task-prios" role="radiogroup" aria-label="Priority">
-                    {TASK_PRIORITIES.map((p) => (
-                      <button key={p} type="button" role="radio" aria-checked={taskPrio === p}
-                        className={`hs-prio is-${p} ${taskPrio === p ? "is-on" : ""}`} onClick={() => setTaskPrio(p)}>
-                        <FlagIcon /><span>{PRIORITY_LABEL[p]}</span>
-                      </button>
-                    ))}
+                  <span className="mtd-badge tkd-badge">Preview</span>
+                </div>
+                <div className="tkd-fields">
+                  <div className="tkd-namerow">
+                    <MentionInput value={newTask} onChange={setNewTask} people={mentionPeople} className="tkd-name"
+                      onMention={() => {}} onEnter={() => { if (ready) void submitTask(); }} placeholder="What needs doing? e.g. Send the proposal… @ to tag" />
+                    {!name && <TemplatePicker templates={taskTemplates} kind={taskKind} onPick={pickTaskTemplate} compact />}
                   </div>
-                  <div className="sl-task-kind" role="radiogroup" aria-label="Kind of task">
-                    {(["quick", "process"] as TaskKind[]).map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={taskKind === k} className={taskKind === k ? "is-on" : ""}
-                        onClick={() => setTaskKind(k)} title={k === "quick" ? "Tick it off and forget it" : "Longer work: status, % and progress notes"}>
-                        {k === "quick" ? "Quick" : "Process"}
-                      </button>
-                    ))}
+                  <MentionInput multiline value={newTaskDesc} onChange={setNewTaskDesc} people={mentionPeople} className="tkd-desc"
+                    onMention={() => {}} placeholder="Details (optional) — what done looks like…" />
+                  {taskFrom && (
+                    <div className="tkd-from">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z" /></svg>
+                      <span>From a template{steps ? ` · ${steps} steps` : ""}</span>
+                      <button type="button" onClick={() => setTaskFrom(null)} aria-label="Don't use the template" title="Don't use the template">×</button>
+                    </div>
+                  )}
+                  <div className="tkd-opts">
+                    <div className="tkd-seg tkd-prios" role="radiogroup" aria-label="Priority" style={{ ["--n" as string]: TASK_PRIORITIES.length, ["--at" as string]: TASK_PRIORITIES.indexOf(taskPrio) } as CSSProperties}>
+                      <i className="tkd-seg-pill" aria-hidden="true" />
+                      {TASK_PRIORITIES.map((p) => (
+                        <button key={p} type="button" role="radio" aria-checked={taskPrio === p} className={`is-${p} ${taskPrio === p ? "is-on" : ""}`} onClick={() => setTaskPrio(p)}>
+                          <FlagIcon /><span>{PRIORITY_LABEL[p]}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="tkd-seg tkd-kinds" role="radiogroup" aria-label="Kind of task" style={{ ["--n" as string]: 2, ["--at" as string]: taskKind === "quick" ? 0 : 1 } as CSSProperties}>
+                      <i className="tkd-seg-pill" aria-hidden="true" />
+                      {(["quick", "process"] as TaskKind[]).map((k) => (
+                        <button key={k} type="button" role="radio" aria-checked={taskKind === k} className={taskKind === k ? "is-on" : ""}
+                          onClick={() => setTaskKind(k)} title={k === "quick" ? "Tick it off and forget it" : "Longer work: status, % and progress notes"}>
+                          {k === "quick"
+                            ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
+                            : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7" /></svg>}
+                          <span>{k === "quick" ? "Quick" : "Process"}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="tkd-when">
+                    <div className="tkd-quick" role="group" aria-label="Due">
+                      {quick.map((q) => (
+                        <button key={q.l} type="button" className={taskDue === q.v ? "is-on" : ""} onClick={() => setTaskDue(taskDue === q.v ? "" : q.v)}>{q.l}</button>
+                      ))}
+                    </div>
+                    <DatePicker value={taskDue} onChange={setTaskDue} placeholder="Pick a day" />
+                    <TimePicker value={taskDueTime} onChange={setTaskDueTime} ariaLabel="Due time" />
                   </div>
                 </div>
-                <div className="sl-task-due">
-                  <span className="sl-task-due-lbl">Due</span>
-                  <DatePicker value={taskDue} onChange={setTaskDue} placeholder="Date" />
-                  <TimePicker value={taskDueTime} onChange={setTaskDueTime} ariaLabel="Due time" />
+                <div className="tkd-foot">
+                  <button type="button" className="mtd-discard" onClick={() => cancelComposer("tasks")} disabled={!dirty}>Discard</button>
+                  <button type="button" className="sl-add-btn tkd-go" onClick={submitTask} disabled={!ready}
+                    title={name ? (taskDue ? undefined : "Pick when it's due") : "Give the task a name"}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    <span>Add task</span>
+                  </button>
                 </div>
-                <button className="sl-add-btn sl-meet-schedule" onClick={submitTask} disabled={!cleanMentions(newTask).trim() || !taskDue}>Add task</button>
               </div>
-            </div>
-          )}
+            );
+          })()}
           {composeTab === "meetings" && (
             <>
               {(() => {
@@ -4707,32 +4908,44 @@ export default function TrackingDetail({ tracking, companies, contacts, products
         </div>
 
         {upNext.length > 0 && (
-          <div className="ah-sec ah-next">
+          <div className={`ah-sec ah-next ${actFold.next ? "is-folded" : ""}`}>
             <div className="ah-sec-h">
-              <b>Up next</b>
+              <button type="button" className="ah-sec-t" aria-expanded={!actFold.next} onClick={() => toggleActFold("next")} title={actFold.next ? "Show" : "Hide"}>
+                <span className="ah-sec-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12l3 2" /></svg></span>
+                <b>Up next</b>
+                <i className="ah-sec-n">{upNext.length + upNextMore}</i>
+                <svg className="ah-sec-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
               {overdueCount > 0 && <em className="is-late">{overdueCount} overdue</em>}
               {urgentCount > 0 && <em className="is-urgent">{urgentCount} urgent</em>}
               {upNextMore > 0 && <button type="button" className="ah-link" onClick={() => setItemsModal("tasks")}>+{upNextMore} more</button>}
             </div>
+            <div className="ah-fold-b" aria-hidden={actFold.next || undefined}><div className="ah-fold-in">
             <div className="ah-list">
               {upNext.map((it, i) => (
                 <div key={it.item.id} className={`ah-it is-${it.k}`} style={{ "--i": i } as CSSProperties}>
                   {it.k === "task" ? (
                     <TaskItem task={it.item as TrackTask} people={mentionPeople} overdue={isOverdue(it.item as TrackTask)} onToggle={flipTask} onEdit={editTask} onDelete={removeTask} onOpen={setOpenTaskId}
-                      canDelete={canDelete(it.item as TrackTask)} tagged={<MiniAssignees itemId={it.item.id} compact />} />
+                      canDelete={canDelete(it.item as TrackTask)} tagged={<MiniAssignees itemId={it.item.id} />} />
                   ) : (
                     <MeetingItem meeting={it.item as TrackMeeting} people={mentionPeople} fmtMeet={fmtMeet} onEdit={editMeeting} onKind={setMeetingKind} onDelete={removeMeeting} onOutlook={retryOutlook}
-                      tagged={<MiniAssignees itemId={it.item.id} compact />} />
+                      tagged={<MiniAssignees itemId={it.item.id} />} />
                   )}
                 </div>
               ))}
             </div>
+            </div></div>
           </div>
         )}
 
-        <div className="ah-sec ah-hist">
+        <div className={`ah-sec ah-hist ${actFold.hist ? "is-folded" : ""}`}>
           <div className="ah-sec-h">
-            <b>History</b>
+            <button type="button" className="ah-sec-t" aria-expanded={!actFold.hist} onClick={() => toggleActFold("hist")} title={actFold.hist ? "Show" : "Hide"}>
+              <span className="ah-sec-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7.5V12l3 2" /></svg></span>
+              <b>History</b>
+              <i className="ah-sec-n">{hist.length}</i>
+              <svg className="ah-sec-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
             <div className="ah-chips" role="tablist" aria-label="Show">
               {(["all", "notes", "tasks", "meetings"] as const).map((f) => (
                 <button key={f} type="button" role="tab" aria-selected={histFilter === f} className={histFilter === f ? "is-on" : ""}
@@ -4749,6 +4962,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
               </button>
             )}
           </div>
+          <div className="ah-fold-b" aria-hidden={actFold.hist || undefined}><div className="ah-fold-in">
           {hist.length === 0 ? (
             <div className="ah-empty">
               <span className="ah-empty-art" aria-hidden="true">
@@ -4776,10 +4990,10 @@ export default function TrackingDetail({ tracking, companies, contacts, products
                         </NoteItem>
                       ) : it.k === "task" ? (
                         <TaskItem task={it.item as TrackTask} people={mentionPeople} onToggle={flipTask} onEdit={editTask} onDelete={removeTask} onOpen={setOpenTaskId}
-                          canDelete={canDelete(it.item as TrackTask)} tagged={<MiniAssignees itemId={it.item.id} compact />} />
+                          canDelete={canDelete(it.item as TrackTask)} tagged={<MiniAssignees itemId={it.item.id} />} />
                       ) : (
                         <MeetingItem meeting={it.item as TrackMeeting} people={mentionPeople} fmtMeet={fmtMeet} onEdit={editMeeting} onKind={setMeetingKind} onDelete={removeMeeting} onOutlook={retryOutlook}
-                          tagged={<MiniAssignees itemId={it.item.id} compact />} />
+                          tagged={<MiniAssignees itemId={it.item.id} />} />
                       )}
                     </div>
                   </div>
@@ -4792,6 +5006,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
               )}
             </div>
           )}
+          </div></div>
         </div>
         </div>
       </section>
@@ -6027,6 +6242,8 @@ function TaskItem({ task, people, overdue, onToggle, onEdit, onDelete, onOpen, t
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(task.title);
   const [draftDesc, setDraftDesc] = useState(task.description ?? "");
+  // the moment it's ticked off: the ring bursts and the name is struck through
+  const [pop, setPop] = useState(false);
   const prio = task.priority ?? "normal";
   const status = task.status ?? (task.done ? "done" : "todo");
   const progress = task.progress ?? (task.done ? 100 : 0);
@@ -6064,30 +6281,107 @@ function TaskItem({ task, people, overdue, onToggle, onEdit, onDelete, onOpen, t
     );
   }
 
+  /* A task once added: the same card language as a scheduled meeting — a white card that rises on hover in the
+     priority's colour, a check ring in that colour that ticks on hover (and bursts when ticked off), when it's due
+     in words ("Tomorrow", "2 days late") with its time, priority / stage / steps chips, a progress bar for a
+     process, and edit / delete that slide in. */
   const todayIso = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+  const dueDay = task.due_at ? task.due_at.slice(0, 10) : null;
+  const dueTm = task.due_at && task.due_at.length > 10 ? task.due_at.slice(11, 16) : null;
+  const dueTime = dueTm && dueTm !== "00:00" ? dueTm : null;
+  const diff = dueDay ? Math.round((new Date(`${dueDay}T00:00:00`).getTime() - new Date(`${todayIso}T00:00:00`).getTime()) / 864e5) : null;
+  const tone = diff == null ? null : diff < 0 ? "late" : diff === 0 ? "today" : diff <= 7 ? "soon" : "later";
+  const loc = appLocale();
+  const dueLabel = diff == null || !dueDay ? null
+    : task.done ? new Date(`${dueDay}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short" }).replace(".", "")
+    : diff < 0 ? (diff === -1 ? "1 day late" : `${-diff} days late`)
+    : diff === 0 ? "Today" : diff === 1 ? "Tomorrow"
+    : diff < 7 ? new Date(`${dueDay}T12:00:00`).toLocaleDateString(loc, { weekday: "long" }).replace(/^./, (c) => c.toUpperCase())
+    : new Date(`${dueDay}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short" }).replace(".", "");
+  const late = !task.done && (tone === "late" || !!overdue);
+  const steps = task.checklist ?? [];
+  const stepsDone = steps.filter((x) => x.done).length;
+  const tick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!task.done) { setPop(true); window.setTimeout(() => setPop(false), 700); }
+    onToggle(task);
+  };
+  const when = task.done ? "Done" : dueLabel;
+  const showStage = !task.done && (isProcess || status !== "todo");
+  const hasFoot = !!dueTime || prio !== "normal" || showStage || steps.length > 0 || !!tagged;
   return (
-    <div className={`sl-task is-p-${prio} is-s-${status} ${task.done ? "is-done" : ""} ${overdue ? "is-overdue" : ""} ${onOpen ? "is-openable" : ""}`}
+    <div className={`sl-tkc ac is-p-${prio} is-s-${status} ${task.done ? "is-done" : ""} ${late ? "is-late" : ""} ${!task.done && (tone === "today" || diff === 1) ? "is-soon" : ""} ${pop ? "is-pop" : ""} ${onOpen ? "is-openable" : ""}`}
       style={{ ["--pct" as string]: `${progress}%` } as React.CSSProperties}
       onClick={() => onOpen?.(task.id)}>
-      <button className="sl-check" onClick={(e) => { e.stopPropagation(); onToggle(task); }} aria-label={task.done ? "Mark as not done" : "Mark as done"}>{task.done && (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>
-      )}</button>
-      <div className="sl-task-body">
-        <span className="sl-task-title"><MentionText text={task.title} /></span>
-        {task.description?.trim() && <span className="sl-task-desc"><MentionText text={task.description} /></span>}
-        <div className="sl-task-meta">
-          {prio !== "normal" && <span className={`hs-prio is-${prio}`}><FlagIcon /><span>{PRIORITY_LABEL[prio]}</span></span>}
-          {!task.done && (isProcess || status !== "todo") && (
-            <span className={`hs-st is-${status}`}><i />{STATUS_LABEL[status]}{isProcess || progress > 0 ? ` · ${progress}%` : ""}</span>
+      {/* the tile: the day it's due (an outlined tile — a meeting's is filled), its checkbox on the corner;
+          hovering it turns it into "Done", a click ticks the task off (and back) */}
+      <button className={`sl-tkc-tile ac-lead is-${task.done ? "done" : !dueDay ? "none" : late ? "late" : diff != null && diff <= 1 ? "soon" : diff != null && diff <= 7 ? "week" : "later"}`}
+        onClick={tick} aria-label={task.done ? "Mark as not done" : "Mark as done"} title={task.done ? "Mark as not done" : "Mark as done"}>
+        <span className="sl-tkc-date" aria-hidden="true">
+          {dueDay ? (
+            <>
+              <small>{new Date(`${dueDay}T12:00:00`).toLocaleDateString(loc, { weekday: "short" }).replace(".", "")}</small>
+              <b>{Number(dueDay.slice(8, 10))}</b>
+              <small>{new Date(`${dueDay}T12:00:00`).toLocaleDateString(loc, { month: "short" }).replace(".", "")}</small>
+            </>
+          ) : (
+            <>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+              <small>No date</small>
+            </>
           )}
-          <DueChip dueAt={task.due_at} todayIso={todayIso} done={task.done} />
-          {(task.checklist?.length ?? 0) > 0 && <span className="htw-item-steps">{task.checklist!.filter((x) => x.done).length}/{task.checklist!.length} steps</span>}
-          <span onClick={(e) => e.stopPropagation()}>{tagged}</span>
+        </span>
+        <span className="sl-tkc-done" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5.5 12.5l4.2 4.2 8.8-9.4" /></svg>
+          <small>{task.done ? (dueDay ? new Date(`${dueDay}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short" }).replace(".", "") : "Done") : "Done"}</small>
+        </span>
+        <span className="sl-tkc-box" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M6 12.5l4 4 8-9" /></svg>
+        </span>
+      </button>
+      <div className="ac-main">
+        <div className="ac-head">
+          <span className="ac-title sl-tkc-title"><span className="sl-tkc-strike"><MentionText text={task.title} /></span></span>
+          {when && (
+            <span className={`ac-when is-${task.done ? "done" : tone}`} title={dueDay ?? undefined}>
+              {late && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16h.01" /></svg>}
+              {when}
+            </span>
+          )}
+          <span className="ac-acts" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => { setDraft(task.title); setDraftDesc(task.description ?? ""); setEditing(true); }} aria-label="Edit" title="Edit">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+            </button>
+            {canDelete && (
+              <button className="is-danger" onClick={() => onDelete(task.id)} aria-label="Delete" title="Delete task">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
+              </button>
+            )}
+          </span>
         </div>
-        {isProcess && !task.done && <span className="sl-task-bar" aria-label={`${progress}% done`}><i /></span>}
+        {task.description?.trim() && <span className="ac-desc sl-tkc-desc"><MentionText text={task.description} /></span>}
+        {hasFoot && (
+          <div className="ac-foot">
+            <span className="ac-facts">
+              {dueTime && (
+                <span className="ac-fact is-time">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12l3 2" /></svg>
+                  {dueTime}
+                </span>
+              )}
+              {prio !== "normal" && <span className={`ac-fact is-prio is-${prio}`}><FlagIcon />{PRIORITY_LABEL[prio]}</span>}
+              {showStage && <span className={`ac-fact is-st is-${status}`}><i aria-hidden="true" />{STATUS_LABEL[status]}{isProcess || progress > 0 ? <em>{progress}%</em> : null}</span>}
+              {steps.length > 0 && (
+                <span className="ac-fact is-steps" style={{ ["--sp" as string]: `${Math.round((stepsDone / steps.length) * 100)}%` } as React.CSSProperties}>
+                  <i aria-hidden="true" />{`${stepsDone}/${steps.length} steps`}
+                </span>
+              )}
+            </span>
+            <span className="ac-right" onClick={(e) => e.stopPropagation()}>{tagged}</span>
+          </div>
+        )}
+        {isProcess && !task.done && <span className="sl-tkc-bar" aria-label={`${progress}% done`}><i /></span>}
       </div>
-      <button className="sl-note-edit-btn sl-inline-edit-btn" onClick={(e) => { e.stopPropagation(); setDraft(task.title); setDraftDesc(task.description ?? ""); setEditing(true); }} aria-label="Edit">✎</button>
-      {canDelete && <button className="sl-task-x sl-inline-x" onClick={(e) => { e.stopPropagation(); onDelete(task.id); }} aria-label="Delete" title="Delete">×</button>}
     </div>
   );
 }
@@ -6228,11 +6522,11 @@ function MeetingItem({ meeting, people, fmtMeet, onEdit, onDelete, onKind, onOut
   const calConn = useCalConn();
 
   return (
-    <div className={`sl-mt ${past ? "is-past" : ""} ${soon ? "is-soon" : ""} ${live ? "is-live" : ""} ${editing ? "is-editing" : ""}`}>
-      <button type="button" className="sl-mt-date" onClick={() => { if (!editing) startEdit(); }} title={editing ? undefined : "Change day or time"} disabled={editing}>
+    <div className={`sl-mt ac ${past ? "is-past" : ""} ${soon ? "is-soon" : ""} ${live ? "is-live" : ""} ${editing ? "is-editing" : ""}`}>
+      <button type="button" className="sl-mt-date ac-lead" onClick={() => { if (!editing) startEdit(); }} title={editing ? undefined : "Change day or time"} disabled={editing}>
         <small>{wd}</small><b>{dayNum}</b><small>{mon}</small>
       </button>
-      <div className="sl-mt-body">
+      <div className="sl-mt-body ac-main">
         {editing ? (
           <div className="sl-mt-edit">
             <input className="sl-meet-name" value={draftName} onChange={(e) => setDraftName(e.target.value)} maxLength={140} placeholder="Meeting name" aria-label="Meeting name" />
@@ -6259,42 +6553,58 @@ function MeetingItem({ meeting, people, fmtMeet, onEdit, onDelete, onKind, onOut
           </div>
         ) : (
           <>
-            {meeting.name && <h5 className="sl-mt-name" onClick={startEdit} title="Rename">{meeting.name}</h5>}
-            {meeting.title.trim() && <p ref={pRef}
-              className={`sl-mt-title ${meeting.name ? "is-sub" : ""} ${expanded ? "is-expanded" : "is-clamped"}`}
-              onClick={() => (overflowing || expanded) && setExpanded((v) => !v)}
-              style={{ cursor: (overflowing || expanded) ? "pointer" : "default" }}
-            >
-              <MentionText text={meeting.title} />
-            </p>}
-            {(overflowing || expanded) && (
-              <button className="sl-mt-more" onClick={() => setExpanded((v) => !v)}>{expanded ? "Show less" : "Show more"}</button>
-            )}
-            <div className="sl-mt-meta">
-              {rel && <span className={`sl-mt-chip is-rel ${soon ? "is-soon" : ""} ${live ? "is-live" : ""}`}>{live && <i className="sl-mt-pulse" aria-hidden="true" />}{rel}</span>}
-              <span className="sl-mt-chip is-time">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12l3 2" /></svg>
-                {timeRange}
-              </span>
-              <span className={`sl-mt-chip is-kind is-${kind}`}>{kindDef.icon}{kindDef.label}</span>
-              <JoinChip meeting={meeting} past={past} />
-              <OutlookChip meeting={meeting} onOutlook={onOutlook} />
-              {tagged}
-              {past && <span className="sl-mt-chip is-done">Done</span>}
-            </div>
+            {(() => {
+              /* the meeting's text: its name as the heading and what it's about under it — or, unnamed, what it's about as the heading */
+              const text = meeting.title.trim() ? (
+                <p ref={pRef}
+                  className={`${meeting.name ? "ac-desc sl-mt-title is-sub" : "ac-title sl-mt-title"} ${expanded ? "is-expanded" : "is-clamped"}`}
+                  onClick={() => (overflowing || expanded) && setExpanded((v) => !v)}
+                  style={{ cursor: (overflowing || expanded) ? "pointer" : "default" }}>
+                  <MentionText text={meeting.title} />
+                </p>
+              ) : null;
+              return (
+                <>
+                  <div className="ac-head">
+                    {meeting.name ? <h5 className="ac-title sl-mt-name" onClick={startEdit} title="Rename">{meeting.name}</h5> : text ?? <h5 className="ac-title sl-mt-name">Meeting</h5>}
+                    {(rel || past) && (
+                      <span className={`ac-when ${past ? "is-done" : live ? "is-live" : soon ? "is-soon" : "is-later"}`}>
+                        {live && <i className="sl-mt-pulse" aria-hidden="true" />}{past ? "Done" : rel}
+                      </span>
+                    )}
+                    <span className="ac-acts">
+                      <button onClick={startEdit} aria-label="Edit" title="Edit text, day, time and type">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+                      </button>
+                      <button className="is-danger" onClick={() => onDelete(meeting.id)} aria-label="Delete" title="Delete meeting">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
+                      </button>
+                    </span>
+                  </div>
+                  {meeting.name && text}
+                  {(overflowing || expanded) && (
+                    <button className="sl-mt-more" onClick={() => setExpanded((v) => !v)}>{expanded ? "Show less" : "Show more"}</button>
+                  )}
+                  <div className="ac-foot">
+                    <span className="ac-facts">
+                      <span className="ac-fact is-time">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12l3 2" /></svg>
+                        {timeRange}
+                      </span>
+                      <span className={`ac-fact is-kind is-${kind}`}>{kindDef.icon}{kindDef.label}</span>
+                      <OutlookChip meeting={meeting} onOutlook={onOutlook} />
+                    </span>
+                    <span className="ac-right">
+                      <JoinChip meeting={meeting} past={past} />
+                      {tagged}
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
           </>
         )}
       </div>
-      {!editing && (
-        <div className="sl-mt-acts">
-          <button onClick={startEdit} aria-label="Edit" title="Edit text, day, time and type">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
-          </button>
-          <button className="is-danger" onClick={() => onDelete(meeting.id)} aria-label="Delete" title="Delete meeting">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -6323,7 +6633,7 @@ function ItemsModal({ kind, phases, onClose, notes, tasks, meetings, people, fmt
     const diff = Math.round((t.getTime() - d.getTime()) / 86400000);
     if (diff === 0) return "Today";
     if (diff === 1) return "Yesterday";
-    return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== t.getFullYear() ? { year: "numeric" } : {}) });
+    return d.toLocaleDateString(appLocale(), { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== t.getFullYear() ? { year: "numeric" } : {}) }).replace(/^./, (c) => c.toUpperCase());
   };
   const norm = (s: string) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const clean = (s: string) => (s ?? "").replace(/@\[([^\]]+)\]\([^)]+\)/g, "@$1");
@@ -6364,8 +6674,22 @@ function ItemsModal({ kind, phases, onClose, notes, tasks, meetings, people, fmt
     <div className="sl-im-backdrop" onMouseDown={onClose}>
       <div className="sl-im" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="sl-im-head">
-          <h3 className="sl-im-title">{title}<span>{count}</span></h3>
-          <button className="sl-im-x" onClick={onClose} aria-label="Close">×</button>
+          <span className={`sl-im-ico is-${kind}`} aria-hidden="true">
+            {kind === "notes"
+              ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 8.5h8M8 12h5" /></svg>
+              : kind === "tasks"
+                ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M8 12.3l2.8 2.8L16.2 9.5" /></svg>
+                : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>}
+          </span>
+          <div className="sl-im-t">
+            <h3 className="sl-im-title">{title}</h3>
+            <small>
+              {count !== source.length ? <>{count} <span>of</span> {source.length}</> : <>{count} <span>{kind === "notes" ? (count === 1 ? "note" : "notes") : kind === "tasks" ? (count === 1 ? "task" : "tasks") : (count === 1 ? "meeting" : "meetings")}</span></>}
+            </small>
+          </div>
+          <button className="sl-im-x" onClick={onClose} aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
         </div>
         <div className="sl-im-toolbar">
           <div className="sl-im-search">
@@ -6431,13 +6755,13 @@ function ItemsModal({ kind, phases, onClose, notes, tasks, meetings, people, fmt
             <div className="sl-tasks">
               {shown.map((t: any) => (
                 <TaskItem key={t.id} task={t} people={people} overdue={!t.done && !!t.due_at && new Date(t.due_at).getTime() < Date.now()} onToggle={onFlipTask} onEdit={onEditTask} onDelete={onDeleteTask} onOpen={onOpenTask}
-                  canDelete={canDeleteTask ? canDeleteTask(t) : true} tagged={<MiniAssignees itemId={t.id} compact />} />
+                  canDelete={canDeleteTask ? canDeleteTask(t) : true} tagged={<MiniAssignees itemId={t.id} />} />
               ))}
             </div>
           ) : (
             <div className="sl-meetings">
               {shown.map((m: any) => (
-                <MeetingItem key={m.id} meeting={m} people={people} fmtMeet={fmtMeet} onEdit={onEditMeeting} onKind={onKindMeeting} onDelete={onDeleteMeeting} onOutlook={onOutlookMeeting} tagged={<MiniAssignees itemId={m.id} compact />} />
+                <MeetingItem key={m.id} meeting={m} people={people} fmtMeet={fmtMeet} onEdit={onEditMeeting} onKind={onKindMeeting} onDelete={onDeleteMeeting} onOutlook={onOutlookMeeting} tagged={<MiniAssignees itemId={m.id} />} />
               ))}
             </div>
           )}

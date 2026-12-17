@@ -1114,7 +1114,10 @@ const { data: ea } = await supabase.from("entry_actuals").select("*");
     if (!myId) return;
     const check = () => {
       const keys = new Set(days.map((d) => dateKey(d)));
-      const ids = entries.filter((e) => e.userId === myId && keys.has(e.dateKey) && !e.outlookSourceId && !e.splitOf && !e.inviteId).map((e) => e.id);
+      // only plain non-billable entries from today on: logged / billable work is never removed because its calendar event went away
+      const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+      const ids = entries.filter((e) => e.userId === myId && keys.has(e.dateKey) && !e.outlookSourceId && !e.splitOf && !e.inviteId
+        && !(Number(e.billable) > 0) && keyDate(e.dateKey).getTime() >= today0.getTime()).map((e) => e.id);
       const wk = String(weekStart.getTime());
       if (!ids.length || Date.now() - (goneChecked.current[wk] ?? 0) < 60_000) return;
       goneChecked.current[wk] = Date.now();
