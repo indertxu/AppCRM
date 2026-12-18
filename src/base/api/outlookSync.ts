@@ -543,6 +543,105 @@ export interface OutlookEvent {
   src?: "google";
   /** Google: the account's address. */
   account?: string;
+  /** Google: the connected account's id (its token answers the invitation). */
+  accountId?: string;
+  /** My answer to the invitation: accepted / tentative / declined / none (not answered yet). */
+  response?: "accepted" | "tentative" | "declined" | "none";
+  /** An invitation I can answer (I'm a guest, not the organiser). */
+  canRespond?: boolean;
+}
+export type EventAnswer = "accepted" | "tentative" | "declined";
+/** Answer an Outlook invitation (Yes / Maybe / No); the organiser is told when they asked for answers. (Enterprise port 2026-12-18) */
+export async function respondOutlookEvent(id: string, answer: EventAnswer): Promise<string | null> {
+  try {
+    const r = await call("respond", { id, answer });
+    if (r?.ok) { olCache.clear(); return null; }
+    if (r?.error === "Unknown action") return "Deploy the latest outlook-sync function to answer invitations from here.";
+    if (r?.httpStatus === 404) return "Outlook can't find this event any more.";
+    return errText(r?.error ?? "Outlook didn't take the answer.");
+  } catch (e) { return errText(e); }
+}
+/* ---- the call helpers of the Enterprise calendar (ported 2026-12-18 with the modern Calendar) ---- */
+/** The video-call link in free text (a location, a description): Google Meet, Zoom, Teams, Webex, Whereby, Jitsi. */
+const CALL_RE = /https?:\/\/(?:meet\.google\.com\/[a-z0-9-]+|[\w.-]*zoom\.us\/(?:j|my|w)\/[^\s"'<>)]+|teams\.microsoft\.com\/l\/meetup-join\/[^\s"'<>)]+|teams\.live\.com\/meet\/[^\s"'<>)]+|[\w.-]+\.webex\.com\/[^\s"'<>)]+|whereby\.com\/[^\s"'<>)]+|meet\.jit\.si\/[^\s"'<>)]+)/i;
+export function callLinkIn(...texts: (string | null | undefined)[]): string | null {
+  for (const t of texts) { const m = t ? CALL_RE.exec(t.replace(/&amp;/g, "&")) : null; if (m) return m[0].replace(/[.,;]+$/, ""); }
+  return null;
+}
+/** What a join link opens, for its button: "Google Meet", "Zoom", "Teams"… */
+export function callName(url: string): { name: string; color: string } {
+  const u = url.toLowerCase();
+  if (u.includes("meet.google.com")) return { name: "Google Meet", color: "#1a73e8" };
+  if (u.includes("zoom.us")) return { name: "Zoom", color: "#0b5cff" };
+  if (u.includes("teams.microsoft.com") || u.includes("teams.live.com")) return { name: "Teams", color: "#5b5fc7" };
+  if (u.includes("webex.com")) return { name: "Webex", color: "#07a36b" };
+  return { name: "the call", color: "#0c875f" };
+}
+/** The desktop app's address for a call link (Teams, Zoom), or null when it only opens in the browser. */
+export function callAppLink(url: string): { app: "teams" | "zoom"; href: string } | null {
+  try {
+    const u = new URL(url);
+    const h = u.hostname.toLowerCase();
+    if ((h === "teams.microsoft.com" || h.endsWith(".teams.microsoft.com")) && u.pathname.startsWith("/l/")) return { app: "teams", href: `msteams:${u.pathname}${u.search}${u.hash}` };
+    if (h === "teams.live.com" && u.pathname.startsWith("/meet/")) return { app: "teams", href: `msteams://teams.live.com${u.pathname}${u.search}` };
+    const z = /^\/(?:j|w)\/(\d{8,12})/.exec(u.pathname);
+    if ((h === "zoom.us" || h.endsWith(".zoom.us")) && z) {
+      const q = new URLSearchParams({ action: "join", confno: z[1] });
+      const pwd = u.searchParams.get("pwd"); if (pwd) q.set("pwd", pwd);
+      return { app: "zoom", href: `zoommtg://zoom.us/join?${q}` };
+    }
+  } catch { /* not a URL */ }
+  return null;
+}
+const APP_KEY = "next.callApp";
+const appMemo = (): Record<string, { ok: boolean; at: number }> => { try { return JSON.parse(localStorage.getItem(APP_KEY) || "{}") || {}; } catch { return {}; } };
+const appRemember = (app: string, ok: boolean) => { try { localStorage.setItem(APP_KEY, JSON.stringify({ ...appMemo(), [app]: { ok, at: Date.now() } })); } catch { /* private window */ } };
+/**
+ * Join a call in its desktop app when it's installed (Teams, Zoom), else in the browser.
+ * Tries the app's link; if the page doesn't lose focus within ~1.2 s (no app answered), opens the web link in a
+ * new tab. A computer found without the app goes straight to the browser for a week, then the app is tried again.
+ * Returns false when the caller should just follow the web link itself (no app for this kind of call).
+ */
+export function openCall(url: string): boolean {
+  const a = callAppLink(url);
+  if (!a || typeof window === "undefined") return false;
+  const m = appMemo()[a.app];
+  if (m && !m.ok && Date.now() - m.at < 7 * 86400_000) return false;
+  let left = false;
+  const gone = () => { left = true; };
+  const vis = () => { if (document.visibilityState === "hidden") left = true; };
+  window.addEventListener("blur", gone);
+  document.addEventListener("visibilitychange", vis);
+  // Firefox shows an error page for a scheme nobody handles: try it in a hidden frame there
+  if (/firefox/i.test(navigator.userAgent)) {
+    const f = document.createElement("iframe");
+    f.style.display = "none"; f.src = a.href; document.body.appendChild(f);
+    setTimeout(() => f.remove(), 3000);
+  } else {
+    window.location.href = a.href;
+  }
+  setTimeout(() => {
+    window.removeEventListener("blur", gone);
+    document.removeEventListener("visibilitychange", vis);
+    appRemember(a.app, left);
+    if (!left) window.open(url, "_blank", "noopener,noreferrer");
+  }, 1200);
+  return true;
+}
+/** Where an event is, unless that's only a link (the call link goes on the Join button instead). */
+export const placeOf = (ev: { location: string | null }) => {
+  const l = ev.location?.trim();
+  if (!l || /^https?:\/\/\S+$/i.test(l)) return null;
+  // "Reunión de Microsoft Teams", "Microsoft Teams Meeting", "Google Meet"…: the Join button already says it
+  if (/^(?:(?:reuni[oó]n de |microsoft )?(?:microsoft )?teams(?: meeting|-besprechung|-vergadering)?|microsoft teams meeting|reuni[oó]n de microsoft teams|google meet|zoom(?: meeting)?)$/i.test(l)) return null;
+  return l;
+};
+/** An event's text without the call's boilerplate (Teams / Zoom / Meet invitations), links and rules. */
+export function cleanPreview(t: string | null | undefined): string {
+  let s = String(t ?? "").replace(/\r/g, "");
+  const cut = s.search(/_{5,}|-{8,}|reuni[oó]n de microsoft teams|microsoft teams(?: meeting|-besprechung|-vergadering)|join zoom meeting|unirse a la reuni[oó]n de zoom|(?:join|unirse|participar) (?:with|con) google meet|[uú]nase a la reuni[oó]n|join the meeting now|join on your computer/i);
+  if (cut >= 0) s = s.slice(0, cut);
+  return s.replace(/https?:\/\/\S+/g, "").replace(/[ \t\u00a0]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
 }
 export interface OutlookEventsResult { connected: boolean; events: OutlookEvent[]; error?: string }
 /** Fired when someone logs an Outlook event (or wants the calendars re-read). */

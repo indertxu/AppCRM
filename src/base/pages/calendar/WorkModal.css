@@ -462,3 +462,82 @@
 .wm-arr-t em { font-style: normal; font-size: 11.5px; color: #b0302a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wm-arr-row.is-issue .wm-arr-ico { background: #fdecea; color: #b0302a; }
 .wm-trk { margin-top: 10px; }
+
+/* =====================================================================
+   2026-12-18 — Log work, "aurora" (the Enterprise calendar's finish, ported to Base's pop-up; same flow and markup).
+   A soft mint · lavender · sky canvas with slow glows, a frosted header and footer, white cards that lift with a
+   glow of their colour, the current step's number pulsing, each step's content gliding in, ticks that pop, a progress
+   line green → indigo that shimmers, gradient buttons with a light sweep. No lime, no near-black. Reduced motion: off.
+   ===================================================================== */
+.wm-backdrop {
+  --wm-card: rgba(255, 255, 255, 0.86); --line: rgba(13, 27, 22, 0.07);
+  --green: #0d7a57; --green-2: #14a073; --mint: #e1f5ec; --mint-ink: #0b5e44; --indigo: #5b50e6;
+  background: radial-gradient(120% 80% at 20% 0%, rgba(13, 122, 87, 0.28), transparent 60%), radial-gradient(90% 70% at 100% 100%, rgba(91, 80, 230, 0.22), transparent 60%), rgba(6, 20, 15, 0.46);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
+}
+.wm-backdrop .wm {
+  position: relative; isolation: isolate; border-radius: 32px;
+  background:
+    radial-gradient(60% 50% at 0% 0%, rgba(126, 231, 186, 0.38), transparent 70%),
+    radial-gradient(55% 55% at 100% 100%, rgba(167, 160, 255, 0.32), transparent 70%),
+    radial-gradient(45% 40% at 100% 0%, rgba(125, 211, 252, 0.28), transparent 70%),
+    linear-gradient(160deg, #f3faf6, #f4f3fc 60%, #eff7fc);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 60px 120px -40px rgba(3, 25, 17, 0.6);
+  animation: wma-pop 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.wm-backdrop .wm::before { content: ""; position: absolute; inset: -20%; z-index: -1; pointer-events: none;
+  background: radial-gradient(30% 30% at 30% 30%, rgba(126, 231, 186, 0.22), transparent 70%), radial-gradient(30% 30% at 70% 70%, rgba(167, 160, 255, 0.2), transparent 70%);
+  animation: wma-drift 18s ease-in-out infinite alternate; }
+@keyframes wma-pop { from { opacity: 0; transform: translateY(18px) scale(0.97); filter: blur(4px); } }
+@keyframes wma-drift { to { transform: translate(6%, -4%) rotate(8deg); } }
+/* frosted header and footer */
+.wm-backdrop .wm-head, .wm-backdrop .wm-foot { background: rgba(255, 255, 255, 0.62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.wm-backdrop .wm-head { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 0 rgba(13, 27, 22, 0.05); }
+.wm-backdrop .wm-foot { box-shadow: 0 -1px 0 rgba(13, 27, 22, 0.05); }
+.wm-backdrop .wm-head-ico { border-radius: 16px; color: #fff; background: linear-gradient(140deg, color-mix(in srgb, var(--acc) 92%, #000), var(--acc-2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 22px -12px color-mix(in srgb, var(--acc) 90%, transparent); animation: wma-ico 0.6s cubic-bezier(0.34, 1.5, 0.5, 1) 0.1s backwards; }
+@keyframes wma-ico { from { transform: scale(0.5) rotate(-20deg); opacity: 0; } }
+.wm-backdrop .wm-head h2 { letter-spacing: -0.03em; }
+.wm-backdrop .wm-x { background: rgba(255, 255, 255, 0.85); box-shadow: 0 1px 2px rgba(13, 27, 22, 0.06), inset 0 0 0 1px rgba(13, 27, 22, 0.05); }
+.wm-backdrop .wm-x:hover { background: #fff; color: #b42318; box-shadow: 0 8px 18px -10px rgba(13, 27, 22, 0.4); }
+/* the first question: white glass cards that rise one after another and lift with their own glow */
+.wm-backdrop .wm-opt { border-radius: 24px; background: rgba(255, 255, 255, 0.82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9), 0 1px 2px rgba(13, 27, 22, 0.04), 0 14px 30px -24px rgba(13, 27, 22, 0.35);
+  animation: wma-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) var(--d, 0ms) backwards;
+  transition: box-shadow 0.3s, transform 0.3s cubic-bezier(0.34, 1.4, 0.5, 1), background 0.2s; }
+@keyframes wma-rise { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+.wm-backdrop .wm-opt:not(:disabled):hover { background: #fff; transform: translateY(-3px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--o) 30%, transparent), 0 22px 40px -22px color-mix(in srgb, var(--o) 55%, transparent); }
+.wm-backdrop .wm-opt.is-on { background: color-mix(in srgb, var(--o) 6%, #fff); box-shadow: inset 0 0 0 2px var(--o), 0 18px 34px -22px color-mix(in srgb, var(--o) 60%, transparent); }
+.wm-backdrop .wm-opt-ico { border-radius: 16px; transition: transform 0.4s cubic-bezier(0.34, 1.5, 0.5, 1); }
+.wm-backdrop .wm-opt:not(:disabled):hover .wm-opt-ico { transform: rotate(-6deg) scale(1.08); }
+.wm-backdrop .wm-opt.is-shipment { --o: var(--indigo); --o-soft: #eef0ff; }
+/* the stepper: a line green → indigo that shimmers, the current number pulsing, ticks that pop */
+.wm-backdrop .wm-steps::after { background: linear-gradient(90deg, var(--green-2), var(--indigo), var(--green-2)); background-size: 200% 100%; animation: wma-shimmer 2.8s linear infinite; }
+@keyframes wma-shimmer { to { background-position: -200% 0; } }
+.wm-backdrop .wm-steps li.is-cur i { background: linear-gradient(140deg, var(--acc), var(--acc-2)); animation: wma-pulse 2s ease-in-out infinite; }
+@keyframes wma-pulse { 50% { box-shadow: 0 0 0 4px var(--wm-bg), 0 0 0 10px color-mix(in srgb, var(--acc-2) 14%, transparent); } }
+.wm-backdrop .wm-steps li.is-done i { animation: wma-tick 0.45s cubic-bezier(0.34, 1.6, 0.5, 1) backwards; }
+@keyframes wma-tick { from { transform: scale(0.4); } }
+/* each step's content glides in */
+.wm-backdrop .wm-body > * { animation: wma-glide 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.wm-backdrop .wm-body > :nth-child(2) { animation-delay: 0.04s; } .wm-backdrop .wm-body > :nth-child(3) { animation-delay: 0.08s; } .wm-backdrop .wm-body > :nth-child(n+4) { animation-delay: 0.12s; }
+@keyframes wma-glide { from { opacity: 0; transform: translateX(16px); } }
+/* white cards in the steps, fields with a soft green halo */
+.wm-backdrop .wm-body .wm-stack, .wm-backdrop .wm-body .wm-cl, .wm-backdrop .wm-body .wm-toggle { background: rgba(255, 255, 255, 0.82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.wm-backdrop .wm input:focus-visible, .wm-backdrop .wm textarea:focus-visible, .wm-backdrop .wm-search:focus-within { box-shadow: 0 0 0 4px rgba(20, 160, 115, 0.16); }
+.wm-backdrop .wm-search:focus-within { background: #fff; }
+/* clean focus (as Enterprise 2026-12-12): the ring belongs to the search box, never a second box on its bare input */
+.wm-backdrop .wm-search input, .wm-backdrop .wm-search input:focus, .wm-backdrop .wm-search input:focus-visible { border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none !important; }
+/* the main button: gradient green → jade (indigo for shipments) with a light sweep */
+.wm-backdrop .wm-btn.is-primary { position: relative; overflow: hidden; background: linear-gradient(120deg, color-mix(in srgb, var(--acc) 96%, #000), var(--acc-2));
+  box-shadow: 0 12px 24px -12px color-mix(in srgb, var(--acc) 90%, transparent); transition: transform 0.25s cubic-bezier(0.34, 1.5, 0.5, 1), box-shadow 0.25s; }
+.wm-backdrop .wm-btn.is-primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%); transform: translateX(-120%); }
+.wm-backdrop .wm-btn.is-primary:hover:not(:disabled) { background: linear-gradient(120deg, color-mix(in srgb, var(--acc) 96%, #000), var(--acc-2)); transform: translateY(-1px); box-shadow: 0 16px 28px -12px color-mix(in srgb, var(--acc) 90%, transparent); }
+.wm-backdrop .wm-btn.is-primary:hover:not(:disabled)::after { transform: translateX(120%); transition: transform 0.8s ease; }
+.wm-backdrop .wm-btn:not(.is-primary):not(.is-danger) { background: rgba(255, 255, 255, 0.85); box-shadow: inset 0 0 0 1px rgba(13, 27, 22, 0.06); }
+.wm-backdrop .wm-btn:not(.is-primary):not(.is-danger):hover:not(:disabled) { background: #fff; }
+.wm-backdrop .wm.is-shipment { --acc: #4f46e5; --acc-2: #6d63f0; }
+@media (prefers-reduced-motion: reduce) {
+  .wm-backdrop .wm, .wm-backdrop .wm::before, .wm-backdrop .wm-head-ico, .wm-backdrop .wm-opt, .wm-backdrop .wm-steps::after, .wm-backdrop .wm-steps li.is-cur i, .wm-backdrop .wm-steps li.is-done i, .wm-backdrop .wm-body > * { animation: none; }
+}
