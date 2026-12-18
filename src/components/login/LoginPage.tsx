@@ -411,7 +411,7 @@ function FlyCube({ rig, onLand }: { rig: React.MutableRefObject<CubeRig>; onLand
           <polyline points="7.4,31.6 15.8,20 23.2,25.3 33.4,10.6" fill="none" stroke="#0a6f4d" strokeWidth="3.7" strokeLinecap="round" strokeLinejoin="round" />
           <polygon points="37.9,4.2 36.9,13.2 29.7,8.1" fill="#0a6f4d" />
         </>)}
-        {face("left", "#12b57f", <path d="M11 31V9h5.6l6.8 12.8V9H29v22h-5.6l-6.8-12.8V31z" fill="#ffffff" />)}
+        {face("left", "#12b57f", <path d="M9.8 31L17.3 10h5.4l7.5 21h-5.2l-1.6-4.6h-7.2L14.6 31zM17.6 22.3h4.8L20 15.2z" fill="#ffffff" fillRule="evenodd" />)}
         {face("right", "#0a6f4d", <>
           <rect x="6.3" y="24" width="6.3" height="11" rx="1.6" fill="#ffffff" />
           <rect x="16.8" y="16" width="6.3" height="19" rx="1.6" fill="#ffffff" />

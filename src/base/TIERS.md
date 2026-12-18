@@ -231,6 +231,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-18 11:40 · Base · Loading cube shows the Atebiz A instead of Next's N
+- Files: src/components/framework/PageCube.tsx (page loader / PageCover cube, left face), src/components/login/LoginPage.tsx (sign-in hero cube that hands over to the loader).
+- The N path on the cube's left face is now the A (same geometry as NextCube `nx-n` and the favicon, centred on the 40×40 face, evenodd for the counter). Fade-in timing unchanged.
+- Tags: **KERNEL** (shared by both apps — the Enterprise loaders change too). No DB. No deploy.
+
 ### 2026-12-18 · Base · Brand: Next → Atebiz (logos and the product name in Base's screens)
 - files: src/base/framework/Dock.tsx (Home icon: the outline cube now carries the A on its left face, drawn along the face's slant), src/base/pages/calendar/WorkModal.tsx ("Always in Atebiz", the Atebiz chip with the A favicon), src/base/pages/homepage/shared/HomeTodo.tsx (the "Atebiz · Always" notice tile, the task / ticket e-mail header and footer), src/base/pages/homepage/HomePage.tsx (billing notices from "Atebiz", "Atebiz Management"), src/base/pages/settings/AccountSettings.tsx + SettingsPage.tsx (plan & billing: who Atebiz bills, Updated by Atebiz, People in Atebiz…), src/base/pages/settings/Integrations.tsx (set-up steps name the apps “Atebiz”), src/base/pages/growth/campaigns/agent/MkCampaigns.tsx, src/base/pages/billing/agent/AgentAction.tsx (page title / foot), src/base/pages/settings/NewUserModal.tsx (password example), i18n en/es (+20)
 - the shared cube (NextCube in LoginPage, the favicon) already had the A from Enterprise's rename (12-14); "Next" as a button (next step / week / month) and code comments are left as they are; the company "Next Finance" too

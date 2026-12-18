@@ -1,5 +1,5 @@
 /* =====================================================================
-   SHARED KERNEL (both apps): the Next cube + the page loader.
+   SHARED KERNEL (both apps): the Atebiz cube (the A on its left face; was Next's N) + the page loader.
    Used by the sign-in page, the Enterprise app and the Base app, so the cube
    carries on seamlessly from the sign-in into Home (one shared clock).
    Owned by the Enterprise chat: see src/base/TIERS.md before changing it.
@@ -110,7 +110,7 @@ export function PageCube({ size = 132, loop = true }: { size?: number; loop?: bo
       const arrowP = still ? 1 : cyc >= 0 ? pcClamp((cyc - 0.24) / 0.12, 0, 1) : pcClamp((t - 1300) / 380, 0, 1);
       const as = arrowP > 0 ? pcBack(arrowP) : 0;
       arrowRef.current?.setAttribute("transform", `translate(34.8 8.6) scale(${as.toFixed(3)}) translate(-34.8 -8.6)`);
-      // the N fades in with the left face
+      // the A (Atebiz, 2026-12-18 — was the N of Next) fades in with the left face
       nRef.current?.setAttribute("opacity", (still ? 1 : pcClamp((t - 560) / 400, 0, 1)).toFixed(3));
       // the bars rise one after the other
       PC_BARS.forEach((bar, i) => {
@@ -163,7 +163,7 @@ export function PageCube({ size = 132, loop = true }: { size?: number; loop?: bo
         <polyline ref={lineRef} points="7.4,31.6 15.8,20 23.2,25.3 33.4,10.6" fill="none" stroke="#0a6f4d" strokeWidth="3.7" strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1" strokeDashoffset="1" />
         <polygon ref={arrowRef} points="37.9,4.2 36.9,13.2 29.7,8.1" fill="#0a6f4d" transform="translate(34.8 8.6) scale(0) translate(-34.8 -8.6)" />
       </>)}
-      {face("left", "#12b57f", <path ref={nRef} d="M11 31V9h5.6l6.8 12.8V9H29v22h-5.6l-6.8-12.8V31z" fill="#ffffff" opacity="0" />)}
+      {face("left", "#12b57f", <path ref={nRef} d="M9.8 31L17.3 10h5.4l7.5 21h-5.2l-1.6-4.6h-7.2L14.6 31zM17.6 22.3h4.8L20 15.2z" fill="#ffffff" fillRule="evenodd" opacity="0" />)}
       {face("right", "#0a6f4d", <>
         {PC_BARS.map((b, i) => <rect key={i} ref={(el) => { barRefs.current[i] = el; }} x={b.x} y={b.y + b.h - 0.6} width="6.3" height="0.6" rx="1.6" fill="#ffffff" />)}
       </>)}
