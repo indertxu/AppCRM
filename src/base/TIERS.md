@@ -231,6 +231,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-18 13:50 · Base · New client v2: a company, a person or both (pick or create here) — "aurora" look, near full screen
+- Files: src/base/pages/clients/NewClientForm.tsx + NewClientForm.css (rewritten), useClientsData.ts; sql/220_client_contact.sql (**DB**, applied); i18n en/es (+22).
+- Step 1 "Client": two panels side by side — Company (search Companies, or make a new one: name, website, phone, e-mail) and Person (search Contacts by name / e-mail, or make a new one: name, position, e-mail, phone, receives invoices). Either or both: a person alone is a client that is a person (no company made); with both, the person is linked to the company and is the main contact (#1). The person's companies are offered as the company; the company's people are offered as the person. Billing details below in one wide row.
+- Save: `prepareWho` makes the new company (with the billing details, relationship client) / new contact (linked) first, then `ensureClient(c0, companyId, contactId)` (twin by company, by contact, by name) stores `clients.contact_id` (220; works without it). `syncClientToCrm` gets `{ noCompany }` for person-only clients (`peopleWithoutCompany`). onSave / onSaveProducts now carry `who: ClientWho` instead of `companyId`.
+- Look: the calendar's "aurora" finish (mint · lavender · sky canvas, frosted header / footer, glass cards, pulsing step numbers, shimmer line, gradient button); 1720px × 97vh; "What they bought" as two big tiles on step 2; main contact pinned on the Contacts step; billing contact defaults to the person.
+- No deploy. PORT? → Enterprise has its own NewClientForm.
+
 ### 2026-12-18 12:05 · Base · New client: pick an existing company, win it with a service or with products
 - Files: src/base/pages/clients/NewClientForm.tsx (+ new NewClientForm.css), useClientsData.ts, ClientsPage.tsx; i18n en/es (+56).
 - Step 1 "Company": search your companies (server-side ilike on name / legal name / VAT / website, recent ones when empty) or create a new one by name. Picking one fills legal name, VAT and address, links the client to it (`clients.company_id`), and offers its people on the Contacts step; a company that already is a client gets the sale added to it (no duplicate). The company gets "client" added to `relationship` (additive).

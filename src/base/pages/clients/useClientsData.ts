@@ -5,7 +5,7 @@ import { useAuth } from "../../../components/api/AuthProvider";
 import { roleSeesAll, saveCompany, saveContact } from "../companies/companiesApi";
 import { flowEmails, flowHasBranches, type CsFlowNode } from "./CsFlow";
 import { saveClientProducts } from "../../api/workApi";
-import type { ProductSale } from "./NewClientForm";
+import type { ProductSale, ClientWho } from "./NewClientForm";
 import {
   emptyAddress, mapClientRole, sortRoles, parseRoleLines, legacyRoleMap, resolveRoleKey, legacyColumnsOf,
   type Client, type ClientStatus, type Project, type ProjectType, type Blueprint, type ClientRole, parseHolds, holdsAfter, projectStatusOf, type HoldPeriod,
@@ -22,9 +22,11 @@ const vatKey = (s: unknown) => String(s ?? "").toUpperCase().replace(/[^A-Z0-9]/
  * adds any project contact that is not in Contacts yet, linked to that company.
  * Never blocks saving the client: problems are only logged.
  */
-async function syncClientToCrm(clientId: string, clientName: string, p: Project, knownCompanyId: string | null) {
+async function syncClientToCrm(clientId: string, clientName: string, p: Project, knownCompanyId: string | null, opts: { noCompany?: boolean } = {}) {
   try {
     let coId = knownCompanyId;
+    // A client that is only a person: no company is looked for or made; its people go to Contacts on their own.
+    if (!coId && opts.noCompany) { await peopleWithoutCompany(p); return; }
     if (!coId) {
       const { data: cl } = await supabase.from("clients").select("company_id").eq("id", clientId).maybeSingle();
       coId = (cl as any)?.company_id ?? null;
@@ -92,6 +94,67 @@ async function syncClientToCrm(clientId: string, clientName: string, p: Project,
   }
 }
 
+
+/** The people of a client that has no company: added to Contacts when they aren't there yet (by e-mail, else by name). */
+async function peopleWithoutCompany(p: Project) {
+  const people = (p.contacts ?? []).filter((ct) => (ct.name ?? "").trim() || (ct.email ?? "").trim());
+  if (!people.length) return;
+  const { data: all } = await supabase.from("contacts").select("id, first_name, last_name, email");
+  const rows = (all ?? []) as any[];
+  for (const ct of people) {
+    const email = (ct.email ?? "").trim().toLowerCase();
+    const full = crmKey(ct.name);
+    if ((email && rows.some((r) => (r.email ?? "").trim().toLowerCase() === email)) || (full && rows.some((r) => crmKey(`${r.first_name ?? ""} ${r.last_name ?? ""}`) === full))) continue;
+    const parts = (ct.name ?? "").trim().split(/\s+/);
+    const nc: any = {
+      first_name: parts.shift() || email.split("@")[0] || "Contact", last_name: parts.join(" ") || null, email: ct.email?.trim() || null,
+      phone: ct.phone?.trim() || null, position: ct.position?.trim() || null, is_billing: !!ct.billing, companyIds: [],
+    };
+    const err = await saveContact(nc);
+    if (err) console.warn("Client contact → contacts:", err);
+    else rows.push({ id: nc.id, first_name: nc.first_name, last_name: nc.last_name, email: nc.email });
+  }
+}
+
+/**
+ * The company and the person a new client is (picked in the form, or new): a new company is made in Companies
+ * (with the billing details), a new person in Contacts (linked to the company), an existing person is linked to
+ * the company. Returns their ids, or an error.
+ */
+async function prepareWho(who: ClientWho | null, p: Pick<Project, "legalName" | "vatNumber" | "address">): Promise<{ companyId: string | null; contactId: string | null; error: string | null }> {
+  if (!who) return { companyId: null, contactId: null, error: null };
+  let companyId = who.companyId;
+  if (!companyId && who.newCompany?.name.trim()) {
+    const a: any = p.address ?? {};
+    const co: any = {
+      name: who.newCompany.name.trim(), website: who.newCompany.website?.trim() || null, phone: who.newCompany.phone?.trim() || null, email: who.newCompany.email?.trim() || null,
+      legal_name: p.legalName?.trim() || null, vat_number: p.vatNumber?.trim() || null,
+      street: a.street || null, addr_number: a.number || null, addr_details: a.details || null, postal_code: a.postalCode || null, city: a.city || null, country: a.country || null,
+      relationship: ["client"],
+    };
+    const err = await saveCompany(co);
+    if (err) return { companyId: null, contactId: null, error: `Could not create the company: ${err}` };
+    companyId = co.id ?? null;
+  }
+  let contactId: string | null = null;
+  const per = who.person;
+  if (per && per.id) {
+    contactId = per.id;
+    if (companyId) {
+      const { data: l } = await supabase.from("company_contacts").select("id").eq("company_id", companyId).eq("contact_id", per.id).maybeSingle();
+      if (!l) await supabase.from("company_contacts").insert({ company_id: companyId, contact_id: per.id });
+    }
+  } else if (per && (per.first_name.trim() || per.email.trim())) {
+    const nc: any = {
+      first_name: per.first_name.trim() || per.email.split("@")[0], last_name: per.last_name.trim() || null, email: per.email.trim() || null,
+      phone: per.phone.trim() || null, position: per.position.trim() || null, is_billing: !!per.billing, companyIds: companyId ? [companyId] : [],
+    };
+    const err = await saveContact(nc);
+    if (err) return { companyId, contactId: null, error: `Could not create the contact: ${err}` };
+    contactId = nc.id ?? null;
+  }
+  return { companyId, contactId, error: null };
+}
 
 /**
  * Everything the Clients and Projects pages share: the data (clients, projects,
@@ -231,30 +294,39 @@ export function useClientsData() {
    * `companyId`: the CRM company picked in the form (null = found or created by syncClientToCrm).
    * Returns the client as saved, or null when the database refused (already said).
    */
-  const ensureClient = async (c0: Client, companyId: string | null): Promise<Client | null> => {
+  const ensureClient = async (c0: Client, companyId: string | null, contactId: string | null = null): Promise<Client | null> => {
     let c = c0;
     const { data: own } = await supabase.from("clients").select("id").eq("id", c0.id).maybeSingle();
     if (!own) {
-      const { data: all } = await supabase.from("clients").select("id, name, company_id");
+      // (before 220_client_contact.sql there is no contact_id: read without it)
+      let { data: all, error: aErr } = await supabase.from("clients").select("id, name, company_id, contact_id");
+      if (aErr) ({ data: all } = await supabase.from("clients").select("id, name, company_id"));
       const list = (all ?? []) as any[];
       const twin = (companyId && list.find((x) => x.company_id === companyId))
+        || (!companyId && contactId && list.find((x) => x.contact_id === contactId))
         || list.find((x) => crmKey(x.name) && crmKey(x.name) === crmKey(c0.name) && (!companyId || !x.company_id || x.company_id === companyId));
       if (twin) c = { ...c0, id: twin.id, name: twin.name || c0.name };
     }
     const isTwin = c.id !== c0.id;
     const clientRow: any = { id: c.id, name: c.name };
     if (companyId) clientRow.company_id = companyId;
-    const { error: cErr } = isTwin
+    if (contactId) clientRow.contact_id = contactId;
+    let { error: cErr } = isTwin
       // the existing client keeps its name; it only learns its company when it had none
       ? (companyId ? await supabase.from("clients").update({ company_id: companyId }).eq("id", c.id).is("company_id", null) : { error: null })
       : await supabase.from("clients").upsert(clientRow);
+    if (cErr && /contact_id/i.test(cErr.message)) { delete clientRow.contact_id; ({ error: cErr } = await supabase.from("clients").upsert(clientRow)); }
     if (cErr) { alert(`Could not save client: ${cErr.message}`); return null; }
+    if (isTwin && contactId) await supabase.from("clients").update({ contact_id: contactId }).eq("id", c.id).is("contact_id", null);
     return c;
   };
 
-  /** Saves a client row and one project row. `companyId`: the CRM company picked for a new client. */
-  const saveClientProject = async (c0: Client, p0: Project, companyId: string | null = null) => {
-    const c = await ensureClient(c0, companyId);
+  /** Saves a client row and one project row. `who`: the company and / or person a new client is (from the form). */
+  const saveClientProject = async (c0: Client, p0: Project, who: ClientWho | null = null) => {
+    const w = await prepareWho(who, p0);
+    if (w.error) { alert(w.error); return; }
+    const companyId = w.companyId;
+    const c = await ensureClient(c0, companyId, w.contactId);
     if (!c) return;
     const p = c.id === c0.id ? p0 : { ...p0, clientId: c.id };
 
@@ -288,7 +360,7 @@ export function useClientsData() {
     if (pErr) { alert(`Could not save project: ${pErr.message}`); return; }
 
     // Also in Companies and Contacts.
-    await syncClientToCrm(c.id, c.name, p, companyId ?? null);
+    await syncClientToCrm(c.id, c.name, p, companyId ?? null, { noCompany: !!who && !companyId });
 
     await loadAll();
     setShowForm(false);
@@ -298,12 +370,14 @@ export function useClientsData() {
 
   /** A client (new or existing) won with products from the catalogue instead of a service. */
   const saveClientSale = async (c0: Client, sale: ProductSale) => {
-    const c = await ensureClient(c0, sale.companyId);
+    const w = await prepareWho(sale.who, sale);
+    if (w.error) { alert(w.error); return; }
+    const c = await ensureClient(c0, w.companyId, w.contactId);
     if (!c) return;
     const err = await saveClientProducts(c.id, null, sale.lines);
     if (err) { alert(`The client is saved, but not its products: ${err}`); await loadAll(); return; }
     // Also in Companies and Contacts (the billing details and the people go there).
-    await syncClientToCrm(c.id, c.name, { legalName: sale.legalName, vatNumber: sale.vatNumber, address: sale.address, contacts: sale.contacts } as Project, sale.companyId);
+    await syncClientToCrm(c.id, c.name, { legalName: sale.legalName, vatNumber: sale.vatNumber, address: sale.address, contacts: sale.contacts } as Project, w.companyId, { noCompany: !!sale.who && !w.companyId });
     await loadAll();
     setShowForm(false);
     setEditing(null);

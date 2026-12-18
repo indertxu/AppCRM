@@ -217,8 +217,23 @@ export type SaleKind = "service" | "product";
 /** The products signed, as saveClientProducts takes them. */
 export type ProductSaleLines = Parameters<typeof saveClientProducts>[2];
 /** A client won with products: the company it is (null = a new one), its billing details and contacts, and the products. */
-export interface ProductSale {
+/** Who a new client is: a company (picked from Companies, or new), a person (picked from Contacts, or new), or both. */
+export interface ClientWho {
   companyId: string | null;
+  newCompany: NewCo | null;
+  person: { id: string | null; first_name: string; last_name: string; email: string; phone: string; position: string; billing: boolean } | null;
+}
+/** A company made here. */
+export interface NewCo { name: string; website: string; phone: string; email: string }
+/** A person made here. */
+export interface NewPerson { first_name: string; last_name: string; position: string; email: string; phone: string; billing: boolean }
+const asContact = (p: any): Contact => ({
+  id: String(p.id), name: [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || p.email || "—",
+  position: p.position ?? "", email: p.email ?? "", phone: p.phone ?? "", billing: !!p.is_billing,
+});
+export interface ProductSale {
+  /** null for an existing client. */
+  who: ClientWho | null;
   legalName: string;
   vatNumber: string;
   address: Project["address"];
@@ -227,8 +242,8 @@ export interface ProductSale {
 }
 
 interface Props {
-  /** `companyId`: the CRM company picked for a new client (null = a new company, created on save). */
-  onSave: (client: Client, project: Project, companyId?: string | null) => void;
+  /** `who`: the company and / or person a new client is (null for an existing client). */
+  onSave: (client: Client, project: Project, who?: ClientWho | null) => void;
   /** A client (new or existing) won with products instead of a service. */
   onSaveProducts?: (client: Client, sale: ProductSale) => void;
   onClose: () => void;
@@ -275,26 +290,36 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
   const [signingDate, setSigning] = useState(project?.signingDate ?? "");
   const [addr, setAddr] = useState(project?.address ?? { ...emptyAddr });
 
-  /* ---- the company, from the CRM ---- */
+  /* ---- who the client is: a company, a person, or both (picked from the CRM, or new) ---- */
   const [company, setCompany] = useState<CoHit | null>(null);
-  /** True once a company is chosen — from the CRM, or a new one by name. */
-  const [picked, setPicked] = useState(!isNew);
+  const [newCo, setNewCo] = useState<NewCo | null>(null);
+  const [person, setPerson] = useState<Contact | null>(null);
+  const [newPer, setNewPer] = useState<NewPerson | null>(null);
   const [coQ, setCoQ] = useState("");
   const [coHits, setCoHits] = useState<CoHit[] | null>(null);
   const [coBusy, setCoBusy] = useState(false);
   const [coHi, setCoHi] = useState(0);
+  const [ctQ, setCtQ] = useState("");
+  const [ctHits, setCtHits] = useState<Contact[] | null>(null);
+  const [ctBusy, setCtBusy] = useState(false);
+  const [ctHi, setCtHi] = useState(0);
   /** company id → the client it already is. */
   const [clientOf, setClientOf] = useState<Map<string, string>>(new Map());
-  /** People of the picked company in Contacts, offered on the Contacts step. */
+  /** People of the picked company in Contacts (quick picks for the person, and offered on the Contacts step). */
   const [coPeople, setCoPeople] = useState<Contact[]>([]);
+  /** The companies the picked person works at (one of them can be the client's company too). */
+  const [perCos, setPerCos] = useState<CoHit[]>([]);
+  const coOpen = isNew && !company && !newCo;
+  const ctOpen = isNew && !person && !newPer;
   useEffect(() => {
     if (!isNew) return;
     supabase.from("clients").select("id, company_id").not("company_id", "is", null).then(({ data }) => {
       setClientOf(new Map(((data ?? []) as any[]).map((r) => [String(r.company_id), String(r.id)])));
     });
   }, [isNew]);
+  // companies, as you type (the latest ones while the box is empty)
   useEffect(() => {
-    if (!isNew || picked) return;
+    if (!coOpen) return;
     const w = qWords(coQ);
     let off = false;
     setCoBusy(true);
@@ -311,7 +336,25 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
       setCoBusy(false);
     }, w ? 220 : 0);
     return () => { off = true; window.clearTimeout(t); };
-  }, [coQ, isNew, picked]);
+  }, [coQ, coOpen]);
+  // people, as you type (every word must match the first name, last name or e-mail)
+  useEffect(() => {
+    if (!ctOpen) return;
+    const ws = qWords(ctQ).split(" ").filter(Boolean).slice(0, 3);
+    let off = false;
+    setCtBusy(true);
+    const t = window.setTimeout(async () => {
+      let q = supabase.from("contacts").select("id, first_name, last_name, position, email, phone, is_billing");
+      for (const w of ws) q = q.or(`first_name.ilike.%${w}%,last_name.ilike.%${w}%,email.ilike.%${w}%`);
+      q = ws.length ? q.order("first_name").limit(8) : q.order("created_at", { ascending: false }).limit(6);
+      const { data } = await q;
+      if (off) return;
+      setCtHits(((data ?? []) as any[]).map(asContact));
+      setCtHi(0);
+      setCtBusy(false);
+    }, ws.length ? 220 : 0);
+    return () => { off = true; window.clearTimeout(t); };
+  }, [ctQ, ctOpen]);
 
   const [contacts, setContacts] = useState<Contact[]>(project?.contacts ?? []);
   const [editContact, setEditContact] = useState<string | null>(null);
@@ -324,11 +367,10 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
 
-  /** Picks a CRM company: its name, and its billing details where the form has none yet. */
+  /** Picks a CRM company: its billing details where the form has none yet, and its people. */
   const pickCompany = async (c: CoHit) => {
     setCompany(c);
-    setPicked(true);
-    setName(c.name);
+    setNewCo(null);
     setLegalName((v) => v || c.legal_name || "");
     setVatNumber((v) => v || c.vat_number || "");
     if (!addr.street && !addr.city && (c.street || c.city || c.postal_code || c.country)) {
@@ -340,27 +382,38 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
     const ids = ((links ?? []) as any[]).map((l) => l.contact_id).filter(Boolean);
     if (!ids.length) return;
     const { data: ps } = await supabase.from("contacts").select("id, first_name, last_name, position, email, phone, is_billing").in("id", ids.slice(0, 200));
-    setCoPeople(((ps ?? []) as any[]).map((p) => ({
-      id: String(p.id), name: [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || p.email || "—",
-      position: p.position ?? "", email: p.email ?? "", phone: p.phone ?? "", billing: !!p.is_billing,
-    })).sort((a, b) => Number(b.billing) - Number(a.billing) || a.name.localeCompare(b.name)));
+    setCoPeople(((ps ?? []) as any[]).map(asContact).sort((a, b) => Number(b.billing) - Number(a.billing) || a.name.localeCompare(b.name)));
   };
-  /** A company that isn't in the CRM yet: created in Companies when the client is saved. */
-  const pickNew = () => {
-    const nm = coQ.trim();
-    if (!nm) return;
-    setCompany(null);
-    setPicked(true);
-    setName(nm);
-    setCoPeople([]);
+  /** Picks a person from Contacts, and finds where they work. */
+  const pickPerson = async (p: Contact) => {
+    setPerson(p);
+    setNewPer(null);
+    setPerCos([]);
+    const { data: links } = await supabase.from("company_contacts").select("company_id").eq("contact_id", p.id);
+    const ids = ((links ?? []) as any[]).map((l) => l.company_id).filter(Boolean);
+    if (!ids.length) return;
+    const { data } = await supabase.from("companies").select(CO_COLS).in("id", ids.slice(0, 5));
+    setPerCos(((data ?? []) as CoHit[]).map((r) => ({ ...r, name: String(r.name ?? r.legal_name ?? "").trim() || "Unnamed company" })));
   };
-  const unpick = () => {
-    setPicked(false);
-    setCompany(null);
-    setCoQ(name);
-    setCoPeople([]);
+  const startNewCo = () => { setCompany(null); setNewCo({ name: coQ.trim(), website: "", phone: "", email: "" }); setCoPeople([]); };
+  const startNewPer = () => {
+    const ws = ctQ.trim().split(/\s+/).filter(Boolean);
+    const mail = ws.find((w) => w.includes("@")) ?? "";
+    const nm = ws.filter((w) => w !== mail);
+    setPerson(null);
+    setNewPer({ first_name: nm[0] ?? "", last_name: nm.slice(1).join(" "), position: "", email: mail, phone: "", billing: false });
+    setPerCos([]);
   };
+  const clearCo = () => { setCompany(null); setNewCo(null); setCoPeople([]); };
+  const clearPer = () => { setPerson(null); setNewPer(null); setPerCos([]); };
   const alreadyClient = company ? clientOf.has(company.id) : false;
+  const personName = person ? person.name : newPer ? `${newPer.first_name} ${newPer.last_name}`.trim() : "";
+  const coName = company ? company.name : newCo ? newCo.name.trim() : "";
+  /** A new client is named after its company; a client that is only a person, after the person. */
+  useEffect(() => { if (isNew) setName(coName || personName); }, [isNew, coName, personName]);
+  /** The person as the client's main contact (#1 in its contacts). */
+  const mainContact: Contact | null = person ?? (newPer && personName ? { id: "main", name: personName, position: newPer.position, email: newPer.email, phone: newPer.phone, billing: newPer.billing } : null);
+  const sameAs = (a: Contact, b: Contact) => (!!a.email && a.email.toLowerCase() === b.email.toLowerCase()) || a.name === b.name || a.id === b.id;
 
   /** The roles sold, each with its days, rate and discount (old projects are read through the legacy columns). */
   const [lines, setLines] = useState<RoleLine[]>(() => (project ? resolvedLinesOf(project, legacyRoleMap(roles)) : []));
@@ -607,11 +660,13 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
     // the company's billing person is the products' billing contact unless one is chosen
     if (p.billing) setPBill((v) => v || id);
   };
-  const coPending = coPeople.filter((p) => !contacts.some((c) => (p.email && c.email.toLowerCase() === p.email.toLowerCase()) || c.name === p.name));
+  /** Who can receive the invoices of the products: the main contact and the others. */
+  const billPeople = mainContact ? [mainContact, ...contacts.filter((c) => !sameAs(c, mainContact))] : contacts;
+  const coPending = coPeople.filter((p) => !contacts.some((c) => sameAs(c, p)) && !(mainContact && sameAs(mainContact, p)));
 
   // everything the form edits, to know when there are unsaved changes
   const snapshot = JSON.stringify([name, legalName, vatNumber, projectTypeId, kickoffDate, signingDate, addr, contacts, lines,
-    discountMode, discountValue, taxed, taxRate, paymentDays, phases, team, kind, company?.id, picked && isNew, plines, pSigned, pStart, pTerm, pRenew, pRef, pBill]);
+    discountMode, discountValue, taxed, taxRate, paymentDays, phases, team, kind, company?.id, newCo, person?.id, newPer, plines, pSigned, pStart, pTerm, pRenew, pRef, pBill]);
   const initial = useRef(snapshot);
   const dirty = snapshot !== initial.current;
 
@@ -645,12 +700,20 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
   const submit = () => {
     if (!canSave || saving) return;
     const clientId = client?.id ?? uid();
-    const companyId = isNew ? company?.id ?? null : null;
+    const who: ClientWho | null = isNew ? {
+      companyId: company?.id ?? null,
+      newCompany: !company && newCo?.name.trim() ? newCo : null,
+      person: person ? { id: person.id, first_name: "", last_name: "", email: person.email, phone: person.phone, position: person.position, billing: person.billing }
+        : newPer && personName ? { id: null, ...newPer } : null,
+    } : null;
+    // the person is the main contact: #1 of the contacts
+    const main = mainContact ? { ...mainContact, id: mainContact.id === "main" ? uid() : mainContact.id } : null;
+    const allContacts = main ? [main, ...contacts.filter((c) => !sameAs(c, main))] : contacts;
     if (isProduct && onSaveProducts) {
-      const bill = contacts.find((c) => c.id === pBill) ?? null;
+      const bill = (pBill ? billPeople.find((c) => c.id === pBill) : null) ?? main;
       setSaving(true);
       onSaveProducts({ id: clientId, name: name.trim() }, {
-        companyId, legalName, vatNumber, address: addr, contacts,
+        who, legalName, vatNumber, address: addr, contacts: allContacts,
         lines: pRows.map((r) => ({
           productId: r.l.productId, price: r.l.price, quantity: r.l.qty || 1, recurring: r.recurring, period: r.recurring ? r.per : null,
           termYears: r.recurring ? pTerm || null : null,
@@ -673,7 +736,7 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
         legalName,
         vatNumber,
         address: addr,
-        contacts,
+        contacts: allContacts,
         projectTypeId,
         kickoffDate,
         signingDate,
@@ -691,13 +754,13 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
         status: project?.status ?? "open",
         endDate: project?.endDate ?? "",
       },
-      companyId,
+      who,
     );
   };
 
   /* ---- tabs + sliding ink ---- */
   const TABS: { v: Tab; label: string; n?: number; warn?: boolean }[] = [
-    { v: "company", label: isNew ? "Company" : "Client", warn: !name.trim() },
+    { v: "company", label: "Client", warn: !name.trim() },
     { v: "sale", label: isProduct ? "Products" : "Service", n: isProduct ? pRows.length || undefined : undefined, warn: isProduct && !pRows.length },
     { v: "contacts", label: "Contacts", n: contacts.length },
     ...(!isProduct ? [{ v: "plan" as const, label: "Plan & team", n: phases.length || undefined, warn: remaining < 0 }] : []),
@@ -732,7 +795,7 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
   const saveLabel = editingProject ? "Save changes"
     : isProduct ? (client || alreadyClient ? "Add products" : "Create client")
     : client ? "Create project" : alreadyClient ? "Add project" : "Create client";
-  const why = !name.trim() ? (isNew ? "Pick or name the company first" : "Give the client a name first") : isProduct && !pRows.length ? "Add at least one product" : saveLabel;
+  const why = !name.trim() ? (isNew ? "Pick or create the company or the person first" : "Give the client a name first") : isProduct && !pRows.length ? "Add at least one product" : saveLabel;
   const prodNames = pRows.map((r) => r.pr?.name).filter(Boolean) as string[];
 
   const kpis = isProduct ? [
@@ -758,119 +821,217 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
   );
 
   /* ---------------- the steps ---------------- */
-  const companyStep = (
-    <div className="pf-grid is-2">
-      <div className="pf-col">
-      <Card icon="building" tone="green" title={isNew ? "Company" : "Client"} i={0}
-        sub={isNew ? (picked ? (company ? "From your companies" : "A new company — it's added to Companies too") : "Pick one of your companies, or type a new name") : "Who the engagement is for"}>
-        {isNew && !picked ? (
-          <div className="ncf-find">
-            <div className="ncf-q">
-              <Ico n="search" s={16} />
-              <input className="pf-input" value={coQ} autoFocus placeholder="Search by name, legal name, VAT or website…"
-                onChange={(e) => setCoQ(e.target.value)}
-                onKeyDown={(e) => {
-                  const n = (coHits?.length ?? 0) + (coQ.trim() ? 1 : 0);
-                  if (e.key === "ArrowDown") { e.preventDefault(); setCoHi((h) => Math.min(n - 1, h + 1)); }
-                  else if (e.key === "ArrowUp") { e.preventDefault(); setCoHi((h) => Math.max(0, h - 1)); }
-                  else if (e.key === "Enter") { e.preventDefault(); const h = coHits?.[coHi]; if (h) void pickCompany(h); else if (coQ.trim()) pickNew(); }
-                }} />
-              {coBusy && <span className="ncf-spin" aria-hidden="true" />}
+  /** A list of picks (companies or people) with the keyboard highlight, and a last row to make a new one. */
+  const pickList = (rows: { key: string; title: string; sub: string; tag?: string; isClient?: boolean; onPick: () => void }[], hi: number, setHi: (n: number) => void, make: { label: string; sub: string; onMake: () => void } | null, cap: string, empty?: string) => (
+    <>
+      <span className="ncf-cap">{cap}</span>
+      <ul className="ncf-hits" role="listbox">
+        {rows.map((r, i) => (
+          <li key={r.key} style={vars({ "--i": i })}>
+            <button type="button" role="option" aria-selected={hi === i} className={hi === i ? "is-hi" : ""} onMouseEnter={() => setHi(i)} onClick={r.onPick}>
+              <span className="ncf-av" style={vars({ "--h": hue(r.title) })}>{initials(r.title)}</span>
+              <span className="ncf-hit-t"><b>{r.title}</b><small>{r.sub || "No details yet"}</small></span>
+              {r.isClient ? <em className="ncf-tag is-client">Client</em> : r.tag ? <em className="ncf-tag">{r.tag}</em> : null}
+              <span className="ncf-go" aria-hidden="true"><Ico n="plus" s={14} /></span>
+            </button>
+          </li>
+        ))}
+        {!rows.length && empty && <li className="ncf-none">{empty}</li>}
+        {make && (
+          <li style={vars({ "--i": rows.length })}>
+            <button type="button" className={`ncf-new ${hi === rows.length ? "is-hi" : ""}`} onMouseEnter={() => setHi(rows.length)} onClick={make.onMake}>
+              <span className="ncf-av is-new"><Ico n="plus" s={16} /></span>
+              <span className="ncf-hit-t"><b>{make.label}</b><small>{make.sub}</small></span>
+            </button>
+          </li>
+        )}
+      </ul>
+    </>
+  );
+  const keys = (n: number, hi: number, setHi: (f: (h: number) => number) => void, pick: (i: number) => void) => (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(n - 1, h + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(hi); }
+  };
+
+  const coRows = (coHits ?? []).map((h) => ({
+    key: h.id, title: h.name,
+    sub: [h.legal_name && h.legal_name !== h.name ? h.legal_name : "", h.vat_number, [h.city, h.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ") || h.website || "",
+    tag: (h.relationship ?? [])[0], isClient: clientOf.has(h.id), onPick: () => void pickCompany(h),
+  }));
+  const coMake = { label: coQ.trim() ? `New company “${coQ.trim()}”` : "New company", sub: "Created in Companies when you save", onMake: startNewCo };
+  const ctList = !qWords(ctQ) && coPeople.length ? coPeople : ctHits ?? [];
+  const ctRows = ctList.map((p) => ({ key: p.id, title: p.name, sub: [p.position, p.email].filter(Boolean).join(" · "), tag: p.billing ? "Billing" : undefined, onPick: () => void pickPerson(p) }));
+  const ctMake = { label: ctQ.trim() ? `New person “${ctQ.trim()}”` : "New person", sub: "Created in Contacts when you save", onMake: startNewPer };
+
+  const companyPanel = (
+    <Card icon="building" tone="green" title="Company" i={0} className={`ncf-panel ${company || newCo ? "is-set" : ""}`}
+      sub={company ? (alreadyClient ? "Already a client — this sale is added to it" : "From your companies") : newCo ? "A new company — it's added to Companies too" : personName ? "Optional — leave it empty for a client that is a person" : "Pick one of your companies, or make a new one"}
+      actions={company || newCo ? <button type="button" className="pf-btn is-ghost" onClick={clearCo}>{company ? "Change" : "Cancel"}</button> : undefined}>
+      {coOpen && (
+        <div className="ncf-find">
+          {perCos.length > 0 && (
+            <div className="ncf-sug">
+              <span className="ncf-cap">{`${personName} works at`}</span>
+              <div className="ncf-sug-row">
+                {perCos.map((c) => <button key={c.id} type="button" className="ncf-chip" onClick={() => void pickCompany(c)}><Ico n="building" s={13} />{c.name}</button>)}
+              </div>
             </div>
-            <span className="ncf-cap">{qWords(coQ) ? "Matches" : "Recently added"}</span>
-            <ul className="ncf-hits" role="listbox">
-              {(coHits ?? []).map((h, i) => {
-                const sub = [h.legal_name && h.legal_name !== h.name ? h.legal_name : "", h.vat_number, [h.city, h.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-                const isCl = clientOf.has(h.id);
-                return (
-                  <li key={h.id} style={vars({ "--i": i })}>
-                    <button type="button" role="option" aria-selected={coHi === i} className={coHi === i ? "is-hi" : ""} onMouseEnter={() => setCoHi(i)} onClick={() => void pickCompany(h)}>
-                      <span className="ncf-av" style={vars({ "--h": hue(h.name) })}>{initials(h.name)}</span>
-                      <span className="ncf-hit-t"><b>{h.name}</b><small>{sub || h.website || "No details yet"}</small></span>
-                      {isCl ? <em className="ncf-tag is-client">Client</em> : (h.relationship ?? []).slice(0, 1).map((r) => <em key={r} className="ncf-tag">{r}</em>)}
-                    </button>
-                  </li>
-                );
-              })}
-              {coHits && !coHits.length && qWords(coQ) && <li className="ncf-none">{`No company called “${coQ.trim()}” yet.`}</li>}
-              {coQ.trim() && (
-                <li style={vars({ "--i": coHits?.length ?? 0 })}>
-                  <button type="button" className={`ncf-new ${coHi === (coHits?.length ?? 0) ? "is-hi" : ""}`} onMouseEnter={() => setCoHi(coHits?.length ?? 0)} onClick={pickNew}>
-                    <span className="ncf-av is-new"><Ico n="plus" s={16} /></span>
-                    <span className="ncf-hit-t"><b>{`New company “${coQ.trim()}”`}</b><small>Created in Companies when you save</small></span>
-                  </button>
-                </li>
-              )}
-            </ul>
+          )}
+          <div className="ncf-q">
+            <Ico n="search" s={17} />
+            <input className="pf-input" value={coQ} placeholder="Search by name, legal name, VAT or website…" onChange={(e) => setCoQ(e.target.value)}
+              onKeyDown={keys(coRows.length + 1, coHi, setCoHi, (i) => (coRows[i] ? coRows[i].onPick() : startNewCo()))} />
+            {coBusy && <span className="ncf-spin" aria-hidden="true" />}
           </div>
-        ) : (
+          {pickList(coRows, coHi, setCoHi, coMake, qWords(coQ) ? "Matches" : "Recently added", qWords(coQ) ? `No company called “${coQ.trim()}” yet.` : undefined)}
+        </div>
+      )}
+      {company && (
+        <div className="ncf-picked">
+          <div className="ncf-pick-h">
+            <span className="ncf-av is-lg" style={vars({ "--h": hue(company.name) })}>{initials(company.name)}</span>
+            <div className="ncf-hit-t">
+              <b>{company.name}</b>
+              <small>{[company.website, [company.city, company.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ") || "In your companies"}</small>
+            </div>
+            {alreadyClient && <em className="ncf-tag is-client">Client</em>}
+          </div>
+          <dl className="ncf-facts">
+            <div><dt>Legal name</dt><dd>{company.legal_name || "—"}</dd></div>
+            <div><dt>VAT number</dt><dd>{company.vat_number || "—"}</dd></div>
+            <div><dt>People</dt><dd>{coPeople.length || "—"}</dd></div>
+          </dl>
+          <p className={`ncf-note ${alreadyClient ? "is-client" : ""}`}>
+            <Ico n={alreadyClient ? "check" : "link"} s={14} />
+            {alreadyClient ? "Already a client — this sale is added to it, no duplicate." : "Linked to this company: it becomes a client, with its contacts and history."}
+          </p>
+        </div>
+      )}
+      {newCo && (
+        <div className="ncf-make">
+          <div className="pf-fields">
+            <Field label="Company name" wide><input className="pf-input is-big" autoFocus value={newCo.name} onChange={(e) => setNewCo({ ...newCo, name: e.target.value })} placeholder="e.g. Grupo Lácteo" /></Field>
+            <Field label="Website"><input className="pf-input" value={newCo.website} onChange={(e) => setNewCo({ ...newCo, website: e.target.value })} placeholder="company.com" /></Field>
+            <Field label="Phone"><input className="pf-input" value={newCo.phone} onChange={(e) => setNewCo({ ...newCo, phone: e.target.value })} /></Field>
+            <Field label="E-mail" wide><input className="pf-input" value={newCo.email} onChange={(e) => setNewCo({ ...newCo, email: e.target.value })} placeholder="info@company.com" /></Field>
+          </div>
+          <p className="ncf-note"><Ico n="building" s={14} />Created in Companies when you save, with the billing details below.</p>
+        </div>
+      )}
+    </Card>
+  );
+
+  const personPanel = (
+    <Card icon="users" tone="violet" title="Person" i={1} className={`ncf-panel ${person || newPer ? "is-set" : ""}`}
+      sub={person ? "From your contacts — the client's main contact" : newPer ? "A new person — added to Contacts too" : coName ? "Optional — the main contact at the company" : "Pick one of your contacts, or make a new one"}
+      actions={person || newPer ? <button type="button" className="pf-btn is-ghost" onClick={clearPer}>{person ? "Change" : "Cancel"}</button> : undefined}>
+      {ctOpen && (
+        <div className="ncf-find">
+          <div className="ncf-q">
+            <Ico n="search" s={17} />
+            <input className="pf-input" value={ctQ} placeholder="Search by name or e-mail…" onChange={(e) => setCtQ(e.target.value)}
+              onKeyDown={keys(ctRows.length + 1, ctHi, setCtHi, (i) => (ctRows[i] ? ctRows[i].onPick() : startNewPer()))} />
+            {ctBusy && !coPeople.length && <span className="ncf-spin" aria-hidden="true" />}
+          </div>
+          {pickList(ctRows, ctHi, setCtHi, ctMake, !qWords(ctQ) && coPeople.length ? `People at ${coName}` : qWords(ctQ) ? "Matches" : "Recently added", qWords(ctQ) ? `Nobody called “${ctQ.trim()}” yet.` : undefined)}
+        </div>
+      )}
+      {person && (
+        <div className="ncf-picked">
+          <div className="ncf-pick-h is-person">
+            <span className="ncf-av is-lg is-round" style={vars({ "--h": hue(person.name) })}>{initials(person.name)}</span>
+            <div className="ncf-hit-t">
+              <b>{person.name}</b>
+              <small>{person.position || "Contact"}</small>
+            </div>
+            {person.billing && <em className="ncf-tag">Billing</em>}
+          </div>
+          <dl className="ncf-facts">
+            <div><dt>E-mail</dt><dd>{person.email || "—"}</dd></div>
+            <div><dt>Phone</dt><dd>{person.phone || "—"}</dd></div>
+            <div><dt>Works at</dt><dd>{perCos.map((c) => c.name).join(", ") || "—"}</dd></div>
+          </dl>
+          <p className="ncf-note is-client"><Ico n="check" s={14} />{coName ? `The main contact of ${coName}.` : "A client that is a person: no company is needed."}</p>
+        </div>
+      )}
+      {newPer && (
+        <div className="ncf-make">
+          <div className="pf-fields">
+            <Field label="First name"><input className="pf-input is-big" autoFocus value={newPer.first_name} onChange={(e) => setNewPer({ ...newPer, first_name: e.target.value })} /></Field>
+            <Field label="Last name"><input className="pf-input is-big" value={newPer.last_name} onChange={(e) => setNewPer({ ...newPer, last_name: e.target.value })} /></Field>
+            <Field label="Position" wide><input className="pf-input" value={newPer.position} onChange={(e) => setNewPer({ ...newPer, position: e.target.value })} placeholder="e.g. CFO" /></Field>
+            <Field label="E-mail"><input className="pf-input" value={newPer.email} onChange={(e) => setNewPer({ ...newPer, email: e.target.value })} placeholder="name@company.com" /></Field>
+            <Field label="Phone"><input className="pf-input" value={newPer.phone} onChange={(e) => setNewPer({ ...newPer, phone: e.target.value })} /></Field>
+          </div>
+          <label className="pf-toggle ncf-renew"><Switch on={newPer.billing} onChange={(v) => setNewPer({ ...newPer, billing: v })} label="Billing contact" />Receives the invoices</label>
+        </div>
+      )}
+    </Card>
+  );
+
+  const billingCard = (
+    <Card icon="receipt" tone="blue" title="Billing details" className="ncf-billcard" sub={company ? "Taken from the company — change anything" : "Legal name, VAT and address for the invoices"} i={2}>
+      <div className="pf-fields ncf-bill">
+        <Field label="Legal name"><input className="pf-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Registered legal name" /></Field>
+        <Field label="VAT number"><input className="pf-input" value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} placeholder="e.g. ESB12345678" /></Field>
+        <Field label="Street">
+          <div className="pf-ac">
+            <input className="pf-input" placeholder="Start typing a street or address…" value={addr.street}
+              onChange={(e) => setAddrField("street", e.target.value)} onFocus={() => streetSug.length > 0 && setStreetOpen(true)} />
+            {streetOpen && streetSug.length > 0 && (
+              <div className="pf-ac-list">
+                {streetSug.map((sg, idx) => (
+                  <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickStreet(sg)}>
+                    <Ico n="pin" s={13} />{sg.display_name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </Field>
+        <Field label="Number">
+          <div className="pf-ac">
+            <input className="pf-input" value={addr.number} onChange={(e) => setAddrField("number", e.target.value)} onFocus={() => numSug.length > 0 && setNumOpen(true)} />
+            {numOpen && numSug.length > 0 && !streetOpen && (
+              <div className="pf-ac-list">
+                {numSug.map((sg, idx) => (
+                  <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickNumber(sg)}>
+                    <b>{sg.address?.house_number}</b>{sg.display_name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </Field>
+        <Field label="Details"><input className="pf-input" value={addr.details} onChange={(e) => setAddrField("details", e.target.value)} placeholder="Floor, door…" /></Field>
+        <Field label="Postal code"><input className="pf-input" value={addr.postalCode} onChange={(e) => setAddrField("postalCode", e.target.value)} /></Field>
+        <Field label="City"><input className="pf-input" value={addr.city} onChange={(e) => setAddrField("city", e.target.value)} /></Field>
+        <Field label="Country"><CountryPicker value={addr.country} as="name" onChange={(v) => setAddrField("country", v)} /></Field>
+      </div>
+    </Card>
+  );
+
+  const companyStep = (
+    <div className="ncf-who">
+      {isNew ? (
+        <div className="ncf-who-grid">
+          {companyPanel}
+          <span className="ncf-plus" aria-hidden="true">{company || newCo ? (person || newPer ? <Ico n="link" s={16} /> : "+") : "or"}</span>
+          {personPanel}
+        </div>
+      ) : (
+        <Card icon="building" tone="green" title="Client" sub="Who the engagement is for" i={0} className="ncf-panel is-set">
           <div className="ncf-picked">
             <div className="ncf-pick-h">
               <span className="ncf-av is-lg" style={vars({ "--h": hue(name) })}>{initials(name)}</span>
-              <div className="ncf-hit-t">
-                {isNew && !company
-                  ? <input className="pf-input is-title" value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name" />
-                  : <b>{name}</b>}
-                <small>{company ? [company.website, [company.city, company.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ") || "In your companies" : isNew ? "New company" : "Existing client"}</small>
-              </div>
-              {isNew && <button type="button" className="pf-btn is-ghost" onClick={unpick}>Change</button>}
+              <div className="ncf-hit-t"><b>{name}</b><small>Existing client</small></div>
             </div>
-            {company && (
-              <p className={`ncf-note ${alreadyClient ? "is-client" : ""}`}>
-                <Ico n={alreadyClient ? "check" : "link"} s={14} />
-                {alreadyClient ? "Already a client — this sale is added to it, no duplicate." : "Linked to this company: it becomes a client, with its contacts and history."}
-              </p>
-            )}
-            {!isNew && client && !project && <p className="ncf-note is-client"><Ico n="check" s={14} />{isProduct ? "These products are added to this client." : "This project is added to this client."}</p>}
+            {client && !project && <p className="ncf-note is-client"><Ico n="check" s={14} />{isProduct ? "These products are added to this client." : "This project is added to this client."}</p>}
           </div>
-        )}
-      </Card>
-      {canPickKind && (
-        <Card icon="spark" tone="violet" title="What they bought" sub="A client can be won with a service or with products" i={1}>
-          {kindPicker()}
         </Card>
       )}
-      </div>
-
-      <Card icon="receipt" tone="blue" title="Billing details" sub={company ? "Taken from the company — change anything" : "Legal name, VAT and address for the invoices"} i={1}>
-        <div className="pf-fields">
-          <Field label="Legal name"><input className="pf-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Registered legal name" /></Field>
-          <Field label="VAT number"><input className="pf-input" value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} placeholder="e.g. ESB12345678" /></Field>
-          <Field label="Street" wide>
-            <div className="pf-ac">
-              <input className="pf-input" placeholder="Start typing a street or address…" value={addr.street}
-                onChange={(e) => setAddrField("street", e.target.value)} onFocus={() => streetSug.length > 0 && setStreetOpen(true)} />
-              {streetOpen && streetSug.length > 0 && (
-                <div className="pf-ac-list">
-                  {streetSug.map((sg, idx) => (
-                    <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickStreet(sg)}>
-                      <Ico n="pin" s={13} />{sg.display_name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Field>
-          <Field label="Number">
-            <div className="pf-ac">
-              <input className="pf-input" value={addr.number} onChange={(e) => setAddrField("number", e.target.value)} onFocus={() => numSug.length > 0 && setNumOpen(true)} />
-              {numOpen && numSug.length > 0 && !streetOpen && (
-                <div className="pf-ac-list">
-                  {numSug.map((sg, idx) => (
-                    <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickNumber(sg)}>
-                      <b>{sg.address?.house_number}</b>{sg.display_name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Field>
-          <Field label="Details"><input className="pf-input" value={addr.details} onChange={(e) => setAddrField("details", e.target.value)} placeholder="Floor, door…" /></Field>
-          <Field label="Postal code"><input className="pf-input" value={addr.postalCode} onChange={(e) => setAddrField("postalCode", e.target.value)} /></Field>
-          <Field label="City"><input className="pf-input" value={addr.city} onChange={(e) => setAddrField("city", e.target.value)} /></Field>
-          <Field label="Country" wide><CountryPicker value={addr.country} as="name" onChange={(v) => setAddrField("country", v)} /></Field>
-        </div>
-      </Card>
+      {billingCard}
     </div>
   );
 
@@ -975,8 +1136,8 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
             {anyRecurring && <Field label="Term"><div className="pf-unit"><NumField min="0" value={pTerm} onChange={setPTerm} /><i>years</i></div></Field>}
             <Field label="Contract ref."><input className="pf-input" value={pRef} onChange={(e) => setPRef(e.target.value)} placeholder="e.g. CT-2026-031" /></Field>
             <Field label="Billing contact">
-              <Select value={pBill} onChange={setPBill} placeholder={contacts.length ? "—" : "Add contacts first"} disabled={!contacts.length}
-                options={contacts.some((c) => c.name) ? [{ value: "", label: "—" }, ...contacts.filter((c) => c.name).map((c) => ({ value: c.id, label: c.name, hint: c.email }))] : []} />
+              <Select value={pBill || (mainContact?.id ?? "")} onChange={setPBill} placeholder={billPeople.length ? "—" : "Add contacts first"} disabled={!billPeople.length}
+                options={billPeople.some((c) => c.name) ? [{ value: "", label: "—" }, ...billPeople.filter((c) => c.name).map((c) => ({ value: c.id, label: c.name, hint: c.email }))] : []} />
             </Field>
           </div>
           {anyRecurring && <label className="pf-toggle ncf-renew"><Switch on={pRenew} onChange={setPRenew} label="Renews automatically" />Renews automatically at the end of the term</label>}
@@ -1005,7 +1166,7 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
 
 
   return (
-    <div className={`pf-backdrop ${closing ? "is-closing" : ""}`} onMouseDown={() => requestClose()}>
+    <div className={`pf-backdrop ncf-bd ${closing ? "is-closing" : ""}`} onMouseDown={() => requestClose()}>
       <div className="pf ncf" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={eyebrow}>
         {/* ---------- header ---------- */}
         <header className="pf-head">
@@ -1018,7 +1179,8 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
                 <span className="pf-eyebrow">{eyebrow}</span>
                 <h2 className="pf-title">{title}</h2>
                 <div className="pf-meta">
-                  {isNew && picked && <span className="ncf-meta-co"><Ico n={company ? "link" : "plus"} s={12} />{company ? (alreadyClient ? "Already a client" : "From your companies") : "New company"}</span>}
+                  {isNew && (company || newCo) && <span className="ncf-meta-co"><Ico n="building" s={12} />{company ? (alreadyClient ? "Already a client" : "From your companies") : "New company"}</span>}
+                  {isNew && personName && coName && <span className="ncf-meta-co"><Ico n="users" s={12} />{personName}</span>}
                   {isProduct
                     ? (prodNames.length ? <span><Ico n="box" s={12} />{prodNames.length === 1 ? prodNames[0] : `${prodNames.length} products`}</span> : <span className="is-muted">No products yet</span>)
                     : service ? <span><Ico n="tag" s={12} />{service}</span> : <span className="is-muted">No service yet</span>}
@@ -1060,17 +1222,24 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
               {tab === "company" && companyStep}
 
               {tab === "sale" && <>
-                {kindPicker(true)}
+                {kindPicker()}
                 {isProduct ? productStep : serviceStep}
               </>}
 
               {tab === "contacts" && (
                 <div className={`ncf-cts ${coPending.length ? "has-co" : ""}`}>
                 <Card icon="users" tone="violet" title="Contacts" i={0} className="is-narrow"
-                  sub={contacts.length ? "Drag to set priority — #1 is the main contact" : "Who you talk to at the client"}
+                  sub={mainContact ? "The person from step 1 is the main contact — add anyone else" : contacts.length ? "Drag to set priority — #1 is the main contact" : "Who you talk to at the client"}
                   actions={<button className="pf-btn is-ghost" onClick={addContact}><Ico n="plus" s={14} />Add contact</button>}>
+                  {mainContact && (
+                    <div className="ncf-mainct">
+                      <span className="pf-ava" style={vars({ "--h": hue(mainContact.name) })}>{initials(mainContact.name)}</span>
+                      <span className="pf-contact-id"><b>{mainContact.name}<em>Main contact</em></b><small>{[mainContact.position, mainContact.email].filter(Boolean).join(" · ") || "No details"}</small></span>
+                      <button type="button" className="pf-btn is-ghost" onClick={() => setTab("company")}>Change</button>
+                    </div>
+                  )}
                   {contacts.length === 0 ? (
-                    <button className="pf-empty" onClick={addContact}><Ico n="users" s={22} /><span>No contacts yet — add the first one</span></button>
+                    <button className="pf-empty" onClick={addContact}><Ico n="users" s={22} /><span>{mainContact ? "No other contacts yet — add one" : "No contacts yet — add the first one"}</span></button>
                   ) : (
                     <ol className="pf-contacts">
                       {contacts.map((c, i) => {
