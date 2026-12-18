@@ -75,7 +75,7 @@ const LIVE: AppDef[] = [
   { k: "instagram", name: "Instagram", what: "Professional accounts: posts, reels and insights", logo: { k: "instagram", color: "#ff0069" }, live: { provider: "meta", service: "instagram" },
     brings: ["Publish posts and reels", "Reach, likes and comments in Growth", "Needs an Instagram business or creator account linked to a Facebook page"] },
   { k: "whatsapp", name: "WhatsApp Business", what: "Chat with clients from your business numbers", logo: { k: "whatsapp", color: "#25d366" }, live: { provider: "meta", service: "whatsapp" },
-    brings: ["Your WhatsApp Business numbers (Cloud API)", "Messages clients send you, kept in the app", "Reply and send from Next", "Several numbers and accounts"] },
+    brings: ["Your WhatsApp Business numbers (Cloud API)", "Messages clients send you, kept in the app", "Reply and send from Atebiz", "Several numbers and accounts"] },
   { k: "gads", name: "Google Ads", what: "Search, display and YouTube campaigns", logo: { k: "gads", color: "#4285f4" }, live: { provider: "google", service: "gads" },
     brings: ["Your Google Ads accounts, also those under a manager account", "Spend, clicks and conversions of the last 30 days", "Cost per lead (Growth)", "Several Google accounts"] },
   { k: "ga", name: "Google Analytics", what: "Website visitors, sources and key events", logo: { k: "ga", color: "#e37400" }, live: { provider: "google", service: "analytics" },
@@ -582,9 +582,9 @@ function WaTokenForm({ onDone }: { onDone: (numbers: number) => void }) {
     <div className="ig-guide ig-wa-tok">
       <p className="ig-wa-add-note"><b>To try it now:</b> Meta app → <i>WhatsApp → API setup</i> → <i>Generate access token</i> (lasts ~24 h). <b>To keep it:</b> a system user's token, which never expires:</p>
       <ol>
-        <li><b>Create a system user</b><span>business.facebook.com → <i>Settings → Users → System users → Add</i> → name “Next”, role <i>Admin</i>.</span></li>
-        <li><b>Give it the WhatsApp account</b><span><i>Assign assets → WhatsApp accounts</i> → your account (the test one too) → <i>Full control</i>. Also <i>Apps</i> → “Next”.</span></li>
-        <li><b>Generate the token</b><span><i>Generate token</i> → app “Next”, expiry <i>Never</i>, permissions <i>whatsapp_business_management</i> and <i>whatsapp_business_messaging</i>. Copy it.</span></li>
+        <li><b>Create a system user</b><span>business.facebook.com → <i>Settings → Users → System users → Add</i> → name “Atebiz”, role <i>Admin</i>.</span></li>
+        <li><b>Give it the WhatsApp account</b><span><i>Assign assets → WhatsApp accounts</i> → your account (the test one too) → <i>Full control</i>. Also <i>Apps</i> → “Atebiz”.</span></li>
+        <li><b>Generate the token</b><span><i>Generate token</i> → app “Atebiz”, expiry <i>Never</i>, permissions <i>whatsapp_business_management</i> and <i>whatsapp_business_messaging</i>. Copy it.</span></li>
         <li><b>The account ID</b><span>Meta app → <i>WhatsApp → API setup</i> → “WhatsApp Business account ID”.</span></li>
       </ol>
       <form className="ig-key" onSubmit={async (e) => { e.preventDefault(); if (!ok || busy) return; setBusy(true); setErr(null); const r = await connectWhatsAppToken(tok, waba); setBusy(false); if (r.error) setErr(r.error); else { setTok(""); setWaba(""); onDone(r.numbers ?? 0); } }}>
@@ -662,7 +662,7 @@ function WhatsAppGuide() {
         <li><b>Receive messages</b><span><i>WhatsApp → Configuration → Webhook → Edit</i>. Callback URL:</span>
           <button className={`ig-code ${copied === hook ? "is-done" : ""}`} onClick={() => copy(hook)}>{hook}{copied === hook ? <Check /> : <Copy />}</button>
           <span>Verify token: the value saved in Supabase as <i>WHATSAPP_VERIFY_TOKEN</i>. Then <i>Manage</i> → subscribe <i>messages</i>.</span></li>
-        <li><b>Share it with Next</b><span>In <i>Facebook Login for Business → Configurations</i> edit “Next” and tick <i>WhatsApp accounts</i>.</span></li>
+        <li><b>Share it with Atebiz</b><span>In <i>Facebook Login for Business → Configurations</i> edit “Atebiz” and tick <i>WhatsApp accounts</i>.</span></li>
         <li><b>Connect</b><span>Press <i>Connect WhatsApp Business</i>, pick your business and WhatsApp account, accept.</span></li>
       </ol>
     </div>
@@ -914,7 +914,7 @@ function MailrelayGuide() {
       <h4>Where to find the key · 1 minute</h4>
       <ol>
         <li><b>Open your Mailrelay</b><span>Sign in at your address — the part before <i>.ipzmarketing.com</i> is what goes in <i>Account address</i>.</span></li>
-        <li><b>Create a key</b><span><i>Settings → API keys</i> → <i>Add API key</i> → name it “Next”.</span></li>
+        <li><b>Create a key</b><span><i>Settings → API keys</i> → <i>Add API key</i> → name it “Atebiz”.</span></li>
         <li><b>Paste it here</b><span>Copy the key, paste it above and press <i>Connect Mailrelay</i>. Your groups appear on the account.</span></li>
       </ol>
       <p className="ig-guide-note">Deleting the key in Mailrelay disconnects it at once — <i>Check now</i> will show it needs a new key.</p>
@@ -932,9 +932,9 @@ function GoogleGuide() {
     <div className="ig-det-sec ig-guide">
       <h4>Set up Google sign-in · once, about 10 minutes</h4>
       <ol>
-        <li><b>Open Google Cloud Console</b><span>console.cloud.google.com → top bar → <i>New project</i> → name it “Next”.</span></li>
+        <li><b>Open Google Cloud Console</b><span>console.cloud.google.com → top bar → <i>New project</i> → name it “Atebiz”.</span></li>
         <li><b>Turn on the two APIs</b><span><i>APIs &amp; Services → Library</i> → search <i>Gmail API</i> → Enable. Same for <i>Google Calendar API</i>.</span></li>
-        <li><b>Consent screen</b><span><i>Google Auth Platform → Get started</i>: app name “Next”, your e-mail, audience <i>External</i>. In <i>Audience → Test users</i> add every Gmail you'll connect.</span></li>
+        <li><b>Consent screen</b><span><i>Google Auth Platform → Get started</i>: app name “Atebiz”, your e-mail, audience <i>External</i>. In <i>Audience → Test users</i> add every Gmail you'll connect.</span></li>
         <li><b>Permissions</b><span><i>Data access → Add or remove scopes</i>: tick <i>gmail.readonly</i>, <i>gmail.send</i>, <i>calendar.events</i> (plus openid, email, profile) → Save.</span></li>
         <li><b>Create the client</b><span><i>Clients → Create client</i> → type <i>Web application</i>. Authorised JavaScript origins:</span><C t={origin} /><span>Authorised redirect URIs:</span><C t={`${origin}/settings`} /><span>Add your live address too (e.g. https://your-app.vercel.app and …/settings). Create → copy the <i>Client ID</i> and <i>Client secret</i>.</span></li>
         <li><b>Give the Client ID to the app</b><span>In the project's <i>.env</i> add the line below, then restart <i>npm run dev</i>. In Vercel: <i>Settings → Environment Variables</i> → same name → Redeploy.</span><C t="VITE_GOOGLE_CLIENT_ID=" /></li>
@@ -973,7 +973,7 @@ function LinkedInGuide() {
     <div className="ig-det-sec ig-guide">
       <h4>Set up LinkedIn sign-in · once, about 10 minutes</h4>
       <ol>
-        <li><b>Create the app</b><span>linkedin.com/developers/apps → <i>Create app</i>: name “Next”, your company's <i>LinkedIn Page</i> (you must be its admin), privacy policy URL and logo.</span></li>
+        <li><b>Create the app</b><span>linkedin.com/developers/apps → <i>Create app</i>: name “Atebiz”, your company's <i>LinkedIn Page</i> (you must be its admin), privacy policy URL and logo.</span></li>
         <li><b>Verify it with the page</b><span>In <i>Settings → App settings</i> press <i>Verify</i> and open the link as the page admin.</span></li>
         <li><b>Add the products</b><span><i>Products</i> → request <i>Sign In with LinkedIn using OpenID Connect</i> and <i>Share on LinkedIn</i> (both instant).</span></li>
         <li><b>Redirect URL</b><span><i>Auth → Authorized redirect URLs</i> → add:</span><C t={`${origin}/settings`} /><span>and your live address …/settings.</span></li>
@@ -996,7 +996,7 @@ function MetaGuide() {
     <div className="ig-det-sec ig-guide">
       <h4>Set up Meta sign-in · once, about 15 minutes</h4>
       <ol>
-        <li><b>Create the app</b><span>developers.facebook.com → <i>My Apps → Create app</i> → name “Next”. Use cases: <i>Manage everything on your Page</i>, <i>Manage messaging &amp; content on Instagram</i> and <i>Create &amp; manage ads with Marketing API</i>. Link your business portfolio when asked.</span></li>
+        <li><b>Create the app</b><span>developers.facebook.com → <i>My Apps → Create app</i> → name “Atebiz”. Use cases: <i>Manage everything on your Page</i>, <i>Manage messaging &amp; content on Instagram</i> and <i>Create &amp; manage ads with Marketing API</i>. Link your business portfolio when asked.</span></li>
         <li><b>Add the permissions</b><span>In each use case → <i>Customize</i> → add: pages_show_list, pages_read_engagement, pages_manage_posts, pages_read_user_content, read_insights, instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments, ads_read, leads_retrieval, pages_manage_ads, business_management, email.</span></li>
         <li><b>Facebook Login</b><span>Add the product <i>Facebook Login for Business</i> → <i>Settings</i> → Valid OAuth Redirect URIs:</span><C t={`${origin}/settings`} /><span>Add your live address too (…/settings). If it asks for a <i>Configuration</i>, create one (User access token, the permissions above) and keep its ID.</span></li>
         <li><b>App ID and secret</b><span><i>App settings → Basic</i>: copy the <i>App ID</i> and the <i>App secret</i>. Add your domain in <i>App domains</i> and a privacy policy URL.</span></li>

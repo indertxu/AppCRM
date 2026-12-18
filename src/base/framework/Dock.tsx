@@ -23,12 +23,13 @@ interface DockItem {
   cls?: string;
 }
 
-// Home is the Next logo (the cube with the N, the chart and the bars), drawn in outline like the other icons.
+// Home is the Atebiz logo (the cube with the A, the chart and the bars), drawn in outline like the other icons.
+// (2026-12-18: Next → Atebiz — the N on the left face is now the A, drawn along the face's slant)
 const homeIcon = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
     <path d="M12 2.8l8.6 4.6v9.2L12 21.2l-8.6-4.6V7.4z" />
     <path d="M3.4 7.4L12 12l8.6-4.6M12 12v9.2" />
-    <path d="M6 15.4v-4.3l3.4 6.1v-4.3" strokeWidth="1.5" />
+    <path d="M6 15.4L7.7 11.7l1.7 5.5M6.65 14l2.1 1.12" strokeWidth="1.5" />
     <path d="M15 17.6v-2.4M18 16v-3.6" strokeWidth="1.6" />
     <path d="M8.6 7.6l2.4-1 1.6.8 2.8-1.6" strokeWidth="1.4" />
   </svg>
@@ -319,7 +320,7 @@ export default function Dock({ mode = "hover", compact = false }: { mode?: DockL
     <>
       <nav className={`rail ${inkReady ? "has-ink" : ""} is-${mode} ${compact ? "is-compact" : ""} ${maya ? "is-maya" : ""}`} aria-label="Main" ref={navRef} onMouseMove={onRailMove} onMouseLeave={onRailLeave}>
         <span className="rail-ink" ref={inkRef} aria-hidden="true" />
-        {/* Home (the Next logo) sits on top, where the logo used to be; in Maya's app, the way back to Growth and her badge */}
+        {/* Home (the Atebiz logo) sits on top, where the logo used to be; in Maya's app, the way back to Growth and her badge */}
         {maya ? (
           <div key="maya-top" className="rail-slot rail-maya-top" style={{ ["--i" as string]: 0 } as CSSProperties}>
             <button type="button" className="rail-item k-maya-back" onClick={() => { setTip(null); guardedLeave(() => { clearPendingSection(); navigate("/growth"); }); }}

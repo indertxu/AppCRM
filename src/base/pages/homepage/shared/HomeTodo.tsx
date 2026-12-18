@@ -4791,7 +4791,7 @@ export function TicketDrawer({ ticket, draft, dir, types, ready, tickets, inline
             <div className="tdw-notify">
               <div className="tdw-nt-h">
                 <span className="tdw-nt-ico"><TkIco d="send" /></span>
-                <span className="tdw-nt-t"><b>Send a notice</b><small>They always see it in Next. Choose who also gets a message, and from which app.</small></span>
+                <span className="tdw-nt-t"><b>Send a notice</b><small>They always see it in Atebiz. Choose who also gets a message, and from which app.</small></span>
                 {ntOut.length > 0 && ntOutCh.length > 0 && <button type="button" className="tdw-nt-prev" onClick={() => setNtPreview(true)}><TkIco d="eye" />Preview</button>}
               </div>
               <div className="tdw-nt-body">
@@ -4816,7 +4816,7 @@ export function TicketDrawer({ ticket, draft, dir, types, ready, tickets, inline
                   <div className="tdw-nt-tiles">
                     <span className="tdw-nt-tile is-on is-locked" title="Always: it shows on their list and in their alerts">
                       <span className="tdw-nt-face tdw-nt-app is-next"><NextCube /><i className="tdw-nt-tick"><TkIco d="check" /></i></span>
-                      <b>Next</b><small>Always</small>
+                      <b>Atebiz</b><small>Always</small>
                     </span>
                     {ntChannels === null ? <span className="tdw-nt-none">Looking for your accounts…</span>
                       : ntChannels.map((c) => (
@@ -5841,7 +5841,7 @@ export function ticketNoticeEmail(o: {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:24px;overflow:hidden">
 <tr><td style="background:#111815;padding:22px 28px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td style="font-size:18px;font-weight:700;letter-spacing:-.02em;color:#ffffff">Next</td>
+    <td style="font-size:18px;font-weight:700;letter-spacing:-.02em;color:#ffffff">Atebiz</td>
     <td align="right"><span style="display:inline-block;padding:5px 12px;border-radius:999px;background:#d4f25f;color:#1f2a06;font-size:12px;font-weight:700">${o.isTask ? "New task" : "New ticket"} · ${escHtml(o.ref)}</span></td>
   </tr></table>
 </td></tr>
@@ -5859,7 +5859,7 @@ ${o.steps.length ? `<tr><td style="padding:12px 28px 4px"><div style="font-size:
   <a href="${escHtml(o.link)}" style="display:inline-block;padding:14px 24px;border-radius:999px;background:#d4f25f;color:#1f2a06;font-size:15px;font-weight:700;text-decoration:none">Open the ${noun} in Next &rarr;</a>
 </td></tr>
 </table>
-<div style="max-width:600px;padding:14px 8px;font-size:12px;color:#8a9a93;text-align:center">Sent from Next by ${escHtml(o.from)} · Reply in Next so everyone on the ${noun} sees it.</div>
+<div style="max-width:600px;padding:14px 8px;font-size:12px;color:#8a9a93;text-align:center">Sent from Atebiz by ${escHtml(o.from)} · Reply in Atebiz so everyone on the ${noun} sees it.</div>
 </td></tr></table></body></html>`;
   const text = `${o.from} ${what}: ${o.title} (${o.ref})\n${due ? `Due ${due} · ` : ""}Priority ${PRIORITY_LABEL[o.priority]}\n${desc ? `\n${desc}\n` : ""}${o.steps.length ? `\n${o.steps.map((x, i) => `S${i + 1}. ${x.text}`).join("\n")}\n` : ""}\nOpen it: ${o.link}`;
   return { subject, html, text };

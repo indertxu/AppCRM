@@ -255,7 +255,7 @@ function HomeBoot({ boot, details, hello, top }: { boot: Boot; details: Partial<
   );
 }
 
-const areaTitle = (a: Area) => a === "consultancy" ? "Consultancy" : a === "marketing" ? "Marketing" : a === "management" ? "Management" : "Next Management";
+const areaTitle = (a: Area) => a === "consultancy" ? "Consultancy" : a === "marketing" ? "Marketing" : a === "management" ? "Management" : "Atebiz Management";
 
 type Me = { id: string; department: string | null; role: string | null; firstName: string | null; isSuper: boolean };
 type Area = "consultancy" | "marketing" | "management" | null;
@@ -2336,7 +2336,7 @@ function HomeAlertsPop({ h, anchor, onClose }: { h: HomeAlertsState; anchor: DOM
                 onClick={() => { open(a); if (a.ref_type !== "task") onClose(); }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") open(a); }}>
                 <i className="hn-ico">{haIcon(a.kind)}</i>
                 <div className="hn-txt">
-                  <span className="hn-line"><b>{a.kind === "billing_next" ? "Next" : a.kind === "mk_round" ? "Maya" : a.kind === "booking" ? mentionsToPlain(a.title).split(" · ")[0] : who(a) || (a.kind.startsWith("invite_") && a.kind !== "invite_moved" ? "Someone" : "")}</b> {HA_VERB[a.kind] ?? "updated"}{a.kind === "task_assigned" ? (cat === "tickets" ? " a ticket" : " a task") : ""}</span>
+                  <span className="hn-line"><b>{a.kind === "billing_next" ? "Atebiz" : a.kind === "mk_round" ? "Maya" : a.kind === "booking" ? mentionsToPlain(a.title).split(" · ")[0] : who(a) || (a.kind.startsWith("invite_") && a.kind !== "invite_moved" ? "Someone" : "")}</b> {HA_VERB[a.kind] ?? "updated"}{a.kind === "task_assigned" ? (cat === "tickets" ? " a ticket" : " a task") : ""}</span>
                   <strong className="hn-title" title={mentionsToPlain(a.title)}><MentionText text={a.title} /></strong>
                   {meta && <span className="hn-meta" title={a.body ?? ""}>{meta}{a.at && a.body ? ` — ${a.body}` : ""}</span>}
                   {st && (

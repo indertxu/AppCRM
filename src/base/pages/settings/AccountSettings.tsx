@@ -143,7 +143,7 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
       <header className="ya-head">
         <button type="button" className="ya-back" onClick={onBack} aria-label="Back to Settings">{I.back}</button>
         {part === "company"
-          ? <div><h1>Plan &amp; billing</h1><p>Your plan, who Next bills and what it has billed you</p></div>
+          ? <div><h1>Plan &amp; billing</h1><p>Your plan, who Atebiz bills and what it has billed you</p></div>
           : <div><h1>Your account</h1><p>{isManager ? "You, and the company you manage" : "Your details, your password and your session"}</p></div>}
       </header>
 
@@ -194,7 +194,7 @@ export default function AccountSettings({ onBack, part = "you" }: { onBack: () =
               <label><span>Last name</span><input value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} autoComplete="family-name" /></label>
               <label><span>Phone</span><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+34 600 000 000" inputMode="tel" autoComplete="tel" /></label>
               <label><span>Job title</span><input value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} placeholder="e.g. Sales manager" /></label>
-              <label className="is-wide"><span>E-mail</span><input value={me?.email ?? ""} disabled /><em>Your sign-in e-mail — ask your boss or Next to change it.</em></label>
+              <label className="is-wide"><span>E-mail</span><input value={me?.email ?? ""} disabled /><em>Your sign-in e-mail — ask your boss or Atebiz to change it.</em></label>
             </div>
             <div className="ya-actions">
               {saveState === "ok" && <span className="ya-ok">Saved</span>}
@@ -368,7 +368,7 @@ function AiRing() {
       <span className="ya-ai-txt">
         <small>AI this month</small>
         <em className={off || (a && left <= 0) ? "is-word" : ""}>{!a ? "…" : off ? "Off" : left <= 0 ? "Used up" : `${pctTxt(left)}%`}</em>
-        <span className="ya-sub">{off ? "Ask Next to switch it on" : left <= 0 ? `Back on ${reset}` : "left"}</span>
+        <span className="ya-sub">{off ? "Ask Atebiz to switch it on" : left <= 0 ? `Back on ${reset}` : "left"}</span>
       </span>
     </div>
   );
@@ -468,11 +468,11 @@ function Company({ tenantId }: { tenantId: string }) {
           <span className="ya-plan-tag">{I.spark}{PLAN[tenant?.plan ?? "base"] ?? tenant?.plan ?? "Base"}</span>
         </div>
         <div className="ya-plan-figs">
-          <div><small>People in Next</small><b>{used}{seats ? <em> / {seats}</em> : null}</b>
+          <div><small>People in Atebiz</small><b>{used}{seats ? <em> / {seats}</em> : null}</b>
             {seats ? <span className="ya-sub">{seats - used > 0 ? `${seats - used} free seat${seats - used === 1 ? "" : "s"}` : "All seats in use"}</span> : null}
             {seats ? <span className="ya-bar"><i style={{ width: `${Math.min(100, (used / Math.max(1, seats)) * 100)}%` }} /></span> : null}
           </div>
-          <div><small>Paid to Next so far</small><b>{money(paidTotal, last?.currency)}</b>
+          <div><small>Paid to Atebiz so far</small><b>{money(paidTotal, last?.currency)}</b>
             <span className="ya-sub">{last ? `${money(last.price_per_user, last.currency)} per user / month · last ${day(last.issued_on)}` : "No invoices yet"}</span>
             {last && last.discount_pct > 0 && <span className="ya-disc">−{last.discount_pct}%</span>}
           </div>
@@ -490,7 +490,7 @@ function Company({ tenantId }: { tenantId: string }) {
       <section className="ya-card" style={{ ["--a" as string]: "#3b82f6" }}>
         <div className="ya-card-h">
           <span className="ya-ico">{I.doc}</span>
-          <div><b>Billed as</b><small>{entities?.length === 0 && !edit ? "None yet — the company name and tax ID your invoices should carry." : "The legal entities and tax IDs Next can invoice. The starred one is used unless you ask otherwise."}</small></div>
+          <div><b>Billed as</b><small>{entities?.length === 0 && !edit ? "None yet — the company name and tax ID your invoices should carry." : "The legal entities and tax IDs Atebiz can invoice. The starred one is used unless you ask otherwise."}</small></div>
           {!edit && !notReady && <button type="button" className="ya-btn is-sm" onClick={() => { setEdit({ ...EMPTY_ENTITY }); setErr(null); }}>{I.plus}Add</button>}
         </div>
 
@@ -525,7 +525,7 @@ function Company({ tenantId }: { tenantId: string }) {
             <div key={x.id} className={`ya-ent ${x.is_default ? "is-default" : ""} ${freshRefs.has(x.id) ? "is-new" : ""}`}>
               <button type="button" className="ya-star" aria-label={x.is_default ? "Default entity" : "Use by default"} title={x.is_default ? "Used by default" : "Use by default"} onClick={() => !x.is_default && void makeDefault(x.id)}>{I.star}</button>
               <div className="ya-ent-txt">
-                <b>{x.legal_name}{freshRefs.has(x.id) && <i className="ya-new">Updated by Next</i>}</b>
+                <b>{x.legal_name}{freshRefs.has(x.id) && <i className="ya-new">Updated by Atebiz</i>}</b>
                 <span className="ya-tax">{x.tax_id}</span>
                 <small>{[x.street, [x.postal_code, x.city].filter(Boolean).join(" "), x.province, x.country].filter(Boolean).join(" · ") || "No address yet"}</small>
                 {(x.email || x.iban || x.po_reference) && <small>{[x.email, x.iban && `IBAN ${x.iban.slice(0, 4)} ···· ${x.iban.replace(/\s+/g, "").slice(-4)}`, x.po_reference && `Ref. ${x.po_reference}`].filter(Boolean).join(" · ")}</small>}
@@ -545,7 +545,7 @@ function Company({ tenantId }: { tenantId: string }) {
 
       {/* history */}
       <section className="ya-card" style={{ ["--a" as string]: "#e0a13c" }}>
-        <div className="ya-card-h"><span className="ya-ico">{I.down}</span><div><b>Billing history</b><small>{invoices?.length === 0 ? "None yet — they appear here as soon as Next bills you." : "What Next has billed you for the CRM. Click an invoice for the detail."}</small></div></div>
+        <div className="ya-card-h"><span className="ya-ico">{I.down}</span><div><b>Billing history</b><small>{invoices?.length === 0 ? "None yet — they appear here as soon as Atebiz bills you." : "What Next has billed you for the CRM. Click an invoice for the detail."}</small></div></div>
         {invoices === null && <div className="ya-skel"><i /><i /><i /></div>}
         {!!invoices?.length && (
           <div className="ya-inv">
@@ -601,7 +601,7 @@ function Company({ tenantId }: { tenantId: string }) {
       {/* every change, from both sides */}
       {events && events.length > 0 && (
         <section className="ya-card" style={{ ["--a" as string]: "#0c875f" }}>
-          <div className="ya-card-h"><span className="ya-ico">{I.history}</span><div><b>Changes</b><small>What you and Next changed in your billing, newest first.</small></div></div>
+          <div className="ya-card-h"><span className="ya-ico">{I.history}</span><div><b>Changes</b><small>What you and Atebiz changed in your billing, newest first.</small></div></div>
           <ol className="ya-feed">
             {events.slice(0, 12).map((e) => {
               const t = eventText(e);
@@ -610,8 +610,8 @@ function Company({ tenantId }: { tenantId: string }) {
                 <li key={e.id} className={`is-${e.side} ${isNew ? "is-new" : ""}`}>
                   <span className="ya-feed-dot" aria-hidden="true">{e.kind.startsWith("invoice") ? I.doc : I.building}</span>
                   <div>
-                    <p><b>{e.side === "next" ? "Next" : e.actor_name ?? "Your company"}</b> {t.what}{t.detail && <em> — {t.detail}</em>}</p>
-                    <small><span className={`ya-side is-${e.side}`}>{e.side === "next" ? "Next" : "Your company"}</span>{billingAgo(e.created_at)}{isNew && <i className="ya-new">New</i>}</small>
+                    <p><b>{e.side === "next" ? "Atebiz" : e.actor_name ?? "Your company"}</b> {t.what}{t.detail && <em> — {t.detail}</em>}</p>
+                    <small><span className={`ya-side is-${e.side}`}>{e.side === "next" ? "Atebiz" : "Your company"}</span>{billingAgo(e.created_at)}{isNew && <i className="ya-new">New</i>}</small>
                   </div>
                 </li>
               );

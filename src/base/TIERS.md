@@ -231,6 +231,11 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-18 · Base · Brand: Next → Atebiz (logos and the product name in Base's screens)
+- files: src/base/framework/Dock.tsx (Home icon: the outline cube now carries the A on its left face, drawn along the face's slant), src/base/pages/calendar/WorkModal.tsx ("Always in Atebiz", the Atebiz chip with the A favicon), src/base/pages/homepage/shared/HomeTodo.tsx (the "Atebiz · Always" notice tile, the task / ticket e-mail header and footer), src/base/pages/homepage/HomePage.tsx (billing notices from "Atebiz", "Atebiz Management"), src/base/pages/settings/AccountSettings.tsx + SettingsPage.tsx (plan & billing: who Atebiz bills, Updated by Atebiz, People in Atebiz…), src/base/pages/settings/Integrations.tsx (set-up steps name the apps “Atebiz”), src/base/pages/growth/campaigns/agent/MkCampaigns.tsx, src/base/pages/billing/agent/AgentAction.tsx (page title / foot), src/base/pages/settings/NewUserModal.tsx (password example), i18n en/es (+20)
+- the shared cube (NextCube in LoginPage, the favicon) already had the A from Enterprise's rename (12-14); "Next" as a button (next step / week / month) and code comments are left as they are; the company "Next Finance" too
+- no SQL, no deploy · user to push
+
 ### 2026-12-18 · Base · Calendar: the Enterprise modern calendar, ported whole (no SQL, no deploy)
 - files: src/base/pages/calendar/CalendarPage.tsx, CalendarModern.css, WorkModal.css, DeletedEntries.tsx + .css (new, Base copy of Enterprise's), src/base/api/outlookSync.ts, src/base/api/googleCalendar.ts, i18n en/es (+14)
 - how: a three-way merge of Enterprise's CalendarPage.tsx / CalendarModern.css from 0c6da64 (the last sync, 11-28) to HEAD into Base's; the 13 conflicts resolved by hand keeping Base's own parts (WorkModal, shipments, hours on clients, the billing cutoff, the "cancelled outside" note, the scroll hints)

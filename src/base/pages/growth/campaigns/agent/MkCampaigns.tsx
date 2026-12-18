@@ -303,7 +303,7 @@ function NewBox({ onAdded, onCancel }: { onAdded: (a: SenderBox) => void; onCanc
       </div>
       {(srv === "google" || srv === "ms") && <p className="mcv-newbox-n">{srv === "google" ? "Google Workspace: turn on 2-step verification and make an app password (Google Account › Security › App passwords)." : "Microsoft 365: SMTP AUTH must be on for the mailbox (admin centre › the user › Mail › Manage e-mail apps)."}</p>}
       <div className="mcv-newbox-f">
-        <em>{I.check}The server signs in once to check it and keeps the password; Next never shows it again.</em>
+        <em>{I.check}The server signs in once to check it and keeps the password; Atebiz never shows it again.</em>
         <button type="submit" className="gp-go is-lime mcv-wb" disabled={!ok || busy}><span>{busy ? "Checking…" : "Connect it"}</span><i>{busy ? <span className="mg-spin is-sm" /> : I.arrow}</i></button>
       </div>
       {err && <p className="mcv-newbox-e">{I.warn}<span>{err}</span></p>}

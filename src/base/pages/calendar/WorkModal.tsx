@@ -570,13 +570,13 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
   const optionRows = (<>
     {row("cals", "Calendars", (
       <div className="wm-cals2">
-        <span className="wm-cal2 is-on is-fixed" title="Always in Next"><i className="wm-cal2-logo"><img src="/favicon.svg" alt="" /></i><span translate="no">Next</span></span>
+        <span className="wm-cal2 is-on is-fixed" title="Always in Atebiz"><i className="wm-cal2-logo"><img src="/favicon.svg" alt="" /></i><span translate="no">Atebiz</span></span>
         {channels?.outlook && calChip("outlook", "Outlook", brand("outlook"))}
         {!!channels?.google && calChip("google", "Google", brand("gcal"), channels.google)}
         {channels && !channels.outlook && !channels.google && <small className="wm-row-note">Connect Outlook or Google in Settings › Integrations</small>}
         {!channels && <span className="wm-skel is-pill" />}
       </div>
-    ), "Next always")}
+    ), "Atebiz always")}
     {kind !== "shipment" && row("meet", "Meeting", seg<How>("Meeting", how, [
       ["in_person", "In person", "M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z"],
       ["video", "Video", "M15 10l4.5-2.6v9.2L15 14M4 6h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"],
@@ -597,7 +597,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
   const canMail = olOn || gOn;
   const viaText = !channels ? "Checking your calendars…"
     : !channels.outlook && !channels.google ? "Connect Outlook or Google in Settings › Integrations to send invitations."
-    : !canMail ? "It's only in Next — add it to your Outlook or Google (last step) to send invitations."
+    : !canMail ? "It's only in Atebiz — add it to your Outlook or Google (last step) to send invitations."
     : how === "video" && platform === "teams" && olOn ? "Sent from your Outlook, with the Teams link."
     : how === "video" && platform === "meet" && gOn ? "Sent from your Google Calendar, with the Meet link."
     : olOn && gOn ? "Gmail addresses get it from your Google Calendar, everyone else from your Outlook."
@@ -768,7 +768,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
               </div>
             )}
             <div className="wm-ppl-list">
-              <span className="wm-ppl-k"><Ico d={I.team} s={13} />Your team <em>they accept or decline it in Next</em></span>
+              <span className="wm-ppl-k"><Ico d={I.team} s={13} />Your team <em>they accept or decline it in Atebiz</em></span>
               {mateRows.map((m, i) => { const on = invited.includes(m.id); return (
                 <button key={m.id} type="button" className={`wm-ppl-row ${on ? "is-on" : ""}`} style={{ ["--d" as string]: `${Math.min(i, 10) * 20}ms` }} onClick={() => toggleMate(m.id)} aria-pressed={on}>
                   <i className="wm-av" style={{ ["--h" as string]: hue(m.id) } as CSSProperties}>{ini(m.name)}</i>
@@ -809,7 +809,7 @@ export default function WorkModal({ day, startMin, endMin, entry, myId, source, 
                 {coId && <span className="wm-ppl-k"><Ico d={I.building} s={13} />At {client?.name} <em>their people in your contacts</em></span>}
                 {coId && (suggested === null ? <span className="wm-skel" /> : suggested.length ? suggested.map(contactRow)
                   : <p className="wm-empty">No contacts at {client?.name} yet — search for anyone, or type an e-mail.</p>)}
-                {!coId && <p className="wm-empty">Search your contacts, or type any e-mail address to add someone who isn't in Next.</p>}
+                {!coId && <p className="wm-empty">Search your contacts, or type any e-mail address to add someone who isn't in Atebiz.</p>}
               </>) : (<>
                 {pqMail && !contacts.some((c) => c.email.toLowerCase() === pqMail.toLowerCase()) && !extra.some((x) => x.email.toLowerCase() === pqMail.toLowerCase()) && (
                   <button type="button" className="wm-ppl-row is-add" onClick={addTyped}>

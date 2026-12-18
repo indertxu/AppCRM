@@ -298,7 +298,7 @@ export default function SettingsPage() {
         icon: I("M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-2h12v2"), stats: [[fmt(stats?.employees), "people"], [fmt(stats?.departments), "departments"]] },
       { v: "catalog", title: "Products & Services", sub: "What you sell, its kind and its price", accent: "#3c9ae0", keys: "catalog price products services tiers kinds",
         icon: I("M3 7l9-4 9 4-9 4-9-4z", "M3 7v10l9 4 9-4V7", "M12 11v10"), stats: [[fmt(stats?.products), "products"], [fmt(stats?.services), "services"]] },
-      { v: "company", title: "Plan & subscription", sub: "Your Next plan, who Next bills and its invoices", accent: "#0a6f4d", keys: "plan billing invoices tax cif vat entity subscription seats users company",
+      { v: "company", title: "Plan & subscription", sub: "Your Atebiz plan, who Atebiz bills and its invoices", accent: "#0a6f4d", keys: "plan billing invoices tax cif vat entity subscription seats users company",
         icon: I("M3 7h18v12H3z", "M3 11h18M7 15h4") },
       // BASE: no proposals, so no proposal template
       // BASE: no task settings (predefined tasks / processes)

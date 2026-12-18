@@ -46,7 +46,7 @@ export default function AgentAction() {
     throw new Error(code || "network");
   };
   useEffect(() => {
-    document.title = "Next · Billing agent";
+    document.title = "Atebiz · Billing agent";
     call(false).then((d) => setInfo(d as Info)).catch((e) => setErr((e as Error).message));
   }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = async () => {
@@ -126,7 +126,7 @@ export default function AgentAction() {
         )}
         <a className="aga-open" href="/billing?view=agent">{T("Abrir el agente", "Open the agent")} →</a>
       </div>
-      <p className="aga-foot">{T("Next · enlace firmado de tu agente de facturación", "Next · a signed link from your billing agent")}</p>
+      <p className="aga-foot">{T("Atebiz · enlace firmado de tu agente de facturación", "Atebiz · a signed link from your billing agent")}</p>
     </div>
   );
 }
