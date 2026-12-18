@@ -9,12 +9,15 @@ import { supabase } from "../../../components/api/supabase";
 import "./ClientsPage.css";
 import { useInactiveIds } from "../../framework/peopleStatus";
 import { PicOr } from "../../framework/avatars";
+import { loadProducts, type Product as CatalogProduct } from "../settings/catalogApi";
+import type { saveClientProducts } from "../../api/workApi";
+import "./NewClientForm.css";
 
 const uid = () => crypto.randomUUID();
 const emptyAddr = { street: "", number: "", details: "", postalCode: "", city: "", country: "" };
 const eur = (n: number) => `${Math.round(n).toLocaleString()} €`;
-const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
-const hue = (s: string) => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+const initials = (s: string) => (s ?? "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+const hue = (s: string) => { let h = 0; for (const ch of s ?? "") h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
 const reduceMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const vars = (o: Record<string, string | number>) => o as React.CSSProperties;
 
@@ -85,6 +88,10 @@ const IC: Record<string, string> = {
   tag: "M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01",
   clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2",
   spark: "M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z",
+  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35",
+  box: "M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",
+  link: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+  repeat: "M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3",
 };
 const Ico = ({ n, s = 16 }: { n: string; s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -205,8 +212,25 @@ export function RoleLinesEditor({ lines, roles, onChange, unit = "day", rateOf }
   );
 }
 
+/** What a new client can be won with: a service (a project) or products from the catalogue. */
+export type SaleKind = "service" | "product";
+/** The products signed, as saveClientProducts takes them. */
+export type ProductSaleLines = Parameters<typeof saveClientProducts>[2];
+/** A client won with products: the company it is (null = a new one), its billing details and contacts, and the products. */
+export interface ProductSale {
+  companyId: string | null;
+  legalName: string;
+  vatNumber: string;
+  address: Project["address"];
+  contacts: Contact[];
+  lines: ProductSaleLines;
+}
+
 interface Props {
-  onSave: (client: Client, project: Project) => void;
+  /** `companyId`: the CRM company picked for a new client (null = a new company, created on save). */
+  onSave: (client: Client, project: Project, companyId?: string | null) => void;
+  /** A client (new or existing) won with products instead of a service. */
+  onSaveProducts?: (client: Client, sale: ProductSale) => void;
   onClose: () => void;
   project?: Project | null;
   roles: ClientRole[];
@@ -215,11 +239,33 @@ interface Props {
   client?: Client | null;
 }
 
-type Tab = "details" | "contacts" | "pricing" | "plan";
+type Tab = "company" | "sale" | "contacts" | "plan";
 
-export default function NewClientForm({ onSave, onClose, roles = [], projectTypes = [], blueprints = [], client = null, project = null }: Props) {
-  const [tab, setTab] = useState<Tab>("details");
+/** A company found in the CRM. */
+interface CoHit {
+  id: string; name: string; legal_name: string | null; vat_number: string | null;
+  street: string | null; addr_number: string | null; addr_details: string | null; postal_code: string | null; city: string | null; country: string | null;
+  website: string | null; relationship: string[] | null;
+}
+const CO_COLS = "id, name, legal_name, vat_number, street, addr_number, addr_details, postal_code, city, country, website, relationship";
+/** Words for an ilike search: PostgREST's or() breaks on commas / brackets, so they go. */
+const qWords = (q: string) => q.replace(/[,()*%\\:."']/g, " ").trim().replace(/\s+/g, " ");
+
+/** One product line of the sale. */
+interface PLine { key: string; productId: string; tier: string; price: number; qty: number; disc: number; fee: number }
+const PERIOD: Record<string, "week" | "month" | "year"> = { weekly: "week", monthly: "month", yearly: "year" };
+const PER_YEAR = { week: 52, month: 12, year: 1 } as const;
+const todayISO = () => new Date().toISOString().slice(0, 10);
+
+export default function NewClientForm({ onSave, onSaveProducts, onClose, roles = [], projectTypes = [], blueprints = [], client = null, project = null }: Props) {
+  const [tab, setTab] = useState<Tab>("company");
   const [closing, setClosing] = useState(false);
+  /** A brand-new client: the company is picked from the CRM (or created). */
+  const isNew = !client && !project;
+  /** Service or product can be chosen for anything new (not when editing a project). */
+  const canPickKind = !project && !!onSaveProducts;
+  const [kind, setKind] = useState<SaleKind>("service");
+  const isProduct = kind === "product";
 
   const [name, setName] = useState(client?.name ?? "");
   const [legalName, setLegalName] = useState(project?.legalName ?? "");
@@ -228,6 +274,44 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
   const [kickoffDate, setKickoff] = useState(project?.kickoffDate ?? "");
   const [signingDate, setSigning] = useState(project?.signingDate ?? "");
   const [addr, setAddr] = useState(project?.address ?? { ...emptyAddr });
+
+  /* ---- the company, from the CRM ---- */
+  const [company, setCompany] = useState<CoHit | null>(null);
+  /** True once a company is chosen — from the CRM, or a new one by name. */
+  const [picked, setPicked] = useState(!isNew);
+  const [coQ, setCoQ] = useState("");
+  const [coHits, setCoHits] = useState<CoHit[] | null>(null);
+  const [coBusy, setCoBusy] = useState(false);
+  const [coHi, setCoHi] = useState(0);
+  /** company id → the client it already is. */
+  const [clientOf, setClientOf] = useState<Map<string, string>>(new Map());
+  /** People of the picked company in Contacts, offered on the Contacts step. */
+  const [coPeople, setCoPeople] = useState<Contact[]>([]);
+  useEffect(() => {
+    if (!isNew) return;
+    supabase.from("clients").select("id, company_id").not("company_id", "is", null).then(({ data }) => {
+      setClientOf(new Map(((data ?? []) as any[]).map((r) => [String(r.company_id), String(r.id)])));
+    });
+  }, [isNew]);
+  useEffect(() => {
+    if (!isNew || picked) return;
+    const w = qWords(coQ);
+    let off = false;
+    setCoBusy(true);
+    const t = window.setTimeout(async () => {
+      let q = supabase.from("companies").select(CO_COLS);
+      if (w) {
+        const like = `%${w.replace(/ /g, "%")}%`;
+        q = q.or(`name.ilike.${like},legal_name.ilike.${like},vat_number.ilike.${like},website.ilike.${like}`).order("name").limit(8);
+      } else q = q.order("created_at", { ascending: false }).limit(6);
+      const { data } = await q;
+      if (off) return;
+      setCoHits(((data ?? []) as CoHit[]).map((r) => ({ ...r, name: String(r.name ?? r.legal_name ?? "").trim() || "Unnamed company" })));
+      setCoHi(0);
+      setCoBusy(false);
+    }, w ? 220 : 0);
+    return () => { off = true; window.clearTimeout(t); };
+  }, [coQ, isNew, picked]);
 
   const [contacts, setContacts] = useState<Contact[]>(project?.contacts ?? []);
   const [editContact, setEditContact] = useState<string | null>(null);
@@ -239,6 +323,44 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
   const skipNumber = useRef(!!project);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+
+  /** Picks a CRM company: its name, and its billing details where the form has none yet. */
+  const pickCompany = async (c: CoHit) => {
+    setCompany(c);
+    setPicked(true);
+    setName(c.name);
+    setLegalName((v) => v || c.legal_name || "");
+    setVatNumber((v) => v || c.vat_number || "");
+    if (!addr.street && !addr.city && (c.street || c.city || c.postal_code || c.country)) {
+      skipStreet.current = true; skipNumber.current = true;
+      setAddr({ street: c.street ?? "", number: c.addr_number ?? "", details: c.addr_details ?? "", postalCode: c.postal_code ?? "", city: c.city ?? "", country: c.country ?? "" });
+    }
+    setCoPeople([]);
+    const { data: links } = await supabase.from("company_contacts").select("contact_id").eq("company_id", c.id);
+    const ids = ((links ?? []) as any[]).map((l) => l.contact_id).filter(Boolean);
+    if (!ids.length) return;
+    const { data: ps } = await supabase.from("contacts").select("id, first_name, last_name, position, email, phone, is_billing").in("id", ids.slice(0, 200));
+    setCoPeople(((ps ?? []) as any[]).map((p) => ({
+      id: String(p.id), name: [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || p.email || "—",
+      position: p.position ?? "", email: p.email ?? "", phone: p.phone ?? "", billing: !!p.is_billing,
+    })).sort((a, b) => Number(b.billing) - Number(a.billing) || a.name.localeCompare(b.name)));
+  };
+  /** A company that isn't in the CRM yet: created in Companies when the client is saved. */
+  const pickNew = () => {
+    const nm = coQ.trim();
+    if (!nm) return;
+    setCompany(null);
+    setPicked(true);
+    setName(nm);
+    setCoPeople([]);
+  };
+  const unpick = () => {
+    setPicked(false);
+    setCompany(null);
+    setCoQ(name);
+    setCoPeople([]);
+  };
+  const alreadyClient = company ? clientOf.has(company.id) : false;
 
   /** The roles sold, each with its days, rate and discount (old projects are read through the legacy columns). */
   const [lines, setLines] = useState<RoleLine[]>(() => (project ? resolvedLinesOf(project, legacyRoleMap(roles)) : []));
@@ -254,6 +376,48 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   /** Laid-off people (Settings → Organization) aren't offered for a team. */
   const inactive = useInactiveIds();
+
+  /* ---- products ---- */
+  const [catalog, setCatalog] = useState<CatalogProduct[] | null>(null);
+  const [plines, setPlines] = useState<PLine[]>([]);
+  const [pSigned, setPSigned] = useState(todayISO());
+  const [pStart, setPStart] = useState("");
+  const [pTerm, setPTerm] = useState(1);
+  const [pRenew, setPRenew] = useState(true);
+  const [pRef, setPRef] = useState("");
+  const [pBill, setPBill] = useState("");
+  useEffect(() => {
+    if (!isProduct || catalog) return;
+    loadProducts().then((xs) => setCatalog(xs.filter((x) => x.active !== false))).catch(() => setCatalog([]));
+  }, [isProduct, catalog]);
+  const prodOf = (id: string) => catalog?.find((x) => x.id === id) ?? null;
+  const periodOf = (p: CatalogProduct | null) => PERIOD[p?.billing_period ?? "monthly"] ?? "month";
+  const addPLine = (productId = "") => {
+    const pr = prodOf(productId), t = pr?.tiers?.[0];
+    setPlines((ls) => [...ls, { key: uid(), productId, tier: t?.id ?? t?.name ?? "", price: t?.price ?? 0, qty: 1, disc: 0, fee: 0 }]);
+  };
+  const setPLine = (key: string, patch: Partial<PLine>) => setPlines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const pickPProduct = (key: string, id: string) => {
+    const pr = prodOf(id), t = pr?.tiers?.[0];
+    setPLine(key, { productId: id, tier: t?.id ?? t?.name ?? "", price: t?.price ?? 0 });
+  };
+  const pickPTier = (key: string, productId: string, k: string) => {
+    const t = prodOf(productId)?.tiers.find((x) => (x.id ?? x.name) === k);
+    setPLine(key, { tier: k, ...(t ? { price: t.price } : {}) });
+  };
+  const pUnit = (l: PLine) => l.price * (l.qty || 1) * (1 - Math.min(100, Math.max(0, l.disc)) / 100);
+  const pRows = plines.filter((l) => l.productId).map((l) => {
+    const pr = prodOf(l.productId);
+    const recurring = pr?.billing === "recurring";
+    const per = periodOf(pr);
+    return { l, pr, recurring, per, unit: pUnit(l), year: recurring ? pUnit(l) * PER_YEAR[per] : 0 };
+  });
+  const anyRecurring = pRows.some((r) => r.recurring);
+  const pMonthly = pRows.reduce((s, r) => s + r.year / 12, 0);
+  const pOneOff = pRows.reduce((s, r) => s + (r.recurring ? 0 : r.unit) + (r.l.fee || 0), 0);
+  const pFirstYear = pRows.reduce((s, r) => s + r.year, 0) + pOneOff;
+  const pListYear = pRows.reduce((s, r) => s + r.l.price * (r.l.qty || 1) * (r.recurring ? PER_YEAR[r.per] : 1), 0) + pRows.reduce((s, r) => s + (r.l.fee || 0), 0);
+  const pSaved = Math.max(0, pListYear - pFirstYear);
 
   useEffect(() => {
     supabase.functions.invoke("manage-users", { body: { action: "list" } }).then(({ data }) => {
@@ -418,7 +582,7 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
   const effRate = maxDays > 0 ? value / maxDays : 0;
   const listRate = maxDays > 0 ? listValue / maxDays : 0;
   const tax = taxed ? value * (taxRate / 100) : 0;
-  const canSave = name.trim().length > 0;
+  const canSave = name.trim().length > 0 && (!isProduct || pRows.length > 0);
   const roleName = (id: string) => roles.find((r) => r.id === id)?.name ?? "";
   const editingProject = !!project?.projectTypeId || !!project?.kickoffDate;
   const svc = projectTypes.find((t) => t.id === projectTypeId);
@@ -436,9 +600,18 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
     }
   };
 
+  /** Adds a person of the picked company as a contact of this client. */
+  const addFromCompany = (p: Contact) => {
+    const id = uid();
+    setContacts((cs) => (cs.some((c) => (p.email && c.email.toLowerCase() === p.email.toLowerCase()) || c.name === p.name) ? cs : [...cs, { ...p, id }]));
+    // the company's billing person is the products' billing contact unless one is chosen
+    if (p.billing) setPBill((v) => v || id);
+  };
+  const coPending = coPeople.filter((p) => !contacts.some((c) => (p.email && c.email.toLowerCase() === p.email.toLowerCase()) || c.name === p.name));
+
   // everything the form edits, to know when there are unsaved changes
   const snapshot = JSON.stringify([name, legalName, vatNumber, projectTypeId, kickoffDate, signingDate, addr, contacts, lines,
-    discountMode, discountValue, taxed, taxRate, paymentDays, phases, team]);
+    discountMode, discountValue, taxed, taxRate, paymentDays, phases, team, kind, company?.id, picked && isNew, plines, pSigned, pStart, pTerm, pRenew, pRef, pBill]);
   const initial = useRef(snapshot);
   const dirty = snapshot !== initial.current;
 
@@ -468,9 +641,30 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [saving, setSaving] = useState(false);
   const submit = () => {
-    if (!canSave) return;
+    if (!canSave || saving) return;
     const clientId = client?.id ?? uid();
+    const companyId = isNew ? company?.id ?? null : null;
+    if (isProduct && onSaveProducts) {
+      const bill = contacts.find((c) => c.id === pBill) ?? null;
+      setSaving(true);
+      onSaveProducts({ id: clientId, name: name.trim() }, {
+        companyId, legalName, vatNumber, address: addr, contacts,
+        lines: pRows.map((r) => ({
+          productId: r.l.productId, price: r.l.price, quantity: r.l.qty || 1, recurring: r.recurring, period: r.recurring ? r.per : null,
+          termYears: r.recurring ? pTerm || null : null,
+          discountMode: r.l.disc ? "percent" : null, discountValue: r.l.disc || null,
+          signingDate: pSigned, startDate: pStart || pSigned, oneTimeFee: r.l.fee || 0,
+          autoRenew: r.recurring && pRenew, renewYears: r.recurring && pRenew ? pTerm || 1 : null,
+          paymentTermsDays: paymentDays || null, contractRef: pRef.trim(),
+          billingContactName: bill?.name || null, billingContactEmail: bill?.email || null,
+          contractTrackingId: null,
+        })),
+      });
+      window.setTimeout(() => setSaving(false), 2500);
+      return;
+    }
     onSave(
       { id: clientId, name: name.trim() },
       {
@@ -497,16 +691,19 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
         status: project?.status ?? "open",
         endDate: project?.endDate ?? "",
       },
+      companyId,
     );
   };
 
   /* ---- tabs + sliding ink ---- */
   const TABS: { v: Tab; label: string; n?: number; warn?: boolean }[] = [
-    { v: "details", label: "Details", warn: !canSave },
+    { v: "company", label: isNew ? "Company" : "Client", warn: !name.trim() },
+    { v: "sale", label: isProduct ? "Products" : "Service", n: isProduct ? pRows.length || undefined : undefined, warn: isProduct && !pRows.length },
     { v: "contacts", label: "Contacts", n: contacts.length },
-    { v: "pricing", label: "Pricing" },
-    { v: "plan", label: "Plan & team", n: phases.length || undefined, warn: remaining < 0 },
+    ...(!isProduct ? [{ v: "plan" as const, label: "Plan & team", n: phases.length || undefined, warn: remaining < 0 }] : []),
   ];
+  const tabAt = TABS.findIndex((t) => t.v === tab);
+  useEffect(() => { if (tabAt < 0) setTab("contacts"); }, [tabAt]);
   const tabsRef = useRef<HTMLElement>(null);
   const [ink, setInk] = useState<{ x: number; w: number } | null>(null);
   useLayoutEffect(() => {
@@ -520,7 +717,7 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
     const ro = new ResizeObserver(place);
     ro.observe(nav);
     return () => ro.disconnect();
-  }, [tab]);
+  }, [tab, kind]);
 
   const blueprintOptions = useMemo(() => blueprints.filter((b) => {
     // A service points at its blueprint from the catalogue.
@@ -531,12 +728,285 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
 
   const planPct = maxDays > 0 ? Math.min(100, (phaseTotal / maxDays) * 100) : 0;
   const title = client ? name || "Client" : name || "New client";
-  const eyebrow = client ? (editingProject ? "Edit project" : "New project") : "New client";
-  const saveLabel = editingProject ? "Save changes" : client ? "Create project" : "Create client";
+  const eyebrow = client ? (editingProject ? "Edit project" : isProduct ? "New products" : "New project") : "New client";
+  const saveLabel = editingProject ? "Save changes"
+    : isProduct ? (client || alreadyClient ? "Add products" : "Create client")
+    : client ? "Create project" : alreadyClient ? "Add project" : "Create client";
+  const why = !name.trim() ? (isNew ? "Pick or name the company first" : "Give the client a name first") : isProduct && !pRows.length ? "Add at least one product" : saveLabel;
+  const prodNames = pRows.map((r) => r.pr?.name).filter(Boolean) as string[];
+
+  const kpis = isProduct ? [
+    { k: "Products", v: pRows.length, small: prodNames.length ? prodNames[0] + (prodNames.length > 1 ? ` +${prodNames.length - 1}` : "") : "none yet" },
+    { k: "Monthly", v: pMonthly, unit: "€", small: anyRecurring ? `${eur(pMonthly * 12)} a year` : "nothing recurring" },
+    { k: "One-off", v: pOneOff, unit: "€", small: "products + set-up" },
+    { k: "First year", v: pFirstYear, unit: "€", small: pSaved > 0 ? `−${eur(pSaved)} discount` : "before tax", value: true },
+  ] : null;
+
+  const kindPicker = (compact = false) => canPickKind && (
+    <div className={`ncf-kind ${compact ? "is-compact" : ""}`} role="radiogroup" aria-label="What they bought">
+      {([
+        { v: "service" as const, icon: "briefcase", t: "A service", d: "A project — roles, days, phases and a team" },
+        { v: "product" as const, icon: "box", t: "A product", d: "From your catalog — one-off or recurring" },
+      ]).map((o, i) => (
+        <button key={o.v} type="button" role="radio" aria-checked={kind === o.v} className={kind === o.v ? "is-on" : ""} style={vars({ "--i": i })} onClick={() => setKind(o.v)}>
+          <span className="ncf-kind-ic"><Ico n={o.icon} s={18} /></span>
+          <span className="ncf-kind-t"><b>{o.t}</b><small>{o.d}</small></span>
+          <span className="ncf-kind-dot" aria-hidden="true"><Ico n="check" s={12} /></span>
+        </button>
+      ))}
+    </div>
+  );
+
+  /* ---------------- the steps ---------------- */
+  const companyStep = (
+    <div className="pf-grid is-2">
+      <div className="pf-col">
+      <Card icon="building" tone="green" title={isNew ? "Company" : "Client"} i={0}
+        sub={isNew ? (picked ? (company ? "From your companies" : "A new company — it's added to Companies too") : "Pick one of your companies, or type a new name") : "Who the engagement is for"}>
+        {isNew && !picked ? (
+          <div className="ncf-find">
+            <div className="ncf-q">
+              <Ico n="search" s={16} />
+              <input className="pf-input" value={coQ} autoFocus placeholder="Search by name, legal name, VAT or website…"
+                onChange={(e) => setCoQ(e.target.value)}
+                onKeyDown={(e) => {
+                  const n = (coHits?.length ?? 0) + (coQ.trim() ? 1 : 0);
+                  if (e.key === "ArrowDown") { e.preventDefault(); setCoHi((h) => Math.min(n - 1, h + 1)); }
+                  else if (e.key === "ArrowUp") { e.preventDefault(); setCoHi((h) => Math.max(0, h - 1)); }
+                  else if (e.key === "Enter") { e.preventDefault(); const h = coHits?.[coHi]; if (h) void pickCompany(h); else if (coQ.trim()) pickNew(); }
+                }} />
+              {coBusy && <span className="ncf-spin" aria-hidden="true" />}
+            </div>
+            <span className="ncf-cap">{qWords(coQ) ? "Matches" : "Recently added"}</span>
+            <ul className="ncf-hits" role="listbox">
+              {(coHits ?? []).map((h, i) => {
+                const sub = [h.legal_name && h.legal_name !== h.name ? h.legal_name : "", h.vat_number, [h.city, h.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+                const isCl = clientOf.has(h.id);
+                return (
+                  <li key={h.id} style={vars({ "--i": i })}>
+                    <button type="button" role="option" aria-selected={coHi === i} className={coHi === i ? "is-hi" : ""} onMouseEnter={() => setCoHi(i)} onClick={() => void pickCompany(h)}>
+                      <span className="ncf-av" style={vars({ "--h": hue(h.name) })}>{initials(h.name)}</span>
+                      <span className="ncf-hit-t"><b>{h.name}</b><small>{sub || h.website || "No details yet"}</small></span>
+                      {isCl ? <em className="ncf-tag is-client">Client</em> : (h.relationship ?? []).slice(0, 1).map((r) => <em key={r} className="ncf-tag">{r}</em>)}
+                    </button>
+                  </li>
+                );
+              })}
+              {coHits && !coHits.length && qWords(coQ) && <li className="ncf-none">{`No company called “${coQ.trim()}” yet.`}</li>}
+              {coQ.trim() && (
+                <li style={vars({ "--i": coHits?.length ?? 0 })}>
+                  <button type="button" className={`ncf-new ${coHi === (coHits?.length ?? 0) ? "is-hi" : ""}`} onMouseEnter={() => setCoHi(coHits?.length ?? 0)} onClick={pickNew}>
+                    <span className="ncf-av is-new"><Ico n="plus" s={16} /></span>
+                    <span className="ncf-hit-t"><b>{`New company “${coQ.trim()}”`}</b><small>Created in Companies when you save</small></span>
+                  </button>
+                </li>
+              )}
+            </ul>
+          </div>
+        ) : (
+          <div className="ncf-picked">
+            <div className="ncf-pick-h">
+              <span className="ncf-av is-lg" style={vars({ "--h": hue(name) })}>{initials(name)}</span>
+              <div className="ncf-hit-t">
+                {isNew && !company
+                  ? <input className="pf-input is-title" value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name" />
+                  : <b>{name}</b>}
+                <small>{company ? [company.website, [company.city, company.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ") || "In your companies" : isNew ? "New company" : "Existing client"}</small>
+              </div>
+              {isNew && <button type="button" className="pf-btn is-ghost" onClick={unpick}>Change</button>}
+            </div>
+            {company && (
+              <p className={`ncf-note ${alreadyClient ? "is-client" : ""}`}>
+                <Ico n={alreadyClient ? "check" : "link"} s={14} />
+                {alreadyClient ? "Already a client — this sale is added to it, no duplicate." : "Linked to this company: it becomes a client, with its contacts and history."}
+              </p>
+            )}
+            {!isNew && client && !project && <p className="ncf-note is-client"><Ico n="check" s={14} />{isProduct ? "These products are added to this client." : "This project is added to this client."}</p>}
+          </div>
+        )}
+      </Card>
+      {canPickKind && (
+        <Card icon="spark" tone="violet" title="What they bought" sub="A client can be won with a service or with products" i={1}>
+          {kindPicker()}
+        </Card>
+      )}
+      </div>
+
+      <Card icon="receipt" tone="blue" title="Billing details" sub={company ? "Taken from the company — change anything" : "Legal name, VAT and address for the invoices"} i={1}>
+        <div className="pf-fields">
+          <Field label="Legal name"><input className="pf-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Registered legal name" /></Field>
+          <Field label="VAT number"><input className="pf-input" value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} placeholder="e.g. ESB12345678" /></Field>
+          <Field label="Street" wide>
+            <div className="pf-ac">
+              <input className="pf-input" placeholder="Start typing a street or address…" value={addr.street}
+                onChange={(e) => setAddrField("street", e.target.value)} onFocus={() => streetSug.length > 0 && setStreetOpen(true)} />
+              {streetOpen && streetSug.length > 0 && (
+                <div className="pf-ac-list">
+                  {streetSug.map((sg, idx) => (
+                    <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickStreet(sg)}>
+                      <Ico n="pin" s={13} />{sg.display_name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Field>
+          <Field label="Number">
+            <div className="pf-ac">
+              <input className="pf-input" value={addr.number} onChange={(e) => setAddrField("number", e.target.value)} onFocus={() => numSug.length > 0 && setNumOpen(true)} />
+              {numOpen && numSug.length > 0 && !streetOpen && (
+                <div className="pf-ac-list">
+                  {numSug.map((sg, idx) => (
+                    <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickNumber(sg)}>
+                      <b>{sg.address?.house_number}</b>{sg.display_name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Field>
+          <Field label="Details"><input className="pf-input" value={addr.details} onChange={(e) => setAddrField("details", e.target.value)} placeholder="Floor, door…" /></Field>
+          <Field label="Postal code"><input className="pf-input" value={addr.postalCode} onChange={(e) => setAddrField("postalCode", e.target.value)} /></Field>
+          <Field label="City"><input className="pf-input" value={addr.city} onChange={(e) => setAddrField("city", e.target.value)} /></Field>
+          <Field label="Country" wide><CountryPicker value={addr.country} as="name" onChange={(v) => setAddrField("country", v)} /></Field>
+        </div>
+      </Card>
+    </div>
+  );
+
+  const serviceStep = (
+    <div className="pf-grid is-pricing">
+      <div className="pf-col">
+        <Card icon="tag" tone="green" title="Service" sub="What was sold and when" i={0}>
+          <div className="pf-fields is-3">
+            <Field label="Service"><Select value={projectTypeId} onChange={pickService} options={projectTypes.map((t) => ({ value: t.id, label: t.name }))} placeholder="Select service" /></Field>
+            <Field label="Signing"><DatePicker value={signingDate} onChange={setSigning} /></Field>
+            <Field label="Kick-off"><DatePicker value={kickoffDate} onChange={setKickoff} /></Field>
+          </div>
+        </Card>
+        <Card icon="briefcase" tone="green" title="Roles" sub="What was sold, role by role — each with its own rate and discount" i={1}>
+          <RoleLinesEditor lines={lines} roles={roles} onChange={setLines} unit={unit} rateOf={svcRate} />
+          <div className="pf-disc">
+            <span className="pf-label">Discount on the whole project</span>
+            <Chips value={discountMode} onChange={setDiscountMode} options={[{ v: "none", label: "None" }, { v: "total", label: "€ total" }]} />
+            <div className={`pf-disc-val ${discountMode !== "none" ? "is-on" : ""}`}>
+              <div className="pf-unit"><NumField min="0" value={discountValue} onChange={setDiscountValue} disabled={discountMode === "none"} /><i>€</i></div>
+            </div>
+          </div>
+        </Card>
+        <Card icon="clock" tone="blue" title="Terms" i={2}>
+          <div className="pf-terms">
+            <label className="pf-toggle"><Switch on={taxed} onChange={setTaxed} label="Taxed" />Taxed</label>
+            <div className={`pf-disc-val ${taxed ? "is-on" : ""}`}>
+              <div className="pf-unit"><NumField min="0" max="100" value={taxRate} onChange={setTaxRate} disabled={!taxed} placeholder="Rate" /><i>%</i></div>
+            </div>
+            <Field label="Days to pay from invoice"><div className="pf-unit"><NumField min="0" value={paymentDays} onChange={setPaymentDays} /><i>days</i></div></Field>
+          </div>
+        </Card>
+      </div>
+
+      <aside className="pf-receipt" style={vars({ "--i": 3 })}>
+        <header><Ico n="receipt" s={16} /><b>Quote</b><small>live</small></header>
+        <dl>
+          {lines.length === 0 && <div><dt>No roles yet</dt><dd>0 €</dd></div>}
+          {lines.map((l, k) => (
+            <div key={`${l.roleId}-${k}`}><dt>{roleNameOf(l.roleId, roles)} <small>{l.days}d × {eur(lineRate(l))}</small></dt><dd><Num v={l.days * lineRate(l)} suffix=" €" /></dd></div>
+          ))}
+          {discountMode === "total" && discountValue > 0 && <div className="is-disc"><dt>Discount on total</dt><dd>−{eur(Math.min(discountValue, grossValue))}</dd></div>}
+          {savings > 0 && <div className="is-save"><dt>Discount given</dt><dd>{eur(savings)}</dd></div>}
+          <div className="is-total"><dt>Total</dt><dd><Num v={value} suffix=" €" /></dd></div>
+          {taxed && <div><dt>Tax <small>{taxRate}%</small></dt><dd><Num v={tax} suffix=" €" /></dd></div>}
+          {taxed && <div className="is-grand"><dt>With tax</dt><dd><Num v={value + tax} suffix=" €" /></dd></div>}
+        </dl>
+        <p>{paymentDays ? `Paid ${paymentDays} days after each invoice.` : "No payment term set."}</p>
+      </aside>
+    </div>
+  );
+
+  const termLine = !anyRecurring ? "" : !pTerm ? "No fixed term." : pRenew ? `${pTerm}-year term, renews automatically.` : `${pTerm}-year term.`;
+  const productStep = (
+    <div className="pf-grid is-pricing">
+      <div className="pf-col">
+        <Card icon="box" tone="green" title="Products" sub="What they signed, from your catalog" i={0}
+          actions={plines.length > 0 ? <button className="pf-btn is-ghost" onClick={() => addPLine()}><Ico n="plus" s={14} />Product</button> : undefined}>
+          {catalog && !catalog.length ? (
+            <p className="rle-empty"><Ico n="box" s={18} />No products in your catalog yet — add them in Settings › Catalog.</p>
+          ) : plines.length === 0 ? (
+            <button className="pf-empty" onClick={() => addPLine()}><Ico n="box" s={22} /><span>{catalog ? "Add the first product" : "Loading your catalog…"}</span></button>
+          ) : (
+            <ul className="ncf-plines">
+              {plines.map((l, i) => {
+                const pr = prodOf(l.productId);
+                const rec = pr?.billing === "recurring", per = periodOf(pr);
+                const used = new Set(plines.filter((x) => x.key !== l.key).map((x) => x.productId));
+                return (
+                  <li key={l.key} className="ncf-pline" style={vars({ "--i": i })}>
+                    <div className="ncf-pline-h">
+                      <span className={`ncf-pkind ${rec ? "is-rec" : ""}`} title={rec ? `Every ${per}` : "One-off"}><Ico n={rec ? "repeat" : "box"} s={14} /></span>
+                      <div className="ncf-pline-pick">
+                        <Select value={l.productId} onChange={(v) => v && pickPProduct(l.key, v)} placeholder={catalog ? "Pick a product…" : "Loading…"}
+                          options={(catalog ?? []).filter((x) => x.id === l.productId || !used.has(x.id!)).map((x) => ({ value: x.id!, label: x.name, hint: x.billing === "recurring" ? `Every ${PERIOD[x.billing_period ?? "monthly"] ?? "month"}` : "One-off" }))} />
+                      </div>
+                      <b className="rle-amt">{eur(pUnit(l))}{rec && <em> / {per}</em>}</b>
+                      <button type="button" className="pf-icon is-danger" onClick={() => setPlines((ls) => ls.filter((x) => x.key !== l.key))} aria-label="Remove product"><Ico n="trash" s={14} /></button>
+                    </div>
+                    {pr && (
+                      <div className="ncf-pline-f">
+                        {pr.tiers.length > 1 && (
+                          <Field label="Tier"><Select value={l.tier} onChange={(k) => pickPTier(l.key, l.productId, k)} options={pr.tiers.map((t) => ({ value: t.id ?? t.name, label: t.name, hint: eur(t.price) }))} /></Field>
+                        )}
+                        <Field label={rec ? `Price / ${per}` : "Price"}><div className="pf-unit"><NumField min="0" value={l.price} onChange={(n) => setPLine(l.key, { price: n })} /><i>€</i></div></Field>
+                        <Field label="Quantity"><NumField min="1" value={l.qty} onChange={(n) => setPLine(l.key, { qty: n })} /></Field>
+                        <Field label="Discount"><div className="pf-unit"><NumField min="0" max="100" value={l.disc} onChange={(n) => setPLine(l.key, { disc: n })} /><i>%</i></div></Field>
+                        <Field label="Set-up fee"><div className="pf-unit"><NumField min="0" value={l.fee} onChange={(n) => setPLine(l.key, { fee: n })} /><i>€</i></div></Field>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+        <Card icon="clock" tone="blue" title="Contract" sub={anyRecurring ? "When it starts, how long it runs, how it's paid" : "When it was signed and how it's paid"} i={1}>
+          <div className="pf-fields is-3">
+            <Field label="Signed on"><DatePicker value={pSigned} onChange={(d) => setPSigned(d || "")} /></Field>
+            <Field label="Starts on"><DatePicker value={pStart || pSigned} onChange={(d) => setPStart(d || "")} /></Field>
+            <Field label="Days to pay"><div className="pf-unit"><NumField min="0" value={paymentDays} onChange={setPaymentDays} /><i>days</i></div></Field>
+            {anyRecurring && <Field label="Term"><div className="pf-unit"><NumField min="0" value={pTerm} onChange={setPTerm} /><i>years</i></div></Field>}
+            <Field label="Contract ref."><input className="pf-input" value={pRef} onChange={(e) => setPRef(e.target.value)} placeholder="e.g. CT-2026-031" /></Field>
+            <Field label="Billing contact">
+              <Select value={pBill} onChange={setPBill} placeholder={contacts.length ? "—" : "Add contacts first"} disabled={!contacts.length}
+                options={contacts.some((c) => c.name) ? [{ value: "", label: "—" }, ...contacts.filter((c) => c.name).map((c) => ({ value: c.id, label: c.name, hint: c.email }))] : []} />
+            </Field>
+          </div>
+          {anyRecurring && <label className="pf-toggle ncf-renew"><Switch on={pRenew} onChange={setPRenew} label="Renews automatically" />Renews automatically at the end of the term</label>}
+        </Card>
+      </div>
+
+      <aside className="pf-receipt" style={vars({ "--i": 3 })}>
+        <header><Ico n="receipt" s={16} /><b>Contract</b><small>live</small></header>
+        <dl>
+          {pRows.length === 0 && <div><dt>No products yet</dt><dd>0 €</dd></div>}
+          {pRows.map((r) => (
+            <div key={r.l.key}>
+              <dt>{r.pr?.name ?? "Product"} <small>{r.l.qty || 1} × {eur(r.l.price)}{r.l.disc ? ` −${r.l.disc}%` : ""}{r.recurring ? ` / ${r.per}` : ""}</small></dt>
+              <dd><Num v={r.unit} suffix={r.recurring ? ` € / ${r.per}` : " €"} /></dd>
+            </div>
+          ))}
+          {pRows.some((r) => r.l.fee) && <div><dt>Set-up fees</dt><dd>{eur(pRows.reduce((s, r) => s + (r.l.fee || 0), 0))}</dd></div>}
+          {pSaved > 0 && <div className="is-save"><dt>Discount given <small>first year</small></dt><dd>{eur(pSaved)}</dd></div>}
+          {anyRecurring && <div className="is-total"><dt>Recurring</dt><dd><Num v={pMonthly} suffix=" € / month" /></dd></div>}
+          <div className={anyRecurring ? "is-grand" : "is-total"}><dt>First year</dt><dd><Num v={pFirstYear} suffix=" €" /></dd></div>
+        </dl>
+        <p>{termLine && <span>{termLine}</span>}{termLine && " "}{paymentDays ? `Paid ${paymentDays} days after each invoice.` : "No payment term set."}</p>
+      </aside>
+    </div>
+  );
+
 
   return (
     <div className={`pf-backdrop ${closing ? "is-closing" : ""}`} onMouseDown={() => requestClose()}>
-      <div className="pf" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={eyebrow}>
+      <div className="pf ncf" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={eyebrow}>
         {/* ---------- header ---------- */}
         <header className="pf-head">
           <span className="pf-glow" aria-hidden="true" />
@@ -548,19 +1018,26 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
                 <span className="pf-eyebrow">{eyebrow}</span>
                 <h2 className="pf-title">{title}</h2>
                 <div className="pf-meta">
-                  {service ? <span><Ico n="tag" s={12} />{service}</span> : <span className="is-muted">No service yet</span>}
-                  {kickoffDate && <span><Ico n="clock" s={12} />Kick-off {new Date(`${kickoffDate}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>}
+                  {isNew && picked && <span className="ncf-meta-co"><Ico n={company ? "link" : "plus"} s={12} />{company ? (alreadyClient ? "Already a client" : "From your companies") : "New company"}</span>}
+                  {isProduct
+                    ? (prodNames.length ? <span><Ico n="box" s={12} />{prodNames.length === 1 ? prodNames[0] : `${prodNames.length} products`}</span> : <span className="is-muted">No products yet</span>)
+                    : service ? <span><Ico n="tag" s={12} />{service}</span> : <span className="is-muted">No service yet</span>}
+                  {!isProduct && kickoffDate && <span><Ico n="clock" s={12} />Kick-off {new Date(`${kickoffDate}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>}
                 </div>
               </div>
             </div>
-            <div className="pf-kpis">
-              <div className="pf-kpi" style={vars({ "--i": 0 })}><span>Days</span><b><Num v={maxDays} /></b><small>{lines.length ? `${lines.length} role${lines.length === 1 ? "" : "s"} · ${countedDays} count` : "no roles yet"}</small></div>
-              <div className="pf-kpi" style={vars({ "--i": 1 })}><span>Rate</span><b><Num v={effRate} /><em>€</em></b><small>{Math.round(effRate) !== Math.round(listRate) ? `list ${eur(listRate)}` : "per day, average"}</small></div>
-              <div className="pf-kpi is-plan" style={vars({ "--i": 2 })}>
-                <span>Planned</span><b className={remaining < 0 ? "is-over" : ""}><Num v={phaseTotal} /><em>/ {maxDays}d</em></b>
-                <i className="pf-kpi-bar"><i style={{ width: `${planPct}%` }} className={remaining < 0 ? "is-over" : ""} /></i>
-              </div>
-              <div className="pf-kpi is-value" style={vars({ "--i": 3 })}><span>Value</span><b><Num v={value} /><em>€</em></b><small>{savings > 0 ? `−${eur(savings)} discount` : taxed ? `+${taxRate}% tax` : "before tax"}</small></div>
+            <div className="pf-kpis" key={kind}>
+              {kpis ? kpis.map((k, i) => (
+                <div key={k.k} className={`pf-kpi ${k.value ? "is-value" : ""}`} style={vars({ "--i": i })}><span>{k.k}</span><b><Num v={k.v} />{k.unit && <em>{k.unit}</em>}</b><small>{k.small}</small></div>
+              )) : <>
+                <div className="pf-kpi" style={vars({ "--i": 0 })}><span>Days</span><b><Num v={maxDays} /></b><small>{lines.length ? `${lines.length} role${lines.length === 1 ? "" : "s"} · ${countedDays} count` : "no roles yet"}</small></div>
+                <div className="pf-kpi" style={vars({ "--i": 1 })}><span>Rate</span><b><Num v={effRate} /><em>€</em></b><small>{Math.round(effRate) !== Math.round(listRate) ? `list ${eur(listRate)}` : "per day, average"}</small></div>
+                <div className="pf-kpi is-plan" style={vars({ "--i": 2 })}>
+                  <span>Planned</span><b className={remaining < 0 ? "is-over" : ""}><Num v={phaseTotal} /><em>/ {maxDays}d</em></b>
+                  <i className="pf-kpi-bar"><i style={{ width: `${planPct}%` }} className={remaining < 0 ? "is-over" : ""} /></i>
+                </div>
+                <div className="pf-kpi is-value" style={vars({ "--i": 3 })}><span>Value</span><b><Num v={value} /><em>€</em></b><small>{savings > 0 ? `−${eur(savings)} discount` : taxed ? `+${taxRate}% tax` : "before tax"}</small></div>
+              </>}
             </div>
           </div>
           <nav className="pf-tabs" ref={tabsRef} role="tablist">
@@ -579,65 +1056,16 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
         {/* ---------- body ---------- */}
         <div className="pf-main">
           <div className="pf-body">
-            <div className="pf-panel" key={tab}>
-              {tab === "details" && (
-                <div className="pf-grid is-2">
-                  <Card icon="building" tone="green" title="Client" sub="Who the engagement is for" i={0}>
-                    <div className="pf-fields">
-                      <Field label="Client name" wide>
-                        <input className={`pf-input ${!canSave ? "is-req" : ""}`} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Konsolidator Iberia" autoFocus={!client} />
-                      </Field>
-                      <Field label="Legal name"><input className="pf-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Registered legal name" /></Field>
-                      <Field label="VAT number"><input className="pf-input" value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} placeholder="e.g. ESB12345678" /></Field>
-                      <Field label="Service" wide>
-                        <Select value={projectTypeId} onChange={pickService} options={projectTypes.map((t) => ({ value: t.id, label: t.name }))} placeholder="Select service" />
-                      </Field>
-                      <Field label="Kick-off"><DatePicker value={kickoffDate} onChange={setKickoff} /></Field>
-                      <Field label="Signing"><DatePicker value={signingDate} onChange={setSigning} /></Field>
-                    </div>
-                  </Card>
+            <div className="pf-panel" key={tab === "sale" ? `sale-${kind}` : tab}>
+              {tab === "company" && companyStep}
 
-                  <Card icon="pin" tone="blue" title="Address" sub="Type a street and pick a suggestion" i={1}>
-                    <div className="pf-fields">
-                      <Field label="Street" wide>
-                        <div className="pf-ac">
-                          <input className="pf-input" placeholder="Start typing a street or address…" value={addr.street}
-                            onChange={(e) => setAddrField("street", e.target.value)} onFocus={() => streetSug.length > 0 && setStreetOpen(true)} />
-                          {streetOpen && streetSug.length > 0 && (
-                            <div className="pf-ac-list">
-                              {streetSug.map((sg, idx) => (
-                                <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickStreet(sg)}>
-                                  <Ico n="pin" s={13} />{sg.display_name}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </Field>
-                      <Field label="Number">
-                        <div className="pf-ac">
-                          <input className="pf-input" value={addr.number} onChange={(e) => setAddrField("number", e.target.value)} onFocus={() => numSug.length > 0 && setNumOpen(true)} />
-                          {numOpen && numSug.length > 0 && !streetOpen && (
-                            <div className="pf-ac-list">
-                              {numSug.map((sg, idx) => (
-                                <button type="button" key={idx} style={vars({ "--i": idx })} onMouseDown={(e) => e.preventDefault()} onClick={() => pickNumber(sg)}>
-                                  <b>{sg.address?.house_number}</b>{sg.display_name}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </Field>
-                      <Field label="Details"><input className="pf-input" value={addr.details} onChange={(e) => setAddrField("details", e.target.value)} placeholder="Floor, door…" /></Field>
-                      <Field label="Postal code"><input className="pf-input" value={addr.postalCode} onChange={(e) => setAddrField("postalCode", e.target.value)} /></Field>
-                      <Field label="City"><input className="pf-input" value={addr.city} onChange={(e) => setAddrField("city", e.target.value)} /></Field>
-                      <Field label="Country" wide><CountryPicker value={addr.country} as="name" onChange={(v) => setAddrField("country", v)} /></Field>
-                    </div>
-                  </Card>
-                </div>
-              )}
+              {tab === "sale" && <>
+                {kindPicker(true)}
+                {isProduct ? productStep : serviceStep}
+              </>}
 
               {tab === "contacts" && (
+                <div className={`ncf-cts ${coPending.length ? "has-co" : ""}`}>
                 <Card icon="users" tone="violet" title="Contacts" i={0} className="is-narrow"
                   sub={contacts.length ? "Drag to set priority — #1 is the main contact" : "Who you talk to at the client"}
                   actions={<button className="pf-btn is-ghost" onClick={addContact}><Ico n="plus" s={14} />Add contact</button>}>
@@ -688,51 +1116,26 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
                     </ol>
                   )}
                 </Card>
-              )}
-
-              {tab === "pricing" && (
-                <div className="pf-grid is-pricing">
-                  <div className="pf-col">
-                    <Card icon="briefcase" tone="green" title="Roles" sub="What was sold, role by role — each with its own rate and discount" i={0}>
-                      <RoleLinesEditor lines={lines} roles={roles} onChange={setLines} unit={unit} rateOf={svcRate} />
-                      <div className="pf-disc">
-                        <span className="pf-label">Discount on the whole project</span>
-                        <Chips value={discountMode} onChange={setDiscountMode} options={[{ v: "none", label: "None" }, { v: "total", label: "€ total" }]} />
-                        <div className={`pf-disc-val ${discountMode !== "none" ? "is-on" : ""}`}>
-                          <div className="pf-unit"><NumField min="0" value={discountValue} onChange={setDiscountValue} disabled={discountMode === "none"} /><i>€</i></div>
-                        </div>
-                      </div>
-                    </Card>
-                    <Card icon="clock" tone="blue" title="Terms" i={1}>
-                      <div className="pf-terms">
-                        <label className="pf-toggle"><Switch on={taxed} onChange={setTaxed} label="Taxed" />Taxed</label>
-                        <div className={`pf-disc-val ${taxed ? "is-on" : ""}`}>
-                          <div className="pf-unit"><NumField min="0" max="100" value={taxRate} onChange={setTaxRate} disabled={!taxed} placeholder="Rate" /><i>%</i></div>
-                        </div>
-                        <Field label="Days to pay from invoice"><div className="pf-unit"><NumField min="0" value={paymentDays} onChange={setPaymentDays} /><i>days</i></div></Field>
-                      </div>
-                    </Card>
-                  </div>
-
-                  <aside className="pf-receipt" style={vars({ "--i": 3 })}>
-                    <header><Ico n="receipt" s={16} /><b>Quote</b><small>live</small></header>
-                    <dl>
-                      {lines.length === 0 && <div><dt>No roles yet</dt><dd>0 €</dd></div>}
-                      {lines.map((l, k) => (
-                        <div key={`${l.roleId}-${k}`}><dt>{roleNameOf(l.roleId, roles)} <small>{l.days}d × {eur(lineRate(l))}</small></dt><dd><Num v={l.days * lineRate(l)} suffix=" €" /></dd></div>
+                {coPending.length > 0 && (
+                  <Card icon="building" tone="green" title={`At ${name}`} sub="People of this company in Contacts — add them with one click" i={1} className="ncf-copeople">
+                    <ul className="ncf-co-list">
+                      {coPending.slice(0, 12).map((p, i) => (
+                        <li key={p.id} style={vars({ "--i": i })}>
+                          <button type="button" onClick={() => addFromCompany(p)}>
+                            <span className="pf-ava" style={vars({ "--h": hue(p.name) })}>{initials(p.name)}</span>
+                            <span className="pf-contact-id"><b>{p.name}{p.billing && <em>Billing</em>}</b><small>{[p.position, p.email].filter(Boolean).join(" · ") || "No details"}</small></span>
+                            <span className="ncf-co-add"><Ico n="plus" s={14} /></span>
+                          </button>
+                        </li>
                       ))}
-                      {discountMode === "total" && discountValue > 0 && <div className="is-disc"><dt>Discount on total</dt><dd>−{eur(Math.min(discountValue, grossValue))}</dd></div>}
-                      {savings > 0 && <div className="is-save"><dt>Discount given</dt><dd>{eur(savings)}</dd></div>}
-                      <div className="is-total"><dt>Total</dt><dd><Num v={value} suffix=" €" /></dd></div>
-                      {taxed && <div><dt>Tax <small>{taxRate}%</small></dt><dd><Num v={tax} suffix=" €" /></dd></div>}
-                      {taxed && <div className="is-grand"><dt>With tax</dt><dd><Num v={value + tax} suffix=" €" /></dd></div>}
-                    </dl>
-                    <p>{paymentDays ? `Paid ${paymentDays} days after each invoice.` : "No payment term set."}</p>
-                  </aside>
+                    </ul>
+                    {coPending.length > 1 && <button type="button" className="pf-btn is-ghost ncf-co-all" onClick={() => coPending.forEach(addFromCompany)}><Ico n="plus" s={14} />{`Add all ${coPending.length}`}</button>}
+                  </Card>
+                )}
                 </div>
               )}
 
-              {tab === "plan" && (
+              {tab === "plan" && !isProduct && (
                 <div className="pf-grid is-plan">
                   <Card icon="layers" tone="green" title="Phases" i={0}
                     sub={<span className={remaining < 0 ? "is-over" : ""}>{phaseTotal} of {maxDays} days planned · {remaining < 0 ? `${Math.abs(remaining)} over` : `${remaining} left`}</span>}
@@ -816,19 +1219,18 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
               )}
             </div>
           </div>
-
         </div>
 
         {/* ---------- footer ---------- */}
         <footer className="pf-foot">
           <span className={`pf-dirty ${dirty ? "is-on" : ""}`}><i />{dirty ? "Unsaved changes" : "No changes"}</span>
           <div className="pf-steps">
-            {tab !== "details" && <button className="pf-btn is-ghost" onClick={() => setTab(TABS[TABS.findIndex((t) => t.v === tab) - 1].v)}>Back</button>}
-            {tab !== "plan" && <button className="pf-btn is-ghost" onClick={() => setTab(TABS[TABS.findIndex((t) => t.v === tab) + 1].v)}>Next</button>}
+            {tabAt > 0 && <button className="pf-btn is-ghost" onClick={() => setTab(TABS[tabAt - 1].v)}>Back</button>}
+            {tabAt >= 0 && tabAt < TABS.length - 1 && <button className="pf-btn is-ghost" onClick={() => setTab(TABS[tabAt + 1].v)}>Next</button>}
           </div>
           <button className="pf-btn is-quiet" onClick={() => requestClose()}>Cancel</button>
-          <button className="pf-btn is-save" onClick={submit} disabled={!canSave} title={canSave ? saveLabel : "Give the client a name first"}>
-            <Ico n={editingProject ? "check" : "plus"} s={15} />{saveLabel}
+          <button className="pf-btn is-save" onClick={submit} disabled={!canSave || saving} title={why}>
+            <Ico n={editingProject ? "check" : "plus"} s={15} />{saving ? "Saving…" : saveLabel}
           </button>
         </footer>
 
@@ -837,7 +1239,7 @@ export default function NewClientForm({ onSave, onClose, roles = [], projectType
             <div className="pf-ask-card" role="alertdialog" aria-modal="true" aria-label="Discard changes">
               <span className="pf-ask-ic"><Ico n="x" s={20} /></span>
               <h3>Discard your changes?</h3>
-              <p>What you changed in this {editingProject ? "project" : client ? "project" : "client"} will be lost.</p>
+              <p>What you changed in this {editingProject || client ? (isProduct ? "sale" : "project") : "client"} will be lost.</p>
               <div className="pf-ask-act">
                 <button className="pf-btn is-quiet" autoFocus onClick={() => setAskDiscard(false)}>Keep editing</button>
                 <button className="pf-btn is-danger" onClick={() => requestClose(true)}>Discard</button>

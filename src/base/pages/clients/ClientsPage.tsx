@@ -727,7 +727,7 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
     clients, projects, projectTypes, roles, blueprints, usage, units, loaded,
     showForm, setShowForm, detailClient, setDetailClient, editing, setEditing,
     loadAll,
-    saveClientProject, deleteProject, openNewProject,
+    saveClientProject, saveClientSale, deleteProject, openNewProject,
   } = d;
   // Orbit: a save in its New panel (a company or a contact) reads the clients again
   useEffect(() => { if (orbit?.refresh) void loadAll(); }, [orbit?.refresh]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -891,6 +891,7 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
       {showForm && (
         <NewClientForm
           onSave={saveClientProject}
+          onSaveProducts={saveClientSale}
           onClose={() => setShowForm(false)}
           roles={roles}
           projectTypes={projectTypes}
@@ -904,6 +905,7 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
           client={editing.client}
           project={editing.project}
           onSave={saveClientProject}
+          onSaveProducts={saveClientSale}
           onClose={() => setEditing(null)}
           roles={roles}
           projectTypes={projectTypes}

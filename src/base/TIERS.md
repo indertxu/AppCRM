@@ -231,6 +231,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-18 12:05 · Base · New client: pick an existing company, win it with a service or with products
+- Files: src/base/pages/clients/NewClientForm.tsx (+ new NewClientForm.css), useClientsData.ts, ClientsPage.tsx; i18n en/es (+56).
+- Step 1 "Company": search your companies (server-side ilike on name / legal name / VAT / website, recent ones when empty) or create a new one by name. Picking one fills legal name, VAT and address, links the client to it (`clients.company_id`), and offers its people on the Contacts step; a company that already is a client gets the sale added to it (no duplicate). The company gets "client" added to `relationship` (additive).
+- "What they bought": a service (project, as before: service, dates, roles, terms, plan & team) or products from the catalog (several lines: tier, price, quantity, % discount, set-up fee; contract: signed / starts on, term, auto-renew, days to pay, ref., billing contact) → `client_products` via `saveClientProducts` (new `saveClientSale` in useClientsData; `ensureClient` factored out of `saveClientProject`, which now takes the picked `companyId`). Also for "New project" on an existing client.
+- Header KPIs switch to Products / Monthly / One-off / First year for products; live contract receipt.
+- Editing a project works as before (no company search, no kind switch). No DB change. No deploy. PORT? → Enterprise has its own NewClientForm.
+
 ### 2026-12-18 11:40 · Base · Loading cube shows the Atebiz A instead of Next's N
 - Files: src/components/framework/PageCube.tsx (page loader / PageCover cube, left face), src/components/login/LoginPage.tsx (sign-in hero cube that hands over to the loader).
 - The N path on the cube's left face is now the A (same geometry as NextCube `nx-n` and the favicon, centred on the 40×40 face, evenodd for the counter). Fade-in timing unchanged.

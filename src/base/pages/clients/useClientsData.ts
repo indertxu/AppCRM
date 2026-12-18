@@ -4,6 +4,8 @@ import { supabase } from "../../../components/api/supabase";
 import { useAuth } from "../../../components/api/AuthProvider";
 import { roleSeesAll, saveCompany, saveContact } from "../companies/companiesApi";
 import { flowEmails, flowHasBranches, type CsFlowNode } from "./CsFlow";
+import { saveClientProducts } from "../../api/workApi";
+import type { ProductSale } from "./NewClientForm";
 import {
   emptyAddress, mapClientRole, sortRoles, parseRoleLines, legacyRoleMap, resolveRoleKey, legacyColumnsOf,
   type Client, type ClientStatus, type Project, type ProjectType, type Blueprint, type ClientRole, parseHolds, holdsAfter, projectStatusOf, type HoldPeriod,
@@ -50,9 +52,11 @@ async function syncClientToCrm(clientId: string, clientName: string, p: Project,
       if (coId) await supabase.from("clients").update({ company_id: coId }).eq("id", clientId);
     }
     if (!coId) return;
-    // Fill what the company is missing from the project (never overwrite).
-    const { data: cur } = await supabase.from("companies").select("legal_name, vat_number").eq("id", coId).maybeSingle();
+    // Fill what the company is missing from the project (never overwrite); a company that becomes a client is marked as one.
+    const { data: cur } = await supabase.from("companies").select("legal_name, vat_number, relationship").eq("id", coId).maybeSingle();
     const fill: any = {};
+    const rel = Array.isArray((cur as any)?.relationship) ? ((cur as any).relationship as string[]) : [];
+    if (cur && !rel.some((r) => String(r).toLowerCase() === "client")) fill.relationship = [...rel, "client"];
     if (!(cur as any)?.legal_name && p.legalName?.trim()) fill.legal_name = p.legalName.trim();
     if (!(cur as any)?.vat_number && p.vatNumber?.trim()) fill.vat_number = p.vatNumber.trim();
     if (Object.keys(fill).length) await supabase.from("companies").update(fill).eq("id", coId);
@@ -221,19 +225,21 @@ export function useClientsData() {
 
   useEffect(() => { loadAll().catch(() => {}).finally(() => setLoaded(true)); }, []);
 
-  /** Saves a client row and one project row. */
-  const saveClientProject = async (c0: Client, p0: Project) => {
-    const companyId: string | null = null;
-    // A NEW client that already exists (same CRM company, or the same name — e.g. loaded for
-    // consultancy before it was won in sales) gets the project instead of a second client.
-    let c = c0, p = p0;
+  /**
+   * The client row of a sale. A NEW client that already exists (same CRM company, or the same name — e.g.
+   * loaded for consultancy before it was won in sales) is that client instead of a second one.
+   * `companyId`: the CRM company picked in the form (null = found or created by syncClientToCrm).
+   * Returns the client as saved, or null when the database refused (already said).
+   */
+  const ensureClient = async (c0: Client, companyId: string | null): Promise<Client | null> => {
+    let c = c0;
     const { data: own } = await supabase.from("clients").select("id").eq("id", c0.id).maybeSingle();
     if (!own) {
       const { data: all } = await supabase.from("clients").select("id, name, company_id");
       const list = (all ?? []) as any[];
       const twin = (companyId && list.find((x) => x.company_id === companyId))
         || list.find((x) => crmKey(x.name) && crmKey(x.name) === crmKey(c0.name) && (!companyId || !x.company_id || x.company_id === companyId));
-      if (twin) { c = { ...c0, id: twin.id, name: twin.name || c0.name }; p = { ...p0, clientId: twin.id }; }
+      if (twin) c = { ...c0, id: twin.id, name: twin.name || c0.name };
     }
     const isTwin = c.id !== c0.id;
     const clientRow: any = { id: c.id, name: c.name };
@@ -242,7 +248,15 @@ export function useClientsData() {
       // the existing client keeps its name; it only learns its company when it had none
       ? (companyId ? await supabase.from("clients").update({ company_id: companyId }).eq("id", c.id).is("company_id", null) : { error: null })
       : await supabase.from("clients").upsert(clientRow);
-    if (cErr) { alert(`Could not save client: ${cErr.message}`); return; }
+    if (cErr) { alert(`Could not save client: ${cErr.message}`); return null; }
+    return c;
+  };
+
+  /** Saves a client row and one project row. `companyId`: the CRM company picked for a new client. */
+  const saveClientProject = async (c0: Client, p0: Project, companyId: string | null = null) => {
+    const c = await ensureClient(c0, companyId);
+    if (!c) return;
+    const p = c.id === c0.id ? p0 : { ...p0, clientId: c.id };
 
     const { error: pErr } = await supabase.from("projects").upsert({
       id: p.id,
@@ -276,6 +290,20 @@ export function useClientsData() {
     // Also in Companies and Contacts.
     await syncClientToCrm(c.id, c.name, p, companyId ?? null);
 
+    await loadAll();
+    setShowForm(false);
+    setEditing(null);
+    setDetailClient((d) => (d && (d.id === c.id || d.id === c0.id) ? c : d));
+  };
+
+  /** A client (new or existing) won with products from the catalogue instead of a service. */
+  const saveClientSale = async (c0: Client, sale: ProductSale) => {
+    const c = await ensureClient(c0, sale.companyId);
+    if (!c) return;
+    const err = await saveClientProducts(c.id, null, sale.lines);
+    if (err) { alert(`The client is saved, but not its products: ${err}`); await loadAll(); return; }
+    // Also in Companies and Contacts (the billing details and the people go there).
+    await syncClientToCrm(c.id, c.name, { legalName: sale.legalName, vatNumber: sale.vatNumber, address: sale.address, contacts: sale.contacts } as Project, sale.companyId);
     await loadAll();
     setShowForm(false);
     setEditing(null);
@@ -386,7 +414,7 @@ export function useClientsData() {
     // ui state
     showForm, setShowForm, detailClient, setDetailClient, editing, setEditing,
     // actions
-    loadAll, saveClientProject, deleteProject, setProjectStatus, openNewProject, setClientStatus,
+    loadAll, saveClientProject, saveClientSale, deleteProject, setProjectStatus, openNewProject, setClientStatus,
   };
 }
 
