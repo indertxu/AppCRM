@@ -16,6 +16,7 @@ import { LANES, flowOf, flowDays, dayFmt, type CsFlowNode } from "./CsFlow";
 import JourneyRoad, { type JrStop } from "../../framework/JourneyRoad";
 import { downloadBlob, tableToXlsx, type ExportCell } from "../../framework/exportFile";
 import type { CsMailLog, CsRun, CsSequence, CsTemplate } from "./useClientsData";
+import { CsAudienceMaker, type CsAudienceRec } from "./CsAudiences";
 import "./CsCampaigns.css";
 
 const P: Record<string, string> = {
@@ -109,7 +110,7 @@ function statsOf(rows: CsMailLog[], noAuto = false): Stats {
    The board: figures for the last 30 days, then one card per campaign / sequence
    ===================================================================== */
 export function CsCampaignBoard({ sequences, runs, log, templates, clients, peopleName, audience, reach, sending, kind, setKind,
-  onEdit, onSend, onCopy, onDelete, onToggle, onOpenClient, empty, search = "", hideKinds = false, layout = "cards" }: {
+  onEdit, onSend, onCopy, onDelete, onToggle, onOpenClient, empty, search = "", hideKinds = false, layout = "cards", onAudience, onAgain }: {
   sequences: CsSequence[]; runs: CsRun[]; log: CsMailLog[]; templates: CsTemplate[]; clients: CcClient[];
   peopleName: (id: string | null | undefined) => string;
   audience: (q: CsSequence) => string; reach: (q: CsSequence) => { clients: number; people: number };
@@ -120,6 +121,10 @@ export function CsCampaignBoard({ sequences, runs, log, templates, clients, peop
   search?: string; hideKinds?: boolean;
   /** cards (the default) or a list — the switch in the page header (2026-11-28) */
   layout?: "cards" | "list";
+  /** an audience was made in a report */
+  onAudience?: (r: CsAudienceRec) => void;
+  /** the report's "Send again": asks how (now, or on a new timing) */
+  onAgain?: (q: CsSequence) => void;
 }) {
   /** coming back from a client opened in a report (ClientsPage › openFromFollowUps): that report again, on the same view */
   const [back0] = useState<{ q: string; view?: string } | null>(() => {
@@ -137,12 +142,40 @@ export function CsCampaignBoard({ sequences, runs, log, templates, clients, peop
   const tplName = (id: string | null | undefined) => templates.find((t) => t.id === id)?.name ?? "—";
   const isCamp = (q: CsSequence) => q.kind === "campaign";
   const needle = search.trim().toLowerCase();
-  const shown = sequences.filter((q) => kind === "all" || (kind === "campaign" ? isCamp(q) : !isCamp(q)))
+  const base = sequences.filter((q) => kind === "all" || (kind === "campaign" ? isCamp(q) : !isCamp(q)))
     .filter((q) => !needle || `${q.name ?? ""} ${audience(q)}`.toLowerCase().includes(needle))
     // what's going on first: sending, then the latest sent, then what's on, then drafts
     .map((q) => ({ q, at: Math.max(ms(q.launched_at) || 0, ...log.filter((l) => l.sequence_id === q.id).slice(0, 1).map((l) => ms(l.sent_at))) }))
-    .sort((a, b) => (b.at || 0) - (a.at || 0) || String(b.q.created_at ?? "").localeCompare(String(a.q.created_at ?? "")))
-    .map((x) => x.q);
+    .sort((a, b) => (b.at || 0) - (a.at || 0) || String(b.q.created_at ?? "").localeCompare(String(a.q.created_at ?? "")));
+  /* filtered and sorted from the column headers, like every other list (2026-11-29) */
+  type BRow = { q: CsSequence; name: string; type: string; status: string; sent: number; opened: number; clicked: number; replied: number; from: string; last: string | null };
+  const bRows: BRow[] = base.map(({ q, at }) => {
+    const st = statsOf(log.filter((l) => l.sequence_id === q.id), true);
+    const going = runs.some((r) => r.sequence_id === q.id && r.status === "active");
+    const camp = isCamp(q);
+    return {
+      q, name: q.name || "Untitled", type: camp ? "Campaign" : "Sequence",
+      status: camp ? (q.launched_at ? (going ? "Sending" : "Sent") : "Draft") : (q.active ? "On" : "Off"),
+      sent: st.sent, opened: pct(st.opened, st.sent), clicked: pct(st.clicked, st.sent), replied: st.replied,
+      from: q.from_address || (q.sender === "owner" ? "Each client's owner" : peopleName(q.created_by)),
+      last: at ? new Date(at).toISOString() : null,
+    };
+  });
+  const uq = (xs: string[]) => [...new Set(xs)].sort().map((v) => ({ value: v, label: v }));
+  const BF: Record<string, FField<BRow>> = {
+    name: { key: "name", label: "Name", group: "", type: "text", get: (r) => r.name, sort: (r) => r.name.toLowerCase() },
+    type: { key: "type", label: "Type", group: "", type: "select", get: (r) => r.type, options: () => uq(bRows.map((r) => r.type)) },
+    status: { key: "status", label: "Status", group: "", type: "select", get: (r) => r.status, options: () => uq(bRows.map((r) => r.status)) },
+    last: { key: "last", label: "Last sent", group: "", type: "date", get: (r) => r.last },
+    sent: { key: "sent", label: "Sent", group: "", type: "number", get: (r) => r.sent },
+    opened: { key: "opened", label: "Opened %", group: "", type: "number", get: (r) => r.opened },
+    clicked: { key: "clicked", label: "Clicked %", group: "", type: "number", get: (r) => r.clicked },
+    replied: { key: "replied", label: "Replied", group: "", type: "number", get: (r) => r.replied },
+    from: { key: "from", label: "From", group: "", type: "select", get: (r) => r.from, options: () => uq(bRows.map((r) => r.from)) },
+  };
+  const [bv, setBv] = useState<FView>(() => emptyView([]));
+  const shown = applyView(bRows, Object.values(BF), bv).map((r) => r.q);
+  const bFiltered = bv.conds.length > 0;
   const open = sequences.find((q) => q.id === rep) ?? null;
   const nCamp = sequences.filter(isCamp).length;
   return (
@@ -188,10 +221,18 @@ export function CsCampaignBoard({ sequences, runs, log, templates, clients, peop
       )}
       {!sequences.length ? empty : (
         <div className={`cc-grid ${layout === "list" ? "is-list" : ""}`}>
-          {layout === "list" && shown.length > 0 && (
-            <div className="cc-lh" aria-hidden="true"><span>Campaign / sequence</span><span>Sent</span><span>Opened</span><span>Clicked</span><span>Replied</span><span>From · next</span><span /></div>
+          {bRows.length > 0 && (
+            <div className={`cc-lh ${layout === "list" ? "" : "is-bar"}`}>
+              <ColumnHead label="Campaign / sequence" view={bv} onView={setBv} rows={bRows} fields={[BF.name, BF.type, BF.status]} className="cc-th" />
+              <ColumnHead label="Sent" view={bv} onView={setBv} rows={bRows} fields={[BF.sent, BF.last]} className="cc-th" />
+              <ColumnHead label="Opened" view={bv} onView={setBv} rows={bRows} fields={[BF.opened]} className="cc-th" />
+              <ColumnHead label="Clicked" view={bv} onView={setBv} rows={bRows} fields={[BF.clicked]} className="cc-th" />
+              <ColumnHead label="Replied" view={bv} onView={setBv} rows={bRows} fields={[BF.replied]} className="cc-th" />
+              <ColumnHead label="From · next" name="From" view={bv} onView={setBv} rows={bRows} fields={[BF.from]} className="cc-th is-from" />
+              <span className="cc-lh-n">{bFiltered && <>{shown.length} of {bRows.length}<button type="button" onClick={() => setBv((v) => ({ ...v, conds: [] }))}>Clear</button></>}</span>
+            </div>
           )}
-          {!shown.length && needle && <p className="cc-none">Nothing matches “{search}”.</p>}
+          {!shown.length && (needle || bFiltered) && <p className="cc-none">Nothing matches{needle ? ` “${search}”` : " these filters"}.</p>}
           {shown.map((q, i) => {
             const mine = log.filter((l) => l.sequence_id === q.id);
             const st = statsOf(mine, true);
@@ -254,8 +295,8 @@ export function CsCampaignBoard({ sequences, runs, log, templates, clients, peop
         </div>
       )}
       {open && <CsCampaignReport q={open} log={log} runs={runs} templates={templates} clients={clients} peopleName={peopleName} audience={audience(open)}
-        onClose={() => setRep(null)} onEdit={() => { setRep(null); onEdit(open); }} onCopy={() => onCopy(open)} onOpenClient={(id) => { setRep(null); onOpenClient(id, true); }}
-        startView={back0?.q === open.id ? back0.view : undefined} />}
+        onClose={() => setRep(null)} onEdit={() => { setRep(null); onEdit(open); }} onCopy={() => { if (onAgain) { setRep(null); onAgain(open); } else onCopy(open); }} onOpenClient={(id) => { setRep(null); onOpenClient(id, true); }}
+        startView={back0?.q === open.id ? back0.view : undefined} onAudience={onAudience} />}
     </div>
   );
 }
@@ -379,12 +420,14 @@ function ClockLine({ c }: { c: Clock }) {
 /* =====================================================================
    The report of one campaign / sequence
    ===================================================================== */
-export function CsCampaignReport({ q, log, runs, templates, clients, peopleName, audience, onClose, onEdit, onCopy, onOpenClient: openClientUp, startView }: {
+export function CsCampaignReport({ q, log, runs, templates, clients, peopleName, audience, onClose, onEdit, onCopy, onOpenClient: openClientUp, startView, onAudience }: {
   q: CsSequence; log: CsMailLog[]; runs: CsRun[]; templates: CsTemplate[]; clients: CcClient[];
   peopleName: (id: string | null | undefined) => string; audience: string;
   onClose: () => void; onEdit: () => void; onCopy: () => void; onOpenClient: (id: string) => void;
   /** the view to open on (back from a client) */
   startView?: string;
+  /** an audience made here (Create audience) was saved */
+  onAudience?: (r: CsAudienceRec) => void;
 }) {
   const [rows, setRows] = useState<CsMailLog[] | null>(null);
   const [at, setAt] = useState<number>(0);
@@ -482,8 +525,8 @@ export function CsCampaignReport({ q, log, runs, templates, clients, peopleName,
   };
 
   /* ---- the pop-up, built like the client pop-up: a header card (with the actions), a side menu, one page at a time ---- */
-  type View = "over" | "journey" | "people" | "clients" | "cmp" | "changes";
-  const [view, setView] = useState<View>(() => (["over", "journey", "people", "clients", "cmp", "changes"].includes(startView ?? "") ? startView as View : "over"));
+  type View = "over" | "journey" | "people" | "clients" | "cmp" | "changes" | "audience";
+  const [view, setView] = useState<View>(() => (["over", "journey", "people", "clients", "cmp", "changes", "audience"].includes(startView ?? "") ? startView as View : "over"));
   /** a client opened from here: the browser's Back brings this report back, on this view */
   const onOpenClient = (id: string) => {
     try { sessionStorage.setItem("cs-rep-back", JSON.stringify({ q: q.id, view })); } catch { /* private mode */ }
@@ -518,6 +561,7 @@ export function CsCampaignReport({ q, log, runs, templates, clients, peopleName,
     { v: "clients", label: "Clients", icon: "building", n: byClient.length },
     ...(cmp ? [{ v: "cmp" as View, label: cmp.t, icon: cmp.ic, n: cmp.rows.length }] : []),
     { v: "changes", label: "To update", icon: "alert", n: mOpen.length },
+    { v: "audience", label: "Create audience", icon: "users" },
   ];
   const sideRef = useRef<HTMLElement | null>(null);
   const [ink, setInk] = useState<{ y: number; h: number } | null>(null);
@@ -856,7 +900,7 @@ export function CsCampaignReport({ q, log, runs, templates, clients, peopleName,
             <div className="cr-hacts">
               <button type="button" className="cw-icon-btn cr-ib" onClick={exportXlsx} disabled={!all.length} aria-label="Export to Excel" title="Export to Excel"><Ico n="down" s={16} /></button>
               <button type="button" className="cw-icon-btn cr-ib" onClick={onEdit} aria-label="Settings" title="Settings"><Ico n="edit" s={15} /></button>
-              <button type="button" className="cw-btn-primary cr-go" onClick={onCopy} title={camp ? "A new draft with the same settings" : "Copy"}><Ico n="repeat" s={14} />{camp ? "Send again" : "Copy"}</button>
+              <button type="button" className="cw-btn-primary cr-go" onClick={onCopy} title="Send it again — now, or on a new timing"><Ico n="repeat" s={14} />Send again</button>
             </div>
             <button type="button" className="cw-x" onClick={close} aria-label="Close"><Ico n="x" s={18} /></button>
           </div>
@@ -1256,6 +1300,9 @@ export function CsCampaignReport({ q, log, runs, templates, clients, peopleName,
                   )}
                   {miMsg && <p className={`cr-mi-msg ${miMsg.ok ? "is-ok" : "is-err"}`} role="status" key={miMsg.t}><Ico n={miMsg.ok ? "check" : "alert"} s={13} />{miMsg.t}</p>}
                 </section>
+              ) : view === "audience" ? (
+                <CsAudienceMaker q={q} rows={all} templates={templates} clients={clients} noAuto={noAuto} isBot={ccAuto}
+                  badEmails={new Set(mIssues.filter((i) => i.status !== "ignored").map((i) => i.email))} onSaved={(r) => onAudience?.(r)} />
               ) : (
                 <section className="cw-card cw-box cr-box cr-fill">
                   <div className="cr-bar-top">{search(qq, setQq, cmp?.t === "Versions" ? "Search a version" : "Search an e-mail")}<span className="cr-mute">{bestK ? `${cmp?.rows.find((r) => r.k === bestK)?.name} does best` : cmp?.hint}</span></div>

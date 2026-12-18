@@ -975,3 +975,30 @@ html .cs4-fu .cs4-tpls:not(.is-list) > .cs4-tpl.is-open .cs4-tpl-m { padding-bot
 html .cs4-fu .cs4-tpls:not(.is-list) > .cs4-tpl.is-open > footer { top: auto; left: auto; bottom: 12px; right: 12px; }
 html .cs4-fu .cs4-tpls:not(.is-list) > .cs4-tpl.is-open > footer .csx-ghost.is-sm { box-shadow: none; background: #f3f4f3; }
 html .cs4-fu .cs4-tpls:not(.is-list) > .cs4-tpl.is-open:hover .cs4-tpl-paper { transform: translateY(-3px); }
+
+/* ===== 2026-11-29 — campaigns & sequences: filtered and sorted from column headers (in the list, and as a bar over the cards);
+   cards that light up without being cut ===== */
+.cc-lh { align-items: center; min-height: 40px; padding: 4px 14px 4px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 0 0 1px rgba(17, 24, 21, 0.03); text-transform: none; letter-spacing: 0; }
+.cc-lh .cc-th { justify-self: start; max-width: 100%; margin-left: -6px; font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #9aa39e; }
+.cc-lh .cc-th.is-filt { color: #3d6b10; }
+.cc-lh-n { justify-self: end; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #7b8580; white-space: nowrap; }
+.cc-lh-n button { height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: #eef7dc; color: #3d6b10; font: 650 12px "Inter", system-ui, sans-serif; cursor: pointer; }
+.cc-lh-n button:hover { background: #c3ef5c; color: #16220a; }
+.cc-grid:not(.is-list) > .cc-lh.is-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 4px 14px; }
+.cc-grid:not(.is-list) > .cc-lh.is-bar .cc-th { margin-left: 0; }
+.cc-grid:not(.is-list) > .cc-lh.is-bar .cc-lh-n { margin-left: auto; }
+@media (max-width: 1400px) { .cc-lh > .cc-th.is-from { display: none; } .cc-grid:not(.is-list) > .cc-lh.is-bar > .cc-th.is-from { display: inline-flex; } }
+/* lit cards: a ring instead of a lift, and room around the grid so the ring and its shadow are never clipped */
+html .cc .cc-grid { padding: 6px 6px 10px; }
+html .cc .cc-card.is-live:hover { transform: none; box-shadow: 0 0 0 1.5px #c3ef5c, 0 14px 28px -22px rgba(17, 24, 21, 0.45); }
+html .cc .cc-grid.is-list > .cc-card.is-live:hover { box-shadow: 0 0 0 1.5px #c3ef5c, 0 10px 22px -18px rgba(17, 24, 21, 0.45); }
+/* list: every figure column centred under its title (the name stays left, the buttons right) */
+.cc-grid.is-list > .cc-lh > .cc-th:not(:first-child) { justify-self: center; margin-left: 0; }
+.cc-grid.is-list > .cc-card .cc-fu { align-items: center; text-align: center; }
+.cc-grid.is-list > .cc-card .cc-fu-bar { margin: 0 auto; width: 100%; }
+.cc-grid.is-list > .cc-card .cc-notes { align-items: center; text-align: center; }
+.cc-grid.is-list > .cc-card .cc-note { justify-content: center; }
+.cc-grid.is-list > .cc-card .cc-plan { justify-items: center; text-align: center; }
+.cc-grid.is-list > .cc-card .cc-notes { min-width: 0; overflow: hidden; }
+.cc-grid.is-list > .cc-card .cc-note { max-width: 100%; min-width: 0; }
+.cc-grid.is-list > .cc-card .cc-note > span { min-width: 0; }

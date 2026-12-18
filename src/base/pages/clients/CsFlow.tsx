@@ -7,6 +7,7 @@ import Select from "../../framework/Select";
 import type { CsMailLog, CsTemplate, CsFolder, CsSequence, CsRun } from "./useClientsData";
 import type { Employee } from "../companies/companiesApi";
 import "./CsFlow.css";
+import { NumInput } from "../../framework/NumInput";
 
 export type CsLane = "replied" | "opened" | "none";
 export interface CsFlowNode {
@@ -232,6 +233,7 @@ export function flowHere(runs: CsRun[], seqId: string | undefined): Record<strin
 }
 
 const I: Record<string, string> = {
+  edit: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
   mail: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6",
   split: "M6 3v6a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3v6M6 21V3M18 3v3",
   task: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
@@ -273,13 +275,15 @@ const KINDS: { k: CsFlowNode["type"]; label: string; hint: string; ico: keyof ty
   { k: "stop", label: "End", hint: "The client leaves here", ico: "stop" },
 ];
 
-export default function CsFlowEditor({ nodes, onChange, templates, folders, people, campaign, sent, startText, stats, here, onNewTemplate, startAt = null }: {
+export default function CsFlowEditor({ nodes, onChange, templates, folders, people, campaign, sent, startText, stats, here, onNewTemplate, onEditTemplate, startAt = null }: {
   nodes: CsFlowNode[]; onChange: (n: CsFlowNode[]) => void;
   templates: CsTemplate[]; folders: CsFolder[]; people: Employee[];
   campaign: boolean; sent: boolean; startText: string;
   /** a campaign's day 0 (sent, or today if it went now): the days also show as dates */
   startAt?: Date | null;
   stats: Record<string, CsNodeStats>; here: Record<string, number>; onNewTemplate: () => void;
+  /** open the step's e-mail (its blueprint) to read or change it */
+  onEditTemplate?: (id: string) => void;
 }) {
   const folderName = (t: CsTemplate) => (t.folder_id ? folders.find((f) => f.id === t.folder_id)?.name ?? "" : "");
   const tplOpts = [...[...templates].sort((x, y) => (folderName(x) || "￿").localeCompare(folderName(y) || "￿") || x.name.localeCompare(y.name))
@@ -377,7 +381,7 @@ export default function CsFlowEditor({ nodes, onChange, templates, folders, peop
     return (
       <div className={`csf-timing ${v ? "" : "is-now"}`}>
         <Ico n="clock" s={13} /><span>{verb}</span>
-        <input type="number" min={0} value={v} onChange={(e) => setNode(listPath, i, { wait_days: Math.max(0, Number(e.target.value) || 0) })} aria-label="Days after" />
+        <NumInput type="number" min={0} value={v} onChange={(e) => setNode(listPath, i, { wait_days: Math.max(0, Number(e.target.value) || 0) })} aria-label="Days after" />
         <span>day{v === 1 ? "" : "s"} after {from}{v ? "" : " (the same day)"}</span>
       </div>
     );
@@ -417,9 +421,13 @@ export default function CsFlowEditor({ nodes, onChange, templates, folders, peop
                       <div className="csf-tpl">
                         <Select size="sm" value={n.template_id ?? ""} disabled={firstSent} onChange={(v) => (v === "__new" ? onNewTemplate() : setNode(listPath, i, { template_id: v }))} placeholder="Pick an e-mail blueprint…" searchable options={tplOpts} />
                       </div>
-                      {t ? (
-                        <div className="csf-subj"><span>Subject</span><b dangerouslySetInnerHTML={{ __html: chipsOf(t.subject || "(no subject)") }} /></div>
-                      ) : <p className="csf-warn">Pick the e-mail it sends.</p>}
+                      {t ? (onEditTemplate ? (
+                        <button type="button" className="csf-subj is-open" onClick={() => onEditTemplate(t.id)} title="Open this e-mail">
+                          <span>Subject</span><b translate="no" dangerouslySetInnerHTML={{ __html: chipsOf(t.subject || "(no subject)") }} /><em className="csf-open"><Ico n="edit" s={11} />Open the e-mail</em>
+                        </button>
+                      ) : (
+                        <div className="csf-subj"><span>Subject</span><b translate="no" dangerouslySetInnerHTML={{ __html: chipsOf(t.subject || "(no subject)") }} /></div>
+                      )) : <p className="csf-warn">Pick the e-mail it sends.</p>}
                       {st && st.sent > 0 && (
                         <div className="csf-stats" aria-label="What this e-mail did">
                           <span><Ico n="send" s={11} /><b>{st.sent}</b>sent</span>
@@ -447,7 +455,7 @@ export default function CsFlowEditor({ nodes, onChange, templates, folders, peop
                         <Select size="sm" value={n.assign ?? "owners"} onChange={(v) => setNode(listPath, i, { assign: v })} options={whoOpts} searchable />
                       </label>
                       <label className="csf-m"><Ico n="cal" s={13} /><span>Due in</span>
-                        <input type="number" min={0} value={Number(n.due_days) || 0} onChange={(e) => setNode(listPath, i, { due_days: Math.max(0, Number(e.target.value) || 0) })} aria-label="Due in days" />
+                        <NumInput type="number" min={0} value={Number(n.due_days) || 0} onChange={(e) => setNode(listPath, i, { due_days: Math.max(0, Number(e.target.value) || 0) })} aria-label="Due in days" />
                         <span>day{Number(n.due_days) === 1 ? "" : "s"}</span>
                         {days.at[ptr] && <em className="csf-due">→ {fmtD(days.at[ptr].lo + (Number(n.due_days) || 0))}{days.at[ptr].lo !== days.at[ptr].hi ? ` – ${fmtD(days.at[ptr].hi + (Number(n.due_days) || 0))}` : ""}</em>}
                       </label>
@@ -485,7 +493,7 @@ export default function CsFlowEditor({ nodes, onChange, templates, folders, peop
                       </div>
                       <div className="csf-timing is-check">
                         <Ico n="clock" s={13} /><span>Waits up to</span>
-                        <input type="number" min={0} value={days_} onChange={(e) => setNode(listPath, i, { days: Math.max(0, Number(e.target.value) || 0) })} aria-label="Days to wait" />
+                        <NumInput type="number" min={0} value={days_} onChange={(e) => setNode(listPath, i, { days: Math.max(0, Number(e.target.value) || 0) })} aria-label="Days to wait" />
                         <span>day{days_ === 1 ? "" : "s"} to see what the client does with <b>{mailName}</b>{decTxt ? <> — it decides on <b>{decTxt}</b></> : null}. The whole client counts: if anyone there replies, it's a reply.</span>
                       </div>
                       {!prevEmail && <p className="csf-warn">Put an e-mail before this check — it looks at the last e-mail sent.</p>}

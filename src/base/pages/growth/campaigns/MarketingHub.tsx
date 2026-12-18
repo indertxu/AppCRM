@@ -53,6 +53,7 @@ import { NumInput } from "../../../framework/NumInput";
 import { CustomerSuccessPage } from "../../clients/ClientsPage";
 import { usePageAccess } from "../../../framework/pageAccess";
 import "./GrowthCs.css";
+import "./GrowthCsPage.css";
 import MkSeries, { seedSeries, type SeriesWorld } from "./series/MkSeries";
 import MkAgent, { AGENT, type AgentWorld } from "./agent/MkAgent";
 import MkProspect from "./agent/MkProspect";
@@ -1647,6 +1648,9 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
       { k: "website", ico: MhIco.web, label: "Website", hint: "Your website, made and changed with AI", on: tab === "website", pick: () => go("website") },
     ] : [];
 
+  // BASE: Customer success takes the whole page — its own header (title, tabs, tools), no Marketing menu; its X comes back here
+  if (cs) return <div className="mk-cs-page"><CustomerSuccessPage onExit={() => setCs(false)} /></div>;
+
   return (
     <div className={`mk mkh mk-mod ${only ? `is-only is-only-${only}` : ""} ${app ? "is-app" : ""}`}>
       {!(only && barSlot) && <header className="mkh-bar">
@@ -1725,7 +1729,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
           : tab === "msocial" && !cs ? (coreReady ? <MkSocial w={growWorld()} /> : <MkLoading />)
           : tab === "mlinkedin" && !cs ? (coreReady ? <MkLinkedIn w={growWorld()} /> : <MkLoading />)
           : tab === "mprivacy" && !cs ? (coreReady ? <MkPrivacy w={growWorld()} /> : <MkLoading />)
-          : cs ? <CustomerSuccessPage embed={{ bar, onTemplates: () => { setEmView("templates"); go("email"); } }} />
+          : cs ? null
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
           : tab === "series" ? <MkSeries w={seriesWorld()} />
