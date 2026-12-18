@@ -231,6 +231,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-18 21:10 · Base · Growth › Customer success is a Marketing tab (beside Social, Ads, Landing); calmer account panel
+- Files: src/base/pages/growth/campaigns/MarketingHub.tsx, GrowthCsPage.css (rewritten), src/base/pages/clients/ClientsPage.tsx.
+- Marketing's bar gets a "Customer success" tab (`MhTab`/`MhTop` "cs", for whoever may see the `success` page); it shows Enterprise's Customer success as it is under Marketing's bar (`CustomerSuccessPage({ inTab })`: no own title, no X, lined up with the other tabs, scrolls inside the tab). `/growth?s=customers` opens on it. The full-page mode with the X (earlier today) and the old "Customer success" button on the Overview are gone.
+- Motion: the account panel opens and closes in one smooth move (no overshoot); another account keeps the panel and only cross-fades its content (the card was re-keyed per account → it slid in again on every row); the list settles as it narrows; the pop-up fades and lifts; each Customer success tab fades in; the loader shows only if the read takes > 380 ms.
+- No DB change. No deploy.
+
 ### 2026-12-18 14:40 · Base · Growth › Customer success = Enterprise's Customer success, whole, on its own page with an X
 - Files: src/base/pages/clients/ClientsPage.tsx (Customer success section replaced by Enterprise's, line for line), useClientsData.ts (CS part = Enterprise's), CsCampaigns / CsFlow (= Enterprise's), new CsAudiences, CsOfferMatrix, csOfferings, CsModern.css, CsAccountPanel.css; companies/companiesApi.ts (`pagedAll` = Enterprise's, adds strict "every"); growth/campaigns/MarketingHub.tsx + new GrowthCsPage.css. **PORT** (Enterprise → Base).
 - Customer success opened from Marketing now takes the whole page: no Marketing menu, Enterprise's header (title, search / filters / views, owner pick, List / Products, Accounts · E-mails · Upsells tabs, Actions) and an X at the end that goes back to Marketing (`CustomerSuccessPage({ onExit })`). The old embedded mode (`embed`, Growth's bar, GrowthCs.css rules) is no longer used.

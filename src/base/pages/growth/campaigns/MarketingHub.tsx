@@ -1294,10 +1294,10 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 }
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
-type MhTab = "agent" | "prospect" | "inbound" | "mcamp" | "msocial" | "mlinkedin" | "mprivacy" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
+type MhTab = "cs" | "agent" | "prospect" | "inbound" | "mcamp" | "msocial" | "mlinkedin" | "mprivacy" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
-type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing";
-const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", msocial: "agent", mlinkedin: "agent", mprivacy: "agent", overview: "email", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing" | "cs";
+const TOP_OF: Record<MhTab, MhTop> = { cs: "cs", agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", msocial: "agent", mlinkedin: "agent", mprivacy: "agent", overview: "email", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
 /* BASE (2026-12-15): Maya is her own app inside the app — /maya/<page>, full screen, the sidebar turns into her menu
    (framework/Dock.tsx). Her pages and their addresses; Growth sends any of them there, and she sends the others back. */
 const MAYA_SEG: Partial<Record<MhTab, string>> = { prospect: "people", mcamp: "campaigns", msocial: "social", mlinkedin: "messages", mprivacy: "privacy", inbound: "leads", series: "series" };
@@ -1324,7 +1324,7 @@ function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList
     senders,
   };
 }
-const TOP_FIRST: Record<MhTop, MhTab> = { agent: "prospect", overview: "overview", email: "overview", social: "social", ads: "ads", landing: "forms" };
+const TOP_FIRST: Record<MhTop, MhTab> = { cs: "cs", agent: "prospect", overview: "overview", email: "overview", social: "social", ads: "ads", landing: "forms" };
 type EmView = "campaigns" | "templates";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
@@ -1386,6 +1386,8 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
     if (app) return mayaTabOf(loc.pathname) ?? mayaLast();
     let go: MhTab | null = null;
     try { const v = sessionStorage.getItem(GO_KEY) as MhTab | null; go = v && v in TOP_OF && TOP_OF[v] !== "agent" ? v : null; } catch { /* private mode */ }
+    // BASE: old links to /success and /health land on /growth?s=customers — the Customer success tab
+    try { if (!go && new URLSearchParams(window.location.search).get("s") === "customers") go = "cs"; } catch { /* no URL */ }
     return go ?? (urlParam("campaign") ? "email" : "overview");
   });
   useEffect(() => { if (!app && !only) try { sessionStorage.removeItem(GO_KEY); } catch { /* private mode */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1454,16 +1456,15 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
   const [lushaOpen, setLushaOpen] = useState(false);
   /** Workflows (SQL 149): E-mail › Workflows; how many are switched on */
   const [flowsOn, setFlowsOn] = useState(0);
-  /** BASE: Customer success on the Overview (old links to /success and /health land on /growth?s=customers) */
-  const { canSee } = usePageAccess();
+  /** BASE (2026-12-18): Customer success is one of the bar's tabs, beside Social, Ads and Landing (for whoever may see it) */
+  const { canSee, ready: accessReady } = usePageAccess();
   const csOk = !only && canSee("success");
-  const [csOn, setCsRaw] = useState(() => { if (only) return false; try { return new URLSearchParams(window.location.search).get("s") === "customers" || sessionStorage.getItem("mk-cs") === "1"; } catch { return false; } });
-  const setCs = (v: boolean) => { setCsRaw(v); try { if (v) sessionStorage.setItem("mk-cs", "1"); else sessionStorage.removeItem("mk-cs"); } catch { /* private mode */ } };
-  const cs = csOn && csOk && tab === "overview";
+  const cs = tab === "cs" && csOk;
+  useEffect(() => { if (tab === "cs" && accessReady && !csOk) setTab("overview"); }, [tab, accessReady, csOk]); // eslint-disable-line react-hooks/exhaustive-deps
   /** From the home: the tab, the campaign, the post or the list the card's value was about. */
   const wantPost = useRef<string | null>(null);
   useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean; mcamp?: string }>("/growth", (d) => { // BASE: Growth's path
-    setOvEdit(false); setCs(false);
+    setOvEdit(false);
     if (d.mcamp) setCampWant(d.mcamp);   // a Maya campaign (a round's e-mail to read): Campaigns opens on it
     if (d.tab) setTab(d.tab);
     setCamp(d.campaign ? { id: d.campaign } : null);
@@ -1540,7 +1541,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
   const optOut = useMemo(() => new Set(unsubs.map((u) => u.email.toLowerCase())), [unsubs]);
   const runner = useCampaignRunner({ campaigns, eng, w, lists, members, optOut, me, onChange: reloadMk });
   const due = posts.filter(isDue);
-  const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setAdsEdit(false); setCs(false); };
+  const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setAdsEdit(false); };
   // 2026-12-11: Maya has no overview page of her own any more — she starts at Find people, then Campaigns (old links / remembered tabs land there)
   useLayoutEffect(() => { if (tab === "agent") setTabRaw("prospect"); }, [tab]);
   const newPostAt = (d?: string) => setPost(blankPost(d ? atISO(d, "09:00") : null));
@@ -1621,7 +1622,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
   const top = TOP_OF[tab];
   /** a section's tab: back to the page last used in it */
   const goTop = (t: MhTop) => {
-    if (t === top) { if (t === "email" && camp) setCamp(null); if (t === "overview" && cs) setCs(false); return; }
+    if (t === top) { if (t === "email" && camp) setCamp(null); return; }
     let last: MhTab | null = null;
     try { const v = sessionStorage.getItem(`mk-last-${t}`) as MhTab | null; last = v && TOP_OF[v] === t ? v : null; } catch { /* private mode */ }
     go(last ?? TOP_FIRST[t]);
@@ -1648,9 +1649,6 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
       { k: "website", ico: MhIco.web, label: "Website", hint: "Your website, made and changed with AI", on: tab === "website", pick: () => go("website") },
     ] : [];
 
-  // BASE: Customer success takes the whole page — its own header (title, tabs, tools), no Marketing menu; its X comes back here
-  if (cs) return <div className="mk-cs-page"><CustomerSuccessPage onExit={() => setCs(false)} /></div>;
-
   return (
     <div className={`mk mkh mk-mod ${only ? `is-only is-only-${only}` : ""} ${app ? "is-app" : ""}`}>
       {!(only && barSlot) && <header className="mkh-bar">
@@ -1670,15 +1668,10 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
             { value: "social", ico: MhIco.social, label: "Social" },
             { value: "ads", ico: ADS_ICO, label: "Ads" },
             { value: "landing", ico: MhIco.web, label: "Landing" },
+            ...(csOk ? [{ value: "cs" as MhTop, ico: MhIco.heart, label: "Customer success" }] : []),
           ]} />
         {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "agent" ? AGENT.name : top === "social" ? "Social" : "Landing"} />}
         </>}
-        {tab === "overview" && csOk && (
-          <button type="button" className={`mkh-wf mkh-cs ${cs ? "is-on" : ""}`} onClick={() => setCs(!cs)} aria-pressed={cs}
-            title={cs ? "Back to the overview" : "Customer success: every client account — who looks after it, when we last spoke, health and renewals"}>
-            {MhIco.heart}<span className="mkx-lbl">Customer success</span>
-          </button>
-        )}
         <div className={`mkh-tools ${cs || (tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" || tab === "mcamp" || tab === "msocial" ? "is-on" : ""}`} ref={setBar} />
         {!app && runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {!app && due.length > 0 && <button className="mkh-due" onClick={() => go("social")} title={`${due.length} ready to publish`}>{MhIco.bell}{due.length}<span className="mkx-lbl"> ready to publish</span></button>}
@@ -1729,7 +1722,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
           : tab === "msocial" && !cs ? (coreReady ? <MkSocial w={growWorld()} /> : <MkLoading />)
           : tab === "mlinkedin" && !cs ? (coreReady ? <MkLinkedIn w={growWorld()} /> : <MkLoading />)
           : tab === "mprivacy" && !cs ? (coreReady ? <MkPrivacy w={growWorld()} /> : <MkLoading />)
-          : cs ? null
+          : cs ? <CustomerSuccessPage inTab />
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
           : tab === "series" ? <MkSeries w={seriesWorld()} />

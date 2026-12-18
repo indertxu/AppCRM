@@ -1,16 +1,58 @@
 /* =====================================================================
-   BASE · Growth › Customer success, full page (2026-12-18). Customer success opened from Marketing takes the
-   whole page: Enterprise's Customer success page as it is (its own header: title, tools, tabs, Actions), no
-   Marketing menu above it, and an X at the end of its header that goes back to Marketing.
+   BASE · Growth › Customer success (2026-12-18).
+   1. Customer success is one of Marketing's tabs (beside Social, Ads, Landing): Enterprise's page as it is, under
+      Marketing's bar, without its own title, lined up with the other tabs' content and scrolling inside the tab.
+   2. Calmer motion: the account panel opens and closes in one smooth move (no overshoot, no flash); picking another
+      account keeps the panel and only cross-fades its content; the list settles instead of jumping when it narrows;
+      a section or a tab of Customer success fades in; no loader flashing on a quick read.
    ===================================================================== */
-.mk-cs-page { min-height: 100%; animation: mk-cs-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
-@keyframes mk-cs-in { from { opacity: 0; transform: translateY(10px); } }
-html .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .csa-exit {
-  flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%;
-  background: #fff; color: #33433b; cursor: pointer;
-  box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 10px 26px -16px rgba(16, 26, 21, 0.35), inset 0 0 0 1px rgba(16, 26, 21, 0.06);
-  transition: background 0.2s, color 0.2s, box-shadow 0.25s, transform 0.35s cubic-bezier(0.34, 1.5, 0.64, 1);
+
+/* ---- 1. in Marketing's tab ---- */
+html .mk .mkh-body > .csx.cs4.cl.cl-ov.fh.cs-mod.is-intab {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  margin: -6px -8px 0; padding: 6px 8px 24px; background: none;
+  scrollbar-width: thin; scrollbar-color: rgba(17, 24, 21, 0.18) transparent;
 }
-html .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .csa-exit:hover { color: #b42318; transform: rotate(90deg); box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), 0 16px 30px -16px rgba(16, 26, 21, 0.45), inset 0 0 0 1px rgba(180, 35, 24, 0.18); }
-html .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .csa-exit:focus-visible { outline: 2px solid #12b57f; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .mk-cs-page { animation: none; } }
+html .mk .mkh-body > .csx.cs4.cl.cl-ov.fh.cs-mod.is-intab > .cl-bar { padding-left: 14px; animation: none; }
+html .mk .mkh-body > .csx.cs4.cl.cl-ov.fh.cs-mod.is-intab .csa-wait { min-height: 50vh; }
+
+/* ---- 2. motion ---- */
+/* the panel opens: the room and the card move together, one ease, no bounce */
+html body .pjd-back.is-side { animation: csb-room 0.52s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes csb-room { from { flex-basis: 0; } }
+html body .pjd-back.is-side > .pjd.csa-m { animation: csb-card 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: 100% 50%; will-change: transform, opacity; }
+@keyframes csb-card { from { opacity: 0; transform: translateX(36px); } }
+html body .pjd-back.is-side > .pjd > .pjd-hero { animation: csb-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both; }
+html body .pjd-back.is-side > .pjd .pjd-nav { animation: csb-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+html body .pjd-back.is-side > .pjd .pjd-body > *, html body .pjd-back.is-side > .pjd .cs10-ov > * { animation: csb-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both; }
+html body .pjd-back.is-side > .pjd .pjd-body > *:nth-child(n + 2), html body .pjd-back.is-side > .pjd .cs10-ov > :nth-child(n + 2) { animation-delay: 0.18s; }
+@keyframes csb-rise { from { opacity: 0; transform: translateY(8px); } }
+/* another account: the panel stays, its content cross-fades */
+html body .pjd-back.is-side.is-swap > .pjd > .pjd-hero,
+html body .pjd-back.is-side.is-swap > .pjd > .pjd-main { animation: csb-swap 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+html body .pjd-back.is-side.is-swap > .pjd .pjd-nav,
+html body .pjd-back.is-side.is-swap > .pjd .pjd-body > *,
+html body .pjd-back.is-side.is-swap > .pjd .cs10-ov > * { animation: none; }
+@keyframes csb-swap { from { opacity: 0.25; transform: translateY(4px); } }
+/* it closes the same way back */
+html body .pjd-back.is-side.is-out { animation: csb-room-out 0.32s cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes csb-room-out { to { flex-basis: 0; } }
+html body .pjd-back.is-side.is-out > .pjd.csa-m { animation: csb-card-out 0.28s cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes csb-card-out { to { opacity: 0; transform: translateX(36px); } }
+/* the list makes room without jumping: its rows settle as the columns change */
+html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acc.is-split .csa-table { animation: csb-settle 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-acc:not(.is-split) .csa-table { animation: csb-settle-back 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes csb-settle { from { opacity: 0.55; } }
+@keyframes csb-settle-back { from { opacity: 0.6; } }
+/* the pop-up (an account opened from E-mails or Upsells): a soft fade and lift */
+html body .pjd-back:not(.is-side) { animation: csb-fade 0.28s ease both; }
+html body .pjd-back:not(.is-side) > .pjd.csa-m { animation: csb-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes csb-fade { from { opacity: 0; } }
+@keyframes csb-pop { from { opacity: 0; transform: translateY(16px) scale(0.985); } }
+/* a Customer success tab (Accounts · E-mails · Upsells) fades in */
+html .csx.cs4.cl.cl-ov.fh.cs-mod .cs4-body { animation: csb-body 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes csb-body { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html body .pjd-back, html body .pjd-back *, html .csx.cs4.cl.cl-ov.fh.cs-mod .cs4-body, html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-table { animation: none !important; }
+}

@@ -4135,8 +4135,9 @@ function CsSequenceEditor({ initial, startStep, audiences = [], templates, folde
   );
 }
 
-/** BASE: `onExit` — Customer success opened from Growth takes the whole page; its X goes back to Marketing. */
-export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
+/** BASE: Growth shows Customer success as one of Marketing's tabs (`inTab`: the page as it is, under Marketing's bar,
+ *  without its own title); `onExit` puts an X at the end of its header (when it is shown on a page of its own). */
+export function CustomerSuccessPage({ onExit, inTab = false }: { onExit?: () => void; inTab?: boolean } = {}) {
   const [fuSlot, setFuSlot] = useState<HTMLDivElement | null>(null);
   // menus that open on <body> (Filters, Views) take this page's look while it's open
   useEffect(() => { document.body.classList.add("csa-body"); return () => document.body.classList.remove("csa-body"); }, []);
@@ -4390,6 +4391,13 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
   }, [tab, openId, edit]);
   /** closing the account: the side panel slides away first, the pop-up just goes */
   const [sideOut, setSideOut] = useState(false);
+  /** BASE (2026-12-18): another account picked while the panel is open — the panel stays, only its content cross-fades
+   *  (it used to come in again from the side: a flash on every row). Worked out while rendering, so the first frame knows. */
+  const lastOpen = useRef<string | null>(null);
+  const swapping = useRef(false);
+  if (openId !== lastOpen.current) { swapping.current = !!(lastOpen.current && openId); lastOpen.current = openId; }
+  /** the loader only after a beat: a quick read shows the page straight away, no loader flashing in and out */
+  const [slowLoad, setSlowLoad] = useState(false);
   /** the account's state (health, priority, owners): one summary line until opened */
   const [stateOpen, setStateOpen] = useState(false);
   const closeAcc = () => {
@@ -4522,6 +4530,7 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
   const runNow = async () => { const n = await generateContactTasks(); say(n == null ? NEEDS_CS : n ? `${n} follow-up${n === 1 ? "" : "s"} created` : "Nobody needs a follow-up right now"); };
 
   const loading = !base || !cs;
+  useEffect(() => { if (!loading) { setSlowLoad(false); return; } const t = window.setTimeout(() => setSlowLoad(true), 380); return () => window.clearTimeout(t); }, [loading]);
   const notReady = !!cs && !cs.ready;
   const TABS: { key: CsTab; label: string; short: string; icon: keyof typeof CSI; n?: number | string }[] = [
     { key: "accounts", label: "Accounts", short: "Accounts", icon: "users", n: clients.length },
@@ -4562,9 +4571,9 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
     const priLabel = c.priority ? CS_PRIORITIES.find((p) => p.key === c.priority)?.label : null;
 
     return (
-      <div className={`pjd-back csa-back ${side ? "is-side" : ""} ${side && sideOut ? "is-out" : ""}`} onMouseDown={side ? undefined : (e) => { if (e.target === e.currentTarget) setOpenId(null); }}>
-        <div className={`pjd csa-m ${side ? "is-side" : ""}`} role={side ? "region" : "dialog"} aria-modal={side ? undefined : true} aria-label={`Account: ${c.name}`} key={side ? c.id : undefined}>
-          <header className="pjd-hero">
+      <div className={`pjd-back csa-back ${side ? "is-side" : ""} ${side && sideOut ? "is-out" : ""} ${side && swapping.current ? "is-swap" : ""}`} onMouseDown={side ? undefined : (e) => { if (e.target === e.currentTarget) setOpenId(null); }}>
+        <div className={`pjd csa-m ${side ? "is-side" : ""}`} role={side ? "region" : "dialog"} aria-modal={side ? undefined : true} aria-label={`Account: ${c.name}`}>
+          <header className="pjd-hero" key={`h-${c.id}`}>
             <div className="pjd-hero-l">
               <CompanyLogo name={c.name} website={c.website} className="pjd-av csa-m-av" />
               <div className="pjd-hero-t">
@@ -4591,7 +4600,7 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
             </div>
           </header>
 
-          <div className="pjd-main">
+          <div className="pjd-main" key={`m-${c.id}`}>
             <nav className="pjd-nav" aria-label="Sections">
               <span className="pjd-nav-k">Account</span>
               <div className="pjd-nav-card">
@@ -5062,11 +5071,13 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
   const kpiOf = (k: string) => KPIS.find((x) => x.key === k);
   const slots = kpiSlots.filter((k) => kpiOf(k));
   return (
-    <div className="csx cs3 cs4 cl cl-ov fh cl-mod cs-mod" ref={fhRef} onPointerMove={fhMove} onPointerLeave={fhLeave}>
+    <div className={`csx cs3 cs4 cl cl-ov fh cl-mod cs-mod ${inTab ? "is-intab" : ""}`} ref={fhRef} onPointerMove={fhMove} onPointerLeave={fhLeave}>
       <header className={`cl-bar cs4-bar csa-bar ${tab === "followups" ? "is-fu" : ""}`}>
-        <div className="cl-bar-left">
-          <h1 className="cl-title">Customer success</h1>
-        </div>
+        {!inTab && (
+          <div className="cl-bar-left">
+            <h1 className="cl-title">Customer success</h1>
+          </div>
+        )}
         {tab === "accounts" ? (
           <div className="cl-bar-tools csa-tools">
             <div className="cx-tools">
@@ -5199,7 +5210,7 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
         {flash && <div className="csx-toast" role="status"><CsIco n="check" s={14} />{flash}</div>}
 
         {loading ? (
-          <PageLoader label="Reading your portfolio" />
+          slowLoad ? <PageLoader label="Reading your portfolio" /> : <div className="csa-wait" aria-busy="true" />
         ) : (
           <div className={`cs3-body cs4-body is-${tab}`} key={tab}>
             {tab === "accounts" ? accountsTab() : tab === "followups" ? (
