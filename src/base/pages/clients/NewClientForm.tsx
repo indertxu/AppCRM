@@ -327,8 +327,8 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
       let q = supabase.from("companies").select(CO_COLS);
       if (w) {
         const like = `%${w.replace(/ /g, "%")}%`;
-        q = q.or(`name.ilike.${like},legal_name.ilike.${like},vat_number.ilike.${like},website.ilike.${like}`).order("name").limit(8);
-      } else q = q.order("created_at", { ascending: false }).limit(6);
+        q = q.or(`name.ilike.${like},legal_name.ilike.${like},vat_number.ilike.${like},website.ilike.${like}`).order("name").limit(6);
+      } else q = q.order("created_at", { ascending: false }).limit(5);
       const { data } = await q;
       if (off) return;
       setCoHits(((data ?? []) as CoHit[]).map((r) => ({ ...r, name: String(r.name ?? r.legal_name ?? "").trim() || "Unnamed company" })));
@@ -346,7 +346,7 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
     const t = window.setTimeout(async () => {
       let q = supabase.from("contacts").select("id, first_name, last_name, position, email, phone, is_billing");
       for (const w of ws) q = q.or(`first_name.ilike.%${w}%,last_name.ilike.%${w}%,email.ilike.%${w}%`);
-      q = ws.length ? q.order("first_name").limit(8) : q.order("created_at", { ascending: false }).limit(6);
+      q = ws.length ? q.order("first_name").limit(6) : q.order("created_at", { ascending: false }).limit(5);
       const { data } = await q;
       if (off) return;
       setCtHits(((data ?? []) as any[]).map(asContact));
@@ -973,9 +973,10 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
   const billingCard = (
     <Card icon="receipt" tone="blue" title="Billing details" className="ncf-billcard" sub={company ? "Taken from the company — change anything" : "Legal name, VAT and address for the invoices"} i={2}>
       <div className="pf-fields ncf-bill">
-        <Field label="Legal name"><input className="pf-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Registered legal name" /></Field>
+        <Field label="Legal name" wide><input className="pf-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Registered legal name" /></Field>
         <Field label="VAT number"><input className="pf-input" value={vatNumber} onChange={(e) => setVatNumber(e.target.value)} placeholder="e.g. ESB12345678" /></Field>
-        <Field label="Street">
+        <Field label="Country"><CountryPicker value={addr.country} as="name" onChange={(v) => setAddrField("country", v)} /></Field>
+        <Field label="Street" wide>
           <div className="pf-ac">
             <input className="pf-input" placeholder="Start typing a street or address…" value={addr.street}
               onChange={(e) => setAddrField("street", e.target.value)} onFocus={() => streetSug.length > 0 && setStreetOpen(true)} />
@@ -1007,19 +1008,17 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
         <Field label="Details"><input className="pf-input" value={addr.details} onChange={(e) => setAddrField("details", e.target.value)} placeholder="Floor, door…" /></Field>
         <Field label="Postal code"><input className="pf-input" value={addr.postalCode} onChange={(e) => setAddrField("postalCode", e.target.value)} /></Field>
         <Field label="City"><input className="pf-input" value={addr.city} onChange={(e) => setAddrField("city", e.target.value)} /></Field>
-        <Field label="Country"><CountryPicker value={addr.country} as="name" onChange={(v) => setAddrField("country", v)} /></Field>
       </div>
     </Card>
   );
 
   const companyStep = (
-    <div className="ncf-who">
+    <div className={`ncf-who ${isNew ? "is-new" : "is-known"}`}>
       {isNew ? (
-        <div className="ncf-who-grid">
+        <>
           {companyPanel}
-          <span className="ncf-plus" aria-hidden="true">{company || newCo ? (person || newPer ? <Ico n="link" s={16} /> : "+") : "or"}</span>
           {personPanel}
-        </div>
+        </>
       ) : (
         <Card icon="building" tone="green" title="Client" sub="Who the engagement is for" i={0} className="ncf-panel is-set">
           <div className="ncf-picked">
@@ -1038,11 +1037,19 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
   const serviceStep = (
     <div className="pf-grid is-pricing">
       <div className="pf-col">
-        <Card icon="tag" tone="green" title="Service" sub="What was sold and when" i={0}>
-          <div className="pf-fields is-3">
+        <Card icon="tag" tone="green" title="Service" sub="What was sold, when, and how it's paid" i={0}>
+          <div className="pf-fields ncf-svc">
             <Field label="Service"><Select value={projectTypeId} onChange={pickService} options={projectTypes.map((t) => ({ value: t.id, label: t.name }))} placeholder="Select service" /></Field>
             <Field label="Signing"><DatePicker value={signingDate} onChange={setSigning} /></Field>
             <Field label="Kick-off"><DatePicker value={kickoffDate} onChange={setKickoff} /></Field>
+            <Field label="Days to pay"><div className="pf-unit"><NumField min="0" value={paymentDays} onChange={setPaymentDays} /><i>days</i></div></Field>
+            <div className="pf-field ncf-tax">
+              <span>Tax</span>
+              <div className="ncf-tax-row">
+                <Switch on={taxed} onChange={setTaxed} label="Taxed" />
+                <div className={`pf-unit ${taxed ? "" : "is-off"}`}><NumField min="0" max="100" value={taxRate} onChange={setTaxRate} disabled={!taxed} placeholder={taxed ? "Rate" : "None"} /><i>%</i></div>
+              </div>
+            </div>
           </div>
         </Card>
         <Card icon="briefcase" tone="green" title="Roles" sub="What was sold, role by role — each with its own rate and discount" i={1}>
@@ -1053,15 +1060,6 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
             <div className={`pf-disc-val ${discountMode !== "none" ? "is-on" : ""}`}>
               <div className="pf-unit"><NumField min="0" value={discountValue} onChange={setDiscountValue} disabled={discountMode === "none"} /><i>€</i></div>
             </div>
-          </div>
-        </Card>
-        <Card icon="clock" tone="blue" title="Terms" i={2}>
-          <div className="pf-terms">
-            <label className="pf-toggle"><Switch on={taxed} onChange={setTaxed} label="Taxed" />Taxed</label>
-            <div className={`pf-disc-val ${taxed ? "is-on" : ""}`}>
-              <div className="pf-unit"><NumField min="0" max="100" value={taxRate} onChange={setTaxRate} disabled={!taxed} placeholder="Rate" /><i>%</i></div>
-            </div>
-            <Field label="Days to pay from invoice"><div className="pf-unit"><NumField min="0" value={paymentDays} onChange={setPaymentDays} /><i>days</i></div></Field>
           </div>
         </Card>
       </div>
@@ -1129,7 +1127,7 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
           )}
         </Card>
         <Card icon="clock" tone="blue" title="Contract" sub={anyRecurring ? "When it starts, how long it runs, how it's paid" : "When it was signed and how it's paid"} i={1}>
-          <div className="pf-fields is-3">
+          <div className="pf-fields is-3 ncf-contract">
             <Field label="Signed on"><DatePicker value={pSigned} onChange={(d) => setPSigned(d || "")} /></Field>
             <Field label="Starts on"><DatePicker value={pStart || pSigned} onChange={(d) => setPStart(d || "")} /></Field>
             <Field label="Days to pay"><div className="pf-unit"><NumField min="0" value={paymentDays} onChange={setPaymentDays} /><i>days</i></div></Field>
@@ -1188,31 +1186,18 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
                 </div>
               </div>
             </div>
-            <div className="pf-kpis" key={kind}>
-              {kpis ? kpis.map((k, i) => (
-                <div key={k.k} className={`pf-kpi ${k.value ? "is-value" : ""}`} style={vars({ "--i": i })}><span>{k.k}</span><b><Num v={k.v} />{k.unit && <em>{k.unit}</em>}</b><small>{k.small}</small></div>
-              )) : <>
-                <div className="pf-kpi" style={vars({ "--i": 0 })}><span>Days</span><b><Num v={maxDays} /></b><small>{lines.length ? `${lines.length} role${lines.length === 1 ? "" : "s"} · ${countedDays} count` : "no roles yet"}</small></div>
-                <div className="pf-kpi" style={vars({ "--i": 1 })}><span>Rate</span><b><Num v={effRate} /><em>€</em></b><small>{Math.round(effRate) !== Math.round(listRate) ? `list ${eur(listRate)}` : "per day, average"}</small></div>
-                <div className="pf-kpi is-plan" style={vars({ "--i": 2 })}>
-                  <span>Planned</span><b className={remaining < 0 ? "is-over" : ""}><Num v={phaseTotal} /><em>/ {maxDays}d</em></b>
-                  <i className="pf-kpi-bar"><i style={{ width: `${planPct}%` }} className={remaining < 0 ? "is-over" : ""} /></i>
-                </div>
-                <div className="pf-kpi is-value" style={vars({ "--i": 3 })}><span>Value</span><b><Num v={value} /><em>€</em></b><small>{savings > 0 ? `−${eur(savings)} discount` : taxed ? `+${taxRate}% tax` : "before tax"}</small></div>
-              </>}
-            </div>
+            <nav className="pf-tabs" ref={tabsRef} role="tablist">
+              {ink && <span className="pf-tabs-ink" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} aria-hidden="true" />}
+              {TABS.map((t, i) => (
+                <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} className={tab === t.v ? "is-on" : ""}
+                  style={vars({ "--i": i })} onClick={() => setTab(t.v)}>
+                  <em>{i + 1}</em>{t.label}
+                  {t.n != null && <i>{t.n}</i>}
+                  {t.warn && <span className="pf-warn" aria-label="Needs attention" />}
+                </button>
+              ))}
+            </nav>
           </div>
-          <nav className="pf-tabs" ref={tabsRef} role="tablist">
-            {ink && <span className="pf-tabs-ink" style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} aria-hidden="true" />}
-            {TABS.map((t, i) => (
-              <button key={t.v} data-tab={t.v} role="tab" aria-selected={tab === t.v} className={tab === t.v ? "is-on" : ""}
-                style={vars({ "--i": i })} onClick={() => setTab(t.v)}>
-                <em>{i + 1}</em>{t.label}
-                {t.n != null && <i>{t.n}</i>}
-                {t.warn && <span className="pf-warn" aria-label="Needs attention" />}
-              </button>
-            ))}
-          </nav>
         </header>
 
         {/* ---------- body ---------- */}
@@ -1392,7 +1377,21 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
 
         {/* ---------- footer ---------- */}
         <footer className="pf-foot">
-          <span className={`pf-dirty ${dirty ? "is-on" : ""}`}><i />{dirty ? "Unsaved changes" : "No changes"}</span>
+          <span className={`pf-dirty ${dirty ? "is-on" : ""}`} title={dirty ? "Unsaved changes" : "No changes"}><i /></span>
+          {/* the live figures: at the foot, always in sight (the header keeps only who it is and the steps) */}
+          <div className="pf-kpis ncf-fkpis" key={kind}>
+            {kpis ? kpis.map((k, i) => (
+              <div key={k.k} className={`pf-kpi ${k.value ? "is-value" : ""}`} style={vars({ "--i": i })}><span>{k.k}</span><b><Num v={k.v} />{k.unit && <em>{k.unit}</em>}</b><small>{k.small}</small></div>
+            )) : <>
+              <div className="pf-kpi" style={vars({ "--i": 0 })}><span>Days</span><b><Num v={maxDays} /></b><small>{lines.length ? `${lines.length} role${lines.length === 1 ? "" : "s"} · ${countedDays} count` : "no roles yet"}</small></div>
+              <div className="pf-kpi" style={vars({ "--i": 1 })}><span>Rate</span><b><Num v={effRate} /><em>€</em></b><small>{Math.round(effRate) !== Math.round(listRate) ? `list ${eur(listRate)}` : "per day, average"}</small></div>
+              <div className="pf-kpi is-plan" style={vars({ "--i": 2 })}>
+                <span>Planned</span><b className={remaining < 0 ? "is-over" : ""}><Num v={phaseTotal} /><em>/ {maxDays}d</em></b>
+                <i className="pf-kpi-bar"><i style={{ width: `${planPct}%` }} className={remaining < 0 ? "is-over" : ""} /></i>
+              </div>
+              <div className="pf-kpi is-value" style={vars({ "--i": 3 })}><span>Value</span><b><Num v={value} /><em>€</em></b><small>{savings > 0 ? `−${eur(savings)} discount` : taxed ? `+${taxRate}% tax` : "before tax"}</small></div>
+            </>}
+          </div>
           <div className="pf-steps">
             {tabAt > 0 && <button className="pf-btn is-ghost" onClick={() => setTab(TABS[tabAt - 1].v)}>Back</button>}
             {tabAt >= 0 && tabAt < TABS.length - 1 && <button className="pf-btn is-ghost" onClick={() => setTab(TABS[tabAt + 1].v)}>Next</button>}

@@ -231,6 +231,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-19 06:40 · Base · New client form: compact — everything to fill in fits without scrolling
+- Files: src/base/pages/clients/NewClientForm.tsx + .css; i18n en/es.
+- One header row (who it is + the steps); the live figures (days / rate / planned / value, or products / monthly / one-off / first year) moved to the footer, always in sight.
+- Step 1 in three columns: Company · Person · Billing details (two-column fields; Country next to VAT); at most 5–6 picks per list; tighter cards, fields (40px), rows and pick cards.
+- Step 2: slim Service / Product pair; the service's Terms card merged into the Service card (Service · Signing · Kick-off · Days to pay · Tax in one row); each product on one line (product · tier · price · qty · discount · set-up · amount); the contract's fields in one row.
+- Checked at 1440 × 900: Client, Service, Products, Contacts, Plan & team all fit without scrolling. No DB change. No deploy.
+
 ### 2026-12-19 06:10 · Base · Actions menu highlight keeps up with the mouse; "New client" in every Orbit view
 - Files: src/base/framework/ActionsMenu.tsx/.css; src/base/pages/orbit/OrbitPage.tsx, OrbitAll.tsx, orbitTypes.ts; contacts/ContactsPage.tsx; companies/CompaniesPage.tsx; clients/ClientsPage.tsx, useClientsData.ts, new NewClientPanel.tsx; i18n en/es (+1).
 - ActionsMenu (every Base page): the grey pill under the pointer moves straight from the pointer event (imperative transform, places measured once on open; no React render or layout read per move), quicker ease (0.15 s); icons switch faster.

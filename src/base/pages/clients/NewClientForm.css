@@ -254,3 +254,108 @@
   .pf.ncf, .pf.ncf::before, .ncf .pf-panel, .ncf .pf-tabs-ink, .ncf .pf-tabs > button.is-on em, .ncf-hits > li, .ncf-co-list > li, .ncf-pline, .ncf-kind > button, .ncf-picked, .ncf-make { animation: none; }
 }
 .ncf .pf-card.is-narrow { max-width: none; margin: 0; }
+
+/* =====================================================================
+   2026-12-19 — compact: everything to fill in fits without scrolling (1440 × 900 and up).
+   One header row (who it is + the steps), the live figures at the foot, step 1 in three columns
+   (Company · Person · Billing details), each product on one line, tighter cards and fields.
+   ===================================================================== */
+/* header: one row */
+.ncf .pf-head { padding: 14px 70px 0 26px; }
+.ncf .pf-head-row { align-items: flex-end; gap: 26px; padding-right: 0; }
+.ncf .pf-id { gap: 12px; min-width: 0; flex: 0 1 auto; padding-bottom: 12px; }
+.ncf .pf-av { width: 44px; height: 44px; border-radius: 14px; font-size: 16px; }
+.ncf .pf-id-t { min-width: 0; }
+.ncf .pf-eyebrow { font-size: 10px; }
+.ncf .pf-title { font-size: 21px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ncf .pf-meta { margin-top: 2px; font-size: 12px; flex-wrap: nowrap; overflow: hidden; max-width: 460px; }
+.ncf .pf-meta > * { white-space: nowrap; }
+.ncf .pf-x { top: 14px; right: 16px; width: 36px; height: 36px; }
+.ncf .pf-head-row > .pf-tabs { flex: 0 1 auto; margin: 0 0 0 auto; padding: 0; border-top: 0; gap: 2px; }
+.ncf .pf-tabs > button:not(.pf-soldbtn) { padding: 12px 14px 14px; font-size: 13.5px; }
+/* the figures: at the foot, small */
+.ncf .pf-foot { gap: 12px; padding: 10px 22px; }
+.ncf .pf-dirty { flex: none; }
+.ncf .pf-dirty i { margin: 0; }
+.ncf .pf-kpis.ncf-fkpis { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; margin: 0; overflow: hidden; }
+.ncf .ncf-fkpis .pf-kpi { flex: 0 1 auto; min-width: 0; display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 8px; row-gap: 0; padding: 6px 12px; border-radius: 12px; animation: none; }
+.ncf .ncf-fkpis .pf-kpi:hover { transform: none; }
+.ncf .ncf-fkpis .pf-kpi span { font-size: 10px; letter-spacing: 0.1em; }
+.ncf .ncf-fkpis .pf-kpi b { font-size: 16px; line-height: 1.2; }
+.ncf .ncf-fkpis .pf-kpi small { grid-column: 1 / -1; max-width: 160px; font-size: 10.5px; }
+.ncf .ncf-fkpis .pf-kpi-bar { grid-column: 1 / -1; margin-top: 3px; }
+/* body and cards: tighter */
+.ncf .pf-body { padding: 18px 26px 22px; }
+.ncf .pf-grid, .ncf .pf-col { gap: 14px; }
+.ncf .pf-card { padding: 16px 18px 18px; border-radius: 22px; }
+.ncf .pf-card-h { margin-bottom: 12px; }
+.ncf .pf-card-ico { width: 34px; height: 34px; border-radius: 11px; }
+.ncf .pf-card-t h3 { font-size: 15.5px; }
+.ncf .pf-card-t small { font-size: 12px; }
+.ncf .pf-fields { gap: 10px 12px; }
+.ncf .pf-field > span { font-size: 11px; }
+.ncf .pf-input { height: 40px; border-radius: 12px; }
+.ncf .pf-input.is-big { height: 42px; font-size: 15px; }
+.ncf .sel-trigger, .ncf .dp-trigger { min-height: 40px; border-radius: 12px; }
+.ncf .pf-receipt { padding: 18px 20px; }
+.ncf .pf-receipt .is-total dd { font-size: 24px; }
+/* step 1: Company · Person · Billing details, side by side */
+.ncf-who.is-new { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.05fr); gap: 14px; align-items: stretch; }
+.ncf-who.is-known { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; align-items: start; }
+.ncf-who > .pf-card { min-height: 0; display: flex; flex-direction: column; }
+.ncf-bill { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ncf .ncf-q .pf-input { height: 44px; border-radius: 14px; font-size: 14px; }
+.ncf-find { gap: 6px; }
+.ncf-cap { margin: 4px 4px -2px; }
+.ncf-hits { gap: 2px; }
+.ncf-hits button { padding: 6px 10px; gap: 10px; border-radius: 13px; }
+.ncf-av { width: 34px; height: 34px; border-radius: 11px; font-size: 12px; }
+.ncf-av.is-lg { width: 48px; height: 48px; border-radius: 15px; font-size: 16px; }
+.ncf-hit-t b { font-size: 13.5px; }
+.ncf-hit-t small { font-size: 11.5px; }
+.ncf-go { width: 26px; height: 26px; }
+.ncf-picked, .ncf-make { gap: 10px; }
+.ncf-pick-h { gap: 12px; padding: 12px 14px; border-radius: 16px; }
+.ncf-pick-h .ncf-hit-t b { font-size: 17px; }
+.ncf-facts { gap: 8px; }
+.ncf-facts > div { padding: 9px 12px; border-radius: 12px; }
+.ncf-note { padding: 9px 12px; }
+.ncf-sug { padding: 10px 12px; }
+.ncf-renew { margin-top: 10px; }
+/* step 2: the service / product choice is a slim pair */
+.ncf-kind { gap: 12px; margin-bottom: 14px; }
+.ncf-kind > button { padding: 10px 16px 10px 12px; gap: 12px; border-radius: 18px; }
+.ncf-kind-ic { width: 38px; height: 38px; border-radius: 12px; }
+.ncf-kind-t b { font-size: 15px; }
+.ncf-kind-t small { font-size: 12px; }
+/* each product on one line: product · tier · price · qty · discount · set-up · amount */
+.ncf-plines { gap: 8px; }
+.ncf-pline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 10px 12px; border-radius: 16px; }
+.ncf-pline-h, .ncf-pline-f { display: contents; }
+.ncf-pkind { order: 0; margin-bottom: 3px; }
+.ncf-pline-pick { order: 1; flex: 1.6 1 200px; max-width: none; }
+.ncf-pline-f > .pf-field { order: 2; flex: 1 1 92px; min-width: 0; }
+.ncf-pline-h .rle-amt { order: 3; margin: 0 0 10px auto; white-space: nowrap; font-size: 15px; }
+.ncf-pline-h > .pf-icon { order: 4; margin-bottom: 6px; }
+/* the contract: one row of fields */
+.ncf .pf-fields.is-3.ncf-contract { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+/* contacts / plan: same tighter rhythm */
+.ncf-mainct { margin-bottom: 8px; padding: 9px 12px; }
+.ncf-cts.has-co { gap: 14px; }
+
+@media (max-width: 1250px) {
+  .ncf-who.is-new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ncf-who.is-new > .ncf-billcard { grid-column: 1 / -1; }
+  .ncf-who.is-new > .ncf-billcard .ncf-bill { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ncf .pf-meta { max-width: 300px; }
+}
+@media (max-width: 1000px) {
+  .ncf .pf-head-row { flex-wrap: wrap; }
+  .ncf-who.is-new, .ncf-who.is-known { grid-template-columns: 1fr; }
+}
+/* the service: what, when and how it's paid in one row (the old Terms card) */
+.ncf .pf-fields.ncf-svc { grid-template-columns: minmax(180px, 1.5fr) repeat(2, minmax(130px, 1fr)) minmax(110px, 0.8fr) minmax(150px, 1fr); }
+.ncf-tax-row { display: flex; align-items: center; gap: 10px; height: 40px; }
+.ncf-tax-row .pf-unit { flex: 1; min-width: 0; transition: opacity 0.2s; }
+.ncf-tax-row .pf-unit.is-off { opacity: 0.5; }
+@media (max-width: 1250px) { .ncf .pf-fields.ncf-svc { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
