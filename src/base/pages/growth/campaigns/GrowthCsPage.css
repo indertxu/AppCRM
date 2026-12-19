@@ -1,20 +1,36 @@
 /* =====================================================================
-   BASE · Growth › Customer success (2026-12-18).
-   1. Customer success is one of Marketing's tabs (beside Social, Ads, Landing): Enterprise's page as it is, under
-      Marketing's bar, without its own title, lined up with the other tabs' content and scrolling inside the tab.
+   BASE · Growth › Customer success (2026-12-18, opened like Maya 2026-12-19).
+   1. Customer success is one of Marketing's tabs (beside Social, Ads, Landing); opening it is like opening Maya:
+      Marketing's bar goes and Customer success's own header comes in (title, tools, tabs, Actions, an X back to the
+      tab you were on). The sidebar stays.
    2. Calmer motion: the account panel opens and closes in one smooth move (no overshoot, no flash); picking another
       account keeps the panel and only cross-fades its content; the list settles instead of jumping when it narrows;
       a section or a tab of Customer success fades in; no loader flashing on a quick read.
    ===================================================================== */
 
-/* ---- 1. in Marketing's tab ---- */
-html .mk .mkh-body > .csx.cs4.cl.cl-ov.fh.cs-mod.is-intab {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  margin: -6px -8px 0; padding: 6px 8px 24px; background: none;
-  scrollbar-width: thin; scrollbar-color: rgba(17, 24, 21, 0.18) transparent;
+/* ---- 1. on its own, like Maya: Marketing's bar goes, Customer success's header comes in ---- */
+html .app-page:has(> .mk-cs-page) { background: #eceeed; }
+.mk-cs-page { min-height: 100vh; animation: mkcs-open 0.4s ease both; }
+@keyframes mkcs-open { from { opacity: 0; } }
+/* (only opacity stays on the page; transforms end with nothing left, so its dialogs keep the whole screen) */
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar { animation: mkcs-title 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes mkcs-title { from { opacity: 0; transform: translate3d(-12px, 0, 0) scale(0.99); } }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar .cl-title { animation: mkcs-name 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.05s backwards; }
+@keyframes mkcs-name { from { opacity: 0; transform: translateY(6px); } }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cx-kpis,
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cs4-sheet { animation: mkcs-body 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.06s backwards; }
+@keyframes mkcs-body { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.99); } }
+/* the X: back to Marketing, the page eases out first */
+.mk-cs-page.is-out { animation: mkcs-close 0.24s cubic-bezier(0.4, 0, 0.2, 1) both; pointer-events: none; }
+@keyframes mkcs-close { to { opacity: 0; transform: translate3d(0, 8px, 0); } }
+html .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .csa-exit {
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%;
+  background: #fff; color: #33433b; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(16, 26, 21, 0.05), 0 10px 26px -16px rgba(16, 26, 21, 0.35), inset 0 0 0 1px rgba(16, 26, 21, 0.06);
+  transition: color 0.2s, box-shadow 0.25s, transform 0.35s cubic-bezier(0.34, 1.5, 0.64, 1);
 }
-html .mk .mkh-body > .csx.cs4.cl.cl-ov.fh.cs-mod.is-intab > .cl-bar { padding-left: 14px; animation: none; }
-html .mk .mkh-body > .csx.cs4.cl.cl-ov.fh.cs-mod.is-intab .csa-wait { min-height: 50vh; }
+html .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .csa-exit:hover { color: #b42318; transform: rotate(90deg); box-shadow: 0 1px 2px rgba(16, 26, 21, 0.06), 0 16px 30px -16px rgba(16, 26, 21, 0.45), inset 0 0 0 1px rgba(180, 35, 24, 0.18); }
+html .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .csa-exit:focus-visible { outline: 2px solid #12b57f; outline-offset: 2px; }
 
 /* ---- 2. motion ---- */
 /* the panel opens: the room and the card move together, one ease, no bounce */
@@ -54,5 +70,6 @@ html .csx.cs4.cl.cl-ov.fh.cs-mod .cs4-body { animation: csb-body 0.36s cubic-bez
 @keyframes csb-body { from { opacity: 0; transform: translateY(6px); } }
 
 @media (prefers-reduced-motion: reduce) {
+  .mk-cs-page, .mk-cs-page.is-out, html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > * { animation: none !important; }
   html body .pjd-back, html body .pjd-back *, html .csx.cs4.cl.cl-ov.fh.cs-mod .cs4-body, html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-table { animation: none !important; }
 }

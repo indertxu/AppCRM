@@ -4135,9 +4135,8 @@ function CsSequenceEditor({ initial, startStep, audiences = [], templates, folde
   );
 }
 
-/** BASE: Growth shows Customer success as one of Marketing's tabs (`inTab`: the page as it is, under Marketing's bar,
- *  without its own title); `onExit` puts an X at the end of its header (when it is shown on a page of its own). */
-export function CustomerSuccessPage({ onExit, inTab = false }: { onExit?: () => void; inTab?: boolean } = {}) {
+/** BASE: Growth opens Customer success from Marketing's tab, on its own like Maya; `onExit` puts an X at the end of its header. */
+export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
   const [fuSlot, setFuSlot] = useState<HTMLDivElement | null>(null);
   // menus that open on <body> (Filters, Views) take this page's look while it's open
   useEffect(() => { document.body.classList.add("csa-body"); return () => document.body.classList.remove("csa-body"); }, []);
@@ -5071,13 +5070,11 @@ export function CustomerSuccessPage({ onExit, inTab = false }: { onExit?: () => 
   const kpiOf = (k: string) => KPIS.find((x) => x.key === k);
   const slots = kpiSlots.filter((k) => kpiOf(k));
   return (
-    <div className={`csx cs3 cs4 cl cl-ov fh cl-mod cs-mod ${inTab ? "is-intab" : ""}`} ref={fhRef} onPointerMove={fhMove} onPointerLeave={fhLeave}>
+    <div className="csx cs3 cs4 cl cl-ov fh cl-mod cs-mod" ref={fhRef} onPointerMove={fhMove} onPointerLeave={fhLeave}>
       <header className={`cl-bar cs4-bar csa-bar ${tab === "followups" ? "is-fu" : ""}`}>
-        {!inTab && (
-          <div className="cl-bar-left">
-            <h1 className="cl-title">Customer success</h1>
-          </div>
-        )}
+        <div className="cl-bar-left">
+          <h1 className="cl-title">Customer success</h1>
+        </div>
         {tab === "accounts" ? (
           <div className="cl-bar-tools csa-tools">
             <div className="cx-tools">

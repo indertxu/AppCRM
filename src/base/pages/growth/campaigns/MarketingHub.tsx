@@ -1456,11 +1456,18 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
   const [lushaOpen, setLushaOpen] = useState(false);
   /** Workflows (SQL 149): E-mail › Workflows; how many are switched on */
   const [flowsOn, setFlowsOn] = useState(0);
-  /** BASE (2026-12-18): Customer success is one of the bar's tabs, beside Social, Ads and Landing (for whoever may see it) */
+  /** BASE (2026-12-19): Customer success is one of the bar's tabs, beside Social, Ads and Landing (for whoever may see it).
+   *  Opening it is like opening Maya: Marketing's bar goes, Customer success's own header comes in, with an X that goes
+   *  back to the tab you were on. The sidebar stays as it is. */
   const { canSee, ready: accessReady } = usePageAccess();
   const csOk = !only && canSee("success");
   const cs = tab === "cs" && csOk;
   useEffect(() => { if (tab === "cs" && accessReady && !csOk) setTab("overview"); }, [tab, accessReady, csOk]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** the tab to go back to from Customer success's X */
+  const csBack = useRef<MhTab>("overview");
+  useEffect(() => { if (tab !== "cs") csBack.current = tab; }, [tab]);
+  /** leaving Customer success: its page eases out first */
+  const [csOut, setCsOut] = useState(false);
   /** From the home: the tab, the campaign, the post or the list the card's value was about. */
   const wantPost = useRef<string | null>(null);
   useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean; mcamp?: string }>("/growth", (d) => { // BASE: Growth's path
@@ -1649,6 +1656,16 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
       { k: "website", ico: MhIco.web, label: "Website", hint: "Your website, made and changed with AI", on: tab === "website", pick: () => go("website") },
     ] : [];
 
+  // BASE: Customer success on its own: its header (title, tools, tabs, Actions, X), no Marketing bar
+  if (cs) {
+    const leave = () => {
+      if (csOut) return;
+      setCsOut(true);
+      window.setTimeout(() => { setCsOut(false); go(csBack.current === "cs" ? "overview" : csBack.current); }, 240);
+    };
+    return <div className={`mk-cs-page ${csOut ? "is-out" : ""}`}><CustomerSuccessPage onExit={leave} /></div>;
+  }
+
   return (
     <div className={`mk mkh mk-mod ${only ? `is-only is-only-${only}` : ""} ${app ? "is-app" : ""}`}>
       {!(only && barSlot) && <header className="mkh-bar">
@@ -1722,7 +1739,7 @@ export function MarketingPage({ only = null, barSlot = null, calNav = null, app 
           : tab === "msocial" && !cs ? (coreReady ? <MkSocial w={growWorld()} /> : <MkLoading />)
           : tab === "mlinkedin" && !cs ? (coreReady ? <MkLinkedIn w={growWorld()} /> : <MkLoading />)
           : tab === "mprivacy" && !cs ? (coreReady ? <MkPrivacy w={growWorld()} /> : <MkLoading />)
-          : cs ? <CustomerSuccessPage inTab />
+          : cs ? null
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
           : tab === "series" ? <MkSeries w={seriesWorld()} />

@@ -231,6 +231,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-19 05:10 · Base · Growth › Customer success opens like Maya: its own header with an X, no Marketing bar
+- Files: src/base/pages/growth/campaigns/MarketingHub.tsx, GrowthCsPage.css, src/base/pages/clients/ClientsPage.tsx.
+- The "Customer success" tab stays in Marketing's bar; opening it, Marketing's bar goes and Customer success's own header comes in (title, tools, Accounts · E-mails · Upsells, Actions and an X), as Maya's header does — the sidebar stays. The X eases the page out and goes back to the tab you came from (`csBack`). `CustomerSuccessPage({ onExit })` (the in-tab mode of yesterday is gone).
+- Motion as Maya's: the page fades in, the header slides in with its title, figures and list rise; the panel motion of yesterday stays.
+- No DB change. No deploy.
+
 ### 2026-12-18 21:10 · Base · Growth › Customer success is a Marketing tab (beside Social, Ads, Landing); calmer account panel
 - Files: src/base/pages/growth/campaigns/MarketingHub.tsx, GrowthCsPage.css (rewritten), src/base/pages/clients/ClientsPage.tsx.
 - Marketing's bar gets a "Customer success" tab (`MhTab`/`MhTop` "cs", for whoever may see the `success` page); it shows Enterprise's Customer success as it is under Marketing's bar (`CustomerSuccessPage({ inTab })`: no own title, no X, lined up with the other tabs, scrolls inside the tab). `/growth?s=customers` opens on it. The full-page mode with the X (earlier today) and the old "Customer success" button on the Overview are gone.
