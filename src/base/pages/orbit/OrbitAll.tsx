@@ -10,7 +10,7 @@ import {
 } from "../companies/CompaniesPage";
 import { ColumnHead } from "../../framework/ColumnHead";
 import { PROFILE_FIELDS } from "../contacts/contactProfile";
-import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
+import ActionsMenu, { AM_ICON, AM_ICON_CLIENT } from "../../framework/ActionsMenu";
 import { PageLoader } from "../../framework/AppLayout";
 import OrbitSwitch from "./OrbitSwitch";
 import type { OrbitKind } from "./orbitTypes";
@@ -103,8 +103,10 @@ const sidesOf = (view: FView) => {
   return { contact: keep("contact"), company: keep("company") };
 };
 
-export default function OrbitAll({ onNew, onOpen, refresh }: {
+export default function OrbitAll({ onNew, onNewClient, onOpen, refresh }: {
   onNew: (kind: OrbitKind) => void;
+  /** BASE: a new client (only for whoever may open Clients) */
+  onNewClient?: () => void;
   onOpen: (kind: OrbitKind, id: string) => void;
   /** Goes up after a save in a panel: the list is read again. */
   refresh: number;
@@ -278,6 +280,7 @@ export default function OrbitAll({ onNew, onOpen, refresh }: {
         <ActionsMenu items={[
           { key: "new", group: "Create", label: "New contact", hint: "Add a person — or switch to a company in the panel", icon: AM_ICON.plus, primary: true, tone: "blue", shortcut: "N", quick: "contact", onSelect: () => onNew("contact") },
           { key: "newco", group: "Create", label: "New company", hint: "Add an account or a prospect", icon: AM_ICON.plus, tone: "violet", shortcut: "O", quick: "company", onSelect: () => onNew("company") },
+          ...(onNewClient ? [{ key: "newcl", group: "Create", label: "New client", hint: "A company or a person you won — with what they bought", icon: AM_ICON_CLIENT, tone: "green" as const, shortcut: "C", quick: "client" as const, onSelect: () => onNewClient() }] : []),
           { key: "fields", group: "Setup", label: "Columns", hint: "What the list shows, and in which order", icon: AM_ICON.fields, tone: "amber", shortcut: "F", onSelect: () => setShowCols(true) },
         ]} />
       </header>

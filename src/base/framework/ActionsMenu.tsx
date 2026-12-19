@@ -24,7 +24,7 @@ export interface ActionItem {
   /** Can't be used right now (the hint says why). */
   disabled?: boolean;
 }
-export type QuickKind = "contact" | "company";
+export type QuickKind = "contact" | "company" | "client";
 
 /** Every Actions menu starts with these: a new contact or company from anywhere. */
 const QUICK: { kind: QuickKind; label: string; hint: string; shortcut: string; tone: ActionItem["tone"]; path: string; icon: ReactNode }[] = [
@@ -52,16 +52,30 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
       const own = pageItems.find((i) => i.quick === q.kind);
       return own ? { ...own, group: "Quick create" } : { key: `q-${q.kind}`, group: "Quick create", label: q.label, hint: q.hint, icon: q.icon, tone: q.tone, shortcut: q.shortcut, onSelect: () => navigate(q.path) };
     }),
+    // BASE (2026-12-19): a page that can make a client (Orbit's views) puts it in Quick create too
+    ...pageItems.filter((i) => i.quick === "client").map((i) => ({ ...i, group: "Quick create" })),
     ...pageItems.filter((i) => !i.quick),
   ] : pageItems;
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const [active, setActive] = useState(0);
-  const [hi, setHi] = useState<{ top: number; height: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  /** BASE (2026-12-19): the highlight under the pointer is moved straight from the pointer event (no React render, no
+   *  layout read on each move: the items' places are measured once when the menu opens) — it keeps up with the mouse. */
+  const hiRef = useRef<HTMLSpanElement>(null);
+  const boxes = useRef<{ top: number; height: number }[]>([]);
+  const moveHi = (idx: number, instant = false) => {
+    const el = hiRef.current, b = boxes.current[idx];
+    if (!el || !b) return;
+    if (instant) el.style.transition = "none";
+    el.style.transform = `translate3d(0, ${b.top}px, 0)`;
+    el.style.height = `${b.height}px`;
+    el.style.opacity = "1";
+    if (instant) { void el.offsetHeight; el.style.transition = ""; }
+  };
 
   const place = () => {
     const r = btnRef.current?.getBoundingClientRect();
@@ -71,12 +85,14 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
   const run = (it: ActionItem) => { if (it.disabled) return; setOpen(false); setClosing(false); it.onSelect(); };
 
   useLayoutEffect(() => { if (open) { place(); setActive(Math.max(0, items.findIndex((i) => i.primary))); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  // move the sliding highlight to the active item
+  // the items' places, once the menu is laid out (offsetTop is relative to the menu and ignores the opening scale)
   useLayoutEffect(() => {
-    // offsetTop is relative to the menu (sections aren't positioned) and ignores the opening scale
-    const el = itemRefs.current[active];
-    if (open && el) setHi({ top: el.offsetTop, height: el.offsetHeight });
-  }, [active, open, pos, items.length]);
+    if (!open || !pos) return;
+    boxes.current = itemRefs.current.slice(0, items.length).map((el) => (el ? { top: el.offsetTop, height: el.offsetHeight } : { top: 0, height: 0 }));
+    moveHi(active, true);
+  }, [open, pos, items.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the keyboard moves it too
+  useLayoutEffect(() => { if (open) moveHi(active); }, [active, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
@@ -126,7 +142,7 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
       </span>
       {open && pos && createPortal(
         <div ref={menuRef} className={`am-menu ${closing ? "is-closing" : ""}`} role="menu" style={{ top: pos.top, right: pos.right }} onMouseDown={(e) => e.stopPropagation()}>
-          {hi && <span className="am-hi" style={{ transform: `translateY(${hi.top}px)`, height: hi.height }} aria-hidden="true" />}
+          <span ref={hiRef} className="am-hi" aria-hidden="true" />
           {sections.map((sec, si) => (
             <div className="am-sec" key={si}>
               {sec.title && <span className="am-sec-t">{sec.title}</span>}
@@ -135,7 +151,7 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
                   className={`am-item tone-${it.tone ?? (it.primary ? "green" : "slate")} ${idx === active ? "is-active" : ""} ${it.on ? "is-on" : ""} ${it.disabled ? "is-off" : ""}`}
                   aria-disabled={it.disabled || undefined} aria-checked={it.on != null ? it.on : undefined}
                   style={{ ["--i" as string]: idx } as CSSProperties}
-                  onMouseEnter={() => setActive(idx)} onFocus={() => setActive(idx)}
+                  onPointerEnter={() => { moveHi(idx); if (idx !== active) setActive(idx); }} onFocus={() => setActive(idx)}
                   onClick={() => run(it)}>
                   <span className="am-ico">{it.icon}</span>
                   <span className="am-txt"><b>{it.label}</b>{it.hint && <em>{it.hint}</em>}</span>
@@ -154,6 +170,7 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
 }
 
 /* Icons used by the Contacts / Companies menus */
+export const AM_ICON_CLIENT = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M20 7h-4V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2zM10 5h4v2h-4zM12 12v4M10 14h4" /></svg>;
 export const AM_ICON = {
   plus: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>,
   import: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>,

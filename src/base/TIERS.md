@@ -231,6 +231,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-19 06:10 · Base · Actions menu highlight keeps up with the mouse; "New client" in every Orbit view
+- Files: src/base/framework/ActionsMenu.tsx/.css; src/base/pages/orbit/OrbitPage.tsx, OrbitAll.tsx, orbitTypes.ts; contacts/ContactsPage.tsx; companies/CompaniesPage.tsx; clients/ClientsPage.tsx, useClientsData.ts, new NewClientPanel.tsx; i18n en/es (+1).
+- ActionsMenu (every Base page): the grey pill under the pointer moves straight from the pointer event (imperative transform, places measured once on open; no React render or layout read per move), quicker ease (0.15 s); icons switch faster.
+- Orbit: "New client" in Quick create on All, Contacts, Companies and Clients (shortcut C; Clients keeps N), for whoever may open Clients (`OrbitHost.onNewClient`). From All / Contacts / Companies Orbit opens `NewClientPanel` (the same New client form, saving through useClientsData) and refreshes its lists after a save. `QuickKind` gains "client" (a page that passes one gets it in Quick create). `saveClientProject` / `saveClientSale` now return whether they saved.
+- No DB change. No deploy.
+
 ### 2026-12-19 05:40 · Base · Customer success › E-mails: list only, folding search
 - Files: src/base/pages/clients/ClientsPage.tsx (CsFollowUps).
 - Campaigns / sequences and blueprints are always a list: the cards view and the cards / list switch in the header are gone (`layout` fixed to "list").

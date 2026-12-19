@@ -880,7 +880,7 @@ export default function ClientsPage({ orbit }: { orbit?: OrbitHost } = {}) {
         </div>
         <div className="cl-actions">
           <ActionsMenu items={[
-            { key: "new", group: "Create", label: "New client", hint: "Add one client and its first project", icon: AM_ICON.plus, primary: true, tone: "green", shortcut: "N", onSelect: () => setShowForm(true) },
+            { key: "new", group: "Create", label: "New client", hint: "A company or a person you won — with what they bought", icon: AM_ICON.plus, primary: true, tone: "green", shortcut: "N", ...(orbit ? { quick: "client" as const } : {}), onSelect: () => setShowForm(true) },
             ...(orbit ? [
               { key: "newct", group: "Create", label: "New contact", hint: "Add a person", icon: AM_ICON.plus, tone: "blue" as const, shortcut: "P", quick: "contact" as const, onSelect: () => orbit.onNew("contact") },
               { key: "newco", group: "Create", label: "New company", hint: "Add an account or a prospect", icon: AM_ICON.plus, tone: "violet" as const, shortcut: "O", quick: "company" as const, onSelect: () => orbit.onNew("company") },

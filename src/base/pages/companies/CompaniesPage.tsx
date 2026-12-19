@@ -33,7 +33,7 @@ import CompanyImport from "./CompanyImport";
 import { loadCatalog } from "../billing/billingApi";
 import { PageLoader } from "../../framework/AppLayout";
 import ContactExport from "../contacts/ContactExport";
-import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
+import ActionsMenu, { AM_ICON, AM_ICON_CLIENT } from "../../framework/ActionsMenu";
 import "./CompaniesPage.css";
 import "./CrmModern.css";
 import { ColumnHead } from "../../framework/ColumnHead";
@@ -715,6 +715,7 @@ export default function CompaniesPage({ orbit, only }: { orbit?: OrbitHost; only
         <ActionsMenu items={[
           { key: "new", group: "Create", label: "New company", hint: "Add one company by hand", icon: AM_ICON.plus, primary: true, tone: "violet", shortcut: "N", quick: "company", onSelect: () => (orbit ? orbit.onNew("company") : setEditing(empty())) },
           ...(orbit ? [{ key: "newct", group: "Create", label: "New contact", hint: "Add a person", icon: AM_ICON.plus, tone: "blue" as const, shortcut: "P", quick: "contact" as const, onSelect: () => orbit.onNew("contact") }] : []),
+          ...(orbit?.onNewClient ? [{ key: "newcl", group: "Create", label: "New client", hint: "A company or a person you won — with what they bought", icon: AM_ICON_CLIENT, tone: "green" as const, shortcut: "C", quick: "client" as const, onSelect: () => orbit.onNewClient?.() }] : []),
           { key: "fields", group: "Setup", label: "Columns", hint: "What the list shows, and in which order", icon: AM_ICON.fields, tone: "amber", shortcut: "F", onSelect: () => setShowFieldSettings(true) },
         ]} />
       </header>

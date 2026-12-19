@@ -32,7 +32,7 @@ import "../companies/CompaniesPage.css";
 import ContactImport from "./ContactImport";
 import { PageLoader } from "../../framework/AppLayout";
 import ContactExport from "./ContactExport";
-import ActionsMenu, { AM_ICON } from "../../framework/ActionsMenu";
+import ActionsMenu, { AM_ICON, AM_ICON_CLIENT } from "../../framework/ActionsMenu";
 import { LinkedInExtensionModal } from "./LinkedInCapture";
 import {
   isRequired, isProfileKey, missingProfile, tidyProfile, formatAddress, missingFixed, PROFILE_FIELDS,
@@ -749,6 +749,7 @@ export default function ContactsPage({ orbit, only }: { orbit?: OrbitHost; only?
         <ActionsMenu items={[
           { key: "new", group: "Create", label: "New contact", hint: "Add one person by hand", icon: AM_ICON.plus, primary: true, tone: "blue", shortcut: "N", quick: "contact", onSelect: () => (orbit ? orbit.onNew("contact") : setEditing(empty())) },
           ...(orbit ? [{ key: "newco", group: "Create", label: "New company", hint: "Add an account or a prospect", icon: AM_ICON.plus, tone: "violet" as const, shortcut: "O", quick: "company" as const, onSelect: () => orbit.onNew("company") }] : []),
+          ...(orbit?.onNewClient ? [{ key: "newcl", group: "Create", label: "New client", hint: "A company or a person you won — with what they bought", icon: AM_ICON_CLIENT, tone: "green" as const, shortcut: "C", quick: "client" as const, onSelect: () => orbit.onNewClient?.() }] : []),
           { key: "linkedin", group: "Data", label: "Save from LinkedIn", hint: "Browser extension: add people & companies from LinkedIn", icon: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" /></svg>, tone: "blue", shortcut: "L", onSelect: () => setLinkedInOpen(true) },
           { key: "fields", group: "Setup", label: "Columns", hint: "What the list shows, and in which order", icon: AM_ICON.fields, tone: "amber", shortcut: "F", onSelect: () => setShowFieldSettings(true) },
         ]} />

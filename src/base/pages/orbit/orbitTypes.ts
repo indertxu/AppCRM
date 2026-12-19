@@ -25,6 +25,8 @@ export function draftOf(rec: object): OrbitDraft {
 /** A contacts / companies list living inside Orbit: "New …" goes through Orbit, and Orbit tells it when to read again. */
 export interface OrbitHost {
   onNew: (kind: OrbitKind) => void;
+  /** BASE (2026-12-19): a new client from any view (only for whoever may open Clients) — the New client form. */
+  onNewClient?: () => void;
   /** Goes up after a save in an Orbit panel: the list reads itself again. */
   refresh: number;
 }

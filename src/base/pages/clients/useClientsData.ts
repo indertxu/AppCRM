@@ -322,12 +322,12 @@ export function useClientsData() {
   };
 
   /** Saves a client row and one project row. `who`: the company and / or person a new client is (from the form). */
-  const saveClientProject = async (c0: Client, p0: Project, who: ClientWho | null = null) => {
+  const saveClientProject = async (c0: Client, p0: Project, who: ClientWho | null = null): Promise<boolean> => {
     const w = await prepareWho(who, p0);
-    if (w.error) { alert(w.error); return; }
+    if (w.error) { alert(w.error); return false; }
     const companyId = w.companyId;
     const c = await ensureClient(c0, companyId, w.contactId);
-    if (!c) return;
+    if (!c) return false;
     const p = c.id === c0.id ? p0 : { ...p0, clientId: c.id };
 
     const { error: pErr } = await supabase.from("projects").upsert({
@@ -357,7 +357,7 @@ export function useClientsData() {
       status: p.status || "open",
       end_date: p.endDate || null,
     });
-    if (pErr) { alert(`Could not save project: ${pErr.message}`); return; }
+    if (pErr) { alert(`Could not save project: ${pErr.message}`); return false; }
 
     // Also in Companies and Contacts.
     await syncClientToCrm(c.id, c.name, p, companyId ?? null, { noCompany: !!who && !companyId });
@@ -366,22 +366,24 @@ export function useClientsData() {
     setShowForm(false);
     setEditing(null);
     setDetailClient((d) => (d && (d.id === c.id || d.id === c0.id) ? c : d));
+    return true;
   };
 
   /** A client (new or existing) won with products from the catalogue instead of a service. */
-  const saveClientSale = async (c0: Client, sale: ProductSale) => {
+  const saveClientSale = async (c0: Client, sale: ProductSale): Promise<boolean> => {
     const w = await prepareWho(sale.who, sale);
-    if (w.error) { alert(w.error); return; }
+    if (w.error) { alert(w.error); return false; }
     const c = await ensureClient(c0, w.companyId, w.contactId);
-    if (!c) return;
+    if (!c) return false;
     const err = await saveClientProducts(c.id, null, sale.lines);
-    if (err) { alert(`The client is saved, but not its products: ${err}`); await loadAll(); return; }
+    if (err) { alert(`The client is saved, but not its products: ${err}`); await loadAll(); return false; }
     // Also in Companies and Contacts (the billing details and the people go there).
     await syncClientToCrm(c.id, c.name, { legalName: sale.legalName, vatNumber: sale.vatNumber, address: sale.address, contacts: sale.contacts } as Project, w.companyId, { noCompany: !!sale.who && !w.companyId });
     await loadAll();
     setShowForm(false);
     setEditing(null);
     setDetailClient((d) => (d && (d.id === c.id || d.id === c0.id) ? c : d));
+    return true;
   };
 
   const deleteProject = async (id: string) => {

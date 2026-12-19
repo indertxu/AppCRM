@@ -32,8 +32,10 @@
 @keyframes am-in { from { opacity: 0; transform: translateY(-6px) scale(0.96); } }
 @keyframes am-out { to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 .am-hi {
-  position: absolute; left: 8px; right: 8px; top: 0; border-radius: 18px; pointer-events: none; background: #f3f4f3;
-  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), height 0.2s ease;
+  position: absolute; left: 8px; right: 8px; top: 0; height: 0; border-radius: 18px; pointer-events: none; background: #f3f4f3; opacity: 0;
+  will-change: transform; contain: strict;
+  /* quick and soft: it keeps up with the pointer instead of trailing behind it */
+  transition: transform 0.15s cubic-bezier(0.2, 0.9, 0.3, 1), height 0.15s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.12s ease;
 }
 .am-sec { display: flex; flex-direction: column; }
 .am-sec + .am-sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid #eef0ef; }
@@ -48,7 +50,7 @@
   --tc: #111815;
   flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
   background: #f3f4f3; color: var(--tc); box-shadow: none;
-  transition: background 0.2s ease, color 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background 0.14s ease, color 0.14s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .am-ico svg { width: 18px; height: 18px; }
 /* a hint of each tone on the icon only */

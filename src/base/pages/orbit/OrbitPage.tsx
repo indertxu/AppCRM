@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import ContactsPage from "../contacts/ContactsPage";
 import CompaniesPage from "../companies/CompaniesPage";
 import ClientsPage from "../clients/ClientsPage";
+import NewClientPanel from "../clients/NewClientPanel";
 import { usePageAccess } from "../../framework/pageAccess";
 import OrbitAll from "./OrbitAll";
 import { ORBIT_VIEWS, viewOf, type OrbitDraft, type OrbitHost, type OrbitKind, type OrbitView } from "./orbitTypes";
@@ -33,7 +34,7 @@ const urlOf = (v: OrbitView) => (v === "all" ? "/orbit" : `/orbit?view=${v}`);
 
 /** One view. Memoised: switching views (or opening a panel) doesn't re-render the lists. */
 const Pane = memo(function Pane({ v, host, onOpen }: { v: OrbitView; host: OrbitHost; onOpen: (kind: OrbitKind, id: string) => void }) {
-  if (v === "all") return <OrbitAll onNew={host.onNew} onOpen={onOpen} refresh={host.refresh} />;
+  if (v === "all") return <OrbitAll onNew={host.onNew} onNewClient={host.onNewClient} onOpen={onOpen} refresh={host.refresh} />;
   if (v === "contacts") return <ContactsPage orbit={host} />;
   if (v === "clients") return <ClientsPage orbit={host} />;
   return <CompaniesPage orbit={host} />;
@@ -105,7 +106,12 @@ export default function OrbitPage() {
     navigate(`/orbit${s ? `?${s}` : ""}`, { replace: true, state: window.history.state?.usr ?? null });
   }, [sp]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const host = useMemo<OrbitHost>(() => ({ onNew: (kind) => open({ kind }), refresh }), [refresh, open]);
+  /** the New client form opened from a view (a new key each time it opens) */
+  const [clientNew, setClientNew] = useState(0);
+  const host = useMemo<OrbitHost>(() => ({
+    onNew: (kind) => open({ kind }), refresh,
+    ...(clientsOk ? { onNewClient: () => setClientNew((n) => n + 1) } : {}),
+  }), [refresh, open, clientsOk]);
   const onOpen = useCallback((kind: OrbitKind, id: string) => open({ kind, id }), [open]);
   const ctx = useMemo(() => ({ view, views, go }), [view, views, go]);
   const close = () => setPanel(null);
@@ -132,6 +138,7 @@ export default function OrbitPage() {
       {panel && only && (panel.kind === "contact"
         ? <ContactsPage key={`panel-${panel.n}`} only={only} />
         : <CompaniesPage key={`panel-${panel.n}`} only={only} />)}
+      {clientNew > 0 && <NewClientPanel key={`client-${clientNew}`} onClose={() => setClientNew(0)} onSaved={saved} />}
     </OrbitViewContext.Provider>
   );
 }
