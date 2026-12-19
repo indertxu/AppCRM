@@ -231,6 +231,12 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-19 05:40 · Base · Customer success › E-mails: list only, folding search
+- Files: src/base/pages/clients/ClientsPage.tsx (CsFollowUps).
+- Campaigns / sequences and blueprints are always a list: the cards view and the cards / list switch in the header are gone (`layout` fixed to "list").
+- The E-mails search folds to its icon like the Accounts one (opens on click, folds back when empty, Esc clears).
+- No DB change. No deploy.
+
 ### 2026-12-19 05:30 · Base · Customer success header: folding search, Filters · Views group, list only
 - Files: src/base/pages/clients/ClientsPage.tsx, src/base/pages/growth/campaigns/GrowthCsPage.css.
 - Search: just the magnifier (a 46px disc) until clicked or "/" is pressed; it opens to a white field with a green ring, folds back when left empty (Esc clears and folds).

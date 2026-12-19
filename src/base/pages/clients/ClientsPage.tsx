@@ -1661,9 +1661,10 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   const [auds, setAuds] = useState<{ rows: CsAudienceRec[]; ready: boolean }>({ rows: [], ready: true });
   const reloadAuds = () => { void loadCsAudiences().then(setAuds); };
   useEffect(() => { reloadAuds(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  /** cards or a list, for campaigns / sequences and blueprints — one switch in the header, remembered on this browser */
-  const [layout, setLayoutRaw] = useState<"cards" | "list">(() => { try { return localStorage.getItem("cs-fu-layout") === "list" ? "list" : "cards"; } catch { return "cards"; } });
-  const setLayout = (v: "cards" | "list") => { setLayoutRaw(v); try { localStorage.setItem("cs-fu-layout", v); } catch { /* private mode */ } };
+  /** BASE (2026-12-19): campaigns / sequences and blueprints are always a list (no cards, no switch in the header) */
+  const layout = "list" as "cards" | "list";
+  /** BASE: the search is just its icon until it's clicked; it folds back when left empty */
+  const [fqOpen, setFqOpen] = useState(false);
   const [fq, setFq] = useState("");
   const fNeedle = fq.trim().toLowerCase();
   const [seqKind, setSeqKind] = useState<"all" | "campaign" | "sequence">("all");
@@ -1859,20 +1860,13 @@ function CsFollowUps({ auto, setAuto, accounts, cs, setCs, types, people, me, sa
   const viewIcon = viewItems.find((x) => x.on)?.icon ?? "cols";
   const top = (
     <div className="csa-fu-top">
-      <label className="cx-search csa-fu-search">
+      <label className={`cx-search csa-fu-search csa-search ${fqOpen || fq ? "is-open" : ""}`} title={fqOpen || fq ? undefined : "Search"}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-        <input value={fq} onChange={(e) => setFq(e.target.value)} placeholder={view === "blueprints" ? "Search a blueprint…" : view === "activity" ? "Search a client, e-mail or address…" : "Search campaigns…"} aria-label="Search the e-mails" />
+        <input value={fq} onChange={(e) => setFq(e.target.value)} onFocus={() => setFqOpen(true)} onBlur={() => { if (!fq.trim()) setFqOpen(false); }}
+          onKeyDown={(e) => { if (e.key === "Escape") { setFq(""); setFqOpen(false); e.currentTarget.blur(); } }} placeholder={view === "blueprints" ? "Search a blueprint…" : view === "activity" ? "Search a client, e-mail or address…" : "Search campaigns…"} aria-label="Search the e-mails" />
         {fq ? <button type="button" onClick={() => setFq("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button> : null}
       </label>
       <CsDrop className="csa-fu-view" icon={viewIcon} label={viewLabel} title="What to show" items={viewItems} menuW={380} menuClass="is-views" />
-      {(view === "sequences" || view === "blueprints") && (
-        <button type="button" role="switch" aria-checked={layout === "list"} className={`csa-lay is-${layout}`} onClick={() => setLayout(layout === "list" ? "cards" : "list")}
-          aria-label={layout === "list" ? "Show as cards" : "Show as a list"} data-tip={layout === "list" ? "Show as cards" : "Show as a list"}>
-          <span className="csa-lay-knob" aria-hidden="true" />
-          <span className="csa-lay-i is-cards"><CsIco n="grid" s={14} /></span>
-          <span className="csa-lay-i is-list"><CsIco n="rows" s={15} /></span>
-        </button>
-      )}
       {mailWarn && <span className="cs4-mailst is-warn csa-fu-warn" title={`${mailWarn} — e-mails go out from each client's owner's Outlook, yours, or a team mailbox, as each campaign says`}><i /><span className="cs4-mailst-t">{mailWarn}</span></span>}
       <button type="button" className="csa-fu-due" disabled={!ready} onClick={onSendDue} title="Send what's due now — otherwise it goes out by itself every hour"><CsIco n="play" s={12} /><span>Send what's due</span></button>
       <CsDrop primary icon="plus" label="New" title="Create" items={[
