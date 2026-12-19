@@ -231,6 +231,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-19 07:10 · Base · New client form, step 1 uses the whole height
+- Files: src/base/pages/clients/NewClientForm.tsx + .css; i18n en/es.
+- The three columns reach the footer: the company / people lists show as many as fit (up to 12–14, scrolling inside when there are more).
+- A picked company lists its people: make one the main contact, add others as contacts (or take them off); a picked person lists the client's other contacts (remove, or go to Contacts).
+- Third column: "Before you save" under the billing details — what's filled in across the steps (company/person, legal name, VAT, address, service or products, dates, roles / billing contact, a contact; phases and team optional), with a progress bar; click one to go to its step.
+- Below 1250px it falls back to stacked columns. No DB change. No deploy.
+
 ### 2026-12-19 06:40 · Base · New client form: compact — everything to fill in fits without scrolling
 - Files: src/base/pages/clients/NewClientForm.tsx + .css; i18n en/es.
 - One header row (who it is + the steps); the live figures (days / rate / planned / value, or products / monthly / one-off / first year) moved to the footer, always in sight.

@@ -327,8 +327,8 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
       let q = supabase.from("companies").select(CO_COLS);
       if (w) {
         const like = `%${w.replace(/ /g, "%")}%`;
-        q = q.or(`name.ilike.${like},legal_name.ilike.${like},vat_number.ilike.${like},website.ilike.${like}`).order("name").limit(6);
-      } else q = q.order("created_at", { ascending: false }).limit(5);
+        q = q.or(`name.ilike.${like},legal_name.ilike.${like},vat_number.ilike.${like},website.ilike.${like}`).order("name").limit(14);
+      } else q = q.order("created_at", { ascending: false }).limit(12);
       const { data } = await q;
       if (off) return;
       setCoHits(((data ?? []) as CoHit[]).map((r) => ({ ...r, name: String(r.name ?? r.legal_name ?? "").trim() || "Unnamed company" })));
@@ -346,7 +346,7 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
     const t = window.setTimeout(async () => {
       let q = supabase.from("contacts").select("id, first_name, last_name, position, email, phone, is_billing");
       for (const w of ws) q = q.or(`first_name.ilike.%${w}%,last_name.ilike.%${w}%,email.ilike.%${w}%`);
-      q = ws.length ? q.order("first_name").limit(6) : q.order("created_at", { ascending: false }).limit(5);
+      q = ws.length ? q.order("first_name").limit(14) : q.order("created_at", { ascending: false }).limit(12);
       const { data } = await q;
       if (off) return;
       setCtHits(((data ?? []) as any[]).map(asContact));
@@ -906,6 +906,28 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
             <Ico n={alreadyClient ? "check" : "link"} s={14} />
             {alreadyClient ? "Already a client — this sale is added to it, no duplicate." : "Linked to this company: it becomes a client, with its contacts and history."}
           </p>
+          {coPeople.length > 0 && (
+            <div className="ncf-more">
+              <span className="ncf-cap">{`People at ${company.name}`}</span>
+              <ul className="ncf-hits">
+                {coPeople.map((p, i) => {
+                  const isMain = !!mainContact && sameAs(mainContact, p);
+                  const added = contacts.some((c) => sameAs(c, p));
+                  const act = isMain ? "Main contact" : added ? "Added" : mainContact ? "Add as contact" : "Make main contact";
+                  return (
+                    <li key={p.id} style={vars({ "--i": i })}>
+                      <button type="button" className={isMain || added ? "is-done" : ""} disabled={isMain}
+                        onClick={() => { if (isMain) return; if (added) setContacts((cs) => cs.filter((c) => !sameAs(c, p))); else if (!mainContact) void pickPerson(p); else addFromCompany(p); }}>
+                        <span className="ncf-av is-round" style={vars({ "--h": hue(p.name) })}>{initials(p.name)}</span>
+                        <span className="ncf-hit-t"><b>{p.name}</b><small>{[p.position, p.email].filter(Boolean).join(" · ") || "No details yet"}</small></span>
+                        <em className={`ncf-tag ${isMain || added ? "is-client" : ""}`}>{act}</em>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
       )}
       {newCo && (
@@ -953,6 +975,25 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
             <div><dt>Works at</dt><dd>{perCos.map((c) => c.name).join(", ") || "—"}</dd></div>
           </dl>
           <p className="ncf-note is-client"><Ico n="check" s={14} />{coName ? `The main contact of ${coName}.` : "A client that is a person: no company is needed."}</p>
+          <div className="ncf-more">
+            <span className="ncf-cap">Other contacts of this client</span>
+            {contacts.length ? (
+              <ul className="ncf-hits">
+                {contacts.map((c, i) => (
+                  <li key={c.id} style={vars({ "--i": i })}>
+                    <div className="ncf-row">
+                      <span className="ncf-av is-round" style={vars({ "--h": hue(c.name || "?") })}>{initials(c.name || "?")}</span>
+                      <span className="ncf-hit-t"><b>{c.name || "Unnamed"}</b><small>{[c.position, c.email].filter(Boolean).join(" · ") || "No details yet"}</small></span>
+                      <button type="button" className="ncf-row-x" onClick={() => setContacts((cs) => cs.filter((x) => x.id !== c.id))} aria-label={`Remove ${c.name}`}><Ico n="x" s={13} /></button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="ncf-more-empty">{coPeople.length > 1 ? "Add more from the company's people, or in step 3." : "Add more people in step 3."}</p>
+            )}
+            <button type="button" className="pf-btn is-ghost ncf-more-btn" onClick={() => setTab("contacts")}><Ico n="users" s={14} />Contacts</button>
+          </div>
         </div>
       )}
       {newPer && (
@@ -1012,12 +1053,56 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
     </Card>
   );
 
+  /** What's filled in and what's left, across the steps — on step 1, under the billing details (uses the height of tall screens) */
+  type Check = { k: string; label: string; ok: boolean; tab: Tab; optional?: boolean };
+  const checks: Check[] = [
+    { k: "who", label: isNew ? "Company or person" : "Client", ok: !!name.trim(), tab: "company" },
+    { k: "legal", label: "Legal name", ok: !!legalName.trim(), tab: "company" },
+    { k: "vat", label: "VAT number", ok: !!vatNumber.trim(), tab: "company" },
+    { k: "addr", label: "Address", ok: !!(addr.street.trim() && addr.city.trim()), tab: "company" },
+    ...(isProduct ? [
+      { k: "sale", label: "Products", ok: pRows.length > 0, tab: "sale" as Tab },
+      { k: "signed", label: "Signing date", ok: !!pSigned, tab: "sale" as Tab },
+      { k: "bill", label: "Billing contact", ok: !!(pBill || mainContact), tab: "sale" as Tab },
+    ] : [
+      { k: "sale", label: "Service", ok: !!projectTypeId, tab: "sale" as Tab },
+      { k: "dates", label: "Signing and kick-off", ok: !!signingDate && !!kickoffDate, tab: "sale" as Tab },
+      { k: "roles", label: "Roles and days", ok: lines.some((l) => l.roleId && l.days > 0), tab: "sale" as Tab },
+    ]),
+    { k: "contacts", label: "A contact", ok: !!mainContact || contacts.length > 0, tab: "contacts" },
+    ...(!isProduct ? [
+      { k: "plan", label: "Phases", ok: phases.length > 0, tab: "plan" as Tab, optional: true },
+      { k: "team", label: "Team", ok: team.length > 0, tab: "plan" as Tab, optional: true },
+    ] : []),
+  ];
+  const need = checks.filter((c) => !c.optional);
+  const doneN = need.filter((c) => c.ok).length;
+  const checkCard = (
+    <Card icon="check" tone="green" title="Before you save" className="ncf-check" i={3}
+      sub={doneN === need.length ? "Everything needed is filled in" : `${doneN} of ${need.length} filled in — click one to go there`}>
+      <i className="ncf-check-bar" aria-hidden="true"><i style={{ width: `${need.length ? (doneN / need.length) * 100 : 0}%` }} /></i>
+      <ul className="ncf-check-list">
+        {checks.map((c, i) => (
+          <li key={c.k} style={vars({ "--i": i })}>
+            <button type="button" className={`${c.ok ? "is-ok" : ""} ${c.optional ? "is-opt" : ""}`} onClick={() => setTab(c.tab)}>
+              <span className="ncf-check-dot" aria-hidden="true">{c.ok && <Ico n="check" s={11} />}</span>
+              <span className="ncf-check-l">{c.label}</span>
+              {c.optional && !c.ok && <em>optional</em>}
+              <small>{TABS.find((t) => t.v === c.tab)?.label}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+
   const companyStep = (
     <div className={`ncf-who ${isNew ? "is-new" : "is-known"}`}>
       {isNew ? (
         <>
           {companyPanel}
           {personPanel}
+          <div className="ncf-col3">{billingCard}{checkCard}</div>
         </>
       ) : (
         <Card icon="building" tone="green" title="Client" sub="Who the engagement is for" i={0} className="ncf-panel is-set">
@@ -1030,7 +1115,7 @@ export default function NewClientForm({ onSave, onSaveProducts, onClose, roles =
           </div>
         </Card>
       )}
-      {billingCard}
+      {!isNew && <div className="ncf-col3">{billingCard}{checkCard}</div>}
     </div>
   );
 

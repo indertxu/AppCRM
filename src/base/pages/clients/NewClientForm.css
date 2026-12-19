@@ -345,8 +345,7 @@
 
 @media (max-width: 1250px) {
   .ncf-who.is-new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ncf-who.is-new > .ncf-billcard { grid-column: 1 / -1; }
-  .ncf-who.is-new > .ncf-billcard .ncf-bill { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ncf-who.is-new .ncf-billcard .ncf-bill { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ncf .pf-meta { max-width: 300px; }
 }
 @media (max-width: 1000px) {
@@ -359,3 +358,52 @@
 .ncf-tax-row .pf-unit { flex: 1; min-width: 0; transition: opacity 0.2s; }
 .ncf-tax-row .pf-unit.is-off { opacity: 0.5; }
 @media (max-width: 1250px) { .ncf .pf-fields.ncf-svc { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* =====================================================================
+   2026-12-19 (2) — step 1 uses the whole height: the three columns reach the footer, the lists of companies and
+   people show as many as fit (scrolling inside when there are more), and the third column carries a
+   "Before you save" checklist under the billing details (what's filled in across the steps, click to go there).
+   ===================================================================== */
+.ncf .pf-panel:has(> .ncf-who) { height: 100%; min-height: 540px; display: flex; flex-direction: column; }
+.ncf-who.is-new, .ncf-who.is-known { flex: 1 1 auto; min-height: 0; align-items: stretch; }
+.ncf-who > .pf-card { min-height: 0; overflow: hidden; }
+.ncf-who > .pf-card > .ncf-find, .ncf-who > .pf-card > .ncf-picked, .ncf-who > .pf-card > .ncf-make { flex: 1 1 auto; min-height: 0; }
+.ncf-find { display: flex; flex-direction: column; }
+.ncf-find > .ncf-hits { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: rgba(13, 27, 22, 0.16) transparent; }
+.ncf-col3 { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.ncf-col3 > .ncf-billcard { flex: none; }
+.ncf-col3 > .ncf-check { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ncf-check-bar { flex: none; display: block; height: 6px; margin: -2px 0 10px; border-radius: 999px; background: rgba(13, 27, 22, 0.06); overflow: hidden; }
+.ncf-check-bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--green), var(--indigo)); transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.ncf-check-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0 -6px; padding: 0 6px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 4px 8px; scrollbar-width: thin; }
+.ncf-check-list > li { animation: ncf-rise 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 25ms); }
+.ncf-check-list button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; cursor: pointer; font: inherit; color: var(--ink); transition: background 0.15s, box-shadow 0.15s; }
+.ncf-check-list button:hover { background: #fff; box-shadow: inset 0 0 0 1px rgba(20, 160, 115, 0.22); }
+.ncf-check-dot { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(194, 84, 26, 0.45); color: #fff; transition: background 0.25s, box-shadow 0.25s; }
+.ncf-check-list button.is-opt .ncf-check-dot { box-shadow: inset 0 0 0 1.5px rgba(13, 27, 22, 0.18); }
+.ncf-check-list button.is-ok .ncf-check-dot { background: var(--green); box-shadow: none; }
+.ncf-check-l { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ncf-check-list button.is-ok .ncf-check-l { color: var(--muted); font-weight: 500; }
+.ncf-check-list em { flex: none; font-style: normal; font-size: 10.5px; color: var(--faint); }
+.ncf-check-list small { flex: none; font-size: 10.5px; color: var(--faint); }
+@media (max-width: 1250px) {
+  .ncf .pf-panel:has(> .ncf-who) { height: auto; }
+  .ncf-who.is-new > .ncf-col3 { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .ncf-who > .pf-card { max-height: 520px; }
+}
+/* a picked company lists its people (make one the main contact, or add them); a picked person lists the client's other contacts */
+.ncf-picked { display: flex; flex-direction: column; min-height: 0; }
+.ncf-more { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.ncf-more > .ncf-hits { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px 4px; scrollbar-width: thin; }
+.ncf-hits button.is-done { background: rgba(20, 160, 115, 0.05); }
+.ncf-hits button:disabled { cursor: default; }
+.ncf-hits button:not(:disabled):hover { background: #fff; box-shadow: inset 0 0 0 1px rgba(20, 160, 115, 0.25); }
+.ncf-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 13px; }
+.ncf-row:hover { background: rgba(255, 255, 255, 0.9); }
+.ncf-row-x { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; opacity: 0; transition: opacity 0.15s, background 0.15s, color 0.15s; }
+.ncf-row:hover .ncf-row-x { opacity: 1; }
+.ncf-row-x:hover { background: #fdecea; color: #c0341c; }
+.ncf-more-empty { margin: 0; padding: 14px; border-radius: 14px; border: 1.5px dashed rgba(13, 27, 22, 0.1); color: var(--muted); font-size: 12.5px; text-align: center; }
+.ncf-more-btn { align-self: flex-start; margin-top: 2px; }
+.ncf-hits .ncf-row .ncf-row-x { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; gap: 0; box-shadow: none; transform: none; }
+.ncf-hits .ncf-row .ncf-row-x:hover { background: #fdecea; color: #c0341c; box-shadow: none; }
