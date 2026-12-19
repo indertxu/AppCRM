@@ -4188,13 +4188,15 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
   /** The page's Actions menu asks the follow-ups tab for a new sequence / blueprint. */
   const [fuCmd, setFuCmd] = useState<FuCmd | null>(null);
   /** Accounts as a list, or as the products matrix (what each client has) — remembered on this browser */
-  const [acView, setAcView] = useState<"list" | "products">(() => { try { return localStorage.getItem("cs-accounts-mode") === "products" ? "products" : "list"; } catch { return "list"; } });
-  const pickAcView = (v: "list" | "products") => { setAcView(v); try { localStorage.setItem("cs-accounts-mode", v); } catch { /* private mode */ } };
+  /** BASE (2026-12-19): the accounts are always a list (no Products cards, no List / Products switch in the header) */
+  const acView = "list" as "list" | "products";
   const offer = useCsOfferings();
   const [logWhy, setLogWhy] = useState("");
   const [logDir, setLogDir] = useState<"out" | "in">("out");
   const [ownPick, setOwnPick] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  /** BASE: the search is just its icon until it's clicked (or "/" is pressed); it folds back when left empty */
+  const [searchOpen, setSearchOpen] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const year = new Date().getFullYear();
   const say = (m: string) => { setFlash(m); window.setTimeout(() => setFlash((x) => (x === m ? null : x)), 3200); };
@@ -4382,7 +4384,7 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
-      if (e.key === "/" && !typing && tab === "accounts") { e.preventDefault(); searchRef.current?.focus(); }
+      if (e.key === "/" && !typing && tab === "accounts") { e.preventDefault(); setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()); }
       if (e.key === "Escape" && !edit && openId && !typing) closeAcc();
     };
     window.addEventListener("keydown", k);
@@ -5078,9 +5080,11 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
         {tab === "accounts" ? (
           <div className="cl-bar-tools csa-tools">
             <div className="cx-tools">
-              <label className="cx-search">
+              <label className={`cx-search csa-search ${searchOpen || q ? "is-open" : ""}`} title={searchOpen || q ? undefined : "Search accounts ( / )"}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-                <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search accounts…" aria-label="Search the accounts, owners or products" />
+                <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search accounts…" aria-label="Search the accounts, owners or products"
+                  onFocus={() => setSearchOpen(true)} onBlur={() => { if (!q.trim()) setSearchOpen(false); }}
+                  onKeyDown={(e) => { if (e.key === "Escape") { setQ(""); setSearchOpen(false); e.currentTarget.blur(); } }} />
                 {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear"><svg className="x-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button> : null}
               </label>
               <FilterBar fields={fields} view={view} onView={setView} total={clients.length} shown={list.length} noun={["account", "accounts"]}
@@ -5101,14 +5105,6 @@ export function CustomerSuccessPage({ onExit }: { onExit?: () => void } = {}) {
         {tab !== "followups" && <CsOwnerPick value={scope === "mine" ? "__me" : owner} me={cat.me} people={cat.pickable}
           count={(id) => (!id ? all.length : all.filter((c) => c.owners.includes(id)).length)}
           onPick={(v) => { if (v === "__me") { setScope("mine"); setOwner(""); } else { setScope("all"); setOwner(v); } }} />}
-        {/* List / Products: the accounts as a list, or what each client has — just the icons, between the people and the tabs */}
-        {tab === "accounts" && (
-          <div className={`csa-upv csa-acv ${acView === "products" ? "is-matrix" : ""}`} role="tablist" aria-label="Accounts view">
-            <span className="csa-upv-knob" aria-hidden="true" />
-            <button type="button" role="tab" aria-selected={acView === "list"} className={acView === "list" ? "is-on" : ""} onClick={() => pickAcView("list")} title="List" aria-label="List"><CsIco n="rows" s={16} /></button>
-            <button type="button" role="tab" aria-selected={acView === "products"} className={acView === "products" ? "is-on" : ""} onClick={() => pickAcView("products")} title="Products — what each client has" aria-label="Products"><CsIco n="grid" s={16} /></button>
-          </div>
-        )}
         <nav className="csa-tabs is-named" role="tablist" aria-label="Customer success" ref={tabsRef} style={{ ["--vi" as any]: Math.max(0, TABS.findIndex((t) => t.key === tab)), ["--px" as any]: `${tabPill.x}px`, ["--pw" as any]: `${tabPill.w}px` }}>
           <span className="csa-tabs-pill" aria-hidden="true" />
           {TABS.map((t) => (

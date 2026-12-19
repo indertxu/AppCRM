@@ -231,6 +231,13 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-19 05:30 · Base · Customer success header: folding search, Filters · Views group, list only
+- Files: src/base/pages/clients/ClientsPage.tsx, src/base/pages/growth/campaigns/GrowthCsPage.css.
+- Search: just the magnifier (a 46px disc) until clicked or "/" is pressed; it opens to a white field with a green ring, folds back when left empty (Esc clears and folds).
+- Filters and Views: one soft pill with two buttons, each icon in a white disc (Filters green, Views violet); hover lifts to white, open or filtered turns ink with a lime disc; a lime count when filters are on, a grey one for saved views.
+- Accounts are always a list: the Products cards view and the List / Products switch are gone (`acView` fixed to "list").
+- No DB change. No deploy.
+
 ### 2026-12-19 05:10 · Base · Growth › Customer success opens like Maya: its own header with an X, no Marketing bar
 - Files: src/base/pages/growth/campaigns/MarketingHub.tsx, GrowthCsPage.css, src/base/pages/clients/ClientsPage.tsx.
 - The "Customer success" tab stays in Marketing's bar; opening it, Marketing's bar goes and Customer success's own header comes in (title, tools, Accounts · E-mails · Upsells, Actions and an X), as Maya's header does — the sidebar stays. The X eases the page out and goes back to the tab you came from (`csBack`). `CustomerSuccessPage({ onExit })` (the in-tab mode of yesterday is gone).

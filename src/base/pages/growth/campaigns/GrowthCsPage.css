@@ -3,6 +3,7 @@
    1. Customer success is one of Marketing's tabs (beside Social, Ads, Landing); opening it is like opening Maya:
       Marketing's bar goes and Customer success's own header comes in (title, tools, tabs, Actions, an X back to the
       tab you were on). The sidebar stays.
+   3. (2026-12-19) The header's search is just its icon until clicked; Filters · Views as one soft group.
    2. Calmer motion: the account panel opens and closes in one smooth move (no overshoot, no flash); picking another
       account keeps the panel and only cross-fades its content; the list settles instead of jumping when it narrows;
       a section or a tab of Customer success fades in; no loader flashing on a quick read.
@@ -69,7 +70,58 @@ html body .pjd-back:not(.is-side) > .pjd.csa-m { animation: csb-pop 0.42s cubic-
 html .csx.cs4.cl.cl-ov.fh.cs-mod .cs4-body { animation: csb-body 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes csb-body { from { opacity: 0; transform: translateY(6px); } }
 
+/* ---- 3. the header's tools (2026-12-19): the search is just its icon and opens when clicked; Filters · Views are one
+        soft group of two buttons (icon in a disc, the open or active one ink with a lime disc, a count when filtered) ---- */
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .csa-tools .cx-tools { flex: 1 1 auto; gap: 10px; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search {
+  flex: 0 0 auto !important; width: 46px; min-width: 0 !important; height: 46px; padding: 0 !important; gap: 0; overflow: hidden; cursor: pointer;
+  border: 0 !important; border-radius: 999px; background: #f3f4f3 !important; box-shadow: none !important;
+  transition: width 0.42s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s, box-shadow 0.25s;
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search > svg {
+  flex: none; width: 46px; height: 18px; color: #33433b; transition: color 0.2s, transform 0.35s cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search:not(.is-open):hover { background: #e9ecea !important; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search:not(.is-open):hover > svg { color: #00875d; transform: scale(1.1) rotate(-8deg); }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search input {
+  width: 0; flex: 1 1 auto; padding: 0; opacity: 0; font: 500 13.5px "Inter", system-ui, sans-serif; color: #111815; transition: opacity 0.2s;
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search > button { margin-right: 11px; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search.is-open {
+  width: min(340px, 30vw); cursor: text; background: #fff !important;
+  box-shadow: 0 0 0 1.5px rgba(0, 171, 118, 0.55), 0 0 0 5px rgba(99, 236, 186, 0.18), 0 12px 26px -18px rgba(17, 40, 30, 0.45) !important;
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search.is-open > svg { width: 44px; color: #00875d; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .cx-search.csa-search.is-open input { opacity: 1; transition: opacity 0.25s 0.12s; }
+
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-tools { gap: 2px; padding: 4px; border-radius: 999px; background: #f3f4f3; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 5px !important; border: 0 !important; border-radius: 999px;
+  background: transparent !important; box-shadow: none !important; transform: none; color: #3a4741 !important; font: 600 13px "Inter", system-ui, sans-serif;
+  transition: background 0.2s, color 0.2s, box-shadow 0.25s;
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn svg {
+  box-sizing: content-box; flex: none; width: 14px; height: 14px; padding: 7px; border-radius: 50%; background: #fff; color: #00875d !important;
+  box-shadow: 0 1px 2px rgba(17, 40, 30, 0.08); transition: background 0.2s, color 0.2s, transform 0.35s cubic-bezier(0.34, 1.5, 0.5, 1);
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn.is-views svg { color: #7b5cf0 !important; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn:hover { background: #fff !important; color: #111815 !important; box-shadow: 0 1px 2px rgba(17, 40, 30, 0.06), 0 8px 18px -12px rgba(17, 40, 30, 0.35) !important; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn:hover svg { transform: scale(1.08) rotate(-6deg); }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn:is(.is-open, .is-active) { background: #111815 !important; color: #fff !important; box-shadow: 0 8px 18px -10px rgba(17, 24, 21, 0.6) !important; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn:is(.is-open, .is-active) svg { background: #beeb65; color: #18240a !important; box-shadow: none; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn b {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 2px; padding: 0 6px; border-radius: 999px;
+  background: #beeb65; color: #18240a; font: 700 11px "Inter", system-ui, sans-serif;
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn em {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: rgba(17, 24, 21, 0.07); color: #5b6661; font: 600 11px "Inter", system-ui, sans-serif; font-style: normal;
+}
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn.is-views { max-width: 220px; }
+html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > .cl-bar.csa-bar .fx-btn:focus-visible { outline: 2px solid #00ab76; outline-offset: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
+  html .mk-cs-page .cx-search.csa-search, html .mk-cs-page .cx-search.csa-search * { transition: none !important; }
   .mk-cs-page, .mk-cs-page.is-out, html .mk-cs-page > .csx.cs4.cl.cl-ov.fh.cs-mod > * { animation: none !important; }
   html body .pjd-back, html body .pjd-back *, html .csx.cs4.cl.cl-ov.fh.cs-mod .cs4-body, html .csx.cs4.cl.cl-ov.fh.cs-mod .csa-table { animation: none !important; }
 }
