@@ -4621,7 +4621,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
         key: `st-${st}`, group: "Status", label: ST_LABEL[st], icon: dkIcon(ST_ICON[st]),
         hint: off ? "Set a win / loss phase in the pipeline first" : status === st ? "This is where the deal is" : ST_HINT[st],
         tone: st === "won" ? "amber" : st === "lost" ? "slate" : st === "paused" ? "slate" : "green",
-        on: status === st, disabled: off, onSelect: () => { if (status !== st) void applyStatus(st); },
+        on: status === st, disabled: off, seg: true, onSelect: () => { if (status !== st) void applyStatus(st); },
       };
     }),
     {

@@ -231,6 +231,10 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-20 08:15 · Base chat (Enterprise files) · Deal Actions menu: Status as one horizontal switch
+- `src/components/framework/ActionsMenu.tsx/.css` (**ENTERPRISE framework**): new `ActionItem.seg` — a group whose items all have it renders as one row of segments (icon + label, the on one white with a lime dot), the hint of the pointed / current one underneath; ←/→ move inside it; the sliding highlight hides over it.
+- `TrackingDetail.tsx`: the four status items (Active · Won · Lost · On hold) get `seg: true` (one line, nothing else touched — the file's other uncommitted changes belong to the Enterprise chat). PORT? Base's own ActionsMenu doesn't have `seg` yet.
+
 ### 2026-12-20 · Base · Billing agent: Collections, contract-fee rule, forgotten drafts, smarter deviation, e-mail links
 - **Agent › Collections** (new tab beside Drafts in the report side, `agent/AgentCollections.tsx` + `.bcol-*` in `BillingAgent.css`): overdue total, average days late, due in 14 days; overdue by age (1–30 / 31–60 / 61–90 / 90+, click to filter); every overdue invoice ranked by days late × amount with the client's usual delay (paid history), reminders sent (workflows' `overdue:*` / `before_due:*` + the agent's) and a promised date (`expected_date`). Select → **Send reminders** (confirm bar) or **Mark paid**; "Pick the ones to chase" = no promise ahead and nothing sent in 7 days. `?tab=collections` opens it.
 - **billing-flows** (deploy!): action `agent_remind { ids }` → `remindOverdue`: each overdue invoice from its first active overdue workflow (mailbox, company, template) else the agent's mailbox with the standard reminder text; logged in `base_billing_flow_sends` as step `overdue:agent:<day>` (one a day per invoice, the existing unique index). `agentData` now loads the clients' recurring `client_products`, product lines of the last ~13 months, product names and `bill_contracts`.

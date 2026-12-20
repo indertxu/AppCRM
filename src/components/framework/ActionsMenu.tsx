@@ -23,6 +23,9 @@ export interface ActionItem {
   on?: boolean;
   /** Can't be used right now (the hint says why). */
   disabled?: boolean;
+  /** One option of a set shown as a horizontal switch: a group whose items all have it takes one row
+   *  (a deal's status: Active · Won · Lost · On hold), the hint of the pointed / current one underneath. 2026-12-20. */
+  seg?: boolean;
 }
 export type QuickKind = "deal" | "contact" | "company";
 
@@ -95,6 +98,12 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
       if (e.key === "Escape") { close(); btnRef.current?.focus(); return; }
       if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => (a + 1) % items.length); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => (a - 1 + items.length) % items.length); return; }
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && items[active]?.seg) {
+        e.preventDefault();
+        const n = active + (e.key === "ArrowRight" ? 1 : -1);
+        if (items[n]?.seg && items[n].group === items[active].group) setActive(n);
+        return;
+      }
       if (e.key === "Enter") { e.preventDefault(); const it = items[active]; if (it) run(it); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const hit = items.find((i) => i.shortcut && i.shortcut.toLowerCase() === e.key.toLowerCase());
@@ -133,8 +142,33 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
       </span>
       {open && pos && createPortal(
         <div ref={menuRef} className={`am-menu ${closing ? "is-closing" : ""}`} role="menu" style={{ top: pos.top, right: pos.right }} onMouseDown={(e) => e.stopPropagation()}>
-          {hi && <span className="am-hi" style={{ transform: `translateY(${hi.top}px)`, height: hi.height }} aria-hidden="true" />}
-          {sections.map((sec, si) => (
+          {hi && <span className={`am-hi ${items[active]?.seg ? "is-hid" : ""}`} style={{ transform: `translateY(${hi.top}px)`, height: hi.height }} aria-hidden="true" />}
+          {sections.map((sec, si) => {
+            // a set of options (seg): one horizontal switch instead of a row each
+            if (sec.list.length > 1 && sec.list.every(({ it }) => it.seg)) {
+              const shown = sec.list.find((x) => x.idx === active) ?? sec.list.find((x) => x.it.on) ?? sec.list[0];
+              return (
+                <div className="am-sec is-seg" key={si}>
+                  {sec.title && <span className="am-sec-t">{sec.title}</span>}
+                  <div className="am-seg-w">
+                    <div className="am-seg" role="group" aria-label={sec.title}>
+                      {sec.list.map(({ it, idx }) => (
+                        <button key={it.key} ref={(el) => { itemRefs.current[idx] = el; }} type="button" role="menuitemradio"
+                          className={`am-seg-b tone-${it.tone ?? "slate"} ${idx === active ? "is-active" : ""} ${it.on ? "is-on" : ""} ${it.disabled ? "is-off" : ""}`}
+                          aria-checked={!!it.on} aria-disabled={it.disabled || undefined} title={it.hint}
+                          style={{ ["--i" as string]: idx } as CSSProperties}
+                          onMouseEnter={() => setActive(idx)} onFocus={() => setActive(idx)} onClick={() => run(it)}>
+                          <span className="am-seg-i">{it.icon}</span>
+                          <b>{it.label}</b>
+                        </button>
+                      ))}
+                    </div>
+                    {shown?.it.hint && <em className="am-seg-cap" key={shown.it.key}>{shown.it.hint}</em>}
+                  </div>
+                </div>
+              );
+            }
+            return (
             <div className="am-sec" key={si}>
               {sec.title && <span className="am-sec-t">{sec.title}</span>}
               {sec.list.map(({ it, idx }) => (
@@ -151,7 +185,8 @@ export default function ActionsMenu({ items: pageItems, label = "Actions", quick
                 </button>
               ))}
             </div>
-          ))}
+            );
+          })}
           <div className="am-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>↵</kbd> to open · <kbd>Esc</kbd> to close</div>
         </div>,
         document.body,
