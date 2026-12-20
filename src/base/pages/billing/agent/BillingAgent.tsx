@@ -17,6 +17,7 @@ import { fmtDate, money, money0, type BClient, type Draft, type InvLine, type In
 import { loadFlowsAll, loadMkTemplates, type BillFlow, type Blueprint, type Entity, type MkTpl } from "../flows/flowsApi";
 import { I, Ico } from "../flows/flowsUi";
 import "../flows/BillingFlows.css";
+import AgentCollections from "./AgentCollections";
 import AgentSetup, { Stepper } from "./AgentSetup";
 import {
   AGENT_EMPTY, RULE_META, applyFixes, askAgent, dayOf, findingKey, findingText, fixText, loadAgent, loadRuns, planOf, ruleName, rulesOf, runAgent, saveAgent,
@@ -74,6 +75,8 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
     return () => { window.removeEventListener("mousedown", off, true); window.removeEventListener("keydown", esc); };
   }, [histOpen]);
   const [selId, setSelId] = useState<string | null>(null);
+  /** BASE 2026-12-20: the right side shows the drafts' report or Collections (what's overdue) */
+  const [tab, setTab] = useState<"drafts" | "collections">(() => (new URLSearchParams(window.location.search).get("tab") === "collections" ? "collections" : "drafts"));
   const tm = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
   const toast = useCallback((t: string) => { setToastT(t); window.clearTimeout(tm.current); tm.current = window.setTimeout(() => setToastT(null), 3600); }, []);
@@ -261,6 +264,8 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
       <button className="bag3-hbtn" onClick={() => setSetup(0)} disabled={busy}><Ico d={SLIDERS} s={14} />Adjust</button>
     </span>
   );
+  const todayD = new Date().toISOString().slice(0, 10);
+  const nOverdue = (invoices ?? []).filter((i) => i.status === "sent" && !i.paid_date && i.due_date && i.due_date < todayD).length;
   const when = (s: string) => new Date(s).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -324,7 +329,11 @@ export default function BillingAgent({ clients, invoices, unbilled, siteOf, meEm
 
       {/* ---------- right: the last report, plainly ---------- */}
       <section className="bag3-rep">
-        {!run ? (
+        <div className="bcol-tabs" role="tablist" aria-label="What the agent shows">
+          <button role="tab" aria-selected={tab === "drafts"} className={tab === "drafts" ? "is-on" : ""} onClick={() => setTab("drafts")}><Ico d={I.doc} s={14} />Drafts{run ? <em>{run.items.length}</em> : null}</button>
+          <button role="tab" aria-selected={tab === "collections"} className={tab === "collections" ? "is-on" : ""} onClick={() => setTab("collections")}><Ico d="M12 8v4l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" s={14} />Collections{nOverdue > 0 && <em className="is-red">{nOverdue}</em>}</button>
+        </div>
+        {tab === "collections" ? <AgentCollections invoices={invoices} siteOf={siteOf} onOpen={onOpen} reload={reload} mailbox={box?.email ?? null} /> : !run ? (
           <div className="bag3-empty"><span className="bag2-orb is-big"><i /><Ico d={BOT} s={28} /></span><b>No report yet</b><small>Press Run now and the agent checks every draft.</small></div>
         ) : (
           <>

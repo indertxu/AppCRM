@@ -5,6 +5,8 @@
    with work or shipments up to it gets its invoice the next morning —
    as a draft to review, or sent at once (base_billing_tick, sql 104).
    Bill now: the same, by hand, up to any day.
+   Recurring contracts (2026-12-19, SQL 221): signed recurring products add their
+   fee for each period that starts up to the cutoff (base_contracts_due preview).
    ===================================================================== */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -14,8 +16,8 @@ import "./Billing.css";
 import "./BillingModals.css";
 import {
   addDays, billNow, cutoffOf, fmtDate, hourlyRate, lastCutoff, loadRuns, money, money0, nextCutoff, round2, saveAutoSettings, todayIso,
-  AUTO_DEFAULT, loadAutoSettings, loadCatalog, loadClients, loadUnbilled,
-  type AutoSettings, type BClient, type BillingRun, type CatItem, type WorkEntry,
+  AUTO_DEFAULT, loadAutoSettings, loadCatalog, loadClients, loadContractsDue, loadUnbilled,
+  type AutoSettings, type BClient, type BillingRun, type CatItem, type ContractDue, type WorkEntry,
 } from "./billingApi";
 
 interface Props {
@@ -34,6 +36,8 @@ interface Props {
 const Ico = ({ d, s = 16 }: { d: string; s?: number }) => (
   <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
+const REPEAT = "M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3";
+const shortDate = (d: string) => fmtDate(d).replace(/ \d{4}$/, "");
 const monthOf = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { month: "short" });
 const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
@@ -47,6 +51,11 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
   const [closing, setClosing] = useState(false);
   const [nowSend, setNowSend] = useState(settings.auto_send);
   useEffect(() => { loadRuns().then(setRuns).catch(() => {}); }, []);
+  /* recurring contracts: what the next cutoff would bill (with the day picked here) and what Bill now would add (saved setting) */
+  const [due, setDue] = useState<ContractDue[] | null>(null);
+  const [dueNow, setDueNow] = useState<ContractDue[]>([]);
+  const [dueErr, setDueErr] = useState<string | null>(null);
+  const [dueTick, setDueTick] = useState(0);
   const close = () => { setClosing(true); setTimeout(onClose, 200); };
   useEffect(() => {
     if (embed) return;
@@ -56,6 +65,19 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
   });
 
   const next = nextCutoff(s.cutoff_day);
+  const cFrom = s.contracts_from ?? todayIso();
+  useEffect(() => {
+    let off = false;
+    setDueErr(null);
+    loadContractsDue(next, cFrom).then((r) => { if (!off) setDue(r); }).catch((e) => { if (!off) { setDue([]); setDueErr(e?.message ?? String(e)); } });
+    return () => { off = true; };
+  }, [next, cFrom, dueTick]);
+  useEffect(() => {
+    if (!settings.bill_contracts) { setDueNow([]); return; }
+    let off = false;
+    loadContractsDue(upTo).then((r) => { if (!off) setDueNow(r); }).catch(() => { if (!off) setDueNow([]); });
+    return () => { off = true; };
+  }, [upTo, settings.bill_contracts, dueTick]);
   const mode: "last" | "day" | "before" = s.cutoff_day === 0 ? "last" : s.cutoff_day > 0 ? "day" : "before";
   /** This month's cutoff and the next two, to see where it lands. */
   const preview = useMemo(() => {
@@ -73,11 +95,19 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
         : (e.quantity || 1) * (e.unit_price || catalog.find((x) => x.kind === "product" && x.id === e.product_id)?.price || 0);
       by.set(e.client_id, (by.get(e.client_id) ?? 0) + v);
     });
-    return { clients: by.size, net: round2(Array.from(by.values()).reduce((a, b) => a + b, 0)) };
+    return { ids: new Set(by.keys()), net: round2(Array.from(by.values()).reduce((a, b) => a + b, 0)) };
   };
-  const soFar = useMemo(() => estimate(next), [unbilled, next]); // eslint-disable-line react-hooks/exhaustive-deps
-  const now = useMemo(() => estimate(upTo), [unbilled, upTo]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = s.auto_invoice !== settings.auto_invoice || s.cutoff_day !== settings.cutoff_day || s.auto_send !== settings.auto_send;
+  /** Work and shipments plus the contract periods: how many clients, the net and the contracts' part. */
+  const withFees = (w: { ids: Set<string>; net: number }, fees: ContractDue[]) => {
+    const ids = new Set(w.ids); fees.forEach((d) => ids.add(d.client_id));
+    const f = round2(fees.reduce((a, d) => a + d.amount, 0));
+    return { clients: ids.size, net: round2(w.net + f), fees: f };
+  };
+  const soFar = useMemo(() => withFees(estimate(next), s.bill_contracts ? due ?? [] : []), [unbilled, next, due, s.bill_contracts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = useMemo(() => withFees(estimate(upTo), dueNow), [unbilled, upTo, dueNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dueNet = round2((due ?? []).reduce((a, d) => a + d.amount, 0));
+  const dirty = s.auto_invoice !== settings.auto_invoice || s.cutoff_day !== settings.cutoff_day || s.auto_send !== settings.auto_send
+    || s.bill_contracts !== settings.bill_contracts || (s.bill_contracts && cFrom !== (settings.contracts_from ?? ""));
 
   const save = async () => {
     setBusy("save"); setErr(null);
@@ -89,7 +119,7 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
     try {
       const r = await billNow(upTo, nowSend);
       setMsg(r.invoices ? `${r.invoices} invoice${r.invoices === 1 ? "" : "s"} made for ${money(r.net)} (before tax)${nowSend ? " and marked as sent" : " — drafts, in To invoice"}.` : "Nothing to bill up to that day.");
-      onBilled(); loadRuns().then(setRuns).catch(() => {});
+      onBilled(); loadRuns().then(setRuns).catch(() => {}); setDueTick((t) => t + 1);
     } catch (e: any) { setErr(e?.message ?? String(e)); }
     setBusy(null);
   };
@@ -176,6 +206,52 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
             </div>
           </section>
 
+          {/* ---- 1b · recurring contracts (SQL 221) ---- */}
+          <section className={`bza-part is-auto bza-contracts ${s.bill_contracts ? "is-on" : ""}`} aria-label="Recurring contracts">
+            <button type="button" className="bza-part-h" onClick={() => setS({ ...s, bill_contracts: !s.bill_contracts, contracts_from: s.contracts_from ?? todayIso() })} aria-pressed={s.bill_contracts}>
+              <span className="bza-part-ico"><Ico d={REPEAT} s={17} /></span>
+              <span className="bza-part-t"><b>Bill recurring contracts</b><small>Each signed recurring product gets its fee for every period that starts up to the cutoff — monthly, quarterly or yearly, as its contract says. On the same invoice as the work.</small></span>
+              <i className="bza-toggle" />
+            </button>
+
+            <div className={`bza-opts ${s.bill_contracts ? "" : "is-off"}`}>
+              <div className="bza-field">
+                <span className="bzi-lbl">Bill the periods that start from</span>
+                <div className="bza-from">
+                  <DatePicker value={cFrom} onChange={(v) => setS({ ...s, contracts_from: v || todayIso() })} />
+                  <small>Periods that started before this day count as billed already — nothing from the past is invoiced twice.</small>
+                </div>
+              </div>
+              <div className="bza-field">
+                <span className="bzi-lbl">On the next cutoff</span>
+                {due === null ? <div className="bza-embed-skel bza-due-skel" aria-hidden="true"><span /></div> : due.length ? (
+                  <div className="bza-runs bza-due">
+                    {due.slice(0, 6).map((d) => (
+                      <div key={d.client_product_id + d.period_from}>
+                        <em title={clients.get(d.client_id)?.name}>{clients.get(d.client_id)?.name ?? "Client"}</em>
+                        <span title={d.name}>{d.name}</span>
+                        <span>{`${shortDate(d.period_from)} – ${shortDate(d.period_to)}`}</span>
+                        <b>{money(d.amount)}</b>
+                      </div>
+                    ))}
+                    {due.length > 6 && <small className="bza-due-more">{`and ${due.length - 6} more`}</small>}
+                  </div>
+                ) : <small className="bza-days-note">{dueErr ?? "No contract period starts by then."}</small>}
+              </div>
+            </div>
+
+            <div className="bza-part-foot">
+              <div className="bza-next">
+                <Ico d={REPEAT} s={16} />
+                <span>
+                  <span className="bza-next-l"><b>{!s.bill_contracts ? "Off — contracts are billed by hand" : due?.length === 1 ? `1 period · ${money0(dueNet)} on ${fmtDate(next)}` : `${due?.length ?? 0} periods · ${money0(dueNet)} on ${fmtDate(next)}`}</b></span>
+                  <small>{s.auto_invoice ? "Made with the automatic invoices, or with Bill now." : "Automatic invoices are off: they go out with Bill now."}</small>
+                </span>
+              </div>
+              <button type="button" className="bzi-btn is-primary" disabled={!!busy || !dirty} onClick={save}>{busy === "save" ? "Saving…" : dirty ? "Save" : "Saved"}</button>
+            </div>
+          </section>
+
           {/* ---- 2 · by hand, now ---- */}
           <section className="bza-part is-now" aria-label="Bill now">
             <div className="bza-part-h is-static">
@@ -190,7 +266,7 @@ export default function AutoInvoiceModal({ settings, unbilled, clients, catalog,
                   <button type="button" className={nowSend ? "is-on" : ""} onClick={() => setNowSend(true)}>Sent</button>
                 </div>
               </div>
-              <div className="bza-now-est">{now.clients ? <><b>{money0(now.net)}</b><small>{now.clients} client{now.clients === 1 ? "" : "s"} · before tax</small></> : <small>Nothing to bill up to that day</small>}</div>
+              <div className="bza-now-est">{now.clients ? <><b>{money0(now.net)}</b><small>{now.clients} client{now.clients === 1 ? "" : "s"} · before tax</small>{now.fees > 0 && <small>{`Includes ${money0(now.fees)} of contract fees`}</small>}</> : <small>Nothing to bill up to that day</small>}</div>
               <button type="button" className="bzi-btn is-primary bza-now-go" disabled={!!busy || !now.clients} onClick={runNow}>{busy === "run" ? "Making them…" : "Make invoices"}</button>
             </div>
             {msg && <p className="bza-msg">{msg}</p>}

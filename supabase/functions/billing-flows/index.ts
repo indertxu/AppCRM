@@ -29,6 +29,9 @@
 //   agent_link { token, go? }     no sign-in: a button from an agent e-mail (the app's /a/<token> page). Without go,
 //                                what it would do; with go, it does it: approve billing day (the ready ones / all),
 //                                send now (the ready ones / all), mark an overdue invoice paid. HMAC-signed, 21 days.
+//   agent_remind { ids }         caller's JWT — the agent's Collections: a payment reminder for each overdue invoice now
+//                                (its overdue workflow's mailbox / template, else the agent's), logged as step
+//                                "overdue:agent:<day>" — one a day per invoice (BASE 2026-12-20)
 //   agent_preview { kind, every? }  caller's JWT — the e-mail a report would send now (review | billing | digest),
 //                                with the company's real figures, for the agent's settings (BASE 2026-12-02)
 //
@@ -43,7 +46,7 @@ import { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, r
 import fontkit from "https://esm.sh/@pdf-lib/fontkit@1.1.1";
 import { GALLERY } from "./gallery.ts";
 import { FONTS } from "./fonts.ts";
-import { advance, billingHtml, checkAll, digestHtml, nextRun, reportHtml, rulesOf, windowOf, type AClient, type AData, type AInv, type ALine, type Acts, type AWork, type BillingOut, type DigestData, type Every } from "./agent.ts";
+import { advance, billingHtml, checkAll, digestHtml, nextRun, reportHtml, rulesOf, windowOf, type AClient, type AContract, type AData, type AInv, type ALine, type Acts, type AProdLine, type AWork, type BillingOut, type DigestData, type Every } from "./agent.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -1045,9 +1048,35 @@ async function agentData(tenant: string, agent: any): Promise<{ data: AData; ctx
   const lines = new Map<string, ALine[]>(drafts.map((d) => [d.id, []]));
   const ids = drafts.map((d) => d.id);
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await admin.from("invoice_lines").select("invoice_id, description, quantity, unit, unit_price, sort").in("invoice_id", ids.slice(i, i + 200)).order("sort");
-    ((data ?? []) as any[]).forEach((l) => lines.get(l.invoice_id)?.push({ invoice_id: l.invoice_id, description: l.description ?? "", quantity: Number(l.quantity) || 0, unit: l.unit ?? "", unit_price: Number(l.unit_price) || 0 }));
+    const { data } = await admin.from("invoice_lines").select("invoice_id, description, quantity, unit, unit_price, sort, product_id").in("invoice_id", ids.slice(i, i + 200)).order("sort");
+    ((data ?? []) as any[]).forEach((l) => lines.get(l.invoice_id)?.push({ invoice_id: l.invoice_id, description: l.description ?? "", quantity: Number(l.quantity) || 0, unit: l.unit ?? "", unit_price: Number(l.unit_price) || 0, product_id: l.product_id ?? null }));
   }
+  // BASE 2026-12-20 · the contract rule: the clients' recurring contracts, when each product was billed, product names
+  const past = ((pa ?? []) as Inv[]).filter(keep) as unknown as AInv[];
+  const contracts: AContract[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data } = await admin.from("client_products").select("id, client_id, product_id, recurring, status, period, billing_cycle, start_date, signing_date, term_years, auto_renew, renew_years, ends_on, price, quantity, discount_mode, discount_value, annual_increase_pct, breakdown, schedule, source_invoice_id")
+      .eq("tenant_id", tenant).eq("recurring", true).range(from, from + 999);
+    contracts.push(...((data ?? []) as AContract[]));
+    if (!data || data.length < 1000) break;
+  }
+  const invById = new Map([...drafts, ...past].map((x) => [x.id, x]));
+  const prodLines: AProdLine[] = [];
+  if (contracts.length) {
+    const all = [...invById.keys()];
+    for (let i = 0; i < all.length; i += 200) {
+      const { data } = await admin.from("invoice_lines").select("invoice_id, product_id").in("invoice_id", all.slice(i, i + 200)).not("product_id", "is", null);
+      ((data ?? []) as any[]).forEach((l) => { const x = invById.get(l.invoice_id)!; prodLines.push({ invoice_id: l.invoice_id, client_id: x.client_id, product_id: l.product_id, issue_date: x.issue_date, status: x.status, number: x.number }); });
+    }
+  }
+  const products = new Map<string, string>();
+  const pIds = [...new Set(contracts.map((k) => k.product_id).filter(Boolean))] as string[];
+  for (let i = 0; i < pIds.length; i += 200) {
+    const { data } = await admin.from("products").select("id, name").in("id", pIds.slice(i, i + 200));
+    ((data ?? []) as any[]).forEach((x) => products.set(x.id, x.name ?? ""));
+  }
+  const { data: bset } = await admin.from("base_billing_settings").select("*").eq("tenant_id", tenant).maybeSingle();
+  const billContracts = !!(bset as any)?.bill_contracts;   // SQL 221: Billing bills them by itself
   // clients, with their company's data when the client has none (as Billing does)
   const cls = (cl ?? []) as any[];
   const coIds = [...new Set(cls.map((x) => x.company_id).filter(Boolean))];
@@ -1082,7 +1111,7 @@ async function agentData(tenant: string, agent: any): Promise<{ data: AData; ctx
   return {
     ctx: c,
     data: {
-      drafts, lines, past: ((pa ?? []) as Inv[]).filter(keep) as unknown as AInv[], clients, work, flows: (fl ?? []) as any[],
+      drafts, lines, past, clients, work, flows: (fl ?? []) as any[], contracts, prodLines, products, billContracts,
       entities: c.entities, seller: c.seller, agent: { entity_id: agent?.entity_id ?? null, sender_account: agent?.sender_account ?? null }, boxes,
       lang: bp?.design?.lang === "en" ? "en" : "es",
     },
@@ -1106,7 +1135,7 @@ async function agentRun(tenant: string, o: { trigger: "manual" | "schedule"; ema
       const ent = entityFor(ctx, agent.entity_id);
       const lang = d.lang;
       const when = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-GB", { dateStyle: "long", timeStyle: "short", timeZone: String(agent.schedule?.tz || "Europe/Madrid") }).format(new Date());
-      const url = agent.schedule?.app ? `${String(agent.schedule.app).replace(/\/$/, "")}/billing?view=agent` : null;
+      const url = appUrl(agent);
       const html = reportHtml({ company: ent?.name || ent?.legal_name || "", lang, summary, items, url, when, billing: billNote(agent), acts: await actsFor(tenant, agent).catch(() => null) });
       const subject = lang === "es"
         ? `Agente de facturación · ${summary.ready} listas, ${summary.check} por revisar${summary.blocked ? `, ${summary.blocked} bloqueadas` : ""}`
@@ -1168,7 +1197,15 @@ async function sendDrafts(tenant: string, ids: string[], fb: string | null, budg
 const tzOf = (agent: any) => String(agent?.schedule?.tz || "Europe/Madrid");
 /** The date (YYYY-MM-DD) a moment falls on in the company's time zone. */
 const localDay = (iso: string, tz: string) => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso)); } catch { return iso.slice(0, 10); } };
-const appUrl = (agent: any) => (agent?.schedule?.app ? `${String(agent.schedule.app).replace(/\/$/, "")}/billing?view=agent` : null);
+/** The app's address for the e-mails' links and buttons: the APP_URL secret, else where the agent was set up — never a
+ *  local dev server (BASE 2026-12-20: saved from localhost:5174, every button in the e-mails pointed there). */
+const appRoot = (agent: any): string | null => {
+  const env = (Deno.env.get("APP_URL") ?? "").trim();
+  if (env) return env.replace(/\/$/, "");
+  const saved = String(agent?.schedule?.app ?? "").trim();
+  return saved && !/^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/i.test(saved) ? saved.replace(/\/$/, "") : null;
+};
+const appUrl = (agent: any) => { const b = appRoot(agent); return b ? `${b}/billing?view=agent` : null; };
 /** The next billing day, as the review e-mail mentions it. */
 function billNote(agent: any): { date: string; send: string; approved: boolean } | null {
   const b = agent?.billing ?? {};
@@ -1334,7 +1371,7 @@ async function readLink(tok: string): Promise<LinkP | "expired" | null> {
   if (!body || !sig || (await sigOf(body)) !== sig) return null;
   try { const p = JSON.parse(new TextDecoder().decode(unb64u(body))); if (!p?.t || !p?.a) return null; return Date.now() > Number(p.x) ? "expired" : p; } catch { return null; }
 }
-const appBase = (agent: any) => (agent?.schedule?.app ? String(agent.schedule.app).replace(/\/$/, "") : null);
+const appBase = (agent: any) => appRoot(agent);
 /** The four buttons for a report: approve billing day (ready / all) — when billing day waits for your approval — and send now. */
 async function actsFor(tenant: string, agent: any, o: { now?: boolean; date?: string | null } = {}): Promise<Acts | null> {
   const base = appBase(agent);
@@ -1412,6 +1449,41 @@ async function linkDo(p: LinkP) {
     total: Math.round(out.filter((x) => x.ok).reduce((a, x) => a + x.amount, 0) * 100) / 100 };
 }
 
+/** BASE 2026-12-20 · a payment reminder for each of these overdue invoices: from the first active overdue workflow whose
+ *  clients include it (its mailbox, company, template), else from the agent's mailbox with the standard reminder text.
+ *  One a day per invoice (step "overdue:agent:<day>", the unique index on sent steps keeps it so). */
+async function remindOverdue(tenant: string, ids: string[]): Promise<{ id: string; ok: boolean; error: string | null; to?: string }[]> {
+  const [{ data: invs }, { data: fl }, { data: ag }] = await Promise.all([
+    (await invoiceQuery(tenant)).q.in("id", ids),
+    admin.from("base_billing_flows").select("*").eq("tenant_id", tenant).eq("status", "active").eq("trigger", "overdue").order("position").order("created_at"),
+    admin.from("base_billing_agent").select("sender_account, entity_id, blueprint_id").eq("tenant_id", tenant).maybeSingle(),
+  ]);
+  const c = await ctxOf(tenant);
+  const t = today(), step = `overdue:agent:${t}`;
+  const { data: done } = await admin.from("base_billing_flow_sends").select("invoice_id").eq("tenant_id", tenant).eq("step", step).eq("status", "sent").in("invoice_id", ids);
+  const sentToday = new Set(((done ?? []) as any[]).map((r) => r.invoice_id));
+  const out: { id: string; ok: boolean; error: string | null; to?: string }[] = [];
+  for (const id of ids) {
+    const inv = ((invs ?? []) as Inv[]).find((i) => i.id === id);
+    if (!inv) { out.push({ id, ok: false, error: "Invoice not found." }); continue; }
+    if (inv.status !== "sent" || inv.paid_date) { out.push({ id, ok: false, error: "It isn't waiting for payment." }); continue; }
+    if (!inv.due_date || inv.due_date >= t) { out.push({ id, ok: false, error: "It isn't overdue." }); continue; }
+    if (sentToday.has(id)) { out.push({ id, ok: false, error: "A reminder went out today already." }); continue; }
+    const match = ((fl ?? []) as Flow[]).find((f) => inAudience(f, inv)) ?? null;
+    const a: any = ag ?? {};
+    const f: Flow = match ?? {
+      id: "", tenant_id: tenant, name: "", status: "active", position: 0, trigger: "overdue", trigger_days: 0, audience: null,
+      entity_id: a.entity_id ?? null, blueprint_id: a.blueprint_id ?? null, template_id: null, sender_account: a.sender_account ?? null, from_address: null, cc: [], attach_pdf: true,
+      send_drafts: false, activated_at: null, created_at: inv.created_at,
+    };
+    if (!f.sender_account) { out.push({ id, ok: false, error: match ? `“${match.name}” has no mailbox.` : "The agent has no mailbox to send from." }); continue; }
+    const r = await sendOne(c, f, inv, step).catch((e) => ({ ok: false, error: errMsg(e), to: "" }));
+    await admin.from("base_billing_flow_sends").insert({ tenant_id: tenant, flow_id: match?.id ?? null, invoice_id: inv.id, step, to_address: r.to || null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error });
+    out.push({ id, ok: r.ok, error: r.ok ? null : r.error, to: r.to });
+  }
+  return out;
+}
+
 /* ---------- requests ---------- */
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -1476,6 +1548,13 @@ Deno.serve(async (req) => {
       const subject = dd.lang === "es" ? `Agente de facturación · ${summary.ready} listas, ${summary.check} por revisar${summary.blocked ? `, ${summary.blocked} bloqueadas` : ""}`
         : `Billing agent · ${summary.ready} ready, ${summary.check} to review${summary.blocked ? `, ${summary.blocked} blocked` : ""}`;
       return json({ subject, html });
+    }
+
+    /* BASE 2026-12-20 · Collections: payment reminders for overdue invoices, now (the user picked them in the agent) */
+    if (action === "agent_remind") {
+      const ids: string[] = (Array.isArray(p.ids) ? p.ids : []).map(String).filter(Boolean).slice(0, 25);
+      if (!ids.length) return json({ results: [] });
+      return json({ results: await remindOverdue(me.tenant, ids) });
     }
 
     if (action === "agent_run") {

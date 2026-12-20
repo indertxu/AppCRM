@@ -12,18 +12,21 @@ import { getLang } from "../../../../components/framework/i18n/i18n";
 import { fmtDate, lineAmount, money, money0, round2, type Draft, type InvLine, type Invoice, type WorkEntry } from "../billingApi";
 
 /* ---------- rules ---------- */
-export type RuleKey = "data" | "dates" | "client" | "deviation" | "max_total" | "duplicate" | "unbilled" | "vat" | "vague" | "zero" | "routing" | "iban";
+export type RuleKey = "data" | "dates" | "client" | "deviation" | "max_total" | "duplicate" | "unbilled" | "vat" | "vague" | "zero" | "routing" | "iban" | "contract" | "stale";
 export type RuleCfg = { on: boolean; [k: string]: number | boolean };
 export type AgentRules = Record<RuleKey, RuleCfg>;
 export const RULE_DEFAULTS: AgentRules = {
   data: { on: true }, dates: { on: true, terms: true }, client: { on: true }, deviation: { on: true, pct: 25, history: 6, min: 3 },
   max_total: { on: false, amount: 10000 }, duplicate: { on: true, days: 45 }, unbilled: { on: true }, vat: { on: true },
   vague: { on: true, min: 12 }, zero: { on: true }, routing: { on: true }, iban: { on: true },
+  contract: { on: true, tol: 2 }, stale: { on: true, days: 21 },
 };
 export type ParamDef = { key: string; label: string; unit?: string; min: number; max: number; step?: number; kind?: "num" | "bool" };
 export const RULE_META: { k: RuleKey; t: string; d: string; icon: string; fixes: string | null; locked?: boolean; params?: ParamDef[] }[] = [
   { k: "data", t: "Missing data", d: "Number, lines, total, billing e-mail, client, mailbox and your company's tax ID and address. Without them it can't go.", icon: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", fixes: "Uses the client's e-mail when the invoice has none", locked: true },
-  { k: "deviation", t: "Far from the client's usual", d: "The total is compared with the median of the client's last invoices.", icon: "M3 17l6-6 4 4 8-8M14 7h7v7", fixes: "Scales the prices so it deviates no more than the limit",
+  { k: "contract", t: "Contract fees", d: "Fees checked against the client's signed recurring products: the price, a contract that ended, the same fee twice, a fee missing.", icon: "M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3", fixes: "Sets the contract's price",
+    params: [{ key: "tol", label: "Price tolerance", unit: "%", min: 0, max: 50 }] },
+  { k: "deviation", t: "Far from the client's usual", d: "The total is compared with the median of the client's last invoices. Automatic invoices from logged work get 3× the room; a client whose deviation you ignored twice gets twice the room.", icon: "M3 17l6-6 4 4 8-8M14 7h7v7", fixes: "Scales the prices so it deviates no more than the limit",
     params: [{ key: "pct", label: "Allowed deviation", unit: "%", min: 5, max: 200, step: 5 }, { key: "history", label: "Invoices compared", min: 2, max: 24 }, { key: "min", label: "Needs at least", unit: "invoices", min: 1, max: 12 }] },
   { k: "dates", t: "Dates", d: "Not dated in the future, not due before it's issued, and due when the client's terms say.", icon: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", fixes: "Dates it today / sets the client's terms",
     params: [{ key: "terms", label: "Check the client's payment terms", min: 0, max: 1, kind: "bool" }] },
@@ -38,6 +41,8 @@ export const RULE_META: { k: RuleKey; t: string; d: string; icon: string; fixes:
     params: [{ key: "amount", label: "Over", unit: "€", min: 100, max: 1000000, step: 100 }] },
   { k: "zero", t: "Lines at 0", d: "Lines with no quantity or no price.", icon: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4.9 4.9l14.2 14.2", fixes: null },
   { k: "routing", t: "No workflow", d: "No active workflow covers the client: it goes from the agent's mailbox, with the default company and blueprint.", icon: "M5 3v6M5 15v6M5 9a3 3 0 0 0 3 3h8a3 3 0 0 1 3 3v6M19 3v6", fixes: null },
+  { k: "stale", t: "Forgotten drafts", d: "Drafts left unsent for too long.", icon: "M12 8v4l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", fixes: "Dates it today",
+    params: [{ key: "days", label: "Older than", unit: "days", min: 3, max: 120 }] },
   { k: "iban", t: "No IBAN", d: "Your issuing company has no IBAN, so clients don't see where to pay.", icon: "M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3", fixes: null },
 ];
 export const ruleName = (k: string) => RULE_META.find((r) => r.k === k)?.t ?? k;
@@ -52,7 +57,8 @@ export type AgentFix =
   | { kind: "vat"; rate: number }
   | { kind: "scale"; target: number }
   | { kind: "add_work"; entry_ids: string[] }
-  | { kind: "describe"; line: number; value: string };
+  | { kind: "describe"; line: number; value: string }
+  | { kind: "line_price"; line: number; value: number };
 export type Finding = { rule: RuleKey; code: string; lv: "block" | "warn"; p?: Record<string, any>; fix?: AgentFix };
 export type Item = {
   id: string; number: string; client: string; client_id: string | null; issue_date: string; due_date: string | null;
@@ -215,6 +221,11 @@ export function findingText(f: Finding): string {
     case "duplicate": return `Same total as ${p.number || "another draft"} (${fmtDate(p.date)})`;
     case "unbilled": return `${p.h ? `${p.h} h` : ""}${p.h && p.sh ? " and " : ""}${p.sh ? `${p.sh} shipment${p.sh === 1 ? "" : "s"}` : ""} logged by then, not invoiced`;
     case "over_max": return `Over ${money0(p.amount)}`;
+    case "stale": return `A draft for ${p.days} days`;
+    case "contract_ended": return p.ended ? `Line ${p.line}: the ${p.product} contract ended on ${fmtDate(p.ended)}` : `Line ${p.line}: the ${p.product} contract has ended`;
+    case "contract_price": return p.unit === "month" ? `Line ${p.line}: ${p.product} at ${money(p.got)}; the contract says ${money(p.exp)} a month` : `Line ${p.line}: ${p.product} at ${money(p.got)}; the contract says ${money(p.exp)} a year`;
+    case "contract_twice": return `Line ${p.line}: ${p.product} is on ${p.number} already (${fmtDate(p.date)})`;
+    case "contract_missing": return `The ${p.product} fee (${money(p.fee)}) is missing`;
   }
   return f.code;
 }
@@ -231,6 +242,10 @@ export function findingKey(f: Finding): { v: string; s: string; dir?: "up" | "do
     case "unbilled": return { v: [p.h ? `${p.h} h` : "", p.sh ? `${p.sh} shipment${p.sh === 1 ? "" : "s"}` : ""].filter(Boolean).join(" + "), s: "not invoiced" };
     case "duplicate": return p.number ? { v: String(p.number), s: "same total" } : null;
     case "over_max": return { v: `> ${money0(p.amount)}`, s: "your limit" };
+    case "stale": return { v: `${p.days} days`, s: "as a draft" };
+    case "contract_price": return { v: money(p.exp), s: p.unit === "month" ? "contract, a month" : "contract, a year", dir: p.got > p.exp ? "up" : "down" };
+    case "contract_missing": return { v: money(p.fee), s: "fee missing" };
+    case "contract_twice": return p.number ? { v: String(p.number), s: "billed there" } : null;
   }
   return null;
 }
@@ -243,6 +258,7 @@ export function fixText(x: AgentFix, it?: Item): string {
     case "scale": return it ? `Bring it to ${money(x.target)}` : "Scale the prices";
     case "add_work": return "Add them to the invoice";
     case "describe": return `Rename to “${x.value}”`;
+    case "line_price": return `Set the price to ${money(x.value)}`;
   }
 }
 
@@ -313,13 +329,14 @@ export function planOf(ops: Op[], items: Item[]): Step[] {
 /** One draft changed by a list of fixes: data first, then the lines; scaling last so the total lands where it should. */
 export function applyFixes(d: Draft, fixes: AgentFix[], work: (ids: string[], d: Draft) => InvLine[]): Draft {
   const n: Draft = { ...d, lines: d.lines.map((l) => ({ ...l })), bill_to: { ...d.bill_to }, entry_ids: [...d.entry_ids] };
-  const order: AgentFix["kind"][] = ["bill_to", "issue_date", "due_days", "vat", "describe", "add_work", "scale"];
+  const order: AgentFix["kind"][] = ["bill_to", "issue_date", "due_days", "vat", "describe", "line_price", "add_work", "scale"];
   [...fixes].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).forEach((f) => {
     if (f.kind === "bill_to") n.bill_to = { ...n.bill_to, ...f.patch };
     else if (f.kind === "issue_date") n.issue_date = f.value;
     else if (f.kind === "due_days") n.payment_days = Math.max(0, f.days);
     else if (f.kind === "vat") n.tax_rate = f.rate;
     else if (f.kind === "describe") { if (n.lines[f.line]) n.lines[f.line].description = f.value; }
+    else if (f.kind === "line_price") { if (n.lines[f.line]) n.lines[f.line].unit_price = f.value; }
     else if (f.kind === "add_work") {
       const fresh = f.entry_ids.filter((id) => !n.entry_ids.includes(id));
       if (fresh.length) { n.lines = [...n.lines, ...work(fresh, n)]; n.entry_ids = [...n.entry_ids, ...fresh]; }
@@ -342,6 +359,57 @@ export async function askAgent(text: string, run: Run | null, rules: AgentRules,
     items: its.slice(0, 120).map((i) => ({ c: i.client, n: i.number, t: Math.round(i.total), u: i.median ? Math.round(i.median) : null, l: i.level, f: i.findings.map((f) => f.code) })),
   });
   return "error" in r ? { error: r.error } : { reply: r.reply ?? "", ops: Array.isArray(r.ops) ? r.ops : [] };
+}
+
+/* ---------- BASE 2026-12-20 · Collections: what's overdue, how each client usually pays, the reminders sent ---------- */
+export type Overdue = {
+  inv: Invoice; late: number; amount: number;
+  /** reminders sent so far (the workflows' and the agent's), the last one's day */
+  reminders: number; lastReminder: string | null;
+  /** the client's habit: days late on average over its paid invoices (null: not enough history) */
+  habit: number | null;
+};
+export type Collections = { items: Overdue[]; total: number; buckets: { k: string; n: number; amount: number }[]; avgLate: number; dueSoon: { n: number; amount: number } };
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+export async function loadCollections(invoices: Invoice[], today: string): Promise<Collections> {
+  const over = invoices.filter((i) => i.status === "sent" && !i.paid_date && i.due_date && i.due_date < today);
+  const sends = new Map<string, string[]>();
+  const ids = over.map((i) => i.id);
+  for (let k = 0; k < ids.length; k += 200) {
+    const { data } = await supabase.from("base_billing_flow_sends").select("invoice_id, step, created_at").eq("status", "sent")
+      .in("invoice_id", ids.slice(k, k + 200)).or("step.like.overdue%,step.like.before_due%");
+    ((data ?? []) as any[]).forEach((r) => { const a = sends.get(r.invoice_id) ?? []; a.push(String(r.created_at).slice(0, 10)); sends.set(r.invoice_id, a); });
+  }
+  // how late each client pays (its paid invoices with a due date)
+  const lateBy = new Map<string, number[]>();
+  invoices.filter((i) => i.paid_date && i.due_date && i.client_id).forEach((i) => { const a = lateBy.get(i.client_id!) ?? []; a.push(dayDiff(i.due_date!, i.paid_date!)); lateBy.set(i.client_id!, a); });
+  const items: Overdue[] = over.map((inv) => {
+    const s = (sends.get(inv.id) ?? []).sort();
+    const h = inv.client_id ? lateBy.get(inv.client_id) ?? [] : [];
+    return { inv, late: dayDiff(inv.due_date!, today), amount: Number(inv.amount) || 0, reminders: s.length, lastReminder: s[s.length - 1] ?? null,
+      habit: h.length >= 2 ? Math.round(h.reduce((a, b) => a + b, 0) / h.length) : null };
+  }).sort((a, b) => b.late * b.amount - a.late * a.amount);
+  const B: [string, number, number][] = [["1–30 days", 1, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["Over 90 days", 91, 1e9]];
+  const soon = invoices.filter((i) => i.status === "sent" && !i.paid_date && i.due_date && i.due_date >= today && dayDiff(today, i.due_date) <= 14);
+  return {
+    items, total: round2(items.reduce((a, x) => a + x.amount, 0)),
+    buckets: B.map(([k, lo, hi]) => { const xs = items.filter((x) => x.late >= lo && x.late <= hi); return { k, n: xs.length, amount: round2(xs.reduce((a, x) => a + x.amount, 0)) }; }),
+    avgLate: items.length ? Math.round(items.reduce((a, x) => a + x.late, 0) / items.length) : 0,
+    dueSoon: { n: soon.length, amount: round2(soon.reduce((a, i) => a + (Number(i.amount) || 0), 0)) },
+  };
+}
+/** Payment reminders for these overdue invoices, now (billing-flows agent_remind; 25 at a time). */
+export async function remindInvoices(ids: string[]): Promise<{ id: string; ok: boolean; error: string | null; to?: string }[] | { error: string }> {
+  const out: { id: string; ok: boolean; error: string | null; to?: string }[] = [];
+  for (let k = 0; k < ids.length; k += 25) {
+    const { data, error } = await supabase.functions.invoke("billing-flows", { body: { action: "agent_remind", ids: ids.slice(k, k + 25) } });
+    if (error) {
+      try { const b = await (error as any).context?.json?.(); if (b?.error) return { error: /Unknown action/.test(b.error) ? "Deploy billing-flows to send reminders." : String(b.error) }; } catch { /* not JSON */ }
+      return { error: String((error as any)?.message ?? error) };
+    }
+    out.push(...(((data as any)?.results ?? []) as any[]));
+  }
+  return out;
 }
 
 export type { Invoice, WorkEntry };

@@ -588,9 +588,13 @@ export async function exportFacturae(invs: Invoice[], seller: Seller, onProgress
 }
 
 /* ------------------------- automatic invoices (104) ------------------------- */
-export interface AutoSettings { auto_invoice: boolean; cutoff_day: number; auto_send: boolean; enabled_on: string | null }
+export interface AutoSettings {
+  auto_invoice: boolean; cutoff_day: number; auto_send: boolean; enabled_on: string | null;
+  /** BASE 2026-12-19 (SQL 221): signed recurring products bill their periods on the cutoff, from contracts_from on. */
+  bill_contracts: boolean; contracts_from: string | null;
+}
 export interface BillingRun { id: string; cutoff: string; auto: boolean; invoices: number; net: number; created_at: string }
-export const AUTO_DEFAULT: AutoSettings = { auto_invoice: false, cutoff_day: 0, auto_send: false, enabled_on: null };
+export const AUTO_DEFAULT: AutoSettings = { auto_invoice: false, cutoff_day: 0, auto_send: false, enabled_on: null, bill_contracts: false, contracts_from: null };
 
 /** The cutoff in the month of a day: its last day (0), that day (1–28) or N days before the last day (−N, sql 143). */
 export function cutoffOf(day: string, cutoffDay: number): string {
@@ -613,17 +617,36 @@ export function lastCutoff(cutoffDay: number, today = todayIso()): string {
 }
 
 export async function loadAutoSettings(): Promise<AutoSettings | null> {
-  const { data, error } = await supabase.from("base_billing_settings").select("auto_invoice, cutoff_day, auto_send, enabled_on").maybeSingle();
+  let { data, error } = await supabase.from("base_billing_settings").select("auto_invoice, cutoff_day, auto_send, enabled_on, bill_contracts, contracts_from").maybeSingle();
+  if (error) ({ data, error } = await supabase.from("base_billing_settings").select("auto_invoice, cutoff_day, auto_send, enabled_on").maybeSingle() as any); // 221 not run yet
   if (error) return null; // 104 not run yet
   return data ? { ...AUTO_DEFAULT, ...(data as any) } : { ...AUTO_DEFAULT };
 }
 export async function saveAutoSettings(s: AutoSettings, was: AutoSettings): Promise<AutoSettings> {
-  const next = { ...s, enabled_on: s.auto_invoice ? (was.auto_invoice ? was.enabled_on ?? todayIso() : todayIso()) : null };
+  const next = {
+    ...s, enabled_on: s.auto_invoice ? (was.auto_invoice ? was.enabled_on ?? todayIso() : todayIso()) : null,
+    // contract periods are billed from this day on: the one picked, else the day it was switched on
+    contracts_from: s.bill_contracts ? s.contracts_from ?? todayIso() : s.contracts_from,
+  };
   const { data: me } = await supabase.auth.getUser();
   const { data: prof } = await supabase.from("profiles").select("tenant_id").eq("id", me?.user?.id ?? "").maybeSingle();
-  const { error } = await supabase.from("base_billing_settings").upsert({ tenant_id: (prof as any)?.tenant_id, ...next, updated_at: new Date().toISOString() });
-  if (error) throw new Error(error.message);
+  let { error } = await supabase.from("base_billing_settings").upsert({ tenant_id: (prof as any)?.tenant_id, ...next, updated_at: new Date().toISOString() });
+  // SQL 221 not run yet: the rest still saves (contracts can't be switched on until it is)
+  if (error && /bill_contracts|contracts_from/.test(error.message) && !next.bill_contracts) {
+    const { bill_contracts: _b, contracts_from: _c, ...old } = next;
+    ({ error } = await supabase.from("base_billing_settings").upsert({ tenant_id: (prof as any)?.tenant_id, ...old, updated_at: new Date().toISOString() }));
+  }
+  if (error) throw new Error(/bill_contracts|contracts_from/.test(error.message) ? NEEDS_221 : error.message);
   return next;
+}
+export const NEEDS_221 = "Billing recurring contracts needs sql/221_contract_billing.sql in Supabase.";
+/** A contract period a cutoff would bill (SQL 221, base_contracts_due). */
+export interface ContractDue { client_product_id: string; client_id: string; product_id: string | null; name: string; period_from: string; period_to: string; amount: number; unit: string; qty: number }
+/** The signed recurring products' periods that start up to a day and weren't billed yet — from `from` on (default: the saved day). */
+export async function loadContractsDue(cutoff: string, from?: string | null): Promise<ContractDue[]> {
+  const { data, error } = await supabase.rpc("base_contracts_due", { p_cutoff: cutoff, p_from: from ?? null });
+  if (error) throw new Error(/base_contracts_due|function/i.test(error.message) ? NEEDS_221 : error.message);
+  return ((data ?? []) as any[]).map((r) => ({ ...r, amount: Number(r.amount) || 0, qty: Number(r.qty) || 1 }));
 }
 export async function loadRuns(): Promise<BillingRun[]> {
   const { data } = await supabase.from("base_billing_runs").select("id, cutoff, auto, invoices, net, created_at").order("created_at", { ascending: false }).limit(12);
@@ -698,6 +721,8 @@ export async function syncInvoiceOpens(invoiceId: string, d: Draft, opens: Opens
       client_id: d.client_id, product_id: p.product_id, signing_date: d.issue_date, start_date: d.issue_date,
       price: p.unit_price, list_price: p.unit_price, quantity: p.quantity, recurring: p.recurring,
       period: p.recurring ? (p.unit === "month" ? "monthly" : "yearly") : null, term_years: p.recurring ? 1 : null,
+      // BASE 2026-12-19: renews by itself every year — before, it ran out after 12 months and dropped out of ARR
+      auto_renew: !!p.recurring, renew_years: p.recurring ? 1 : null,
       status: "active", contract_ref: d.number || null, notes: `Opened by invoice ${d.number}`, source_invoice_id: invoiceId,
     };
     const id = have.get(p.product_id);

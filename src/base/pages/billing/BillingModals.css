@@ -414,3 +414,15 @@ body:has(.bzt3) .ch-menu { z-index: 3200; }
   .bzi-backdrop .bzt3-tr { grid-template-columns: 70px minmax(120px, 1fr) minmax(110px, 1.4fr) 92px 72px; }
   .bzi-backdrop .bzt3-table.is-ship .bzt3-tr { grid-template-columns: 70px minmax(110px, 1.2fr) minmax(90px, 1fr) 112px 88px 66px; }
 }
+
+/* BASE 2026-12-19 · Recurring contracts (SQL 221): the day periods are billed from, and what the next cutoff bills */
+.bzi-backdrop .bza-from { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.bzi-backdrop .bza-from > :first-child { width: 190px; flex: none; }
+.bzi-backdrop .bza-from small { flex: 1; min-width: 220px; font-size: 11.5px; line-height: 1.4; color: var(--pm-mute); }
+.bzi-backdrop .bza-due > div { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) 140px 96px; }
+.bzi-backdrop .bza-due em, .bzi-backdrop .bza-due span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bzi-backdrop .bza-due span:nth-of-type(2) { color: var(--pm-mute); font-variant-numeric: tabular-nums; }
+.bzi-backdrop .bza-due-more { display: block; padding: 7px 4px 0; text-align: left; font-size: 11.5px; color: var(--pm-mute); }
+.bzi-backdrop .bza-due-skel span, .bzi-backdrop .bza-due-skel span + span { height: 64px; border-radius: 14px; }
+.bzi-backdrop .bza-now-est small + small { color: var(--pm-green); font-weight: 600; }
+.bzi-backdrop .bza-body > .bza-part, .bzi-backdrop .bza-body > .bza-runs { flex-shrink: 0; }  /* three parts now: they keep their height and the body scrolls */

@@ -5,6 +5,9 @@
 // the change by itself, a fix descriptor. The agent never changes or sends anything: it stores a report
 // (base_billing_agent_runs) and, when asked or on schedule, e-mails it from the company's mailbox.
 // Used by index.ts: actions agent_run (the user) and agent_due (pg_cron "base-billing-agent").
+// BASE 2026-12-20: + "contract" (fees against the client's signed recurring products: price, ended, billed twice,
+// missing) and "stale" (drafts left too long); "deviation" learns: a client whose deviation was ignored twice gets twice
+// the tolerance, and an automatic invoice made from logged work isn't flagged unless it's far off (3× the limit).
 // =====================================================================
 
 /* ---------- the rules and their defaults ---------- */
@@ -21,6 +24,8 @@ export const RULES = {
   zero: { on: true },                                 // lines at 0
   routing: { on: true },                              // no active workflow covers the client
   iban: { on: true },                                 // the issuing company has no IBAN
+  contract: { on: true, tol: 2 },                     // fees vs the client's recurring contracts (price ±tol %, ended, twice, missing)
+  stale: { on: true, days: 21 },                      // drafts older than N days
 };
 export type RuleKey = keyof typeof RULES;
 export type Rules = { [K in RuleKey]: typeof RULES[K] };
@@ -37,7 +42,8 @@ export type Fix =
   | { kind: "vat"; rate: number }
   | { kind: "scale"; target: number }
   | { kind: "add_work"; entry_ids: string[] }
-  | { kind: "describe"; line: number; value: string };
+  | { kind: "describe"; line: number; value: string }
+  | { kind: "line_price"; line: number; value: number };
 export type Finding = { rule: RuleKey; code: string; lv: "block" | "warn"; p?: Record<string, unknown>; fix?: Fix };
 export type Item = {
   id: string; number: string; client: string; client_id: string | null; issue_date: string; due_date: string | null;
@@ -50,8 +56,17 @@ export type Summary = {
 };
 
 /* ---------- what the engine reads ---------- */
-export type ALine = { invoice_id: string; description: string; quantity: number; unit: string; unit_price: number };
-export type AInv = { id: string; number: string; client_id: string | null; status: string; issue_date: string; due_date: string | null; net: number; amount: number; tax_rate: number; notes: string | null; bill_to: any; entity_id: string | null; created_at: string };
+export type ALine = { invoice_id: string; description: string; quantity: number; unit: string; unit_price: number; product_id?: string | null };
+/** A client's signed product (client_products) — what the contract rule compares fees with. */
+export type AContract = {
+  id: string; client_id: string; product_id: string | null; recurring: boolean; status: string | null; period: string | null; billing_cycle: string | null;
+  start_date: string | null; signing_date: string | null; term_years: number | null; auto_renew: boolean | null; renew_years: number | null; ends_on: string | null;
+  price: number | null; quantity: number | null; discount_mode: string | null; discount_value: number | null; annual_increase_pct: number | null;
+  breakdown: any; schedule: any; source_invoice_id: string | null;
+};
+/** A line with a product on any invoice of the last ~13 months (drafts too): when each product was billed to whom. */
+export type AProdLine = { invoice_id: string; client_id: string | null; product_id: string; issue_date: string; status: string; number: string };
+export type AInv = { id: string; number: string; client_id: string | null; status: string; issue_date: string; due_date: string | null; net: number; amount: number; tax_rate: number; notes: string | null; bill_to: any; entity_id: string | null; created_at: string; source?: string | null };
 export type AClient = { id: string; name: string; legal_name: string; vat: string; address: string; email: string; payment_days: number; tax_rate: number };
 export type AWork = { id: string; client_id: string; date: string; kind: string; hours: number };
 export type AFlow = { id: string; name: string; trigger: string; status: string; audience: any; entity_id: string | null; sender_account: string | null };
@@ -59,6 +74,8 @@ export type AData = {
   drafts: AInv[]; lines: Map<string, ALine[]>; past: AInv[]; clients: Map<string, AClient>; work: AWork[];
   flows: AFlow[]; entities: any[]; seller: any; agent: { entity_id: string | null; sender_account: string | null }; boxes: Set<string>;
   lang: "es" | "en";
+  /** BASE 2026-12-20 (optional: older callers leave them out) */
+  contracts?: AContract[]; prodLines?: AProdLine[]; products?: Map<string, string>; billContracts?: boolean;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -76,6 +93,46 @@ function periodOf(issue: string, lang: "es" | "en") {
   if (d <= 10) { m -= 1; if (m < 1) { m = 12; y -= 1; } }
   return `${MON_LONG[lang][m - 1]} ${y}`;
 }
+/* ---------- contracts (as ClientWorkspace / SQL 221 work them out) ---------- */
+const perYearOf = (p: unknown) => { const k = String(p ?? "").toLowerCase(); return /month|mes|mensual/.test(k) ? 12 : /quarter|trim/.test(k) ? 4 : /semi|half|semest/.test(k) ? 2 : /week|seman/.test(k) ? 52 : 1; };
+const addMonths = (iso: string, n: number) => { const [y, m, d] = iso.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(d, last)); return t.toISOString().slice(0, 10); };
+const anchorOf = (k: AContract) => k.start_date || k.signing_date || null;
+function kTotal(k: AContract) {
+  const q = Number(k.quantity) || 1, p = Number(k.price) || 0, v = Number(k.discount_value) || 0;
+  if (k.discount_mode === "percent") return p * q * (1 - v / 100);
+  if (k.discount_mode === "rate") return Math.max(0, p - v) * q;
+  if (k.discount_mode === "total" || k.discount_mode === "amount") return Math.max(0, p * q - v);
+  return p * q;
+}
+/** What the client pays a year for a contract on a day (its contract year's price, increases included). */
+export function annualAt(k: AContract, on: string): number {
+  const a = anchorOf(k); if (!a) return 0;
+  const term = Number(k.term_years) || 1;
+  const y0 = Number(Array.isArray(k.breakdown?.years) ? k.breakdown.years[0] : NaN);
+  const base = Number.isFinite(y0) && y0 > 0 && term >= 1 ? y0 : kTotal(k) * perYearOf(k.period);
+  const y = Math.max(0, Math.floor(days(a, on) / 365.25 + 1e-9));
+  const cnt = Math.round(Number(k.schedule?.count) || 0);
+  let m = 1;
+  if (cnt > 1) {
+    const inc: unknown[] = Array.isArray(k.schedule?.increases) ? k.schedule.increases : [];
+    const kk = Math.min(cnt - 1, Math.floor(y / (term / cnt) + 1e-9));
+    for (let i = 0; i <= kk; i++) m *= 1 + (Number(inc[i]) || 0) / 100;
+  } else if (cnt < 1 && Number(k.annual_increase_pct) && term > 1) m = Math.pow(1 + Number(k.annual_increase_pct) / 100, Math.min(y, Math.ceil(term - 1e-9) - 1));
+  return base * m;
+}
+/** The day a contract stops (null: it runs on). */
+function endOf(k: AContract): string | null {
+  const a = anchorOf(k);
+  const term = a && Number(k.term_years) > 0 && !k.auto_renew ? addMonths(a, Math.round(Number(k.term_years) * 12)) : null;
+  return [k.ends_on, term].filter(Boolean).sort()[0] ?? null;
+}
+const runsOn = (k: AContract, on: string) => {
+  const a = anchorOf(k); const e = endOf(k);
+  return !!a && a <= on && (!k.status || /active|signed|live/i.test(k.status)) && !(e && e <= on);
+};
+/** How many days a contract's billing period lasts. */
+const periodDays = (k: AContract) => Math.round(365 / perYearOf(k.billing_cycle || k.period));
+
 const fits = (f: AFlow, cid: string | null) => {
   const a = f.audience ?? {}; const ids: string[] = a.client_ids ?? [];
   if (a.mode === "only") return !!cid && ids.includes(cid);
@@ -91,6 +148,11 @@ export function checkAll(d: AData, rules: Rules, ignored: { invoice_id: string; 
   const defEnt = (d.agent.entity_id && d.entities.find((e) => e.id === d.agent.entity_id)) || d.entities.find((e) => e.is_default) || d.entities[0] || d.seller;
   const skip = new Set(ignored.map((x) => `${x.invoice_id}|${x.rule}`));
   let nIgnored = 0;
+  // deviation learns: how often the user ignored it for each client
+  const clientOf = new Map([...d.drafts, ...d.past].map((i) => [i.id, i.client_id]));
+  const devIgnored = new Map<string, number>();
+  ignored.filter((x) => x.rule === "deviation").forEach((x) => { const c = clientOf.get(x.invoice_id); if (c) devIgnored.set(c, (devIgnored.get(c) ?? 0) + 1); });
+  const contracts = d.contracts ?? [], prodLines = d.prodLines ?? [], products = d.products ?? new Map<string, string>();
 
   const items: Item[] = d.drafts.map((inv) => {
     const out: Finding[] = [];
@@ -160,10 +222,12 @@ export function checkAll(d: AData, rules: Rules, ignored: { invoice_id: string; 
         .sort((a, b) => b.issue_date.localeCompare(a.issue_date)).slice(0, Math.max(1, Number(rules.deviation.history) || 6)).map((x) => Number(x.amount)).filter((x) => x > 0);
       if (past.length >= Math.max(1, Number(rules.deviation.min) || 3) && inv.amount > 0) {
         med = r2(median(past));
-        const pct = Math.max(1, Number(rules.deviation.pct) || 25) / 100;
+        const learned = (devIgnored.get(inv.client_id) ?? 0) >= 2;               // ignored twice for this client: twice the room
+        const pct = Math.max(1, Number(rules.deviation.pct) || 25) / 100 * (learned ? 2 : 1);
         const dev = inv.amount / med - 1;
-        if (Math.abs(dev) > pct) add({ rule: "deviation", code: dev > 0 ? "over_usual" : "under_usual", lv: "warn",
-          p: { dev: Math.round(dev * 100), median: med, pct: Math.round(pct * 100) }, fix: { kind: "scale", target: r2(med * (1 + Math.sign(dev) * pct)) } });
+        const fromLog = inv.source === "auto";                                       // made from the hours / shipments logged
+        if (Math.abs(dev) > pct * (fromLog ? 3 : 1)) add({ rule: "deviation", code: dev > 0 ? "over_usual" : "under_usual", lv: "warn",
+          p: { dev: Math.round(dev * 100), median: med, pct: Math.round(pct * 100), learned, logged: fromLog }, fix: { kind: "scale", target: r2(med * (1 + Math.sign(dev) * pct)) } });
       }
       const twin = d.past.concat(d.drafts).find((x) => x.id !== inv.id && x.client_id === inv.client_id && x.status !== "void" && inv.amount > 0
         && Math.abs(Number(x.amount) - Number(inv.amount)) < 0.01 && Math.abs(days(x.issue_date, inv.issue_date)) <= (Number(rules.duplicate.days) || 45));
@@ -174,6 +238,43 @@ export function checkAll(d: AData, rules: Rules, ignored: { invoice_id: string; 
       if (h > 0 || sh > 0) add({ rule: "unbilled", code: "unbilled", lv: "warn", p: { h, sh }, fix: { kind: "add_work", entry_ids: left.map((w) => w.id) } });
     }
     if (rules.max_total.on && inv.amount > (Number(rules.max_total.amount) || 0)) add({ rule: "max_total", code: "over_max", lv: "warn", p: { amount: Number(rules.max_total.amount) } });
+
+    // left too long as a draft
+    const age = days(inv.issue_date, today);
+    if (age > (Number(rules.stale.days) || 21)) add({ rule: "stale", code: "stale", lv: "warn", p: { days: age }, fix: { kind: "issue_date", value: today } });
+
+    // fees against the client's recurring contracts (BASE 2026-12-20)
+    if (inv.client_id && contracts.length) {
+      const cs = contracts.filter((k) => k.client_id === inv.client_id && k.recurring && k.product_id);
+      const tol = Math.max(0, Number(rules.contract.tol) || 0) / 100;
+      ls.forEach((l, i) => {
+        if (!l.product_id) return;
+        const mine = cs.filter((k) => k.product_id === l.product_id);
+        if (!mine.length) return;
+        const product = products.get(l.product_id) || l.description;
+        const live = mine.find((k) => runsOn(k, inv.issue_date));
+        if (!live) { add({ rule: "contract", code: "contract_ended", lv: "warn", p: { line: i + 1, product, ended: mine.map(endOf).filter(Boolean).sort().pop() ?? null } }); return; }
+        const per = l.unit === "month" ? 12 : l.unit === "year" ? 1 : 0;
+        if (per) {
+          const exp = r2(annualAt(live, inv.issue_date) / per), got = Number(l.unit_price) || 0;
+          if (exp > 0 && Math.abs(got - exp) > Math.max(1, exp * tol))
+            add({ rule: "contract", code: "contract_price", lv: "warn", p: { line: i + 1, product, got, exp, unit: l.unit }, fix: { kind: "line_price", line: i, value: exp } });
+        }
+        const win = periodDays(live) * Math.max(1, l.unit === "month" ? Number(l.quantity) || 1 : 1) * 0.8;
+        const twin = prodLines.find((x) => x.invoice_id !== inv.id && x.client_id === inv.client_id && x.product_id === l.product_id && x.status !== "void" && Math.abs(days(x.issue_date, inv.issue_date)) < win);
+        if (twin) add({ rule: "contract", code: "contract_twice", lv: "warn", p: { line: i + 1, product, number: twin.number, date: twin.issue_date } });
+      });
+      // a fee that was billed before and is missing this period (not when Billing bills the contracts by itself)
+      if (!d.billContracts) for (const k of cs) {
+        if (!runsOn(k, inv.issue_date) || ls.some((l) => l.product_id === k.product_id)) continue;
+        const billed = prodLines.filter((x) => x.client_id === inv.client_id && x.product_id === k.product_id && x.status !== "void" && x.invoice_id !== inv.id);
+        if (!billed.length && !k.source_invoice_id) continue;                       // never billed here: it's billed elsewhere
+        const last = billed.map((x) => x.issue_date).filter((x) => x <= inv.issue_date).sort().pop() ?? null;
+        if (last && days(last, inv.issue_date) < periodDays(k) * 0.9) continue;      // this period is billed already
+        const n = perYearOf(k.billing_cycle || k.period);
+        add({ rule: "contract", code: "contract_missing", lv: "warn", p: { product: products.get(k.product_id!) || "", fee: r2(annualAt(k, inv.issue_date) / n), n, last } });
+      }
+    }
 
     const level = out.some((x) => x.lv === "block") ? "blocked" : out.length ? "check" : "ready";
     return {
@@ -205,9 +306,11 @@ const dmy = (s: string | null, lang: "es" | "en") => {
 
 export const RULE_NAME: Record<"es" | "en", Record<RuleKey, string>> = {
   es: { data: "Datos que faltan", dates: "Fechas", client: "Datos del cliente en la factura", deviation: "Lejos de lo habitual del cliente", max_total: "Importes grandes",
-    duplicate: "Posibles duplicados", unbilled: "Trabajo sin facturar", vat: "IVA distinto al del cliente", vague: "Líneas poco claras", zero: "Líneas a 0", routing: "Sin workflow", iban: "Sin IBAN" },
+    duplicate: "Posibles duplicados", unbilled: "Trabajo sin facturar", vat: "IVA distinto al del cliente", vague: "Líneas poco claras", zero: "Líneas a 0", routing: "Sin workflow", iban: "Sin IBAN",
+    contract: "Cuotas de contrato", stale: "Borradores olvidados" },
   en: { data: "Missing data", dates: "Dates", client: "Client data on the invoice", deviation: "Far from the client's usual", max_total: "Large amounts",
-    duplicate: "Possible duplicates", unbilled: "Work not invoiced", vat: "VAT unlike the client's", vague: "Unclear lines", zero: "Lines at 0", routing: "No workflow", iban: "No IBAN" },
+    duplicate: "Possible duplicates", unbilled: "Work not invoiced", vat: "VAT unlike the client's", vague: "Unclear lines", zero: "Lines at 0", routing: "No workflow", iban: "No IBAN",
+    contract: "Contract fees", stale: "Forgotten drafts" },
 };
 
 /** One finding in words (the e-mail; the app has its own, in its own language). */
@@ -240,6 +343,11 @@ export function findingText(f: Finding, lang: "es" | "en"): string {
     case "duplicate": return es ? `Mismo total que ${p.number ? `la ${p.number}` : "otro borrador"} (${dmy(p.date, lang)})` : `Same total as ${p.number || "another draft"} (${dmy(p.date, lang)})`;
     case "unbilled": return es ? `${p.h ? `${p.h} h` : ""}${p.h && p.sh ? " y " : ""}${p.sh ? `${p.sh} envío(s)` : ""} sin facturar hasta esa fecha` : `${p.h ? `${p.h} h` : ""}${p.h && p.sh ? " and " : ""}${p.sh ? `${p.sh} shipment(s)` : ""} logged by then and not invoiced`;
     case "over_max": return es ? `Supera ${eur(p.amount, lang)}` : `Over ${eur(p.amount, lang)}`;
+    case "stale": return es ? `Borrador desde hace ${p.days} días` : `A draft for ${p.days} days`;
+    case "contract_ended": return es ? `Línea ${p.line}: el contrato de ${p.product} terminó${p.ended ? ` el ${dmy(p.ended, lang)}` : ""}` : `Line ${p.line}: the ${p.product} contract ended${p.ended ? ` on ${dmy(p.ended, lang)}` : ""}`;
+    case "contract_price": return es ? `Línea ${p.line}: ${p.product} a ${eur(p.got, lang)}; el contrato dice ${eur(p.exp, lang)} al ${p.unit === "month" ? "mes" : "año"}` : `Line ${p.line}: ${p.product} at ${eur(p.got, lang)}; the contract says ${eur(p.exp, lang)} a ${p.unit}`;
+    case "contract_twice": return es ? `Línea ${p.line}: ${p.product} ya va en la ${p.number} (${dmy(p.date, lang)})` : `Line ${p.line}: ${p.product} is on ${p.number} already (${dmy(p.date, lang)})`;
+    case "contract_missing": return es ? `Falta la cuota de ${p.product} (${eur(p.fee, lang)})` : `The ${p.product} fee (${eur(p.fee, lang)}) is missing`;
   }
   return f.code;
 }
