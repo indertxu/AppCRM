@@ -1,0 +1,11 @@
+/* Maya — soft dark (2026-12-16, v3). The pages keep their dark-green look (dark rail pills, tiles, bands, buttons with
+   lime), but a step lighter than the near-black of before: a deep forest green instead of #07140f-black.
+   The near-black backgrounds of MkGrow / MkLinkedIn / MkPrivacy / MkSocial.css use var(--ml-forest, …) — set here.
+   (v1/v2 of this sheet turned everything light; dropped on request.) */
+html:root {
+  --ml-forest: radial-gradient(120% 160% at 100% 0%, #3a8a6c 0%, #22644c 50%, #194f3c 100%);
+}
+/* the overview band: the same deep forest, with its glow */
+html:root .gp-band:not(.msp-sband) {
+  background: radial-gradient(90% 140% at 100% 0%, rgba(58, 200, 150, 0.3), transparent 60%), linear-gradient(105deg, #22664d 0%, #1b5541 46%, #154635 100%);
+}

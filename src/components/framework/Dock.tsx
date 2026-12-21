@@ -153,6 +153,20 @@ const items: DockItem[] = [
 /** What the order editor in Settings shows. */
 export const DOCK_ITEMS = items;
 
+/* Maya — her own app inside the app (/maya/…, ported from Base 2026-12-18). While you are in it the rail turns into her menu:
+   the way back to Marketing, her badge, then her pages; search, Settings and your account stay. */
+const MAYA_NAME = "Maya";
+const mayaIco = (d: ReactNode) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
+const mayaItems: DockItem[] = [
+  { label: "Find people", path: "/maya/people", page: "marketing", cls: "maya-people", icon: mayaIco(<><circle cx="10" cy="10" r="5.5" /><path d="M14.2 14.2L20 20" /><path d="M7.8 11.6a2.6 2.6 0 0 1 4.4 0M10 8.4v.01" /></>) },
+  { label: "Campaigns", path: "/maya/campaigns", page: "marketing", cls: "maya-camp", icon: mayaIco(<><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3.5 7l8.5 6 8.5-6" /></>) },
+  { label: "Social", path: "/maya/social", page: "marketing", cls: "maya-social", icon: mayaIco(<><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6" /></>) },
+  { label: "Messages", path: "/maya/messages", page: "marketing", cls: "maya-dm", icon: mayaIco(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></>) },
+  { label: "Privacy", path: "/maya/privacy", page: "marketing", cls: "maya-privacy", icon: mayaIco(<><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></>) },
+  { label: "Usage", path: "/maya/usage", page: "marketing", cls: "maya-usage", icon: mayaIco(<><path d="M4 18a8 8 0 1 1 16 0" /><path d="M12 18l4-5" /><path d="M8 18h.01M16 18h.01" /></>) },
+];
+const backIcon = mayaIco(<><path d="M15 5l-7 7 7 7" /></>);
+
 const searchIcon = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
 );
@@ -190,6 +204,8 @@ export default function Dock({ mode = "hover", compact = false }: { mode?: DockL
   const main = visible.filter((it) => it.path !== "/settings");
   const settings = visible.find((it) => it.path === "/settings");
   const isOn = (path: string) => location.pathname === path || location.pathname.startsWith(`${path}/`);
+  // in Maya's app (/maya/…) the rail is her menu
+  const maya = isOn("/maya");
 
   // ---- who I am (avatar + menu) ----
   const [me, setMe] = useState<{ name: string; email: string; initials: string } | null>(null);
@@ -344,23 +360,38 @@ export default function Dock({ mode = "hover", compact = false }: { mode?: DockL
 
   return (
     <>
-      <nav className={`rail ${inkReady ? "has-ink" : ""} is-${mode} ${compact ? "is-compact" : ""}`} aria-label="Main" ref={navRef} onMouseMove={onRailMove} onMouseLeave={onRailLeave}>
+      <nav className={`rail ${inkReady ? "has-ink" : ""} is-${mode} ${compact ? "is-compact" : ""} ${maya ? "is-maya" : ""}`} aria-label="Main" ref={navRef} onMouseMove={onRailMove} onMouseLeave={onRailLeave}>
         <span className="rail-ink" ref={inkRef} aria-hidden="true" />
-        {/* Home (the Next logo) sits on top, where the logo used to be */}
-        {homeItem && <div className="rail-slot" style={{ ["--i" as string]: 0 } as CSSProperties}>{item(homeItem)}</div>}
-        <button type="button" className="rail-item is-search k-search" style={{ ["--i" as string]: 1 } as CSSProperties} onClick={() => { setTip(null); openSearch(); }} aria-label="Search"
+        {/* Home (the Next logo) sits on top, where the logo used to be; in Maya's app, the way back to Marketing and her badge */}
+        {maya ? (
+          <div key="maya-top" className="rail-slot rail-maya-top" style={{ ["--i" as string]: 0 } as CSSProperties}>
+            <button type="button" className="rail-item k-maya-back" onClick={() => { setTip(null); guardedLeave(() => { clearPendingSection(); navigate("/marketing"); }); }}
+              aria-label="Back to Marketing" {...tipOn("Back to Marketing")}
+              onMouseMove={magnet.onMouseMove} onPointerDown={magnet.onPointerDown}
+              onMouseLeave={(e) => { magnet.onMouseLeave(e); hideTip(); }}>
+              <span className="rail-ico">{backIcon}</span>
+              <span className="rail-label">Back</span>
+            </button>
+            <span className="rail-maya-id" aria-label={MAYA_NAME} {...tipOn(<>{MAYA_NAME} <kbd>AI</kbd></>)}>
+              <i>{MAYA_NAME[0]}</i>
+              {side && <span className="rail-maya-txt"><b>{MAYA_NAME}</b><em>Your marketing team</em></span>}
+            </span>
+          </div>
+        ) : homeItem && <div key="app-top" className="rail-slot" style={{ ["--i" as string]: 0 } as CSSProperties}>{item(homeItem)}</div>}
+        {/* Search: not in Maya's app (her menu is only hers) */}
+        {!maya && <button type="button" className="rail-item is-search k-search" style={{ ["--i" as string]: 1 } as CSSProperties} onClick={() => { setTip(null); openSearch(); }} aria-label="Search"
           {...tipOn(<>Search <kbd>{/mac/i.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd></>)}
           onMouseMove={magnet.onMouseMove} onPointerDown={magnet.onPointerDown}
           onMouseLeave={(e) => { magnet.onMouseLeave(e); hideTip(); }}>
           <span className="rail-ico">{searchIcon}</span>
           <span className="rail-label">Search</span>
           {side && <kbd className="rail-kbd">{/mac/i.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>}
-        </button>
-        <div className="rail-list">
-          {rest.map((it, i) => (
+        </button>}
+        <div className="rail-list" key={maya ? "maya" : "app"}>
+          {(maya ? mayaItems : rest).map((it, i, list) => (
             <div key={it.path} className="rail-slot" style={{ ["--i" as string]: i + 2 } as CSSProperties}>
               {/* a quiet line between Home/Calendar and the CRM pages */}
-              {i > 0 && rest[i - 1].path === "/calendar" && <span className="rail-sep is-thin" />}
+              {i > 0 && list[i - 1].path === "/calendar" && <span className="rail-sep is-thin" />}
               {item(it)}
             </div>
           ))}

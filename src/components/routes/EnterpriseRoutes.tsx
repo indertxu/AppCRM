@@ -59,7 +59,10 @@ export default function EnterpriseRoutes() {
         <Route element={<PageRoute page="contacts" />}><Route path="/contacts" element={<ContactsPage />} /></Route>
         <Route element={<PageRoute page="sales" />}><Route path="/sales" element={<SalesPage />} /></Route>
         <Route element={<PageRoute page="reports" />}><Route path="/reports" element={<ReportsPage />} /></Route>
-        <Route element={<PageRoute page="marketing" />}><Route path="/marketing" element={<MarketingPage />} /></Route>
+        <Route element={<PageRoute page="marketing" />}><Route path="/marketing" element={<MarketingPage key="marketing" />} /></Route>
+        {/* Maya: her own app, full screen, the sidebar turns into her menu (/maya/people, /campaigns, /social, /messages, /privacy…).
+            The keys make Marketing and Maya two separate pages: going from one to the other starts the page afresh */}
+        <Route element={<PageRoute page="marketing" />}><Route path="/maya/*" element={<MarketingPage app key="maya" />} /></Route>
         <Route element={<PageRoute page="success" />}><Route path="/success" element={<CustomerSuccessPage />} /></Route>
       </Route>
       <Route path="*" element={<Navigate to="/home" replace />} />

@@ -540,6 +540,9 @@ html .rail-labels .rail-label { white-space: normal; text-align: center; display
 html .rail.is-hover .rail-label { display: none; }
 /* the account ring spins inside its own box (so it never makes the sidebar scroll) */
 html .rail-me { padding: 7px 0; margin: -7px 0; contain: paint; }
+/* …with room on the sides too: in the icon rail the box is only as wide as the photo, so the spinning ring and the hover
+   lift were cut left, right and at the bottom (2026-12-18) */
+html .rail:not(.is-side) .rail-me { padding: 8px; margin: -8px; }
 /* a wide sidebar on a narrow window (or a page zoomed in): a bit narrower, so the page keeps its room */
 @media (max-width: 1440px) {
   html .app-shell.rail-side { --rail-w: 200px; }
@@ -597,3 +600,33 @@ html .rail-menu { border-radius: 20px; padding: 8px; box-shadow: 0 24px 50px -22
 html .rail-menu button { border-radius: 999px; padding: 10px 14px; }
 html .rail-menu button:hover, html .rail-menu button:focus-visible { background: #f1f5f3; }
 html .rail-menu-who { padding: 10px 14px 12px; border-bottom-color: #eef1ef; }
+
+/* =====================================================================
+   Maya's app (/maya/…, ported from Base 2026-12-18) — the rail turns into
+   her menu: the way back to Marketing, her badge, her pages.
+   ===================================================================== */
+.rail-maya-top { gap: 10px; }
+html body .rail .rail-item.k-maya-back { background: rgba(255, 255, 255, 0.07); color: #fff; }
+html body .rail .rail-item.k-maya-back:hover { background: rgba(255, 255, 255, 0.13); }
+.rail-item.k-maya-back:hover .rail-ico svg { animation: rail-maya-back 0.5s cubic-bezier(0.34, 1.45, 0.5, 1); }
+@keyframes rail-maya-back { 40% { transform: translateX(-3px); } }
+/* her badge: a lime coin with her initial and a soft breathing halo */
+.rail-maya-id { position: relative; display: flex; align-items: center; gap: 12px; margin: 2px 0 8px; cursor: default; }
+.rail-maya-id > i {
+  position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 15px;
+  font: 800 19px/1 "Space Grotesk", "Inter", sans-serif; font-style: normal; color: #0b3a2b;
+  background: radial-gradient(120% 120% at 30% 20%, #f3ffb8 0%, #d8f34e 45%, #a9d22a 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 -3px 6px rgba(80, 110, 0, 0.35) inset, 0 12px 22px -10px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(216, 243, 78, 0.4);
+  animation: rail-maya-in 0.7s cubic-bezier(0.34, 1.45, 0.5, 1) both;
+}
+.rail-maya-id > i::after { content: ""; position: absolute; inset: -5px; border-radius: 19px; border: 1.5px solid rgba(216, 243, 78, 0.45); animation: rail-maya-halo 3.2s ease-in-out infinite; pointer-events: none; }
+@keyframes rail-maya-in { from { opacity: 0; transform: scale(0.4) rotate(-18deg); } }
+@keyframes rail-maya-halo { 0%, 100% { opacity: 0.2; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
+.rail-maya-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rail-maya-txt b { font: 700 15px/1.15 "Space Grotesk", "Inter", sans-serif; color: #fff; }
+.rail-maya-txt em { font-style: normal; font-size: 11px; color: rgba(216, 243, 78, 0.8); white-space: nowrap; }
+html .rail.is-side .rail-maya-id { padding: 4px 6px; }
+html .rail.is-side .rail-maya-top { gap: 8px; }
+html .app-shell.rail-compact .rail-maya-id > i { width: 34px; height: 34px; border-radius: 11px; font-size: 15px; }
+html .app-shell.rail-compact .rail-maya-id > i::after { border-radius: 15px; }
+@media (prefers-reduced-motion: reduce) { .rail-maya-id > i, .rail-maya-id > i::after, .rail-item.k-maya-back:hover .rail-ico svg { animation: none !important; } }

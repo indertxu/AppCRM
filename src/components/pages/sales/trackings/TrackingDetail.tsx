@@ -217,7 +217,7 @@ function FigurePick({ value, caption, options, onPick, money, className = "", ti
   );
 }
 
-function RevLine({ name, tag, line, unit, minUnit, calculator, catalogBase, onRemove, onOpenCalc, money, versionIdx, versionCount, onPrev, onNext, onNewVersion, footer, readOnly }: {
+function RevLine({ name, tag, line, unit, minUnit, calculator, catalogBase, onRemove, onOpenCalc, money, versionIdx, versionCount, onPrev, onNext, onPickVersion, onNewVersion, footer, readOnly }: {
   name: string;
   /** A won deal: the line can be looked at, not changed. */
   readOnly?: boolean;
@@ -235,12 +235,38 @@ function RevLine({ name, tag, line, unit, minUnit, calculator, catalogBase, onRe
   versionCount?: number;
   onPrev?: () => void;
   onNext?: () => void;
+  /** Jump straight to version i (0-based) from the version menu. */
+  onPickVersion?: (i: number) => void;
   onNewVersion?: (copy: boolean) => void;
   /** Shown under the card: the proposal documents of the version on screen. */
   footer?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [verMenu, setVerMenu] = useState(false);
+  const verBtn = useRef<HTMLButtonElement | null>(null);
+  const [verAt, setVerAt] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
+  const [verOut, setVerOut] = useState(false);
+  const openVer = () => {
+    const r = verBtn.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom > 40 + 36 * ((versionCount ?? 1) + 2);
+    setVerAt(below ? { top: r.bottom + 6, right: window.innerWidth - r.right } : { bottom: window.innerHeight - r.top + 6, right: window.innerWidth - r.right });
+    setVerOut(false);
+    setVerMenu(true);
+  };
+  /** Close with a short fade instead of vanishing. */
+  const closeVer = () => {
+    setVerOut(true);
+    window.setTimeout(() => { setVerMenu(false); setVerOut(false); }, 150);
+  };
+  const pickVer = (i: number) => {
+    closeVer();
+    const cur = versionIdx ?? 0;
+    if (i === cur) return;
+    if (onPickVersion) onPickVersion(i);
+    else if (i === cur - 1) onPrev?.();
+    else if (i === cur + 1) onNext?.();
+  };
   const bd = lineBreakdown(line, calculator, catalogBase, minUnit);
   const unitWord = unit === "hour" ? "hours" : "days";
   const qty = line.quantity == null ? 1 : Number(line.quantity);
@@ -281,45 +307,45 @@ function RevLine({ name, tag, line, unit, minUnit, calculator, catalogBase, onRe
         <span className={`sl-rv-chev ${open ? "is-on" : ""}`} aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
         </span>
-      </div>
-
-      {!readOnly && <div className="sl-rv-reveal"><div className="sl-rv-reveal-in">
-      <div className="sl-rv-tools">
-        {(versionCount ?? 1) > 1 ? (
-          <span className="sl-rv-ver">
-            <button onClick={onPrev} disabled={!onPrev} aria-label="Previous version">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
-            </button>
-            <b>v{(versionIdx ?? 0) + 1}</b><i>of {versionCount}</i>
-            <button onClick={onNext} disabled={!onNext} aria-label="Next version">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
-            </button>
+        {!readOnly && (
+          <span className="sl-rv-hov" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            <span className="sl-rv-hbar">
+              <button ref={verBtn} type="button" className={`sl-rv-vdd ${verMenu ? "is-on" : ""}`} onClick={() => (verMenu ? closeVer() : openVer())}
+                aria-haspopup="menu" aria-expanded={verMenu} title="Versions of this line">
+                <b>{`v${(versionIdx ?? 0) + 1}`}</b>{(versionCount ?? 1) > 1 && <i>{`/${versionCount}`}</i>}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <i className="sl-prop-hov-sep" aria-hidden="true" />
+              <button type="button" className="sl-prop-hb is-calc" onClick={onOpenCalc} title="Open the calculator" aria-label="Open the calculator">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01" /></svg>
+              </button>
+              <button type="button" className="sl-prop-hb is-del" onClick={onRemove} title="Remove this line" aria-label="Remove line">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg>
+              </button>
+            </span>
+            <b className="sl-rv-hamt">{money(bd.total)}</b>
           </span>
-        ) : <span className="sl-rv-ver is-one"><b>v1</b></span>}
-        <span className="sl-rv-newwrap">
-          <button className="sl-rv-tool" onClick={() => setVerMenu((v) => !v)} title="New version of this line">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>Version
-          </button>
-          {verMenu && (
-            <>
-              <div className="sl-ver-layer" onMouseDown={() => setVerMenu(false)} />
-              <div className="sl-ver-menu">
-                <button onClick={() => { setVerMenu(false); onNewVersion?.(true); }}>Copy current</button>
-                <button onClick={() => { setVerMenu(false); onNewVersion?.(false); }}>Start from scratch</button>
-              </div>
-            </>
-          )}
-        </span>
-        <span className="sl-rv-spacer" />
-        <button className="sl-rv-tool is-calc" onClick={onOpenCalc} title="Open the calculator">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h4" /></svg>
-          Calculator
-        </button>
-        <button className="sl-rv-tool is-del" onClick={onRemove} title="Remove this line" aria-label="Remove line">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg>
-        </button>
+        )}
       </div>
-      </div></div>}
+      {verMenu && verAt && createPortal(
+        <>
+          <div className="sl-ver-layer" onMouseDown={closeVer} />
+          <div className={`sl-rv-vmenu ${verAt.bottom != null ? "is-up" : ""} ${verOut ? "is-out" : ""}`} role="menu" style={{ top: verAt.top, bottom: verAt.bottom, right: verAt.right }}>
+            {Array.from({ length: versionCount ?? 1 }, (_, i) => (
+              <button key={i} type="button" role="menuitemradio" aria-checked={i === (versionIdx ?? 0)} className={i === (versionIdx ?? 0) ? "is-on" : ""} onClick={() => pickVer(i)}
+                style={{ ["--i" as string]: i } as CSSProperties}>
+                <b>{`v${i + 1}`}</b>{i === (versionIdx ?? 0) && <em>In the deal</em>}
+                {i === (versionIdx ?? 0) && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>}
+              </button>
+            ))}
+            <span className="sl-rv-vmenu-sep" />
+            <button type="button" role="menuitem" onClick={() => { closeVer(); onNewVersion?.(true); }} style={{ ["--i" as string]: (versionCount ?? 1) } as CSSProperties}><span className="sl-rv-vplus">+</span>New version · copy current</button>
+            <button type="button" role="menuitem" onClick={() => { closeVer(); onNewVersion?.(false); }} style={{ ["--i" as string]: (versionCount ?? 1) + 1 } as CSSProperties}><span className="sl-rv-vplus">+</span>New version · from scratch</button>
+          </div>
+        </>,
+        document.body,
+      )}
+
 
       {open && (
         <div className="sl-rev-receipt sl-rv-receipt">
@@ -690,23 +716,80 @@ function DealProposals({ trackingId, groups, decks, money, busy, reloadKey, onSt
                   </span>
                 </div>
               )}
-              <div className="sl-prop-top">
-                <span className="sl-prop-name">
-                  {isWon(p) ? <span className="sl-prop-badge is-won"><PIco d="trophy" />Won</span> : p.is_main && <span className="sl-prop-badge"><PIco d="star" />Main</span>}
-                  <b title={p.name}>{p.name}</b>
-                </span>
-                <span className="sl-prop-amt">
-                  <b>{money(f.total)}</b>
-                  {f.partner > 0 && <i>{money(f.gross)} − {money(f.partner)} partner</i>}
-                </span>
-              </div>
-              <div className="sl-prop-lines">
-                {f.picked.map(({ g, v }) => (
-                  <span key={keyOf(g)} className={`sl-prop-chip is-${g.kind}`} title={`${g.name} ${v.label}: ${money(v.total)}`}>
-                    {g.name}{g.versions.length > 1 && <em>{v.label}</em>}
+              <div className="sl-prop-body">
+                <div className="sl-prop-top">
+                  <span className="sl-prop-name">
+                    {isWon(p) ? <span className="sl-prop-badge is-won"><PIco d="trophy" />Won</span> : p.is_main && <span className="sl-prop-badge"><PIco d="star" />Main</span>}
+                    <b title={p.name}>{p.name}</b>
                   </span>
-                ))}
-                {left > 0 && <span className="sl-prop-chip is-out">{left} left out</span>}
+                  <span className="sl-prop-amt">
+                    <b>{money(f.total)}</b>
+                    {f.partner > 0 && <i>{money(f.gross)} − {money(f.partner)} partner</i>}
+                  </span>
+                </div>
+                <div className="sl-prop-lines">
+                  {f.picked.map(({ g, v }) => (
+                    <span key={keyOf(g)} className={`sl-prop-chip is-${g.kind}`} title={`${g.name} ${v.label}: ${money(v.total)}`}>
+                      {g.name}{g.versions.length > 1 && <em>{v.label}</em>}
+                    </span>
+                  ))}
+                  {left > 0 && <span className="sl-prop-chip is-out">{left} left out</span>}
+                </div>
+                <div className="sl-prop-hov">
+                  {wonAsk === p.id ? (
+                    <span className="sl-prop-hov-ask is-won">
+                      <span className="sl-prop-ask">Won with this one?</span>
+                      <button type="button" className="sl-prop-hov-yes is-won" disabled={wonBusy} onClick={() => void markWon(p)}>{wonBusy ? <span className="sl-prop-spin" /> : <PIco d="trophy" />}Yes, won</button>
+                      <button type="button" className="sl-prop-hov-no" onClick={() => setWonAsk(null)}>No</button>
+                    </span>
+                  ) : delAsk === p.id ? (
+                    <span className="sl-prop-hov-ask is-del">
+                      <span className="sl-prop-ask">Delete this proposal?</span>
+                      <button type="button" className="sl-prop-hov-yes is-del" onClick={() => remove(p.id)}>Delete</button>
+                      <button type="button" className="sl-prop-hov-no" onClick={() => setDelAsk(null)}>Keep</button>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="sl-prop-hov-id">
+                        <b title={p.name}>{p.name}</b>
+                        <small>{money(f.total)}</small>
+                      </span>
+                      <span className="sl-prop-hov-bar">
+                        {onWon && !isWon(p) && !dealWon && (
+                          <button type="button" className="sl-prop-hb is-won" onClick={() => setWonAsk(p.id)} aria-label="Won with this proposal"
+                            title="Won: the deal is won with this proposal — it becomes the main one, the deal moves to Won, and you set up the client, the contract and the handoff"><PIco d="trophy" /></button>
+                        )}
+                        {!p.is_main && !isWon(p) && !dealWon && (
+                          <button type="button" className="sl-prop-hb" onClick={() => makeMain(p)} aria-label="Make main"
+                            title="Make main: its total becomes the deal value and it is what goes to the handoff"><PIco d="star" /></button>
+                        )}
+                        {!isWon(p) && !dealWon && (
+                          <button type="button" className="sl-prop-hb" onClick={() => startEdit(p)} aria-label="Edit" title="Edit the proposal"><PIco d="edit" /></button>
+                        )}
+                        {!isWon(p) && !dealWon && <i className="sl-prop-hov-sep" aria-hidden="true" />}
+                        <button type="button" className="sl-prop-hb" disabled={!!busy || !f.picked.length} onClick={() => onStudio(p, "contract")} aria-label="Contract"
+                          title="Contract: build it from your contract template and the deal's contract terms">
+                          {busy === `${p.id}:contract` ? <span className="sl-prop-spin" /> : <PIco d="file" />}
+                        </button>
+                        <button type="button" className="sl-prop-hb" disabled={attachBusy === p.id}
+                          onClick={() => { pickFor.current = p.id; pickRef.current?.click(); }} aria-label={cfId ? "Replace contract" : "Attach signed contract"}
+                          title={cfId ? "Replace the signed contract (PDF or Word). You can also drop the file on the proposal." : "Attach the signed contract (PDF or Word): saved in Documents and linked to this proposal. You can also drop the file on the proposal."}>
+                          <PIco d="clip" />
+                        </button>
+                        {!isWon(p) && !dealWon && (
+                          <>
+                            <i className="sl-prop-hov-sep" aria-hidden="true" />
+                            <button type="button" className="sl-prop-hb is-del" onClick={() => setDelAsk(p.id)} aria-label="Delete proposal" title="Delete the proposal"><PIco d="del" /></button>
+                          </>
+                        )}
+                      </span>
+                      <button type="button" className="sl-prop-hov-cta" disabled={!!busy || !f.picked.length} onClick={() => onStudio(p, "proposal")} aria-label="Proposal"
+                        title="Proposal: build it from your template — an interactive web page and a PDF">
+                        {busy === `${p.id}:studio` ? <span className="sl-prop-spin" /> : <PIco d="deck" />}<span>Proposal</span>
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
               {!inSync && (
                 <p className="sl-prop-warn">
@@ -714,45 +797,6 @@ function DealProposals({ trackingId, groups, decks, money, busy, reloadKey, onSt
                   {!dealWon && <button type="button" onClick={() => makeMain(p)}><PIco d="sync" />Apply again</button>}
                 </p>
               )}
-              <div className="sl-rv-reveal"><div className="sl-rv-reveal-in">
-              <div className="sl-prop-tools">
-                {onWon && !isWon(p) && !dealWon && (wonAsk === p.id ? (
-                  <span className="sl-prop-del is-won">
-                    <span className="sl-prop-ask">Won with this one?</span>
-                    <button type="button" className="sl-rv-tool is-won" disabled={wonBusy} onClick={() => void markWon(p)}>{wonBusy ? <span className="sl-prop-spin" /> : <PIco d="trophy" />}Yes, won</button>
-                    <button type="button" className="sl-rv-tool" onClick={() => setWonAsk(null)}>No</button>
-                  </span>
-                ) : (
-                  <button type="button" className="sl-rv-tool is-won" onClick={() => setWonAsk(p.id)} title="The deal is won with this proposal: it becomes the main one, the deal moves to Won, and you set up the client, the contract and the handoff">
-                    <PIco d="trophy" />Won
-                  </button>
-                ))}
-                {!p.is_main && !isWon(p) && !dealWon && <button type="button" className="sl-rv-tool" onClick={() => makeMain(p)} title="Its total becomes the deal value and it is what goes to the handoff"><PIco d="star" />Make main</button>}
-                {!isWon(p) && !dealWon && <button type="button" className="sl-rv-tool" onClick={() => startEdit(p)}><PIco d="edit" />Edit</button>}
-                <span className="sl-rv-spacer" />
-                <button type="button" className="sl-prop-deck" disabled={!!busy || !f.picked.length} onClick={() => onStudio(p, "proposal")}
-                  title="Build this proposal from your template: an interactive web page and a PDF">
-                  {busy === `${p.id}:studio` ? <span className="sl-prop-spin" /> : <PIco d="deck" />}Proposal
-                </button>
-                <button type="button" className="sl-rv-tool is-calc" disabled={!!busy || !f.picked.length} onClick={() => onStudio(p, "contract")}
-                  title="Build the contract from your contract template and the deal's contract terms">
-                  {busy === `${p.id}:contract` ? <span className="sl-prop-spin" /> : <PIco d="file" />}Contract
-                </button>
-                <button type="button" className="sl-rv-tool is-sign" disabled={attachBusy === p.id}
-                  onClick={() => { pickFor.current = p.id; pickRef.current?.click(); }}
-                  title="Attach the signed contract (PDF): it is saved in Documents and linked to this proposal. You can also drop the file on the proposal.">
-                  <PIco d="clip" />{cfId ? "Replace contract" : "Attach signed contract"}
-                </button>
-                {isWon(p) || dealWon ? null : delAsk === p.id ? (
-                  <span className="sl-prop-del">
-                    <button type="button" className="sl-rv-tool is-del" onClick={() => remove(p.id)}>Delete</button>
-                    <button type="button" className="sl-rv-tool" onClick={() => setDelAsk(null)}>Keep</button>
-                  </span>
-                ) : (
-                  <button type="button" className="sl-rv-tool is-del" onClick={() => setDelAsk(p.id)} aria-label="Delete proposal"><PIco d="del" /></button>
-                )}
-              </div>
-              </div></div>
               {file && (
                 <button type="button" className="sl-prop-file" onClick={() => openTrackingFile(file.storage_path)} title={`Open ${file.name}`}>
                   <FileIcon kind={kindOf(file.name, null)} />
@@ -3222,7 +3266,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
   const urgentCount = tasks.filter((t) => !t.done && t.priority === "urgent").length;
 
   // ---- Proposal generation (PPT / PDF) ----
-  const [propBusy, setPropBusy] = useState<null | "pptx" | "pdf">(null);
+  const [, setPropBusy] = useState<null | "pptx" | "pdf">(null);
   const [propErr, setPropErr] = useState<string | null>(null);
   const buildProposalData = (sel?: Record<string, { include: boolean; versionId: string }>, phaseOverride?: Record<string, { name: string; days: number; tasks: string[] }[]>,
     /** Filled with the catalogue ids of the products / services, in the order they come out. */
@@ -3955,7 +3999,6 @@ export default function TrackingDetail({ tracking, companies, contacts, products
   const servicesShown = servicesCounted ? (revGross ? servicesGross : servicesTotal) : 0;
   const contractsShown = contractsIn(revMode);
   const potentialShown = productsShown + servicesShown + contractsShown;
-  const productsYearWord = revMode === "product_term" || revMode === "all_term" ? "all years" : "year 1";
   /** The same figure in each view (for the figure's menu), after the partners' cut or before it. */
   const modeAmount = (m: RevenueMode, gross = false) => activeTprods.reduce((s, p) => {
     const prod = productOf(p.product_id);
@@ -4453,23 +4496,29 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     const [hover, setHover] = useState(false);
     const wrapRef = useRef<HTMLSpanElement>(null);
     const [pop, setPop] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+    // the list stays open while the mouse goes from the chip to it, so a tag can be taken off (×) there
+    const closeT = useRef<number | undefined>(undefined);
+    const keep = () => { if (closeT.current) { window.clearTimeout(closeT.current); closeT.current = undefined; } };
+    const close = () => { keep(); closeT.current = window.setTimeout(() => setHover(false), 160); };
     if (list.length === 0) return null;
     const rows = list.map((a) => {
       const isEmp = a.kind === "employee";
       return { key: a.id, isEmp, pid: isEmp ? a.employee_id ?? undefined : undefined, name: isEmp ? empName(a.employee_id!) : contactName(a.contact_id!) };
     });
     const open = () => {
+      keep();
       const r = wrapRef.current?.getBoundingClientRect();
       if (r) setPop({ left: r.right, top: r.top });
       setHover(true);
     };
     const popup = hover && createPortal(
-      <span className="sl-tag-pop" style={{ position: "fixed", left: pop.left, top: pop.top, transform: "translate(-100%, calc(-100% - 6px))" }}>
+      <span className="sl-tag-pop" style={{ position: "fixed", left: pop.left, top: pop.top, transform: "translate(-100%, calc(-100% - 6px))" }} onMouseEnter={keep} onMouseLeave={close}>
         {rows.map((r) => (
           <span key={r.key} className="sl-tag-pop-row">
             <span className={`sl-mini-av ${r.isEmp ? "sl-asg-int" : "sl-asg-ext"}`}><PicOr id={r.pid} name={r.name}>{r.name.slice(0, 1).toUpperCase()}</PicOr></span>
             <span className="sl-tag-pop-name">{r.name}</span>
             <span className="sl-tag-pop-kind">{r.isEmp ? "Team" : "Contact"}</span>
+            <button type="button" className="sl-tag-pop-x" onClick={() => void unassign(itemId, r.key)} aria-label={`Untag ${r.name}`} title="Untag">×</button>
           </span>
         ))}
       </span>,
@@ -4477,7 +4526,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     );
     if (compact) {
       return (
-        <span className="sl-tagged-wrap" ref={wrapRef} onMouseEnter={open} onMouseLeave={() => setHover(false)}>
+        <span className="sl-tagged-wrap" ref={wrapRef} onMouseEnter={open} onMouseLeave={close}>
           <span className="sl-tagged">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
             {list.length}
@@ -4489,33 +4538,13 @@ export default function TrackingDetail({ tracking, companies, contacts, products
     const shown = rows.slice(0, 2);
     const extra = rows.length - shown.length;
     return (
-      <span className="sl-tagged-wrap" ref={wrapRef} onMouseEnter={open} onMouseLeave={() => setHover(false)}>
+      <span className="sl-tagged-wrap" ref={wrapRef} onMouseEnter={open} onMouseLeave={close}>
         <span className="sl-mini-asg">
           {shown.map((r) => <span key={r.key} className={`sl-mini-av ${r.isEmp ? "sl-asg-int" : "sl-asg-ext"}`}><PicOr id={r.pid} name={r.name}>{r.name.slice(0, 1).toUpperCase()}</PicOr></span>)}
           {extra > 0 && <span className="sl-mini-more">+{extra}</span>}
         </span>
         {popup}
       </span>
-    );
-  };
-
-  const AssigneeArea = ({ itemId }: { itemId: string }) => {
-    const list = assignees[itemId] ?? [];
-    if (list.length === 0) return null;
-    return (
-      <div className="sl-assignees">
-        {list.map((a) => {
-          const isEmp = a.kind === "employee";
-          const name = isEmp ? empName(a.employee_id!) : contactName(a.contact_id!);
-          return (
-            <span key={a.id} className={`sl-asg ${isEmp ? "sl-asg-int" : "sl-asg-ext"}`}>
-              <span className="sl-asg-av"><PicOr name={name}>{name.slice(0, 1).toUpperCase()}</PicOr></span>
-              {name}
-              <button onClick={() => unassign(itemId, a.id)} aria-label="Remove">×</button>
-            </span>
-          );
-        })}
-      </div>
     );
   };
 
@@ -4985,9 +5014,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
                         <NoteItem note={it.item as TrackNote} people={mentionPeople} onEdit={editNote} onDelete={removeNote}
                           author={(it.item as TrackNote).created_by ? empName((it.item as TrackNote).created_by!) : null}
                           phase={(it.item as TrackNote).phase_id ? phases.find((p) => p.id === (it.item as TrackNote).phase_id)?.name ?? null : null}
-                          tagged={<MiniAssignees itemId={it.item.id} compact />}>
-                          <AssigneeArea itemId={it.item.id} />
-                        </NoteItem>
+                          tagged={<MiniAssignees itemId={it.item.id} compact />} />
                       ) : it.k === "task" ? (
                         <TaskItem task={it.item as TrackTask} people={mentionPeople} onToggle={flipTask} onEdit={editTask} onDelete={removeTask} onOpen={setOpenTaskId}
                           canDelete={canDelete(it.item as TrackTask)} tagged={<MiniAssignees itemId={it.item.id} />} />
@@ -5136,19 +5163,6 @@ export default function TrackingDetail({ tracking, companies, contacts, products
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
             </button>
           </div>
-          <div className="sl-calc-fold"><div className="sl-calc-fold-in">
-          <div className="sl-rvh-bar" aria-hidden="true">
-            {contractsShown > 0 && <i className="is-contract" style={{ flexGrow: contractsShown }} />}
-            <i className="is-product" style={{ flexGrow: Math.max(0.0001, productsShown) }} />
-            <i className="is-service" style={{ flexGrow: Math.max(0.0001, servicesShown) }} />
-          </div>
-          <div className="sl-rvh-legend">
-            {activeContracts.length > 0 && <span className="is-contract"><i />Contracts <em>{productsYearWord}</em><b>{money(contractsShown)}</b></span>}
-            <span className="is-product"><i />Products <em>{productsYearWord}</em><b>{money(productsShown)}</b></span>
-            <span className={`is-service ${servicesCounted ? "" : "is-out"}`} title={servicesCounted ? "A one-off fee, counted once" : "Not counted in this view"}><i />Services<b>{servicesCounted ? money(servicesShown) : <s>{money(servicesTotal)}</s>}</b></span>
-            {partnersTotal > 0 && <span className={`is-partner ${revGross ? "is-out" : ""}`} title={revGross ? "Not taken off: the figure shows what the client pays" : "Already taken out of the figures above"}><i />Partners<b>{revGross ? <s>−{money(partnersTotal)}</s> : `−${money(partnersTotal)}`}</b></span>}
-          </div>
-          </div></div>
         </div>
 
         <div className="sl-calc-fold"><div className="sl-calc-fold-in">
@@ -5161,7 +5175,6 @@ export default function TrackingDetail({ tracking, companies, contacts, products
             ? <p className="sl-rvg-empty">No contract on this deal.</p>
             : (
               <div className="sl-ct-pick">
-                <p>Start a contract — its own length, way to pay, grace period, prepayment and discounts, with products inside or none.</p>
                 <div className="sl-ct-tpls">
                   {ctTemplates.filter((t) => t.active !== false).slice(0, 4).map((t) => (
                     <button key={t.id} type="button" className="sl-ct-tpl" onClick={() => setCtEdit(contractFromTemplate(t, tracking.id))}>
@@ -5245,6 +5258,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
                 versionIdx={idx} versionCount={grp.length}
                 onPrev={idx > 0 ? () => switchProdVersion(vg, grp[idx - 1].id) : undefined}
                 onNext={idx < grp.length - 1 ? () => switchProdVersion(vg, grp[idx + 1].id) : undefined}
+                onPickVersion={(i) => grp[i] && switchProdVersion(vg, grp[i].id)}
                 onNewVersion={(copy) => newProdVersion(tp.id, copy)} readOnly={wonLock}
                 footer={<LineDocs key={tp.id} trackingId={tracking.id} lineId={tp.id} lineKind="product" phaseId={curPhase} versionLabel={`v${idx + 1}`} />} />
             );
@@ -5263,7 +5277,6 @@ export default function TrackingDetail({ tracking, companies, contacts, products
             <span className="sl-rvg-t"><i />Services<em>{activePotentials.length}</em></span>
             <b>{money(servicesTotal)}</b>
           </div>
-          {activePotentials.length === 0 && !leftOutGroups(potentials).length && <p className="sl-rvg-empty">No services yet.</p>}
           <div className="sl-calc-cards">
           {activePotentials.map((p) => {
             const vg = p.version_group ?? p.id;
@@ -5278,6 +5291,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
                 versionIdx={idx} versionCount={grp.length}
                 onPrev={idx > 0 ? () => switchSvcVersion(vg, grp[idx - 1].id) : undefined}
                 onNext={idx < grp.length - 1 ? () => switchSvcVersion(vg, grp[idx + 1].id) : undefined}
+                onPickVersion={(i) => grp[i] && switchSvcVersion(vg, grp[i].id)}
                 onNewVersion={(copy) => newSvcVersion(p.id, copy)} readOnly={wonLock}
                 footer={<LineDocs key={p.id} trackingId={tracking.id} lineId={p.id} lineKind="service" phaseId={curPhase} versionLabel={`v${idx + 1}`} />} />
             );
@@ -5292,13 +5306,6 @@ export default function TrackingDetail({ tracking, companies, contacts, products
         </div>
 
         {revErr && <p className="sl-rev-err">Could not save: {revErr}</p>}
-        <div className="sl-calc-foot sl-calc-foot-actions">
-          <span className="sl-rv-foot-k">
-            Total if won
-            <em>whole contract{propBusy ? " · generating document…" : ""}</em>
-          </span>
-          <b>{money(totalPotential)}</b>
-        </div>
         </div></div>
         {propErr && <p className="sl-rev-err">{propErr}</p>}
       </section>
@@ -6077,7 +6084,7 @@ export default function TrackingDetail({ tracking, companies, contacts, products
           onFlipTask={flipTask} onEditTask={editTask} onDeleteTask={removeTask} onOpenTask={setOpenTaskId} canDeleteTask={canDelete}
           nameOf={empName}
           onEditMeeting={editMeeting} onKindMeeting={setMeetingKind} onDeleteMeeting={removeMeeting} onOutlookMeeting={retryOutlook}
-          MiniAssignees={MiniAssignees} AssigneeArea={AssigneeArea}
+          MiniAssignees={MiniAssignees}
         />
       )}
 
@@ -6611,7 +6618,7 @@ function MeetingItem({ meeting, people, fmtMeet, onEdit, onDelete, onKind, onOut
 // ============================ Items modal (all notes / tasks / meetings) ============================
 function ItemsModal({ kind, phases, onClose, notes, tasks, meetings, people, fmtMeet,
   onEditNote, onDeleteNote, onFlipTask, onEditTask, onDeleteTask, onOpenTask, canDeleteTask, nameOf,
-  onEditMeeting, onKindMeeting, onDeleteMeeting, onOutlookMeeting, MiniAssignees, AssigneeArea }: any) {
+  onEditMeeting, onKindMeeting, onDeleteMeeting, onOutlookMeeting, MiniAssignees }: any) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -6744,9 +6751,7 @@ function ItemsModal({ kind, phases, onClose, notes, tasks, meetings, people, fmt
                     <NoteItem note={n} people={people} onEdit={onEditNote} onDelete={onDeleteNote}
                       author={n.created_by && nameOf ? nameOf(n.created_by) : null}
                       phase={n.phase_id ? phaseName(n.phase_id) : null}
-                      tagged={<MiniAssignees itemId={n.id} compact />}>
-                      <AssigneeArea itemId={n.id} />
-                    </NoteItem>
+                      tagged={<MiniAssignees itemId={n.id} compact />} />
                   </div>
                 );
               })}

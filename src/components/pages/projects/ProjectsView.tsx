@@ -3,7 +3,7 @@ import { countryLabel } from "../contacts/contactProfile";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import type { Client, Project, ProjectType, ClientRole, Blueprint } from "../clients/clientsTypes";
-import { projectValue, legacyRoleMap, resolvedLinesOf, roleNameOf, roleColor, roleCounts, projectStatusOf, PROJECT_STATUS_LABEL, daysBetweenIso, holdDaysIn, type ProjectStatus, type HoldPeriod } from "../clients/clientsTypes";
+import { projectValue, legacyRoleMap, resolvedLinesOf, lineRate, totalDiscountOf, roleNameOf, roleColor, roleCounts, projectStatusOf, PROJECT_STATUS_LABEL, daysBetweenIso, holdDaysIn, type ProjectStatus, type HoldPeriod } from "../clients/clientsTypes";
 import DatePicker from "../../framework/DatePicker";
 import { supabase } from "../../api/supabase";
 import { ClientLogo, ClientMail, type Person } from "../clients/ClientWorkspace";
@@ -1143,6 +1143,25 @@ const TAB_HINT: Record<string, string> = {
   tasks: "The client's tasks · the same list as in the client's pop-up",
   details: "Timeline, billing entity, delivery and contacts",
 };
+/** A figure that counts up when it first shows (and eases to new values). */
+function CountUp({ v, fmt }: { v: number; fmt: (n: number) => string }) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    const start = performance.now(); const a = from.current; const dur = 900;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setShown(v); from.current = v; return; }
+    let raf = 0;
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - start) / dur); const e = 1 - Math.pow(1 - k, 3);
+      setShown(a + (v - a) * e);
+      if (k < 1) raf = requestAnimationFrame(tick); else from.current = v;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); from.current = v; };
+  }, [v]);
+  return <>{fmt(shown)}</>;
+}
+
 const Ico = ({ d }: { d: ReactNode }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
 
 /** A timeline that shows its first 10 rows and scrolls inside for the rest (fades at the edges while there's more). */
@@ -1194,6 +1213,15 @@ function ProjectDrawer({ project: p, client, serviceName, blueprintName, unit, r
     return () => { live = false; };
   }, [client?.id]);
   const bodyRef = useRef<HTMLDivElement>(null);
+  /** The phase row the map just jumped to (a short glow). */
+  const [flashPh, setFlashPh] = useState<string | null>(null);
+  const jumpPhase = (id: string) => {
+    const el = bodyRef.current?.querySelector<HTMLElement>(`[data-ph="${id}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlashPh(null);
+    window.requestAnimationFrame(() => setFlashPh(id));
+    window.setTimeout(() => setFlashPh((x) => (x === id ? null : x)), 1400);
+  };
   const SECS = [
     { id: "overview", label: "Overview" },
     { id: "phases", label: "Phases", n: st.phases.length },
@@ -1251,6 +1279,10 @@ function ProjectDrawer({ project: p, client, serviceName, blueprintName, unit, r
   const toInvoiceTotal = toInvoice.reduce((s, b) => s + b.net, 0);
   const moneyBase = Math.max(value, billedTotal, paidTotal + awaitTotal + toInvoiceTotal, 1);
   const eur = (n: number) => `${Math.round(n).toLocaleString()} €`;
+  /** What each day is valued at, per role (the rate sold, after its discount). */
+  const rateLines = resolvedLinesOf(p, legacyRoleMap(roles)).filter((l) => l.days > 0 || l.rate > 0);
+  const soldDays = rateLines.reduce((t, l) => t + l.days, 0);
+  const projDiscount = totalDiscountOf(p);
   const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   const ago = daysAgo(st.lastDate);
   const stale = status === "open" && st.started && ago != null && ago > STALE_DAYS;
@@ -1390,36 +1422,49 @@ function ProjectDrawer({ project: p, client, serviceName, blueprintName, unit, r
               <h3 className="pjd-h"><span className="pjd-h-ico"><Ico d={SEC_ICON.phases} /></span>Phases<em>{st.phases.length ? "From the service's blueprint · progress from the time logged" : ""}</em></h3>
               {st.phases.length === 0 ? <p className="pjd-empty">This project has no phases. Edit it to apply its service's blueprint.</p> : (
                 <>
-                <div className="pjd-flow" aria-hidden="true">
+                <div className="pjd-flow">
                   {st.phases.map((ph, i) => {
                     const w = ph.planned > 0 ? Math.min(100, (ph.done / ph.planned) * 100) : ph.done > 0 ? 100 : 0;
                     const state = closed || (ph.planned > 0 && ph.done >= ph.planned) ? "is-done" : i === st.current ? "is-now" : i < st.current ? "is-past" : "is-next";
                     return (
-                      <div key={ph.id} className={`pjd-flow-i ${state}`} style={{ ["--w" as any]: `${w}%`, ["--i" as any]: i } as CSSProperties}>
+                      <button type="button" key={ph.id} className={`pjd-flow-i ${state}`} style={{ ["--w" as any]: `${w}%`, ["--i" as any]: i } as CSSProperties}
+                        onClick={() => jumpPhase(ph.id)} title={ph.name}>
                         <span className="pjd-flow-dot">{state === "is-done" ? "✓" : i + 1}</span>
-                        <b title={ph.name}>{ph.name}</b>
+                        <b>{ph.name}</b>
                         <span className="pjd-flow-bar"><i /></span>
-                        <em>{num(+ph.done.toFixed(2))}/{num(ph.planned)}{unit}</em>
-                      </div>
+                        <em>{`${num(+ph.done.toFixed(2))}/${num(ph.planned)}${unit}`}</em>
+                      </button>
                     );
                   })}
                 </div>
-                <ol className="pjd-steps">
+                <ol className="pjd-phl">
                   {st.phases.map((ph, i) => {
                     const w = ph.planned > 0 ? Math.min(100, (ph.done / ph.planned) * 100) : ph.done > 0 ? 100 : 0;
                     const state = closed || (ph.planned > 0 && ph.done >= ph.planned) ? "is-done" : i === st.current ? "is-now" : i < st.current ? "is-past" : "is-next";
                     const tasks = p.phases?.find((x) => x.id === ph.id)?.tasks ?? [];
                     return (
-                      <li key={ph.id} className={`pjd-step ${state}`} style={{ ["--i" as any]: i } as CSSProperties}>
-                        <span className="pjd-step-dot">{state === "is-done" ? "✓" : i + 1}</span>
-                        <div className="pjd-step-b">
-                          <div className="pjd-step-top">
+                      <li key={ph.id} data-ph={ph.id} className={`pjd-phr ${state} ${flashPh === ph.id ? "is-flash" : ""}`} style={{ ["--w" as any]: `${w}%`, ["--i" as any]: i } as CSSProperties}>
+                        <span className="pjd-phr-dot">{state === "is-done" ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : i + 1}</span>
+                        <div className="pjd-phr-main">
+                          <div className="pjd-phr-top">
                             <b>{ph.name}</b>
                             {state === "is-now" && <span className="pjd-now">Now</span>}
-                            <span className="pjd-step-f">{num(+ph.done.toFixed(2))}/{num(ph.planned)}{unit}{ph.booked ? ` · +${num(+ph.booked.toFixed(2))} booked` : ""}</span>
                           </div>
-                          <span className="pjd-step-bar"><i style={{ width: `${w}%` }} /></span>
-                          <span className="pjd-step-sub">{ph.last ? `Last worked ${fmtDate(ph.last)}` : "Not worked yet"}{tasks.length ? ` · ${tasks.map((t) => t.name).join(" · ")}` : ""}</span>
+                          <span className="pjd-phr-last">{ph.last ? `Last worked ${fmtDate(ph.last)}` : "Not worked yet"}</span>
+                          {tasks.length > 0 && (
+                            <div className="pjd-phr-tasks">
+                              {tasks.slice(0, 8).map((t, k) => <span key={k}>{t.name}</span>)}
+                              {tasks.length > 8 && <span className="is-more">{`+${tasks.length - 8}`}</span>}
+                            </div>
+                          )}
+                        </div>
+                        <div className="pjd-phr-prog">
+                          <div className="pjd-phr-num">
+                            <b>{num(+ph.done.toFixed(2))}</b><em>{`/ ${num(ph.planned)}${unit}`}</em>
+                            <i>{`${Math.round(w)}%`}</i>
+                          </div>
+                          <span className="pjd-phr-bar"><i /></span>
+                          {ph.booked > 0 && <small>{`+${num(+ph.booked.toFixed(2))}${unit} booked`}</small>}
                         </div>
                       </li>
                     );
@@ -1453,17 +1498,23 @@ function ProjectDrawer({ project: p, client, serviceName, blueprintName, unit, r
               {upcomingAll.length > 0 && (
                 <ActivityList title="Coming up" total={upcomingAll.length} upcoming>
                   {upcomingAll.map((e) => (
-                    <li key={e.id}><span className="pjd-tl-d">{fmtDate(e.date)}</span><span className="pjd-tl-b"><b>{personName(e.userId)}</b>{phaseName(e.phaseId) && <i>{phaseName(e.phaseId)}</i>}{e.notes && <em>{e.notes}</em>}</span><span className="pjd-tl-t">{time(e.startMin)}–{time(e.endMin)} · {num(e.billable)}{unit}</span></li>
+                    <li key={e.id} className="is-next">
+                      <span className="pjd-tl-s" aria-hidden="true" />
+                      <span className="pjd-tl-d">{fmtDate(e.date)}</span>
+                      <span className="pjd-tl-b"><b>{personName(e.userId)}</b>{phaseName(e.phaseId) && <i>{phaseName(e.phaseId)}</i>}{e.notes && <em title={e.notes}>{e.notes}</em>}</span>
+                      <span className="pjd-tl-t"><span className="pjd-tl-h">{`${time(e.startMin)}–${time(e.endMin)}`}</span><b className={e.billable ? "" : "is-zero"}>{`${num(e.billable)}${unit}`}</b></span>
+                    </li>
                   ))}
                 </ActivityList>
               )}
               {recentAll.length > 0 && (
                 <ActivityList title="Latest" total={recentAll.length}>
                   {recentAll.map((e) => (
-                    <li key={e.id} className={isDone(e) ? "is-done" : ""}>
+                    <li key={e.id} className={isDone(e) ? "is-done" : "is-open"}>
+                      <span className="pjd-tl-s" aria-hidden="true" />
                       <span className="pjd-tl-d">{fmtDate(e.date)}</span>
-                      <span className="pjd-tl-b"><b>{personName(e.userId)}</b>{phaseName(e.phaseId) && <i>{phaseName(e.phaseId)}</i>}{e.notes && <em>{e.notes}</em>}</span>
-                      <span className="pjd-tl-t">{num(e.billable)}{unit} · {isDone(e) ? "confirmed" : "not confirmed"}</span>
+                      <span className="pjd-tl-b"><b>{personName(e.userId)}</b>{phaseName(e.phaseId) && <i>{phaseName(e.phaseId)}</i>}{e.notes && <em title={e.notes}>{e.notes}</em>}</span>
+                      <span className="pjd-tl-t"><span className={`pjd-tl-st ${isDone(e) ? "is-done" : ""}`}>{isDone(e) ? "Confirmed" : "Not confirmed"}</span><b className={e.billable ? "" : "is-zero"}>{`${num(e.billable)}${unit}`}</b></span>
                     </li>
                   ))}
                 </ActivityList>
@@ -1474,10 +1525,38 @@ function ProjectDrawer({ project: p, client, serviceName, blueprintName, unit, r
             <section className="pjd-sec" data-sec="billing">
               <h3 className="pjd-h"><span className="pjd-h-ico"><Ico d={SEC_ICON.billing} /></span>Billing<em>From the Billing page · updates as invoices are sent and paid</em></h3>
               <div className="pjd-money">
-                <div className="pjd-mk is-value"><span>Contract value</span><b>{eur(value)}</b><em>{p.paymentDays ? `Pay in ${p.paymentDays} days` : "No payment terms"}</em></div>
-                <div className="pjd-mk is-billed"><span><i />Billed so far</span><b>{eur(billedTotal)}</b><em>{periods.length} period{periods.length === 1 ? "" : "s"}{toInvoice.length ? ` · ${toInvoice.length} not invoiced yet` : ""}</em></div>
-                <div className="pjd-mk is-await"><span><i />Awaiting payment</span><b>{eur(awaitTotal)}</b><em>{awaitInv.length ? `${awaitInv.length} invoice${awaitInv.length === 1 ? "" : "s"}${overdueInv.length ? ` · ${overdueInv.length} overdue` : ""}` : "Nothing pending"}</em></div>
-                <div className="pjd-mk is-paid"><span><i />Already paid</span><b>{eur(paidTotal)}</b><em>{paidInv.length ? `${paidInv.length} invoice${paidInv.length === 1 ? "" : "s"}` : "Nothing paid yet"}</em></div>
+                <div className="pjd-mk is-value">
+                  <div className="pjd-mk-txt">
+                    <span>Contract value</span>
+                    <b><CountUp v={value} fmt={eur} /></b>
+                    <em>{p.paymentDays ? `Pay in ${p.paymentDays} days` : "No payment terms"}</em>
+                  </div>
+                  <span className="pjd-ring" style={{ ["--b" as any]: Math.min(100, (billedTotal / Math.max(value, 1)) * 100), ["--p" as any]: Math.min(100, (paidTotal / Math.max(value, 1)) * 100) } as CSSProperties}
+                    title={`${Math.round((billedTotal / Math.max(value, 1)) * 100)}% billed · ${Math.round((paidTotal / Math.max(value, 1)) * 100)}% paid`}>
+                    <svg viewBox="0 0 64 64" aria-hidden="true">
+                      <circle className="is-track" cx="32" cy="32" r="27" pathLength={100} />
+                      <circle className="is-billed" cx="32" cy="32" r="27" pathLength={100} />
+                      <circle className="is-paid" cx="32" cy="32" r="27" pathLength={100} />
+                    </svg>
+                    <b>{`${Math.round((billedTotal / Math.max(value, 1)) * 100)}%`}</b>
+                    <small>billed</small>
+                  </span>
+                </div>
+                <div className="pjd-mk is-billed" style={{ ["--s" as any]: `${Math.min(100, (billedTotal / moneyBase) * 100)}%` } as CSSProperties}>
+                  <span><i />Billed so far</span><b><CountUp v={billedTotal} fmt={eur} /></b>
+                  <em>{periods.length} period{periods.length === 1 ? "" : "s"}{toInvoice.length ? ` · ${toInvoice.length} not invoiced yet` : ""}</em>
+                  <span className="pjd-mk-bar" aria-hidden="true"><i /></span>
+                </div>
+                <div className={`pjd-mk is-await ${overdueTotal > 0 ? "has-overdue" : ""}`} style={{ ["--s" as any]: `${Math.min(100, (awaitTotal / moneyBase) * 100)}%` } as CSSProperties}>
+                  <span><i />Awaiting payment</span><b><CountUp v={awaitTotal} fmt={eur} /></b>
+                  <em>{awaitInv.length ? `${awaitInv.length} invoice${awaitInv.length === 1 ? "" : "s"}${overdueInv.length ? ` · ${overdueInv.length} overdue` : ""}` : "Nothing pending"}</em>
+                  <span className="pjd-mk-bar" aria-hidden="true"><i /></span>
+                </div>
+                <div className="pjd-mk is-paid" style={{ ["--s" as any]: `${Math.min(100, (paidTotal / moneyBase) * 100)}%` } as CSSProperties}>
+                  <span><i />Already paid</span><b><CountUp v={paidTotal} fmt={eur} /></b>
+                  <em>{paidInv.length ? `${paidInv.length} invoice${paidInv.length === 1 ? "" : "s"}` : "Nothing paid yet"}</em>
+                  <span className="pjd-mk-bar" aria-hidden="true"><i /></span>
+                </div>
               </div>
               <div className="pjd-mbar" aria-hidden="true">
                 <i className="is-paid" style={{ width: `${(paidTotal / moneyBase) * 100}%` }} />
@@ -1486,22 +1565,47 @@ function ProjectDrawer({ project: p, client, serviceName, blueprintName, unit, r
                 <i className="is-toinv" style={{ width: `${(toInvoiceTotal / moneyBase) * 100}%` }} />
               </div>
               <div className="pjd-mlegend">
-                <span className="is-paid"><i />Paid</span>
-                <span className="is-await"><i />Awaiting</span>
-                {overdueTotal > 0 && <span className="is-overdue"><i />Overdue {eur(overdueTotal)}</span>}
-                {toInvoiceTotal > 0 && <span className="is-toinv"><i />Billed, not invoiced</span>}
-                <span className="is-rest"><i />Still to bill {eur(Math.max(0, value - billedTotal))}</span>
+                <span className="is-paid"><i />Paid<b>{eur(paidTotal)}</b></span>
+                <span className="is-await"><i />Awaiting<b>{eur(Math.max(0, awaitTotal - overdueTotal))}</b></span>
+                {overdueTotal > 0 && <span className="is-overdue"><i />Overdue<b>{eur(overdueTotal)}</b></span>}
+                {toInvoiceTotal > 0 && <span className="is-toinv"><i />Billed, not invoiced<b>{eur(toInvoiceTotal)}</b></span>}
+                <span className="is-rest"><i />Still to bill<b>{eur(Math.max(0, value - billedTotal))}</b></span>
               </div>
+              {rateLines.length > 0 && (
+                <div className="pjd-rates">
+                  <div className="pjd-rates-h"><b>Day rates</b><em>What each day is valued at, by role</em></div>
+                  <div className="pjd-rates-g">
+                    {rateLines.map((l) => {
+                      const i = roleIdx(l.roleId);
+                      const net = lineRate(l);
+                      return (
+                        <div key={l.roleId} className="pjd-rate" style={{ ["--c" as any]: roleColor(roles[i], i < 0 ? 0 : i) } as CSSProperties}>
+                          <span className="pjd-rate-nm"><i />{roleNameOf(l.roleId, roles)}</span>
+                          <span className="pjd-rate-v"><b>{eur(net)}</b><em>/ day</em>{net < l.rate && <s>{eur(l.rate)}</s>}</span>
+                          <span className="pjd-rate-f">{`${num(l.days)}${unit} sold · ${eur(l.days * net)}`}</span>
+                        </div>
+                      );
+                    })}
+                    {(rateLines.length > 1 || projDiscount > 0) && soldDays > 0 && (
+                      <div className="pjd-rate is-avg">
+                        <span className="pjd-rate-nm">Average</span>
+                        <span className="pjd-rate-v"><b>{eur(value / soldDays)}</b><em>/ day</em></span>
+                        <span className="pjd-rate-f">{projDiscount > 0 ? `after the ${eur(projDiscount)} project discount` : `${num(soldDays)}${unit} sold in all`}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
               {bills.length === 0 && invs.length === 0 ? <p className="pjd-empty">Nothing billed yet.</p> : (
                 <div className="pjd-inv">
                   <div className="pjd-inv-h"><span>Period</span><span>Days</span><span>Sent</span><span>Due / paid</span><span>Status</span><span className="is-r">Amount</span></div>
-                  {periods.map((per) => {
+                  {periods.map((per, k) => {
                     const i = invs.find((x) => x.period === per);
                     const b = bills.find((x) => x.period === per);
                     const st = !i ? "toinvoice" : i.status === "paid" ? "paid" : i.dueDate && i.dueDate < today ? "overdue" : "awaiting";
                     const label = st === "paid" ? "Paid" : st === "overdue" ? "Overdue" : st === "awaiting" ? "Awaiting payment" : "Not invoiced";
                     return (
-                      <div key={per || i?.id || b?.id} className={`pjd-inv-r is-${st}`}>
+                      <div key={per || i?.id || b?.id} className={`pjd-inv-r is-${st}`} style={{ ["--k" as any]: k } as CSSProperties}>
                         <b>{per || "—"}</b>
                         <span>{num(+((i?.days || b?.days) ?? 0).toFixed(2))}{unit}</span>
                         <span>{i?.sentDate ? fmtDate(i.sentDate) : "—"}</span>

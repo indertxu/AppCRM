@@ -1,0 +1,21 @@
+/* BASE (2026-12-15): Maya's own app (/maya/…, MarketingPage app) — it opens like a panel taking the whole screen,
+   and each of her pages comes in with its name. The sidebar part lives in framework/AppLayout.css (.rail.is-maya).
+   Only opacity on the page itself, and transforms that end with nothing left (fill: backwards): a transform or filter
+   kept on the page would turn its fixed backdrops and dialogs (Privacy's, the pickers') into boxes inside it. */
+.mk.mkh.is-app { animation: maya-app-open 0.45s ease both; }
+@keyframes maya-app-open { from { opacity: 0; } }
+.mk.mkh.is-app > .mkh-bar { animation: maya-app-title 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes maya-app-title { from { opacity: 0; transform: translate3d(-12px, 0, 0) scale(0.99); } }
+.mk.mkh.is-app > .mkh-body { animation: maya-app-body 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.06s backwards; }
+@keyframes maya-app-body { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.99); } }
+.mk.mkh.is-app .mkh-bar-id.is-maya { animation: maya-app-name 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes maya-app-name { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .mk.mkh.is-app, .mk.mkh.is-app > .mkh-bar, .mk.mkh.is-app > .mkh-body, .mk.mkh.is-app .mkh-bar-id.is-maya { animation: none; } }
+
+/* Marketing and Maya: one background from the window's edge, behind the floating sidebar too — the page's own
+   (grey, a lime light top right, a green one bottom left) goes on the app's shell, so no seam where the page starts. */
+html .app-shell:has(> .app-page > .mk.mkh.mk-mod:not(.is-only)) {
+  background: radial-gradient(38% 28% at 100% 0%, rgba(214, 244, 108, 0.32), rgba(214, 244, 108, 0) 70%),
+    radial-gradient(30% 26% at 0% 100%, rgba(31, 185, 138, 0.12), rgba(31, 185, 138, 0) 70%), #f1f3f2;
+}
+html .app-shell:has(> .app-page > .mk.mkh.mk-mod:not(.is-only)) > .app-page > .mk.mkh.mk-mod { background: transparent; }

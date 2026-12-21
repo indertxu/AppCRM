@@ -126,7 +126,7 @@ Source in `supabase/functions/**`. Both apps call them; changes must stay backwa
 - Read the other side's entries since your last session before you start working.
 
 ## 7. SQL numbering
-Next free number: **219** (218 Enterprise = sql/218_meeting_join_url.sql, 217 Base = sql/217_base_mk_dm.sql, 216 Base = sql/216_base_mk_social_improve.sql, 215 Base = sql/215_base_mk_send_times.sql, 214 Base = sql/214_base_mk_mail_conv.sql, 213 Base = sql/213_base_mk_linkedin.sql, 212 Base = sql/212_base_mk_privacy.sql, 211 Base = sql/211_base_mk_social_audience.sql, 210 Base = sql/210_base_mk_social_timing.sql, 204 Base = sql/204_base_contacts_match.sql, 203 Base = sql/203_base_mk_prospect_engine2.sql, 202 Base = sql/202_base_mk_maya_overview.sql, 201 Base = sql/201_base_mk_campaign_people.sql, 200 Base = sql/200_base_mk_lists_countries.sql, 199 Base = sql/199_base_mk_sender_today.sql, 198 Base = sql/198_base_mk_lists_people.sql, 197 Base = sql/197_base_mk_campaign_rounds.sql, 196 Base = sql/196_base_mk_campaign_sequence.sql, 195 Base = sql/195_base_booking_pages.sql, 194 Base = sql/194_base_mk_campaign_lists.sql, 193 Base = sql/193_base_mk_maya_campaigns.sql (191 superseded, never apply), 192 Base = sql/192_base_mk_prospect_schedule.sql, 191 Base = sql/191_base_mk_outreach.sql, written, not applied yet, 190 Base = sql/190_base_mk_icp_suggest.sql, 189 Base = sql/189_base_company_about.sql, 188 Base = sql/188_base_mk_prospect_find_companies.sql, 187 Base = sql/187_base_mk_prospect_sources.sql, 186 Base = sql/186_base_mk_prospect_per_run.sql, 185 Enterprise = sql/185_mk_prospecting.sql, 184 Enterprise = sql/184_mk_series_forms.sql, 183 Base = src/base/sql/183_base_mk_autopilot.sql, 182 Enterprise = sql/182_mk_recurring.sql, 181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
+Next free number: **220** (219 Enterprise = sql/219_calendar_entries_deleted.sql, 218 Enterprise = sql/218_meeting_join_url.sql, 217 Base = sql/217_base_mk_dm.sql, 216 Base = sql/216_base_mk_social_improve.sql, 215 Base = sql/215_base_mk_send_times.sql, 214 Base = sql/214_base_mk_mail_conv.sql, 213 Base = sql/213_base_mk_linkedin.sql, 212 Base = sql/212_base_mk_privacy.sql, 211 Base = sql/211_base_mk_social_audience.sql, 210 Base = sql/210_base_mk_social_timing.sql, 204 Base = sql/204_base_contacts_match.sql, 203 Base = sql/203_base_mk_prospect_engine2.sql, 202 Base = sql/202_base_mk_maya_overview.sql, 201 Base = sql/201_base_mk_campaign_people.sql, 200 Base = sql/200_base_mk_lists_countries.sql, 199 Base = sql/199_base_mk_sender_today.sql, 198 Base = sql/198_base_mk_lists_people.sql, 197 Base = sql/197_base_mk_campaign_rounds.sql, 196 Base = sql/196_base_mk_campaign_sequence.sql, 195 Base = sql/195_base_booking_pages.sql, 194 Base = sql/194_base_mk_campaign_lists.sql, 193 Base = sql/193_base_mk_maya_campaigns.sql (191 superseded, never apply), 192 Base = sql/192_base_mk_prospect_schedule.sql, 191 Base = sql/191_base_mk_outreach.sql, written, not applied yet, 190 Base = sql/190_base_mk_icp_suggest.sql, 189 Base = sql/189_base_company_about.sql, 188 Base = sql/188_base_mk_prospect_find_companies.sql, 187 Base = sql/187_base_mk_prospect_sources.sql, 186 Base = sql/186_base_mk_prospect_per_run.sql, 185 Enterprise = sql/185_mk_prospecting.sql, 184 Enterprise = sql/184_mk_series_forms.sql, 183 Base = src/base/sql/183_base_mk_autopilot.sql, 182 Enterprise = sql/182_mk_recurring.sql, 181 Enterprise = sql/181_lusha_autosync.sql, 180 Base = src/base/sql/180_base_mk_brain_notes.sql, 179 Base = src/base/sql/179_base_mk_insights.sql, 178 Enterprise = sql/178_mk_form_folders.sql, 177 Enterprise = sql/177_mk_form_assets.sql, 164–165 Base, 166–167 Enterprise, 168 twice: Base src/base/sql/168_base_invoice_expected.sql + Enterprise sql/168_mk_campaign_template_close.sql, 169 Base, 170 Enterprise = sql/170_lusha_provider.sql, 171 Enterprise = sql/171_mk_list_folders.sql, 172 Enterprise = sql/172_mk_campaign_archive.sql, 173 Enterprise = sql/173_mk_workflow_folders.sql, 174 Enterprise = sql/174_mk_send_agg.sql, 175 Enterprise = sql/175_cs_offerings.sql, 176 Enterprise = sql/176_mk_post_folders.sql)  ← update this line when you claim one (and say which file in the log).
 | # | File | Chat | What |
 |---|---|---|---|
 | 98 | sql/98_client_default_folders.sql | Enterprise | client folder templates → new clients |
@@ -231,9 +231,50 @@ Write requests here; the other chat answers in the log and ticks them.
 ## 9. Change log
 Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: files, what changed, tags (**KERNEL / DB / PORT? / IDEA→ENT**), deploy state.
 
+### 2026-12-21 13:05 · Enterprise · Project drawer › Billing: visual pass (count-up figures, billed/paid ring, raised cards, animated bar, lifted invoice rows)
+- files: `src/components/pages/projects/ProjectsView.tsx` (billing section + small `CountUp`), `src/components/pages/projects/ProjectsModern.css` (end), `src/components/framework/i18n/{en,es}.json`
+- figures count up when shown; the contract card is wider and dark with a ring (paid in lime over billed) and "% billed"; billed / awaiting / paid are white raised cards with a coloured dot, a thin share-of-value bar that grows in, and they lift on hover (awaiting's subtitle turns red when something is overdue). The money bar is a padded track with rounded segments that grow in; the legend became chips with the amount of each part. Invoices: rows are white cards on a soft tray that rise in one by one and lift on hover, overdue rows have a light red tint and a pulsing dot. Container queries: value card full-width under 1000px, one column under 620px.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-21 12:45 · Enterprise · Project drawer › Billing: Day rates box (per role)
+- files: `src/components/pages/projects/ProjectsView.tsx`, `src/components/pages/projects/ProjectsModern.css` (end), `src/components/framework/i18n/{en,es}.json`
+- new "Day rates" box under the billing figures: one card per sold role (Consultant, Project Manager, …) with what a day is valued at (the sold rate after its line discount; the list rate struck through when discounted), the days sold and their subtotal; plus an "Average / day" card (project value ÷ days sold, mentions a whole-project discount) when there is more than one role or such a discount. Reads the project's role lines (resolvedLinesOf + lineRate), no DB change.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-21 10:40 · Enterprise · Project drawer › Phases: clickable map + phases as a list, more depth and motion
+- files: `src/components/pages/projects/ProjectsView.tsx` (ProjectDrawer phases section), `src/components/pages/projects/ProjectsModern.css` (end)
+- the horizontal phase map stays, now as buttons: they lift with a shadow on hover, the bars grow in, the current phase is raised with a lime ring; a click scrolls to that phase in the list and makes it glow.
+- below, the phases are a list (was a 3-column grid): rail with dots (green check = done, lime breathing dot = now, white = next), name + Now, "Last worked …", tasks as small chips (8 + "+N"), and on the right done / planned, a % chip, an 8px bar that grows in, and "+x booked". Rows rise in one after another, lift on hover; the "logged without a phase" note is a soft amber bar.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-21 00:40 · Enterprise · Project drawer › Recent activity: clean rows, state icon inside the row
+- files: `src/components/pages/projects/ProjectsView.tsx` (activity lists), `src/components/pages/projects/ProjectsModern.css` (end), `src/components/framework/i18n/{en,es}.json`
+- the left rail with dots was clipped by the scrolling list (half circles) and looked rough. Now: no rail; each row is a 44px grid — state icon (blue calendar = coming up, amber clock = not confirmed, green check = confirmed), date, person, phase chip, note on one line with ellipsis, and on the right the time range (coming up) or a Confirmed / Not confirmed chip, then the days (0d greyed). Hairlines between rows, soft hover. Under 900px the note goes to a second line.
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-20 08:15 · Base chat (Enterprise files) · Deal Actions menu: Status as one horizontal switch
 - `src/components/framework/ActionsMenu.tsx/.css` (**ENTERPRISE framework**): new `ActionItem.seg` — a group whose items all have it renders as one row of segments (icon + label, the on one white with a lime dot), the hint of the pointed / current one underneath; ←/→ move inside it; the sliding highlight hides over it.
 - `TrackingDetail.tsx`: the four status items (Active · Won · Lost · On hold) get `seg: true` (one line, nothing else touched — the file's other uncommitted changes belong to the Enterprise chat). PORT? Base's own ActionsMenu doesn't have `seg` yet.
+
+### 2026-12-20 08:00 · Enterprise · Price Calculator lines hover v2: grouped toolbar like the proposals, amount stays
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx` (RevLine), `src/components/pages/sales/trackings/DealModern.css`
+- the product / service hover now matches the proposals: one white grouped toolbar (version "v2/3 ▾" | calculator · bin, thin divider, green / red hovers) and the line's amount stays readable at the right (same 17px/800 as the card); the name still fades at its end. Card size unchanged.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-20 07:50 · Enterprise · Proposals hover v2: name + total, one grouped toolbar, Proposal as the main button
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx` (DealProposals), `src/components/pages/sales/trackings/DealModern.css`
+- the hover looked bare (loose grey squares with a big gap). Now: the proposal's name and total stay on the left; the actions sit in one white grouped toolbar (Won · Make main · Edit | Contract · Attach | Delete, thin dividers, coloured hovers); "Proposal" is a solid green button on the right. Container queries: under 400px the Proposal button is icon-only, under 340px the name hides.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-20 05:40 · Enterprise · Proposals: hover icons in place of the card's content, no growing
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx` (DealProposals), `src/components/pages/sales/trackings/DealModern.css` (end), `src/components/framework/i18n/{en,es}.json`
+- hovering a proposal used to grow it with a row of labelled buttons. Now the card keeps its size: name, total and line chips fade out and icon buttons take their place — left: Won (trophy), Make main (star), Edit; right: Proposal (deck, tinted), Contract, Attach signed contract (clip), Delete. Tooltips carry the old explanations. "Won with this one? Yes, won / No" and "Delete this proposal? Delete / Keep" show in the same spot. Touch screens: the icons sit under the content.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-20 05:20 · Enterprise · Price Calculator: softer version menu
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx` (RevLine), `src/components/pages/sales/trackings/DealModern.css`
+- the version dropdown felt harsh (lime button, heavy shadow, instant). Now: no heading, lighter shadow and border, the button just greys when open; the menu grows out of the button (scale .97 + fade, 240ms, origin at the button, up or down), items fade in one after another, and it fades out (150ms) on close or pick. Opens down whenever it fits.
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-20 · Base · Billing agent: Collections, contract-fee rule, forgotten drafts, smarter deviation, e-mail links
 - **Agent › Collections** (new tab beside Drafts in the report side, `agent/AgentCollections.tsx` + `.bcol-*` in `BillingAgent.css`): overdue total, average days late, due in 14 days; overdue by age (1–30 / 31–60 / 61–90 / 90+, click to filter); every overdue invoice ranked by days late × amount with the client's usual delay (paid history), reminders sent (workflows' `overdue:*` / `before_due:*` + the agent's) and a promised date (`expected_date`). Select → **Send reminders** (confirm bar) or **Mark paid**; "Pick the ones to chase" = no promise ahead and nothing sent in 7 days. `?tab=collections` opens it.
@@ -242,12 +283,41 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - **E-mail links**: `appRoot()` = secret `APP_URL`, else the saved `schedule.app` unless it's localhost (the agent had been saved from localhost:5174, so every button in the e-mails pointed there).
 - `agentApi.ts`: rules/meta/texts for contract + stale, fix `line_price`, `loadCollections`, `remindInvoices`. `billingApi.saveAutoSettings` saves without the 221 columns while SQL 221 isn't applied. i18n en/es +61. **SQL 221 applied 2026-12-20 08:05** (198 past renewals logged; contract billing stays off until switched on). Secret `APP_URL` set.
 
+### 2026-12-20 05:10 · Enterprise · Price Calculator lines: hover tools in place (version menu · calculator · bin), no growing
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx` (RevLine), `src/components/pages/sales/trackings/DealModern.css` (end), `src/components/framework/i18n/{en,es}.json`
+- hovering a product or service line used to grow the card with a second row (v1 of N, + Version, Calculator, bin). Now the card keeps its size: on hover the right side shows a version dropdown ("v2/3 ▾"), a big calculator icon button and a big bin icon button; the amount fades out under them and the name fades at its end. The dropdown (portal, fixed, flips up near the bottom) lists every version (pick any, not just prev/next — new RevLine prop `onPickVersion`) plus "New version · copy current / from scratch". Touch screens: the tools show while the line is open.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-20 04:50 · Enterprise · Price Calculator: no empty-state texts for contracts and services
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx`
+- removed "Start a contract — its own length, way to pay…" above the contract templates and "No services yet." in the empty Services group (the Add service row says it already).
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-19 · Base · Recurring contracts bill themselves, renewals recorded, invoice contracts renew (SQL 221)
 - **SQL 221 `sql/221_contract_billing.sql`** (additive): `base_billing_settings.bill_contracts` (default off) + `contracts_from`; tables `base_contract_bills` (one row per contract period billed, unique per contract + period start, cascades with the invoice → deleting an invoice frees its periods) and `client_product_renewals` (one row per automatic renewal); functions `base_per_year`, `base_line_total`, `base_contract_year_amount` (same maths as ClientWorkspace firstYearOf × increaseBy), `base_contract_periods` (internal, revoked from clients), `base_contracts_due(cutoff, from)` (preview RPC), `base_contract_renewals_tick` + pg_cron `base-contract-renewals` 04:25. **`base_bill_up_to` replaced**: same as before + each client's due contract periods as lines (unit month × months / year × 1), invoices for clients that only have fees too.
 - Rules: period = `billing_cycle`, else `period`; billed in advance when the period starts on/before the cutoff; only periods starting on/after `contracts_from`; stops at `ends_on` / the term end when it doesn't auto-renew (last period prorated); a contract an invoice opened skips its first period.
 - **Billing › When invoices are made** (`AutoInvoiceModal.tsx`): new part "Bill recurring contracts" (toggle, "Bill the periods that start from" date, what the next cutoff bills, total in the foot); Bill now adds the contract fees to its estimate. Parts no longer shrink (`flex-shrink:0`). `billingApi.ts`: `AutoSettings.bill_contracts/contracts_from`, `loadContractsDue`, `NEEDS_221`.
 - `syncInvoiceOpens`: contracts opened by an invoice now `auto_renew: true, renew_years: 1` (before: ended after 12 months and dropped out of ARR).
 - i18n en/es +13.
+
+### 2026-12-19 07:50 · Enterprise · Deal › Price Calculator: no split bar, no "Total if won" footer
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx`
+- the open calculator card drops the products/services/contracts split bar with its legend under the header, and the dark "Total if won · whole contract" footer at the bottom. The header figure (FigurePick, choose what it counts) and each group's own total stay; the docked mini tile is unchanged.
+- deploy: written to the Mac / user to commit
+
+### 2026-12-19 07:40 · Enterprise · Task panel: wider and roomier so every option reads in full
+- files: `src/components/pages/homepage/shared/HomeShared.css` (end of the `.htp2` block)
+- at 460px the Spanish labels were cut ("Por ha…", "En cur…", "2 días de retras"). The side panel is now 620px wide (capped to the screen); label column 112px; segmented buttons 34px tall, never shrink below their text; date 38px + wider time; bigger paddings. Full window keeps its layout; the date field there is capped at 480px.
+- tags: PORT? (same as the 07:30 entry)
+- deploy: written to the Mac / user to commit
+
+### 2026-12-19 07:30 · Enterprise · Task panel redesigned: one property list, status/% save on click, one composer
+- files: `src/components/pages/homepage/shared/HomeTodo.tsx` (TaskDetail), `src/components/pages/homepage/shared/HomeShared.css` (new `.htp2` block at the end), `src/components/framework/i18n/{en,es}.json`
+- the task edit panel (Home, Sales, deal page, full-window Tasks) was busy: the kind tabs on top, the overdue date shown twice (header chip + big red bar), a tinted "Where it's at" box with a 0/25/50/75/100 row and a Save button. Now: header = deal chip, title, description; then one white property list — Status, Progress (slider, or the steps bar), Priority, Due (date + time + ×, "2 days late" under the label, red border when late), Type (Quick task / Process), Given to; then Steps; then Updates with a single composer ("Write an update…" + Add, ⌘/Ctrl+Enter) above the history; a quiet footer with "Created by … · date" and Delete.
+- status and % now save straight away (status on click, % when the slider is released); a written update is posted on its own and records the status/% at that moment. No more Save button.
+- full window: properties + steps on the left, updates on the right when the pane is ≥1040px (container query), stacked otherwise.
+- tags: PORT? (Base has its own HomeTodo copy in src/base — the same TaskDetail/CSS change applies)
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-19 07:10 · Base · New client form, step 1 uses the whole height
 - Files: src/base/pages/clients/NewClientForm.tsx + .css; i18n en/es.
@@ -263,11 +333,21 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Step 2: slim Service / Product pair; the service's Terms card merged into the Service card (Service · Signing · Kick-off · Days to pay · Tax in one row); each product on one line (product · tier · price · qty · discount · set-up · amount); the contract's fields in one row.
 - Checked at 1440 × 900: Client, Service, Products, Contacts, Plan & team all fit without scrolling. No DB change. No deploy.
 
+### 2026-12-19 05:50 · Enterprise · Deal › Activity: each note is its own white card on the trays
+- files: `src/components/pages/sales/trackings/DealModern.css`
+- notes in Up next / History were #f6f7f6 on a #f4f7f6 tray, so without hover you couldn't tell where one ended and the next began. On the trays they are now white with a hairline ring and a soft shadow (hover keeps the lime edge and lift), and feed rows get 4px more air between them.
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-19 06:10 · Base · Actions menu highlight keeps up with the mouse; "New client" in every Orbit view
 - Files: src/base/framework/ActionsMenu.tsx/.css; src/base/pages/orbit/OrbitPage.tsx, OrbitAll.tsx, orbitTypes.ts; contacts/ContactsPage.tsx; companies/CompaniesPage.tsx; clients/ClientsPage.tsx, useClientsData.ts, new NewClientPanel.tsx; i18n en/es (+1).
 - ActionsMenu (every Base page): the grey pill under the pointer moves straight from the pointer event (imperative transform, places measured once on open; no React render or layout read per move), quicker ease (0.15 s); icons switch faster.
 - Orbit: "New client" in Quick create on All, Contacts, Companies and Clients (shortcut C; Clients keeps N), for whoever may open Clients (`OrbitHost.onNewClient`). From All / Contacts / Companies Orbit opens `NewClientPanel` (the same New client form, saving through useClientsData) and refreshes its lists after a save. `QuickKind` gains "client" (a page that passes one gets it in Quick create). `saveClientProject` / `saveClientSale` now return whether they saved.
 - No DB change. No deploy.
+
+### 2026-12-19 05:35 · Enterprise · Deal › notes: no row of tag chips under a tagged note
+- files: `src/components/pages/sales/trackings/TrackingDetail.tsx`, `DealModern.css`
+- a note with an @mention showed the person twice: as the pill in the text and again as a chip row under a dashed line. That row (`AssigneeArea`, in the Activity history and the "All notes" dialog) is gone, so tagged notes are as tall as any other. Untagging moved to the 👥 chip in the note's header: its hover list now stays open while the mouse moves onto it and each person has a × (`unassign`).
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-19 05:40 · Base · Customer success › E-mails: list only, folding search
 - Files: src/base/pages/clients/ClientsPage.tsx (CsFollowUps).
@@ -282,17 +362,33 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Accounts are always a list: the Products cards view and the List / Products switch are gone (`acView` fixed to "list").
 - No DB change. No deploy.
 
+### 2026-12-19 05:05 · Enterprise · Maya › Usage: the cards' shadows no longer cut at the bottom
+- files: `src/components/pages/contacts/agent/MkUsage.css`
+- with only 12px under the cards inside Usage's box (overflow hidden) their shadow was cut. Now the page drops its own 16px bottom padding on Usage (`.mk.mkh:has(> .mkh-body > .mkx-page.mus)`) and Usage keeps 28px inside its box: the cards still end 28px above the window's bottom, as they start 28px under the header, and the shadow fades out inside that room.
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-19 05:10 · Base · Growth › Customer success opens like Maya: its own header with an X, no Marketing bar
 - Files: src/base/pages/growth/campaigns/MarketingHub.tsx, GrowthCsPage.css, src/base/pages/clients/ClientsPage.tsx.
 - The "Customer success" tab stays in Marketing's bar; opening it, Marketing's bar goes and Customer success's own header comes in (title, tools, Accounts · E-mails · Upsells, Actions and an X), as Maya's header does — the sidebar stays. The X eases the page out and goes back to the tab you came from (`csBack`). `CustomerSuccessPage({ onExit })` (the in-tab mode of yesterday is gone).
 - Motion as Maya's: the page fades in, the header slides in with its title, figures and list rise; the panel motion of yesterday stays.
 - No DB change. No deploy.
 
+### 2026-12-19 04:55 · Enterprise · Maya › Usage: the same margin under the cards as above them
+- files: `src/components/pages/contacts/agent/MkUsage.css`
+- the rail and the panel ended 42px above the bottom of the window (Privacy's 26px padding + the page's 16px) while they start 28px under the header. On Usage the page's bottom padding is now 12px, so the gap under the cards is 28px like the one above; inside the panel the air under the last box is 24px, like over the first one (`.mpv-pb` bottom 32 → 24). Privacy and the other Maya pages unchanged.
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-18 21:10 · Base · Growth › Customer success is a Marketing tab (beside Social, Ads, Landing); calmer account panel
 - Files: src/base/pages/growth/campaigns/MarketingHub.tsx, GrowthCsPage.css (rewritten), src/base/pages/clients/ClientsPage.tsx.
 - Marketing's bar gets a "Customer success" tab (`MhTab`/`MhTop` "cs", for whoever may see the `success` page); it shows Enterprise's Customer success as it is under Marketing's bar (`CustomerSuccessPage({ inTab })`: no own title, no X, lined up with the other tabs, scrolls inside the tab). `/growth?s=customers` opens on it. The full-page mode with the X (earlier today) and the old "Customer success" button on the Overview are gone.
 - Motion: the account panel opens and closes in one smooth move (no overshoot); another account keeps the panel and only cross-fades its content (the card was re-keyed per account → it slid in again on every row); the list settles as it narrows; the pop-up fades and lifts; each Customer success tab fades in; the loader shows only if the read takes > 380 ms.
 - No DB change. No deploy.
+
+### 2026-12-18 20:35 · Enterprise · Maya › Usage: every column reaches the bottom of the panel
+- files: `src/components/pages/contacts/agent/MkUsage.tsx` + `MkUsage.css`, i18n en/es (+5)
+- the cards stopped where their content did and left the panel's lower half empty. Now the split stretches (`align-items: stretch`, columns at least the panel's height, aside no longer sticky) and the last box of each column grows to the bottom, keeping the panel's margin: the 30-day curve takes the height left; the lists (her tasks, sources, accounts) sit in a soft well that fills the column; the aside boxes fill too, with their note / Manage button at the bottom; tasks' aside gets a legend with each task's share. Below 1380 px (one column, as Privacy) the boxes keep their own height and the panel scrolls.
+- checked: tsc = baseline; harness, the four parts at 1280 / 1440 / 1900.
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-18 14:40 · Base · Growth › Customer success = Enterprise's Customer success, whole, on its own page with an X
 - Files: src/base/pages/clients/ClientsPage.tsx (Customer success section replaced by Enterprise's, line for line), useClientsData.ts (CS part = Enterprise's), CsCampaigns / CsFlow (= Enterprise's), new CsAudiences, CsOfferMatrix, csOfferings, CsModern.css, CsAccountPanel.css; companies/companiesApi.ts (`pagedAll` = Enterprise's, adds strict "every"); growth/campaigns/MarketingHub.tsx + new GrowthCsPage.css. **PORT** (Enterprise → Base).
@@ -301,12 +397,25 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Base differences: no deals — an upsell never makes or opens a deal (no "Create deal", no pipelines note, "New upsell" opens the upsell editor, `convertUpsellToDeal` left out). The account panel's .pjd rules (Enterprise's Projects CSS) are copied into CsAccountPanel.css; BulkBar without `look` / `avatars` (Base's CompaniesPage). pdf.js 6 from components/vendor.
 - No DB change (same tables as Enterprise). No deploy. i18n: Enterprise's strings are already in en/es.
 
+### 2026-12-18 14:20 · Enterprise · Maya › Usage on Privacy's layout (rail + panel), proper app icons
+- files: `src/components/pages/contacts/agent/MkUsage.tsx` + `MkUsage.css`, `agent/usageLogos.ts` (new: IONOS from Simple Icons, CC0), i18n en/es
+- the user wanted it to follow her other panels: it now uses Privacy's shell and parts as they are (`mkx-page mkg gp mpv`, `.mpv-shell`, `.mpv-rail` with the summary tile + sliding nav + status pills, `.mpv-panel` header, `.mpv-split` main + aside, `.mpv-box`, `.mpv-ci` rows, pointer light) — so the cards keep Privacy's room for shadows and only the panel scrolls. Four parts in the rail: AI this month (ring Maya / rest / left, 30-day curve with its peak, facts aside), What she used it on (task rows with share meters, stacked bar aside), Data credits (Lusha / Apollo / Hunter rows: remaining of total, meter, "% left", or Connect / Add in Find people; how she spends them aside), Connected apps (rows with Working / Check it, counts + Manage aside).
+- icons: brand marks as app icons (white on the brand colour; Gmail / Google on white); IONOS from Simple Icons; Lusha, Apollo, Hunter and Mailrelay have no free SVG mark (not in Simple Icons or Iconify's logo sets), so their site's own icon fills the tile (256 px), the first letter only if it can't load.
+- checked: tsc = baseline; harness /maya/usage, each of the four parts, at 1280 / 1440 / 1900 with data and with the user's own case.
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-18 13:50 · Base · New client v2: a company, a person or both (pick or create here) — "aurora" look, near full screen
 - Files: src/base/pages/clients/NewClientForm.tsx + NewClientForm.css (rewritten), useClientsData.ts; sql/220_client_contact.sql (**DB**, applied); i18n en/es (+22).
 - Step 1 "Client": two panels side by side — Company (search Companies, or make a new one: name, website, phone, e-mail) and Person (search Contacts by name / e-mail, or make a new one: name, position, e-mail, phone, receives invoices). Either or both: a person alone is a client that is a person (no company made); with both, the person is linked to the company and is the main contact (#1). The person's companies are offered as the company; the company's people are offered as the person. Billing details below in one wide row.
 - Save: `prepareWho` makes the new company (with the billing details, relationship client) / new contact (linked) first, then `ensureClient(c0, companyId, contactId)` (twin by company, by contact, by name) stores `clients.contact_id` (220; works without it). `syncClientToCrm` gets `{ noCompany }` for person-only clients (`peopleWithoutCompany`). onSave / onSaveProducts now carry `who: ClientWho` instead of `companyId`.
 - Look: the calendar's "aurora" finish (mint · lavender · sky canvas, frosted header / footer, glass cards, pulsing step numbers, shimmer line, gradient button); 1720px × 97vh; "What they bought" as two big tiles on step 2; main contact pinned on the Contacts step; billing contact defaults to the person.
 - No deploy. PORT? → Enterprise has its own NewClientForm.
+
+### 2026-12-18 13:50 · Enterprise · Maya › Usage redone: real logos, credits as tiles, no empty cards, nothing cut
+- files: `src/components/pages/contacts/agent/MkUsage.tsx` + `MkUsage.css`, i18n en/es (+16)
+- the user found it low quality (letters for logos, big empty cards, a stray dot on an empty ring, shadows cut). Now: Lusha / Apollo / Hunter / IONOS / Mailrelay show their own logos (their site's favicon, as the sources in Find people; first letter only if it doesn't load), LinkedIn / Meta / Google / Outlook the app's brand marks; data credits are three tiles (big number left, "of N", meter, "N% left" pill, orange under 15%; a missing one has "Add it in Find people" / "Connect in Settings › Integrations"); what her AI went on and connected apps sit side by side at their own height (no stretched empty cards, a compact empty state); her 30 days are a soft curve with the peak marked and dates (a dotted line + "No AI used" when there's none); the ring draws no arc at 0%; the page's scroll box leaves room so no shadow is cut.
+- checked: tsc = baseline; harness /maya/usage at 1280 / 1440 / 1900 with data, with the user's own case (0% AI, Lusha 1,513 of 12,030, Apollo / Hunter off, Outlook + IONOS + LinkedIn + Gmail) and empty.
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-18 12:05 · Base · New client: pick an existing company, win it with a service or with products
 - Files: src/base/pages/clients/NewClientForm.tsx (+ new NewClientForm.css), useClientsData.ts, ClientsPage.tsx; i18n en/es (+56).
@@ -315,15 +424,38 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - Header KPIs switch to Products / Monthly / One-off / First year for products; live contract receipt.
 - Editing a project works as before (no company search, no kind switch). No DB change. No deploy. PORT? → Enterprise has its own NewClientForm.
 
+### 2026-12-18 11:50 · Enterprise · Maya › Usage: her AI as a share of the monthly allowance, data credits left, connected marketing apps
+- files: `src/components/pages/contacts/agent/MkUsage.tsx` + `MkUsage.css` (new, prefix `mus-`), `ContactExport.tsx` (tab `musage` → /maya/usage, label "Usage", in Maya's section list), `framework/Dock.tsx` (Usage in Maya's rail menu), i18n en/es (+50 strings and patterns; de/nl untouched)
+- the page: a forest band with a ring — the company's AI used this month as a % of its allowance (never euros: the superadmin sets the budget), split into Maya / rest of the app / left, when it starts again, and Maya's last 30 days as bars; then three cards: what her AI went on (each marketing_* feature as a share of her AI, with times and tokens), data credits (Lusha, Apollo, Hunter: left of total as % and a meter, orange under 15%, how to connect the missing ones), connected apps (your Outlook + every connected account with a marketing service: LinkedIn, Meta, Google Ads / Analytics, Mailrelay, WhatsApp, SMTP mailboxes — Working / Check it, link to Settings › Integrations).
+- reads only what exists: `mk_ai_spend(30)` (SQL 202), the "lusha" function (`status` + `src_status` with credits), `connected_accounts`, `my_outlook_connection`. No SQL, no function change.
+- checked: tsc = baseline, harness /maya/usage at 1280 / 1440 / 1913 with data and empty, no overflow.
+- tags: PORT? (Base: `src/base/pages/growth/campaigns/agent/` — the same file works there with Base's import paths; add `musage` to MAYA_SEG / MAYA_LABEL and the rail's mayaItems)
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-18 11:40 · Base · Loading cube shows the Atebiz A instead of Next's N
 - Files: src/components/framework/PageCube.tsx (page loader / PageCover cube, left face), src/components/login/LoginPage.tsx (sign-in hero cube that hands over to the loader).
 - The N path on the cube's left face is now the A (same geometry as NextCube `nx-n` and the favicon, centred on the 40×40 face, evenodd for the counter). Fade-in timing unchanged.
 - Tags: **KERNEL** (shared by both apps — the Enterprise loaders change too). No DB. No deploy.
 
+### 2026-12-18 11:25 · Enterprise · Leaving Maya (Back) lands in Marketing › E-mail, not in Maya's page inside Marketing
+- files: `src/components/routes/EnterpriseRoutes.tsx`
+- `/marketing` and `/maya/*` both render `MarketingPage`, so React kept the same page when you went from one to the other: back in Marketing it still held Maya's tab (Find people…) with the Marketing header. Each route now gives it its own key (`marketing` / `maya`), so leaving Maya starts Marketing afresh — E-mail's Overview, or the page Maya sent you to (`mk-go`). Base doesn't have this problem (GrowthPage and MayaPage are two components).
+- deploy: written to the Mac / user to commit
+
+### 2026-12-18 11:15 · Enterprise · Marketing: the Maya tab always opens her app (a remembered old "Maya overview" kept you in Marketing)
+- files: `src/components/pages/contacts/ContactExport.tsx`
+- anyone who had used Maya's old overview page had `mk-last-agent = "agent"` remembered: the Maya tab went to "agent", which isn't one of her app's pages, so it stayed inside Marketing and only swapped to Find people there. `setTab` now turns "agent" into "prospect" (Find people) before anything else, so it opens /maya/people with her sidebar; the old redirect goes through `setTab` too. Base has the same code (`src/base/pages/growth/campaigns/MarketingHub.tsx` setTab): **PORT?**
+- deploy: written to the Mac / user to commit
+
 ### 2026-12-18 · Base · Brand: Next → Atebiz (logos and the product name in Base's screens)
 - files: src/base/framework/Dock.tsx (Home icon: the outline cube now carries the A on its left face, drawn along the face's slant), src/base/pages/calendar/WorkModal.tsx ("Always in Atebiz", the Atebiz chip with the A favicon), src/base/pages/homepage/shared/HomeTodo.tsx (the "Atebiz · Always" notice tile, the task / ticket e-mail header and footer), src/base/pages/homepage/HomePage.tsx (billing notices from "Atebiz", "Atebiz Management"), src/base/pages/settings/AccountSettings.tsx + SettingsPage.tsx (plan & billing: who Atebiz bills, Updated by Atebiz, People in Atebiz…), src/base/pages/settings/Integrations.tsx (set-up steps name the apps “Atebiz”), src/base/pages/growth/campaigns/agent/MkCampaigns.tsx, src/base/pages/billing/agent/AgentAction.tsx (page title / foot), src/base/pages/settings/NewUserModal.tsx (password example), i18n en/es (+20)
 - the shared cube (NextCube in LoginPage, the favicon) already had the A from Enterprise's rename (12-14); "Next" as a button (next step / week / month) and code comments are left as they are; the company "Next Finance" too
 - no SQL, no deploy · user to push
+
+### 2026-12-18 11:00 · Enterprise · Sidebar: your photo's spinning ring no longer cut at the bottom of the rail
+- files: `src/components/framework/AppLayout.css`
+- `.rail-me` paints only inside its own box (so the ring never makes the rail scroll), but in the icon rail that box was as wide as the photo: the ring (5px outside it) and the hover lift were cut left, right and below. In the icon rail it now has 8px of room on every side (padding 8px / margin −8px); the wide sidebar is unchanged.
+- deploy: written to the Mac / user to commit
 
 ### 2026-12-18 · Base · Calendar: the Enterprise modern calendar, ported whole (no SQL, no deploy)
 - files: src/base/pages/calendar/CalendarPage.tsx, CalendarModern.css, WorkModal.css, DeletedEntries.tsx + .css (new, Base copy of Enterprise's), src/base/api/outlookSync.ts, src/base/api/googleCalendar.ts, i18n en/es (+14)
@@ -472,6 +604,23 @@ Newest first. Format: `### YYYY-MM-DD HH:MM · Chat · title` then bullets: file
 - 2026-12-09 · Base chat · App only (no SQL, no function change). Campaigns: **The e-mails is no longer a step** — you launch with 1 (goal & who) and 2 (sending). Launching (On switch) asks once, in the confirm, for the AI: Maya writes e-mail 1 right then (client campWrite, saved with its translations) and `seq.auto` is forced on, so ai-gateway seq_prepare writes each next follow-up / round when its time comes. `notReady` no longer needs e-mail 1 inside the campaign (from the list: "Open the campaign to launch it — Maya writes e-mail 1 then"). The third button of the stepper ("The e-mails", spark icon, never "done") opens a list + detail: left, every e-mail (written ones with day, sent / replied, versions; the next follow-up Maya will write; the "everyone again" rounds with their date and state); right, the one you picked shown with real people and the language chips (Edit → the fields; "Ask Maya" → the change bar; another angle; another version A/B; Give my OK for rounds; remove). Not written yet → what Maya will do and when, with "Write it myself" / "Maya, write it now". Launched campaigns open on The e-mails. "E-mails per person" (Up to N) and "Try two versions" (A/B) moved to Sending › When it goes; the "Maya writes & learns" switch and "Add a follow-up" are gone. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +28.
 
 - 2026-12-09 · Base chat · App only (no SQL). Campaigns › Sending: the page no longer moves when you click a field, a dropdown or type — CampView snapshots the scroll of every container around the page (and the window) on mousedown/focusin/keydown/click and puts it back (rAF, 60 ms, 260 ms), so a dropdown's scrollIntoView or a focus can't shift the hub. "How it goes out" now uses the same rows as "When it goes": Mailboxes is one row with an "Add a mailbox…" select (first option "New sending mailbox…" opens the SMTP box, which now has a close ×); each mailbox is a sub-row with a × to remove it; "Each mailbox, at most a day" is a sub-row; the language counts moved into the hint of "Maya writes in"; Signature has Text/HTML in the control column and the editor fills the rest of the card, bottom level with the left card. Files: growth/campaigns/agent/MkCampaigns.tsx, MkGrow.css; i18n +4 s, +2 p.
+
+### 2026-12-18 10:40 · Enterprise · Marketing = Base's: Maya as her own app (/maya/…), Campaigns, Find people, Social, Messages, Privacy; the Overview inside E-mail
+- files: `src/components/pages/contacts/ContactExport.tsx` (MarketingPage), `MarketingOverview.css`, `MayaApp.css` (new), `agent/` — `MkAgent.tsx/.css`, `MkGrow.css`, `MkProspect.tsx`, `grow.ts` replaced by Base's, new `MayaHead.tsx`, `MayaLight.css`, `MkCampaigns.tsx`, `MkSocial.tsx/.css`, `MkLinkedIn.tsx/.css` (Messages), `MkPrivacy.tsx/.css`, `MkPeopleStatus.css`, `Pick.tsx`; `series/MkSeries.tsx`; `framework/Dock.tsx` + `framework/AppLayout.css` (the rail becomes Maya's menu in /maya/…); `routes/EnterpriseRoutes.tsx` (`/maya/*` → `<MarketingPage app />`, page "marketing"); i18n en/es (+1: "Back to Marketing")
+- how: a 3-way merge per file — ancestor = Base's copy right after it took Enterprise's Maya (6da21b7, = Enterprise 28825bd), theirs = Base now, ours = Enterprise now. So everything Base built since 5 Dec comes in, and Enterprise's own work since then stays: real deals (no noDeals stubs), full reads that never cut a list short (`mkAll` retries, `failed`), the header's `mkh-lead` slot, the Social post editor / list / LinkedIn auto-publish (11 Dec). Maya's pages (agent/*) are Base's files 1:1 with imports adjusted and the `mg` class prefix renamed to `mkg` (Management owns `.mg`, see 2026-12-09 03:45).
+- what the user sees: Marketing's tabs as in Base (Maya · E-mail · Social · Ads · Landing); the Overview is E-mail's own (e-mail cards only, Base's); Maya opens her own full-screen app at /maya/people · campaigns · social · messages · privacy (+ leads, series), with the sidebar as her menu (Back → /marketing, her badge, her pages) and her own Actions ("New search / campaign / series"); her pages send any other page back to /marketing (`mk-go`), Marketing sends hers to /maya (`mk-last-agent`).
+- left out on purpose (Base-only): `only="calendar"` (Enterprise's Calendar has no marketing view since 2026-12-13), the Overview's "Customer success" button (Enterprise has its own page), the "N ready to publish" alert (removed 2026-12-09).
+- DB / edge functions: nothing new — Base's SQL 186–217 and its functions (marketing-hub, ai-gateway, maya-linkedin, lusha) are already in the shared project and none is gated by plan.
+- checked: tsc = baseline (58), vite build ok; harness /marketing (every tab) and /maya/people · campaigns · social · messages · privacy at 1280 / 1440 / 1913, no overflow, no errors; Maya's pages match Base's pixel for pixel apart from the rail.
+- for the Base chat: Enterprise's Marketing now follows Base's. When you change `src/base/pages/growth/campaigns/agent/*` or MarketingHub, log it with **PORT?** and the Enterprise chat copies it the same way (imports adjusted, `mg` → `mkg`).
+- deploy: written to the Mac / user to commit
+
+### 2026-12-17 21:20 · Enterprise · Calendar: every deleted entry is kept and can be restored ("Recently deleted")
+- files: `sql/219_calendar_entries_deleted.sql` (new), `src/components/pages/calendar/DeletedEntries.tsx` + `DeletedEntries.css` (new, prefix `cde-`), `src/components/pages/calendar/CalendarPage.tsx` (a bin button between the bell and the gear opens it), i18n en/es (+12 strings, +5 patterns; de/nl untouched)
+- **DB**: SQL **219** = `sql/219_calendar_entries_deleted.sql`, **applied** 2026-12-17 (tested in a rolled-back block: delete → logged → listed → restored with the same id). New table `calendar_entries_deleted` (whole row as jsonb + deleted_by = auth.uid(), deleted_via 'app' | 'server' | 'db'), AFTER DELETE trigger `trg_calendar_entry_log_delete` on `calendar_entries` (every delete, cascades included), `calendar_deleted_list(p_days)` (yours; a boss or superadmin: the whole company; not restored, still missing, extra-role rows hidden) and `calendar_restore_entry(p_log_id)` (owner, boss or superadmin; puts the row back with its id, without its Outlook event / Google ids / invoice link, plus its extra-role rows deleted within the same minute). RLS: select only, same rules. Additive: nothing existing changes.
+- why: work entries for Grupo Soledad / Mundomóvil were lost (see the entry below) and nothing could bring them back; they were re-logged by hand for Antonio (5 entries, 1 day each, 7–16 Dec).
+- tags: DB, PORT? (Base calendar: the same dialog can call `calendar_deleted_list` / `calendar_restore_entry`; Base deletes are logged too, the trigger is on the shared table)
+- deploy: SQL applied in Supabase / files written to the Mac / user to commit
 
 ### 2026-12-17 20:10 · Enterprise · Calendar: billable or past entries are never deleted when their Outlook / Google event goes away
 - files: `supabase/functions/connected-accounts/index.ts` (`entriesGone`), `src/components/pages/calendar/CalendarPage.tsx` (the `entries_gone` check)

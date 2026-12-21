@@ -615,7 +615,6 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
   const steps = task.checklist ?? [];
   const stepsDone = steps.filter((s) => s.done).length;
   const byStep = steps.length > 0;
-  const dirty = status !== task.status || progress !== task.progress || !!note.trim();
 
   // Another task picked (page layout): start from its values.
   useEffect(() => {
@@ -654,16 +653,20 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
     const e = await updateTaskMeta(task.id, patch as any);
     if (e) { setErr(e); onChange(prev); }
   };
+  /** Status and % save straight away (no Save button); a written update is posted on its own. */
+  const commit = (s: TaskStatus, p: number) => {
+    setStatus(s); setProgress(p);
+    if (s !== task.status || p !== task.progress) void meta({ status: s, progress: p, done: s === "done" });
+  };
   const pickStatus = (s: TaskStatus) => {
-    setStatus(s);
-    if (s === "done") setProgress(100);
-    else if (s === "todo" && progress === 100) setProgress(0);
-    else if (s === "in_progress" && progress === 0) setProgress(10);
+    const p = s === "done" ? 100 : s === "todo" && progress === 100 ? 0 : s === "in_progress" && progress === 0 ? 10 : progress;
+    commit(s, p);
   };
   /** The % moves the status along: 0 → To do, 1–99 → In progress (unless blocked), 100 → Done. */
   const statusFor = (v: number, cur: TaskStatus): TaskStatus =>
     v === 100 ? "done" : v === 0 ? (cur === "blocked" ? "blocked" : "todo") : cur === "done" || cur === "todo" ? "in_progress" : cur;
   const pickProgress = (v: number) => { setProgress(v); setStatus(statusFor(v, status)); };
+  const commitProgress = (v: number) => commit(statusFor(v, task.status), v);
 
   // ---- steps: ticking them moves the % (and the status) and saves straight away ----
   const saveSteps = (list: TaskStep[]) => {
@@ -689,7 +692,9 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
     if (steps.find((s) => s.id === id)?.text !== t) void meta({ checklist: steps.map((s) => (s.id === id ? { ...s, text: t } : s)) });
   };
 
+  const noteRef = useRef<HTMLTextAreaElement | null>(null);
   const save = async () => {
+    if (!note.trim() || saving) return;
     setSaving(true); setErr(null);
     const { update, error } = await addTaskUpdate(task.id, { body: note, status, progress });
     setSaving(false);
@@ -700,6 +705,7 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
     });
     if (update) setUpdates((u) => [update, ...(u ?? [])]);
     setNote("");
+    if (noteRef.current) noteRef.current.style.height = "";
   };
   const saveTitle = () => {
     const v = title.trim();
@@ -715,85 +721,85 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
   const created = task.created_at ? new Date(task.created_at) : null;
 
   /* ---------- the pieces ---------- */
-  const priorityRow = (
-    <div className="htp-row">
-      <span className="htp-lbl">Priority</span>
-      <div className="htp-prios">
-        {TASK_PRIORITIES.map((p) => (
-          <button key={p} className={`hs-prio is-${p} ${task.priority === p ? "is-on" : ""}`} onClick={() => task.priority !== p && meta({ priority: p })}>
-            <FlagIcon /><span>{PRIORITY_LABEL[p]}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-  const deadlineRow = (
-    <div className="htp-row is-top">
-      <span className="htp-lbl">Deadline</span>
-      <div className="htp-deadline">
-        {isCreator ? (
-          <div className="htp-due">
-            <DatePicker value={dayOf(task.due_at) ?? ""} onChange={(d) => meta({ due_at: d ? `${d}T${timeOf(task.due_at) ?? "18:00"}:00` : null })} placeholder="No deadline" />
-            {task.due_at && (
-              <TimePicker value={timeOf(task.due_at) ?? "18:00"} ariaLabel="Due time"
-                onChange={(tm) => meta({ due_at: `${dayOf(task.due_at)}T${tm || "18:00"}:00` })} />
-            )}
-          </div>
-        ) : null}
-        {due ? (
-          <div className={`htp-due-say is-${task.done ? "done" : due.tone} ${isCreator ? "" : "is-locked"}`}>
-            <CalIcon /><b>{due.day}{due.time ? ` · ${due.time}` : ""}</b><span>{task.done ? "done" : due.rel}</span>
-            {isCreator
-              ? <button className="htp-clear" onClick={() => meta({ due_at: null })}>Remove</button>
-              : <i className="htp-lock" title={`Only ${creatorName} can change the deadline`}><LockIcon /></i>}
-          </div>
-        ) : !isCreator ? (
-          <div className="htp-due-say is-none is-locked"><CalIcon /><b>No deadline</b><i className="htp-lock"><LockIcon /></i></div>
-        ) : null}
-        {!isCreator && <small className="htp-lock-note">Only {creatorName} can change the deadline.</small>}
-      </div>
-    </div>
-  );
-  const whereBox = (
-    <div className="htp-where">
-      <span className="htp-lbl">Where it's at</span>
-      <div className="htp-status" role="radiogroup" aria-label="Status">
-        {TASK_STATUSES.map((s) => (
-          <button key={s} role="radio" aria-checked={status === s} className={`is-${s} ${status === s ? "is-on" : ""}`} onClick={() => pickStatus(s)}>
-            <i />{STATUS_LABEL[s]}
-          </button>
-        ))}
-      </div>
-      <div className={`htp-progress ${byStep ? "is-by-steps" : ""}`} style={{ ["--pct" as string]: `${progress}%` } as React.CSSProperties}>
-        <b>{progress}<small>%</small></b>
-        {byStep ? (
-          <div className="htp-stepbar">
-            <span className="htp-stepbar-track"><i /></span>
-            <small>{stepsDone} of {steps.length} steps done · the % follows the steps</small>
-          </div>
-        ) : (
-          <>
-            <input type="range" min={0} max={100} step={5} value={progress} onChange={(e) => pickProgress(Number(e.target.value))} aria-label="Percent done" />
-            <div className="htp-steps">
-              {[0, 25, 50, 75, 100].map((v) => <button key={v} className={progress === v ? "is-on" : ""} onClick={() => pickProgress(v)}>{v}%</button>)}
-            </div>
-          </>
-        )}
-      </div>
-      <textarea className="htp-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3}
-        placeholder="Add an update — what's done, what's next, what's blocking it…" />
-      <div className="htp-save">
-        {err && <span className="htp-err">{err}</span>}
-        <button className="htp-btn is-primary" onClick={save} disabled={!dirty || saving}>
-          {saving ? "Saving…" : note.trim() ? "Post update" : "Save"}
+  const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const statusSeg = (
+    <div className="htp-seg is-status" role="radiogroup" aria-label="Status">
+      {TASK_STATUSES.map((s) => (
+        <button key={s} role="radio" aria-checked={status === s} className={`is-${s} ${status === s ? "is-on" : ""}`} onClick={() => pickStatus(s)}>
+          <i aria-hidden="true" /><span>{STATUS_LABEL[s]}</span>
         </button>
+      ))}
+    </div>
+  );
+  const prioSeg = (
+    <div className="htp-seg is-prio" role="radiogroup" aria-label="Priority">
+      {TASK_PRIORITIES.map((p) => (
+        <button key={p} role="radio" aria-checked={task.priority === p} className={`is-${p} ${task.priority === p ? "is-on" : ""}`} onClick={() => task.priority !== p && meta({ priority: p })}>
+          <FlagIcon /><span>{PRIORITY_LABEL[p]}</span>
+        </button>
+      ))}
+    </div>
+  );
+  const kindSeg = (
+    <div className="htp-seg is-kind" role="radiogroup" aria-label="Kind of task">
+      {(["quick", "process"] as TaskKind[]).map((k) => (
+        <button key={k} role="radio" aria-checked={task.kind === k} className={task.kind === k ? "is-on" : ""} onClick={() => task.kind !== k && meta({ kind: k })}>
+          <span>{k === "quick" ? "Quick task" : "Process"}</span>
+        </button>
+      ))}
+    </div>
+  );
+  const progressVal = byStep ? (
+    <div className="htp-pg is-steps" style={{ ["--pct" as string]: `${progress}%` } as React.CSSProperties}>
+      <span className="htp-pg-track"><i /></span>
+      <b>{progress}%</b>
+      <small>{`${stepsDone}/${steps.length} steps`}</small>
+    </div>
+  ) : (
+    <div className="htp-pg" style={{ ["--pct" as string]: `${progress}%` } as React.CSSProperties}>
+      <input type="range" min={0} max={100} step={5} value={progress} aria-label="Percent done"
+        onChange={(e) => pickProgress(Number(e.target.value))}
+        onPointerUp={(e) => commitProgress(Number(e.currentTarget.value))}
+        onKeyUp={(e) => commitProgress(Number(e.currentTarget.value))} />
+      <b>{progress}%</b>
+    </div>
+  );
+  const dueVal = isCreator ? (
+    <div className="htp-due2">
+      <DatePicker value={dayOf(task.due_at) ?? ""} onChange={(d) => meta({ due_at: d ? `${d}T${timeOf(task.due_at) ?? "18:00"}:00` : null })} placeholder="No deadline" />
+      {task.due_at && (
+        <TimePicker value={timeOf(task.due_at) ?? "18:00"} ariaLabel="Due time"
+          onChange={(tm) => meta({ due_at: `${dayOf(task.due_at)}T${tm || "18:00"}:00` })} />
+      )}
+      {task.due_at && <button className="htp-due-x" onClick={() => meta({ due_at: null })} aria-label="Remove the deadline" title="Remove the deadline">×</button>}
+    </div>
+  ) : (
+    <div className="htp-due-ro" title={`Only ${creatorName} can change the deadline`}>
+      <b>{due ? `${due.day}${due.time ? ` · ${due.time}` : ""}` : "No deadline"}</b><LockIcon />
+    </div>
+  );
+  const props = (
+    <div className="htp-props">
+      <div className="htp-prop"><span className="htp-prop-k">Status</span><div className="htp-prop-v">{statusSeg}</div></div>
+      <div className="htp-prop"><span className="htp-prop-k">Progress</span><div className="htp-prop-v">{progressVal}</div></div>
+      <div className="htp-prop"><span className="htp-prop-k">Priority</span><div className="htp-prop-v">{prioSeg}</div></div>
+      <div className={`htp-prop is-due is-${task.done ? "done" : due?.tone ?? "none"}`}>
+        <span className="htp-prop-k">Due{due && <small>{task.done ? "done" : due.rel}</small>}</span>
+        <div className="htp-prop-v">{dueVal}</div>
       </div>
+      <div className="htp-prop"><span className="htp-prop-k">Type</span><div className="htp-prop-v">{kindSeg}</div></div>
+      {task.assignees && task.assignees.length > 0 && (
+        <div className="htp-prop"><span className="htp-prop-k">Given to</span>
+          <div className="htp-prop-v htp-who">{task.assignees.map((a) => <em key={a.id} className="htp-av"><PicOr name={a.name}>{initials(a.name)}</PicOr></em>)}<span>{task.assignees.map((a) => a.name).join(", ")}</span></div>
+        </div>
+      )}
+      {task.promoted_at && <p className="htp-promoted"><SparkIcon />Became a process on {new Date(task.promoted_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} (it stayed open too long for a quick task)</p>}
     </div>
   );
   const stepsBox = (task.kind === "process" || byStep) && (
-    <div className="htp-checklist">
-      <div className="htp-checklist-h">
-        <span className="htp-lbl">Steps</span>
+    <section className="htp-checklist">
+      <div className="htp-sec-h">
+        <h4>Steps</h4>
         {byStep && <span className="htp-checklist-count"><b>{stepsDone}</b>/{steps.length}</span>}
       </div>
       {byStep && (
@@ -822,13 +828,22 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
           placeholder={byStep ? "Add a step…" : "Break it into steps — ticking them moves the %"} aria-label="New step" />
         {newStep.trim() && <button onClick={addStep}>Add</button>}
       </div>
-    </div>
+    </section>
   );
   const timeline = (
-    <div className="htp-timeline">
-      <span className="htp-lbl">Updates</span>
-      {updates === null ? <div className="hs-skel" style={{ height: 60 }} />
-        : updates.length === 0 ? <p className="hs-empty">No updates yet.</p>
+    <section className="htp-timeline">
+      <div className="htp-sec-h">
+        <h4>Updates</h4>
+        {updates && updates.length > 0 && <span className="htp-sec-n">{updates.length}</span>}
+      </div>
+      <div className="htp-compose">
+        <textarea ref={noteRef} value={note} rows={1} onChange={(e) => { setNote(e.target.value); grow(e.target); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }}
+          placeholder="Write an update…" aria-label="New update" />
+        <button className="htp-post" onClick={save} disabled={!note.trim() || saving}>{saving ? "Adding…" : "Add"}</button>
+      </div>
+      {updates === null ? <div className="hs-skel" style={{ height: 48, marginTop: 12 }} />
+        : updates.length === 0 ? <p className="htp-none">No updates yet.</p>
         : (
           <ol>
             {updates.map((u) => (
@@ -837,7 +852,7 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
                 <div>
                   <div className="htp-tl-head">
                     <b>{u.author_id && u.author_id === meId ? "You" : (u.author_id && names[u.author_id]) || "Someone"}</b>
-                    {u.status && <span className={`hs-st is-${u.status}`}>{STATUS_LABEL[u.status]}{u.progress != null && u.status !== "done" ? ` · ${u.progress}%` : ""}</span>}
+                    {u.status && <span className={`htp-tl-st is-${u.status}`}>{STATUS_LABEL[u.status]}{u.progress != null && u.status !== "done" ? ` · ${u.progress}%` : ""}</span>}
                     <small>{ago(u.created_at)}</small>
                   </div>
                   {u.body && <p><Rich text={u.body} /></p>}
@@ -846,44 +861,40 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
             ))}
           </ol>
         )}
-    </div>
+    </section>
   );
-  const about = (
-    <div className="htp-about">
-      {creatorName && <span><i>Created by</i><b>{creatorName === "you" ? "You" : creatorName}</b>{created && <em>{created.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</em>}</span>}
-      {task.assignees && task.assignees.length > 0 && (
-        <span><i>Given to</i><b className="htp-about-who">{task.assignees.map((a) => <em key={a.id} className="htp-av"><PicOr name={a.name}>{initials(a.name)}</PicOr></em>)}{task.assignees.map((a) => a.name).join(", ")}</b></span>
-      )}
-      {task.promoted_at && <span className="htp-promoted"><SparkIcon />Became a process on {new Date(task.promoted_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} (it stayed open too long for a quick task)</span>}
-    </div>
-  );
-  const danger = onDelete && (
-    <div className={`htp-danger ${confirmDel ? "is-asking" : ""}`}>
+  const foot = (
+    <footer className={`htp-foot ${confirmDel ? "is-asking" : ""}`}>
       {confirmDel ? (
         <>
-          <span>Delete this task and its updates?</span>
+          <span className="htp-foot-ask">Delete this task and its updates?</span>
           <button className="htp-btn" onClick={() => setConfirmDel(false)}>Cancel</button>
-          <button className="htp-btn is-danger" onClick={() => void onDelete()}>Delete</button>
+          <button className="htp-btn is-danger" onClick={() => void onDelete?.()}>Delete</button>
         </>
       ) : (
-        <button className="htp-del" onClick={() => setConfirmDel(true)}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
-          Delete task
-        </button>
+        <>
+          <span className="htp-foot-meta">
+            {creatorName && <><i>Created by</i><b>{creatorName === "you" ? "You" : creatorName}</b>{created && <em>{fmtDay(created)}</em>}</>}
+          </span>
+          {onDelete && (
+            <button className="htp-del" onClick={() => setConfirmDel(true)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+              Delete
+            </button>
+          )}
+        </>
       )}
-    </div>
+    </footer>
   );
 
   return (
-    <div className={`htp is-${status} ${layout === "page" ? "is-page" : ""}`} role={layout === "panel" ? "dialog" : "region"} aria-modal={layout === "panel" ? true : undefined} aria-label="Task">
-      <header className={`htp-head is-p-${task.priority}`}>
+    <div className={`htp htp2 is-${status} ${layout === "page" ? "is-page" : ""}`} role={layout === "panel" ? "dialog" : "region"} aria-modal={layout === "panel" ? true : undefined} aria-label="Task">
+      <header className="htp-head">
         <div className="htp-head-top">
-          <div className="htp-kind" role="radiogroup" aria-label="Kind of task">
-            {(["quick", "process"] as TaskKind[]).map((k) => (
-              <button key={k} role="radio" aria-checked={task.kind === k} className={task.kind === k ? "is-on" : ""} onClick={() => task.kind !== k && meta({ kind: k })}>
-                {k === "quick" ? "Quick task" : "Process"}
-              </button>
-            ))}
+          <div className="htp-ctx">
+            {task.tracking_id
+              ? <button className={`hs-task-deal ${onOpenDeal ? "" : "is-here"}`} onClick={onOpenDeal} disabled={!onOpenDeal}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h18v13H3z" /><path d="M8 7V4h8v3" /></svg><span>{task.deal}</span></button>
+              : <span className="hs-task-personal">Personal</span>}
           </div>
           <div className="htp-head-tools">
             {onExpand && <button className="htp-x" onClick={onExpand} aria-label="Open full window" title="Open full window — every task, side by side"><ExpandIcon /></button>}
@@ -897,23 +908,20 @@ function TaskDetail({ task, layout, onClose, onChange, onOpenDeal, onDelete, onE
         <textarea className="htp-desc" ref={grow} value={desc} rows={1}
           onChange={(e) => { setDesc(e.target.value); grow(e.target); }} onBlur={saveDesc}
           placeholder="Add a description — the details, links, what done looks like…" aria-label="Description" />
-        <div className="htp-sub">
-          {task.tracking_id
-            ? <button className={`hs-task-deal ${onOpenDeal ? "" : "is-here"}`} onClick={onOpenDeal} disabled={!onOpenDeal}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h18v13H3z" /><path d="M8 7V4h8v3" /></svg><span>{task.deal}</span></button>
-            : <span className="hs-task-personal">Personal</span>}
-          {due && <DueChip dueAt={task.due_at} todayIso={isoDay(new Date())} done={task.done} />}
-        </div>
       </header>
 
       {layout === "page" ? (
         <div className="htp-body htp-grid" key={task.id}>
-          <div className="htp-main">{whereBox}{stepsBox}{timeline}</div>
-          <aside className="htp-side">{priorityRow}{deadlineRow}{about}{danger}</aside>
+          <div className="htp-main">{err && <p className="htp-err">{err}</p>}{props}{stepsBox}</div>
+          <aside className="htp-side">{timeline}{foot}</aside>
         </div>
       ) : (
-        <div className="htp-body">
-          {priorityRow}{deadlineRow}{whereBox}{stepsBox}{timeline}{about}{danger}
-        </div>
+        <>
+          <div className="htp-body">
+            {err && <p className="htp-err">{err}</p>}{props}{stepsBox}{timeline}
+          </div>
+          {foot}
+        </>
       )}
     </div>
   );

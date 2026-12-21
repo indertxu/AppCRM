@@ -21,6 +21,7 @@ import { loadRoles } from "../settings/blueprintsApi";
 import { syncEntryEverywhere as syncCalendarEntry, googleEventsOf, removeGoogleEvents } from "../../api/calendarPush";
 import { entriesGoneOutside, addAccount, listAccounts } from "../../api/connectedAccounts";
 import ActualModal, { type ActualValue } from "./ActualModal";
+import DeletedEntries from "./DeletedEntries";
 import { supabase } from "../../api/supabase";
 import { connectOutlook, deleteEntryFromOutlook, useOutlookEvents, outlookOnDay, outlookNotLogged, outlookTime, callName, openCall, placeOf, cleanPreview, OUTLOOK_EVENTS_SQL, OUTLOOK_EVENTS_EVENT, respondOutlookEvent, type EventAnswer, type OutlookEvent } from "../../api/outlookSync";
 import { createPortal } from "react-dom";
@@ -654,6 +655,7 @@ export default function CalendarPage() {
   const [series, setSeries] = useState<Record<string, SeriesRow>>({});
 const [modal, setModal] = useState<ModalState | null>(null);
 const [showSettings, setShowSettings] = useState(false);
+  const [delOpen, setDelOpen] = useState(false); // Recently deleted (SQL 219)
 const [dragging, setDragging] = useState<{ id: string; grabMin: number } | null>(null);
   /** Hover / drag-to-create preview on the week grid, in minutes. */
   const [ghost, setGhost] = useState<{ key: string; anchor: number; cur: number; drag: boolean; len?: number } | null>(null);
@@ -2208,6 +2210,11 @@ const monthDays = monthMatrix(monthAnchor).flat().filter((d) => d.getMonth() ===
           )}
         </div>
           {!mk.on && (
+          <button className="cal-bell cal-delbtn" onClick={() => setDelOpen(true)} aria-label="Recently deleted" title="Recently deleted — put an entry back">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /><path d="M10 15.5l2-2 2 2M12 13.5v4" /></svg>
+          </button>
+          )}
+          {!mk.on && (
           <button className="cal-btn cal-gear" onClick={() => setShowSettings(true)} aria-label="My time off" title="My time off — ask for holidays">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
@@ -2671,6 +2678,9 @@ onClick={(ev) => { ev.stopPropagation(); if (!opaque(e.userId) && e.merged === 1
           onClose={() => setShared(null)} />
       )}
 
+      {delOpen && myId && (
+        <DeletedEntries myId={myId} onClose={() => setDelOpen(false)} onRestored={() => setReloadKey((k) => k + 1)} />
+      )}
       {showSettings && (
         <CalendarSettingsModal types={workTypes} setTypes={setWorkTypes} targets={targets} setTargets={setTargets} hideTargets cutoffs={cutoffs} setCutoffs={setCutoffs} defaultCutoffDay={defaultCutoffDay} setDefaultCutoffDay={setDefaultCutoffDay} holidays={holidays.map((h) => h.date)} onAddHoliday={addHoliday} onRemoveHoliday={removeHoliday} vacationAllowance={vacationAllowance} setVacationAllowance={setVacationAllowance} canEditTimeOff={role === "boss"} requestOnly onClose={closeSettings} onOpenSetup={() => { closeSettings(); navigate("/settings", { state: { settingsView: "calendarpage" } }); }} />
       )}

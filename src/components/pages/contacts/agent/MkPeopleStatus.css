@@ -1,0 +1,49 @@
+/* each person's phase in Maya's campaigns (SQL 214): a small chip with a dot, the e-mails sent (n/2), and Maya's
+   conversation with them in the campaign (thread, next answer, take over / stop / write it yourself) */
+.mps-ph { display: inline-flex !important; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 8px; border-radius: 999px; font-style: normal; font-size: 11.5px !important; font-weight: 680; white-space: nowrap; background: #eef3f0; color: #5f7468 !important; }
+.mps-ph > s { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; opacity: 0.8; text-decoration: none; }
+.mps-ph > small { margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.7); font-size: 10.5px; font-weight: 720; font-variant-numeric: tabular-nums; }
+.mps-ph.is-on { background: #f0f7d4; color: #4f6b06 !important; }
+.mps-ph.is-ok { background: #e2f5ea; color: #0b7350 !important; }
+.mps-ph.is-warn { background: #fdefd6; color: #8a5a00 !important; }
+.mps-ph.is-no { background: #fde7e3; color: #a1281f !important; }
+.mps-conv { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 12px; border-radius: 16px; background: radial-gradient(rgba(10, 60, 40, 0.06) 1px, transparent 1.3px) 0 0 / 14px 14px, #fbfdfc; box-shadow: inset 0 0 0 1px rgba(10, 60, 40, 0.08); }
+.mps-conv-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mps-conv-h > b { font-size: 12.5px; font-weight: 720; color: #0b241a; }
+.mps-conv-h > span { flex: 1; }
+.mps-conv-h button { height: 28px; padding: 0 11px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.12); font: 650 11.5px "Inter", system-ui, sans-serif; color: #2c4a3d; cursor: pointer; transition: box-shadow 0.2s; }
+.mps-conv-h button:hover { box-shadow: 0 0 0 1px rgba(18, 163, 116, 0.5), 0 6px 12px -8px rgba(7, 37, 25, 0.4); }
+.mps-conv-h button.is-stop:hover { box-shadow: 0 0 0 1px rgba(161, 40, 31, 0.45); color: #a1281f; }
+.mps-why { margin: 0; font-size: 11.5px; color: #6f857b; }
+.mps-why.is-warn { color: #8a5a00; }
+.mps-msg { max-width: 88%; margin: 0; padding: 8px 12px; border-radius: 14px 14px 14px 5px; background: #eef4f1; color: #0b241a; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; align-self: flex-start; }
+.mps-msg.is-me { align-self: flex-end; border-radius: 14px 14px 5px 14px; color: #fff; background: radial-gradient(120% 200% at 100% 0%, #24503e 0%, #0f2a20 60%, #07140f 100%); }
+.mps-msg.is-next { background: transparent; color: #2c4a3d; box-shadow: inset 0 0 0 1.5px rgba(10, 60, 40, 0.2); }
+.mps-msg small { display: block; margin-top: 3px; font-size: 10.5px; opacity: 0.65; }
+.mps-msg em { display: block; margin-bottom: 2px; font-style: normal; font-size: 10px; font-weight: 720; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.mps-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+.mps-say textarea { min-height: 40px; padding: 9px 12px; border: 0; border-radius: 14px; font: 500 12.5px "Inter", system-ui, sans-serif; resize: vertical; box-shadow: inset 0 1px 2px rgba(7, 37, 25, 0.06), 0 0 0 1px rgba(10, 60, 40, 0.12); outline: none; }
+.mps-say textarea:focus { box-shadow: 0 0 0 1.5px #12a374, 0 0 0 4px rgba(18, 163, 116, 0.12); }
+.mps-say button { height: 40px; padding: 0 14px; border: 0; border-radius: 999px; color: #fff; background: radial-gradient(120% 160% at 100% 0%, #24503e 0%, #0f2a20 55%, #07140f 100%); font: 650 12px "Inter", system-ui, sans-serif; cursor: pointer; }
+/* "Best time" on a Maya campaign (SQL 215): the three best moments, how sure Maya is, the next batch */
+.mps-best { display: flex; flex-direction: column; gap: 10px; margin: 2px 0 6px; padding: 14px 16px; border-radius: 20px; background: radial-gradient(420px 160px at 0% 0%, rgba(216, 243, 78, 0.16), transparent 70%), linear-gradient(180deg, #fbfdfc, #f3f8f5); box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(10, 60, 40, 0.07), 0 10px 22px -18px rgba(7, 37, 25, 0.45); animation: mpsIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes mpsIn { from { opacity: 0; transform: translateY(6px); } }
+.mps-best-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mps-best-h b { font-size: 13px; font-weight: 720; color: #0b241a; }
+.mps-best-h u { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 720; text-decoration: none; }
+.mps-best-h u.is-high { background: #e2f5ea; color: #0b7350; } .mps-best-h u.is-medium { background: #f0f7d4; color: #4f6b06; } .mps-best-h u.is-low { background: #eef3f0; color: #5f7468; }
+.mps-heat { display: grid; grid-template-columns: 34px repeat(13, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.mps-heat > em { font-style: normal; font-size: 10px; color: #8aa096; text-align: center; font-variant-numeric: tabular-nums; }
+.mps-heat > b { font-size: 11px; font-weight: 650; color: #3d5c4f; }
+.mps-heat > i { position: relative; height: 20px; border-radius: 6px; background: color-mix(in srgb, #12a374 calc(var(--v) * 85%), #eef3f0); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); animation: mpsCell 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; transition: transform 0.2s, box-shadow 0.2s; }
+.mps-heat > i.has-n::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); }
+.mps-heat > i.is-top { box-shadow: inset 0 0 0 2px #d8f34e, 0 4px 10px -6px rgba(10, 122, 85, 0.8); }
+.mps-heat > i.is-next { box-shadow: inset 0 0 0 2px #0b3a2b, 0 0 0 3px rgba(216, 243, 78, 0.6); }
+.mps-heat > i:hover { box-shadow: inset 0 0 0 1.5px #0b3a2b; }
+@keyframes mpsCell { from { opacity: 0; transform: scale(0.6); } }
+.mps-best-k { display: flex; flex-wrap: wrap; gap: 6px; }
+.mps-best-k > span { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px 0 9px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 60, 40, 0.1); font-size: 11.5px; font-weight: 680; color: #0b241a; }
+.mps-best-k > span s { width: 10px; height: 10px; border-radius: 3px; background: #12a374; box-shadow: inset 0 0 0 2px #d8f34e; text-decoration: none; }
+.mps-best-k > span.is-next { background: #0b3a2b; color: #d8f34e; box-shadow: none; }
+.mps-best-k > span.is-next s { background: #0b3a2b; box-shadow: inset 0 0 0 2px #d8f34e; }
+.mps-best p { margin: 0; font-size: 11.5px; line-height: 1.55; color: #6f857b; }

@@ -1683,3 +1683,160 @@ html body .sl.sl-detail .sl-im-body .sl-note-card:hover { transform: translateY(
 html body .sl.sl-detail .sl-im-body .sl-note-card .sl-note-tools { background: #fff; box-shadow: -10px 0 10px 2px #fff; }
 html body .sl.sl-detail .sl-im-body .sl-hint { padding: 40px 0; text-align: center; color: #6a7d74; font-size: 13.5px; }
 html body .sl.sl-detail .sl-im-body :is(.sl-tasks, .sl-meetings) { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
+
+/* Tagged people (the 👥 chip on a note / task / meeting): the list that opens on hover can untag someone (×).
+   The row of tag chips under a note is gone — the @name in the text already shows who is tagged (2026-12-19). */
+.sl-tag-pop-x { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8a968f; font-size: 15px; line-height: 1; cursor: pointer; opacity: 0.55; transition: opacity 0.15s, background 0.15s, color 0.15s; }
+.sl-tag-pop-row:hover .sl-tag-pop-x { opacity: 1; }
+.sl-tag-pop-x:hover { background: #fde3df; color: #a1281f; }
+
+/* Notes in the Up next / History trays: white cards with a hairline and a soft shadow, so each one is clearly its own
+   on the tray even without hover (they were #f6f7f6 on a #f4f7f6 tray); hover keeps the lime edge and the lift. */
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .sl-note.sl-note-card {
+  background: #fff !important;
+  box-shadow: 0 0 0 1px #e2e9e5, 0 1px 2px rgba(10, 40, 28, 0.05), 0 8px 18px -14px rgba(10, 40, 28, 0.38) !important;
+}
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .sl-note.sl-note-card:hover {
+  box-shadow: 0 0 0 1.5px rgba(160, 205, 60, 0.7), 0 14px 30px -18px rgba(16, 26, 21, 0.32) !important;
+}
+html body .sl.sl-detail.sl-dmod .ah-body > .ah-sec .ah-feed-row + .ah-feed-row { margin-top: 4px; }
+
+/* Revenue line hover (products / services): the tools take the right side of the card in place, no growing.
+   Version menu · calculator · bin; the amount fades out under them and the name fades at its end. */
+.sl-rv .sl-rv-main { position: relative; }
+.sl-rv-hov {
+  position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 48px;
+  border-radius: 0 14px 14px 0; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff 44px);
+  opacity: 0; pointer-events: none; transform: translateX(6px); transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sl-rv-main:hover .sl-rv-hov, .sl-rv-hov:focus-within, .sl-rv.has-menu .sl-rv-hov { opacity: 1; pointer-events: auto; transform: none; }
+.sl-rv .sl-rv-amt, .sl-rv .sl-rv-chev { transition: opacity 0.16s ease; }
+.sl-rv-main:hover :is(.sl-rv-amt, .sl-rv-chev), .sl-rv-main:focus-within :is(.sl-rv-amt, .sl-rv-chev), .sl-rv.has-menu :is(.sl-rv-amt, .sl-rv-chev) { opacity: 0; }
+.sl-rv-vdd {
+  display: inline-flex; align-items: center; gap: 3px; height: 38px; padding: 0 9px 0 12px; border: 0; border-radius: 11px;
+  background: #f3f4f3; color: #111815; font: inherit; cursor: pointer; transition: background 0.15s;
+}
+.sl-rv-vdd b { font-size: 13.5px; font-weight: 750; }
+.sl-rv-vdd i { font-style: normal; font-size: 12px; font-weight: 600; color: #8a958f; }
+.sl-rv-vdd svg { width: 14px; height: 14px; margin-left: 3px; color: #6b7771; transition: transform 0.2s; }
+.sl-rv-vdd:hover { background: #e9ecea; }
+.sl-rv-vdd.is-on { background: #e9ecea; }
+.sl-rv-vdd.is-on svg { transform: rotate(180deg); }
+.sl-rv-ib {
+  display: grid; place-items: center; width: 40px; height: 38px; padding: 0; border: 0; border-radius: 11px;
+  background: #f3f4f3; color: #2c3833; cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.sl-rv-ib svg { width: 20px; height: 20px; }
+.sl-rv-ib.is-calc:hover { background: #c3ef5c; color: #16220a; }
+.sl-rv-ib.is-del:hover { background: #fde8e5; color: #c0392b; }
+/* the version menu: small, soft, grows out of the button and fades away */
+.sl-rv-vmenu {
+  position: fixed; z-index: 5000; min-width: 216px; padding: 5px; border: 1px solid rgba(17, 24, 21, 0.06); border-radius: 12px; background: #fff;
+  box-shadow: 0 12px 30px -14px rgba(10, 40, 30, 0.22), 0 1px 3px rgba(10, 40, 30, 0.05);
+  transform-origin: top right; animation: slRvMenuIn 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sl-rv-vmenu.is-up { transform-origin: bottom right; animation-name: slRvMenuInUp; }
+.sl-rv-vmenu.is-out { animation: slRvMenuOut 0.15s ease-in both; }
+.sl-rv-vmenu.is-up.is-out { animation-name: slRvMenuOutUp; }
+@keyframes slRvMenuIn { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+@keyframes slRvMenuInUp { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
+@keyframes slRvMenuOut { to { opacity: 0; transform: translateY(-3px) scale(0.98); } }
+@keyframes slRvMenuOutUp { to { opacity: 0; transform: translateY(3px) scale(0.98); } }
+.sl-rv-vmenu button {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: none; color: #26322d; font: inherit; font-size: 13px; font-weight: 550; text-align: left; cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+  animation: slRvItem 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 18ms + 30ms);
+}
+@keyframes slRvItem { from { opacity: 0; transform: translateY(-2px); } }
+.sl-rv-vmenu.is-out button { animation: none; }
+.sl-rv-vmenu button:hover { background: #f4f6f5; color: #111815; }
+.sl-rv-vmenu button.is-on { color: #111815; }
+.sl-rv-vmenu button b { font-weight: 650; }
+.sl-rv-vmenu button.is-on b { font-weight: 750; }
+.sl-rv-vmenu button em { flex: 1; font-style: normal; font-size: 11.5px; font-weight: 500; color: #8a958f; }
+.sl-rv-vmenu button svg { width: 14px; height: 14px; margin-left: auto; color: #0a6f4d; }
+.sl-rv-vmenu-sep { display: block; height: 1px; margin: 4px 8px; background: #eff1f0; }
+.sl-rv-vplus { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: #f3f4f3; font-size: 14px; font-weight: 600; color: #4a5751; transition: background 0.14s, color 0.14s; }
+.sl-rv-vmenu button:hover .sl-rv-vplus { background: #e6ebe8; color: #111815; }
+@media (prefers-reduced-motion: reduce) { .sl-rv-vmenu, .sl-rv-vmenu button { animation: none !important; } }
+@media (hover: none) { .sl-rv.is-open .sl-rv-hov { opacity: 1; pointer-events: auto; transform: none; } .sl-rv.is-open :is(.sl-rv-amt, .sl-rv-chev) { opacity: 0; } }
+
+/* Proposal hover: the icons take over the card's top (name, total, lines) in place — the card never grows. */
+.sl-prop { --pbg: #fbfcfb; }
+.sl-prop.is-main, .sl-prop.is-edit { --pbg: #fff; }
+.sl-prop-body { position: relative; display: flex; flex-direction: column; gap: 9px; }
+.sl-prop-hov {
+  position: absolute; inset: -4px -4px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px;
+  border-radius: 10px; background: var(--pbg); opacity: 0; pointer-events: none; transform: translateY(3px);
+  transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sl-prop-body > :not(.sl-prop-hov) { transition: opacity 0.2s ease; }
+.sl-prop-body:hover .sl-prop-hov, .sl-prop-hov:focus-within, .sl-prop.has-menu .sl-prop-hov { opacity: 1; pointer-events: auto; transform: none; }
+.sl-prop-body:hover > :not(.sl-prop-hov), .sl-prop-body:focus-within > :not(.sl-prop-hov), .sl-prop.has-menu .sl-prop-body > :not(.sl-prop-hov) { opacity: 0; }
+.sl-prop-hov-g { display: flex; align-items: center; gap: 6px; }
+.sl-prop-hov .sl-rv-ib svg { width: 19px; height: 19px; }
+.sl-prop-hov .sl-rv-ib:not(.is-del):not(.is-won):hover:not(:disabled) { background: #c3ef5c; color: #16220a; }
+.sl-prop-hov .sl-rv-ib.is-won { color: #9a6a09; }
+.sl-prop-hov .sl-rv-ib.is-won:hover { background: #fbefcf; color: #7a5200; }
+.sl-prop-hov .sl-rv-ib.is-deck { background: #e7f4ec; color: #0a6f4d; }
+.sl-prop-hov .sl-rv-ib:disabled { opacity: 0.4; cursor: default; }
+.sl-prop-hov .sl-rv-ib .sl-prop-spin { width: 16px; height: 16px; }
+.sl-prop-hov-ask { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; animation: slRvItem 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.sl-prop-hov-ask .sl-prop-ask { margin-right: auto; font-size: 13px; font-weight: 650; color: #26322d; }
+.sl-prop-hov-ask.is-won .sl-prop-ask { color: #6e4706; }
+.sl-prop-hov-yes, .sl-prop-hov-no {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 11px;
+  font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; transition: background 0.15s, filter 0.15s;
+}
+.sl-prop-hov-yes svg { width: 15px; height: 15px; }
+.sl-prop-hov-yes.is-won { background: #f5c451; color: #3d2a00; }
+.sl-prop-hov-yes.is-del { background: #e5533d; color: #fff; }
+.sl-prop-hov-yes:hover:not(:disabled) { filter: brightness(1.05); }
+.sl-prop-hov-no { background: #f3f4f3; color: #26322d; }
+.sl-prop-hov-no:hover { background: #e9ecea; }
+@media (hover: none) { .sl-prop-hov { position: static; opacity: 1; pointer-events: auto; transform: none; margin-top: 2px; } .sl-prop-body > :not(.sl-prop-hov) { opacity: 1 !important; } }
+/* proposal hover v2: name + total stay, one grouped toolbar, the Proposal button as the clear main action */
+.sl-prop-body { container-type: inline-size; }
+.sl-prop-hov { justify-content: flex-start; gap: 10px; padding: 0 4px 0 6px; }
+.sl-prop-hov-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sl-prop-hov-id b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: #111815; }
+.sl-prop-hov-id small { font-size: 12px; font-weight: 600; color: #6b7771; font-variant-numeric: tabular-nums; }
+.sl-prop-hov-bar {
+  flex: none; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: #fff;
+  border: 1px solid rgba(17, 24, 21, 0.08); box-shadow: 0 1px 2px rgba(10, 40, 30, 0.05), 0 6px 16px -12px rgba(10, 40, 30, 0.25);
+}
+.sl-prop-hb {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px;
+  background: none; color: #46534d; cursor: pointer; transition: background 0.14s ease, color 0.14s ease;
+}
+.sl-prop-hb svg { width: 17px; height: 17px; }
+.sl-prop-hb:hover:not(:disabled) { background: #f1f3f2; color: #111815; }
+.sl-prop-hb.is-won { color: #a87208; }
+.sl-prop-hb.is-won:hover { background: #fcf2d9; color: #7a5200; }
+.sl-prop-hb.is-del:hover { background: #fdebe8; color: #c0392b; }
+.sl-prop-hb:disabled { opacity: 0.38; cursor: default; }
+.sl-prop-hb .sl-prop-spin { width: 14px; height: 14px; }
+.sl-prop-hov-sep { flex: none; width: 1px; height: 18px; margin: 0 3px; background: #e5e8e6; }
+.sl-prop-hov-cta {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 15px 0 13px; border: 0; border-radius: 12px;
+  background: #0a6f4d; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 8px 16px -10px rgba(10, 111, 77, 0.8); transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+.sl-prop-hov-cta svg { width: 16px; height: 16px; }
+.sl-prop-hov-cta:hover:not(:disabled) { background: #085c40; transform: translateY(-1px); box-shadow: 0 10px 18px -10px rgba(10, 111, 77, 0.9); }
+.sl-prop-hov-cta:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+.sl-prop-hov-cta .sl-prop-spin { width: 14px; height: 14px; border-color: rgba(255, 255, 255, 0.4); border-top-color: #fff; }
+@container (max-width: 340px) { .sl-prop-hov-id { display: none; } .sl-prop-hov { justify-content: space-between; } }
+@container (max-width: 400px) { .sl-prop-hov-cta span { display: none; } .sl-prop-hov-cta { width: 42px; padding: 0; justify-content: center; } }
+/* revenue line hover v2: same family as the proposals — one white grouped toolbar, the amount stays readable */
+.sl-rv-hov { gap: 10px; padding: 0 14px 0 56px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff 48px); }
+.sl-rv-hbar {
+  display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: #fff;
+  border: 1px solid rgba(17, 24, 21, 0.08); box-shadow: 0 1px 2px rgba(10, 40, 30, 0.05), 0 6px 16px -12px rgba(10, 40, 30, 0.25);
+}
+.sl-rv-hbar .sl-rv-vdd { height: 34px; padding: 0 7px 0 10px; border-radius: 9px; background: none; }
+.sl-rv-hbar .sl-rv-vdd:hover, .sl-rv-hbar .sl-rv-vdd.is-on { background: #f1f3f2; }
+.sl-rv-hbar .sl-rv-vdd b { font-size: 13px; }
+.sl-prop-hb.is-calc:hover { background: #e7f4ec; color: #0a6f4d; }
+.sl-rv-hamt { flex: none; font-size: 17px; font-weight: 800; letter-spacing: -0.03em; color: #0e1a15; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -28,12 +28,13 @@ import { MentionArea, PostRich } from "./PostMentions";
 import { logoCandidates } from "../clients/clientsTypes";
 import { loadDealPhaseIndex, type PhaseHit } from "../../api/dealPhaseIndex";
 import { BRANDS } from "../settings/integrations/brandIcons";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useUrlPanel, urlParam } from "../../framework/urlPanel";
 import ActionsMenu, { type ActionItem } from "../../framework/ActionsMenu";
 import { useHomeLink } from "../../framework/homeLink";
 import "./ContactExport.css";
 import "./MarketingOverview.css";
+import "./MayaApp.css";
 import "./AudiencesModern.css";
 import "./MarketingCalendar.css";
 import WebsiteTab from "./website/WebsiteTab";
@@ -47,13 +48,18 @@ import MkSeries, { seedSeries, type SeriesWorld } from "./series/MkSeries";
 import MkAgent, { AGENT, type AgentWorld } from "./agent/MkAgent";
 import MkProspect from "./agent/MkProspect";
 import MkInbound from "./agent/MkInbound";
-import type { GrowWorld } from "./agent/grow";
 import LushaProspect from "../companies/LushaProspect";
 import { LushaMark } from "../companies/LushaEnrich";
 import { ColumnHead } from "../../framework/ColumnHead";
 import { applyView, emptyView, type FField, type FView } from "../companies/CompaniesPage";
 import { emailBlock, type MkForm } from "./forms/formsKit";
 import { NumInput } from "../../framework/NumInput";
+import MkCampaigns from "./agent/MkCampaigns";
+import MkSocial from "./agent/MkSocial";
+import MkPrivacy from "./agent/MkPrivacy";
+import MkLinkedIn from "./agent/MkLinkedIn";
+import MkUsage from "./agent/MkUsage";
+import { setCampWant, askMayaNew, type GrowWorld } from "./agent/grow";
 
 type RowMode = "contact" | "company" | "deal";
 interface XRow { ctx: Ctx; key: string }
@@ -1228,30 +1234,50 @@ function MkTabs<T extends string>({ value, options, onChange }: { value: T; opti
 
 /** The section's pages, as one pill with a menu (E-mail › Campaigns / Templates / Audiences…). */
 function MkSubPick({ items, label }: { items: { k: string; ico: React.ReactNode; label: string; hint: string; count?: number; on: boolean; pick: () => void }[]; label: string }) {
+  /* open → the menu springs out of the button; out → it folds back before it goes (160 ms) */
   const [open, setOpen] = useState(false);
+  const [out, setOut] = useState(false);
   const wrap = useRef<HTMLDivElement | null>(null);
+  const menu = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    if (!out) return;
+    const t = window.setTimeout(() => { setOpen(false); setOut(false); }, 160);
+    return () => window.clearTimeout(t);
+  }, [out]);
+  useEffect(() => {
+    if (!open || out) return;
+    menu.current?.querySelector<HTMLButtonElement>("button.is-on")?.focus({ preventScroll: true });
+    const down = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOut(true); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setOut(true); return; }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const bs = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+      if (!bs.length) return;
+      e.preventDefault();
+      const k = bs.indexOf(document.activeElement as HTMLButtonElement);
+      bs[(k + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length].focus();
+    };
     document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
-  }, [open]);
+  }, [open, out]);
   const cur = items.find((i) => i.on) ?? items[0];
+  const shown = open && !out;
   return (
-    <div className={`mks-pick ${open ? "is-open" : ""}`} ref={wrap}>
-      <button type="button" className="mks-pick-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} title={`${label}: what to show`}>
+    <div className={`mks-pick ${shown ? "is-open" : ""}`} ref={wrap}>
+      <button type="button" className="mks-pick-btn" aria-haspopup="menu" aria-expanded={shown} onClick={() => (shown ? setOut(true) : (setOut(false), setOpen(true)))} title={`${label}: what to show`}>
         <span className="mks-pick-ico">{cur.ico}</span><b>{cur.label}</b>{cur.count != null && <em>{cur.count}</em>}
-        <svg className="mks-pick-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+        <span className="mks-pick-cv"><svg className="mks-pick-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
       </button>
       {open && (
-        <div className="mks-pick-menu" role="menu" aria-label={label}>
+        <div className={`mks-pick-menu ${out ? "is-out" : ""}`} role="menu" aria-label={label} ref={menu}>
+          <span className="mks-pick-hd" aria-hidden="true">{label}</span>
           {items.map((i, n) => (
             <button key={i.k} type="button" role="menuitemradio" aria-checked={i.on} className={i.on ? "is-on" : ""} style={{ ["--i" as string]: n } as CSSProperties}
-              onClick={() => { setOpen(false); if (!i.on) i.pick(); }}>
+              onClick={() => { setOut(true); if (!i.on) i.pick(); }}>
               <span className="mks-pick-tile">{i.ico}</span>
-              <span className="mks-pick-t"><b>{i.label}{i.count != null && <em>{i.count}</em>}</b><i>{i.hint}</i></span>
-              {i.on && <span className="mks-pick-ok">{MkIco.check}</span>}
+              <span className="mks-pick-t"><b>{i.label}{i.count != null && <em>{i.count}</em>}</b></span>
+              {i.on ? <span className="mks-pick-ok">{MkIco.check}</span>
+                : <span className="mks-pick-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>}
             </button>
           ))}
         </div>
@@ -1289,10 +1315,21 @@ function MkSeg<T extends string>({ value, options, onChange, dark = false, size 
 }
 
 /* ═══════════════════════════ the page ═══════════════════════════ */
-type MhTab = "agent" | "prospect" | "inbound" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
+type MhTab = "agent" | "prospect" | "inbound" | "mcamp" | "msocial" | "mlinkedin" | "mprivacy" | "musage" | "overview" | "email" | "social" | "calendar" | "audiences" | "forms" | "website" | "ads" | "workflows" | "series";
 /** The bar's four sections; each holds a few pages (the drop-down beside the tabs). */
 type MhTop = "agent" | "overview" | "email" | "social" | "ads" | "landing";
-const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", overview: "overview", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+const TOP_OF: Record<MhTab, MhTop> = { agent: "agent", prospect: "agent", inbound: "agent", mcamp: "agent", msocial: "agent", mlinkedin: "agent", mprivacy: "agent", musage: "agent", overview: "email", email: "email", audiences: "email", workflows: "email", series: "agent", social: "social", calendar: "social", ads: "ads", forms: "landing", website: "landing" };
+/* BASE (2026-12-15): Maya is her own app inside the app — /maya/<page>, full screen, the sidebar turns into her menu
+   (framework/Dock.tsx). Her pages and their addresses; Growth sends any of them there, and she sends the others back. */
+const MAYA_SEG: Partial<Record<MhTab, string>> = { prospect: "people", mcamp: "campaigns", msocial: "social", mlinkedin: "messages", mprivacy: "privacy", musage: "usage", inbound: "leads", series: "series" };
+const MAYA_LABEL: Partial<Record<MhTab, string>> = { prospect: "Find people", mcamp: "Campaigns", msocial: "Social", mlinkedin: "Messages", mprivacy: "Privacy", musage: "Usage", inbound: "Inbound leads", series: "Automatic series" };
+const mayaPath = (t: MhTab) => `/maya/${MAYA_SEG[t] ?? "people"}`;
+const mayaTabOf = (path: string): MhTab | null => { const seg0 = path.split("/")[2] ?? "", seg = seg0 === "linkedin" ? "messages" : seg0; /* /maya/linkedin: the old address of Messages */ const hit = (Object.keys(MAYA_SEG) as MhTab[]).find((t) => MAYA_SEG[t] === seg); return hit ?? null; };
+/** the Maya page you used last (her app opens there) */
+const mayaLast = (): MhTab => { try { const v = sessionStorage.getItem("mk-last-agent") as MhTab | null; return v && MAYA_SEG[v] ? v : "prospect"; } catch { return "prospect"; } };
+/** a Growth page Maya sent you to (read once by Growth when it opens) */
+const GO_KEY = "mk-go";
+
 /** What the AI of an automatic series knows of the CRM: the company, the exact values of the fields it can pick an
  *  audience on (as Base's brainEngine catalogOf), the lists, templates and senders. Saved on the series (mk_recurring.context). */
 function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList[], senders: string[]) {
@@ -1308,7 +1345,7 @@ function seriesContext(me: { company: string }, w: MkWorld | null, lists: MkList
     senders,
   };
 }
-const TOP_FIRST: Record<MhTop, MhTab> = { agent: "agent", overview: "overview", email: "email", social: "social", ads: "ads", landing: "forms" };
+const TOP_FIRST: Record<MhTop, MhTab> = { agent: "prospect", overview: "overview", email: "overview", social: "social", ads: "ads", landing: "forms" };
 type EmView = "campaigns" | "templates";
 /** what Marketing's other tabs know of the forms (Overview, the e-mail composer) */
 type MkFormLite = Pick<MkForm, "id" | "name" | "token" | "status" | "response_count" | "last_response_at" | "settings" | "fields">;
@@ -1348,12 +1385,40 @@ async function loadSendAgg(): Promise<{ by: Map<string, CampAgg>; tracked: boole
   return { by, tracked };
 }
 
-export function MarketingPage() {
+/**
+ * Marketing page. `app`: Maya's own app (/maya/…) — only her pages, her header, the sidebar is her menu
+ * (ported from Base, 2026-12-18).
+ */
+export function MarketingPage({ app = false }: { app?: boolean } = {}) {
   const [w, setW] = useState<MkWorld | null>(null);
   const eng = useMkEngine(w);
   // the page always opens on the Overview (a link to a campaign, or from the home page / calendar, still goes straight there)
-  const [tab, setTabRaw] = useState<MhTab>(() => (urlParam("campaign") ? "email" : "overview"));
-  const setTab = (t: MhTab) => { setTabRaw(t); try { sessionStorage.setItem("mk-tab", t); sessionStorage.setItem(`mk-last-${TOP_OF[t]}`, t); } catch { /* private mode */ } };
+  const loc = useLocation();
+  const [tab, setTabRaw] = useState<MhTab>(() => {
+    if (app) return mayaTabOf(loc.pathname) ?? mayaLast();
+    let go: MhTab | null = null;
+    try { const v = sessionStorage.getItem(GO_KEY) as MhTab | null; go = v && v in TOP_OF && TOP_OF[v] !== "agent" ? v : null; } catch { /* private mode */ }
+    return go ?? (urlParam("campaign") ? "email" : "overview");
+  });
+  useEffect(() => { if (!app) try { sessionStorage.removeItem(GO_KEY); } catch { /* private mode */ } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Maya's pages open in her app (/maya/…); in her app, any other page opens back in Marketing */
+  const setTab = (t0: MhTab) => {
+    // Maya's old overview page ("agent") is gone: a remembered one opens Find people, in her app (2026-12-18)
+    const t: MhTab = t0 === "agent" ? "prospect" : t0;
+    try { sessionStorage.setItem("mk-tab", t); sessionStorage.setItem(`mk-last-${TOP_OF[t]}`, t); } catch { /* private mode */ }
+    const isMaya = !!MAYA_SEG[t];
+    if (app && !isMaya) { try { sessionStorage.setItem(GO_KEY, t); } catch { /* private mode */ } navigate("/marketing"); return; }
+    if (!app && isMaya) { navigate(mayaPath(t)); return; }
+    setTabRaw(t);
+    if (app && mayaTabOf(loc.pathname) !== t) navigate(mayaPath(t));
+  };
+  // her app follows its address (the sidebar, Back / Forward); /maya alone opens the page used last
+  useEffect(() => {
+    if (!app) return;
+    const t = mayaTabOf(loc.pathname);
+    if (!t) { navigate(mayaPath(tab), { replace: true }); return; }
+    if (t !== tab) { setCamp(null); setTabRaw(t); try { sessionStorage.setItem("mk-last-agent", t); } catch { /* private mode */ } }
+  }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   /** E-mail › Campaigns or Templates */
   const [emView, setEmViewRaw] = useState<EmView>(() => { try { return sessionStorage.getItem("mk-email-view") === "templates" ? "templates" : "campaigns"; } catch { return "campaigns"; } });
   const setEmView = (v: EmView) => { setEmViewRaw(v); try { sessionStorage.setItem("mk-email-view", v); } catch { /* private mode */ } };
@@ -1385,6 +1450,8 @@ export function MarketingPage() {
   const tracking = useTrackingReady();
   /** the marketing tables themselves (campaigns, lists, posts…) are read: the page shows; the CRM behind it follows */
   const [mkReady, setMkReady] = useState(false);
+  /** campaigns, their numbers and the lists are in: Maya can show (the list members, ~20k rows on big accounts, come after) */
+  const [coreReady, setCoreReady] = useState(false);
   /** customizing the Overview (its cards, where they sit and how big) */
   const [ovEdit, setOvEdit] = useState(false);
   /** customizing the Wallet's board */
@@ -1403,8 +1470,9 @@ export function MarketingPage() {
   const [flowsOn, setFlowsOn] = useState(0);
   /** From the home: the tab, the campaign, the post or the list the card's value was about. */
   const wantPost = useRef<string | null>(null);
-  useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean }>("/marketing", (d) => {
+  useHomeLink<{ tab?: MhTab; campaign?: string; post?: string; list?: string; unsubs?: boolean; mcamp?: string }>("/marketing", (d) => {
     setOvEdit(false);
+    if (d.mcamp) setCampWant(d.mcamp);   // a Maya campaign (a round's e-mail to read): Campaigns opens on it
     if (d.tab) setTab(d.tab);
     setCamp(d.campaign ? { id: d.campaign } : null);
     wantPost.current = d.post ?? null;
@@ -1417,9 +1485,9 @@ export function MarketingPage() {
   }, [posts]);
 
   const reloadMk = async () => {
-    const [l, m, c, u, p, a, g] = await Promise.all([
+    const mP = mkAll<any>("marketing_list_members", "list_id, contact_id, company_id");
+    const [l, c, u, p, a, g] = await Promise.all([
       mkAll<MkList>("marketing_lists", "*", (q) => q.order("updated_at", { ascending: false })),
-      mkAll<any>("marketing_list_members", "list_id, contact_id, company_id"),
       mkAll<MkCampaign>("marketing_campaigns", "*", (q) => q.order("created_at", { ascending: false })),
       mkAll<MkUnsub>("marketing_unsubscribes", "*", (q) => q.order("created_at", { ascending: false })),
       mkAll<MkPost>("marketing_posts", "*", (q) => q.order("scheduled_at", { ascending: true, nullsFirst: false })),
@@ -1433,11 +1501,8 @@ export function MarketingPage() {
     setMissing(l.missing || c.missing);
     setHubMissing(p.missing || !g.tracked);
     // a list or its members that couldn't be read in full keep what was there (never a fixed list cut short)
-    if (l.failed || m.failed) setToast("Some lists couldn't be read in full — reload the page to try again.");
+    if (l.failed) setToast("Some lists couldn't be read in full — reload the page to try again.");
     if (!l.failed) setLists(l.rows.map((x) => ({ ...x, definition: { ...emptyDef(), ...(x.definition ?? {}) } })));
-    const mm = new Map<string, string[]>();
-    m.rows.forEach((r: any) => { const arr = mm.get(r.list_id) ?? []; arr.push(r.contact_id ?? r.company_id); mm.set(r.list_id, arr); });
-    if (!m.failed) setMembers(mm);
     setCampaigns(c.rows.map((x) => ({ ...x, stats: x.stats ?? {} })));
     setUnsubs(u.rows);
     setPosts(p.rows.map((x) => ({ ...x, variants: x.variants ?? {}, networks: (x.networks ?? []) as Net[], media: x.media ?? [], results: x.results ?? {} })));
@@ -1453,6 +1518,12 @@ export function MarketingPage() {
     } catch { /* storage blocked: nothing to say */ }
     setAccounts(a.rows);
     setAgg(g);
+    setCoreReady(true);
+    const m = await mP;
+    if (m.failed && !l.failed) setToast("Some lists couldn't be read in full — reload the page to try again.");
+    const mm = new Map<string, string[]>();
+    m.rows.forEach((r: any) => { const arr = mm.get(r.list_id) ?? []; arr.push(r.contact_id ?? r.company_id); mm.set(r.list_id, arr); });
+    if (!m.failed) setMembers(mm);
     setMkReady(true);
   };
   // the CRM (every contact, company and deal — the heavy part) is read after the marketing data, so the Overview
@@ -1480,7 +1551,8 @@ export function MarketingPage() {
     if (cached) cached.p.then((w0) => { if (!gotFresh) show(w0); }, () => {});
     fresh().then((w1) => { gotFresh = true; show(w1); }, cached ? () => {} : fail);
   };
-  useEffect(() => { if (tab !== "overview" || camp) startWorld(); }, [tab, camp]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Maya, Find people and Inbound don't need the CRM: they don't pull it in (it still comes a moment later)
+  useEffect(() => { if ((tab !== "overview" && tab !== "agent" && tab !== "prospect" && tab !== "inbound") || camp) startWorld(); }, [tab, camp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     alive.current = true;
     const t = window.setTimeout(startWorld, 2500);
@@ -1500,6 +1572,8 @@ export function MarketingPage() {
   const optOut = useMemo(() => new Set(unsubs.map((u) => u.email.toLowerCase())), [unsubs]);
   const runner = useCampaignRunner({ campaigns, eng, w, lists, members, optOut, me, onChange: reloadMk });
   const go = (t: MhTab) => { setCamp(null); setTab(t); setOvEdit(false); setAdsEdit(false); };
+  // 2026-12-11 (Base): Maya has no overview page of her own any more — she starts at Find people, then Campaigns (old links / remembered tabs land there)
+  useLayoutEffect(() => { if (tab === "agent") setTab("prospect"); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const newPostAt = (d?: string) => setPost(blankPost(d ? atISO(d, "09:00") : null));
   // opened from the Calendar's marketing view (pages/calendar/CalendarMarketing.tsx): a campaign, a post, a new post on a day
   // or a new e-mail campaign — and back to the calendar once it's closed
@@ -1535,7 +1609,11 @@ export function MarketingPage() {
   const ctx: HubCtx = {
     w: w!, eng: eng!, lists, members, optOut, campaigns, unsubs, posts, accounts, agg, me, missing, hubMissing, tracking, runner, forms, bar, colsTick,
     conn, outlookMail, connect: () => navigate("/settings", { state: { settingsView: "integrations" } }),
-    reload: reloadMk, openCampaign: (id, brief) => { setTab("email"); setCamp({ id, brief }); }, openPost: (p) => setPost(p), newPostAt,
+    reload: reloadMk, openCampaign: (id, brief) => {
+      // from Maya's app an e-mail campaign opens in Marketing (its deep link: see `deep`)
+      if (app) { try { sessionStorage.setItem("mk-open", JSON.stringify({ kind: "email", id })); } catch { /* private mode */ } navigate("/marketing"); return; }
+      setTab("email"); setCamp({ id, brief });
+    }, openPost: (p) => setPost(p), newPostAt,
     newSeries: () => { setSeriesTick((n) => n + 1); setTab("series"); },
     openAi: (brief) => setDialog({ k: "ai", brief }), openImport: () => setDialog({ k: "import" }), publish: (p) => setDialog({ k: "publish", p }), go, toast: setToast,
   };
@@ -1566,6 +1644,7 @@ export function MarketingPage() {
     bar, toast: setToast, lists, me, reload: () => void reloadMk(),
     newSeries: (seed) => { seedSeries(seed); setSeriesTick((n) => n + 1); setTab("series"); },
     go: (k) => go(k),
+    accounts: conn.mail, outlookMail,
   });
   const top = TOP_OF[tab];
   /** a section's tab: back to the page last used in it */
@@ -1578,15 +1657,18 @@ export function MarketingPage() {
   /** what the drop-down beside the tabs offers in this section */
   const subs: { k: string; ico: React.ReactNode; label: string; hint: string; count?: number; on: boolean; pick: () => void }[] =
     top === "email" ? [
+      { k: "overview", ico: MhIco.grid, label: "Overview", hint: "Your e-mail at a glance: sends, opens, clicks, replies, lists — arrange its cards your way", on: tab === "overview", pick: () => go("overview") },
       { k: "campaigns", ico: MkIco.mail, label: "Campaigns", hint: "E-mails sent to a list, and how they did", count: campaigns.length || undefined, on: tab === "email" && emView === "campaigns", pick: () => { setEmView("campaigns"); go("email"); } },
       { k: "templates", ico: MhIco.tpl, label: "Templates", hint: "Saved e-mails to start campaigns and workflows from", on: tab === "email" && emView === "templates", pick: () => { setEmView("templates"); go("email"); } },
       { k: "audiences", ico: MkIco.people, label: "Audiences", hint: "Lists of who to reach, and who never gets e-mails", count: lists.length || undefined, on: tab === "audiences", pick: () => go("audiences") },
       { k: "workflows", ico: MhIco.flow, label: "Workflows", hint: "Steps that start by themselves after an e-mail, a post or a form", count: flowsOn || undefined, on: tab === "workflows", pick: () => go("workflows") },
     ] : top === "agent" ? [
-      { k: "agent", ico: <i className="mkh-agent-ico">{AGENT.initial}</i>, label: AGENT.name, hint: "Your marketing team: what works, what to do next — ask her anything", on: tab === "agent", pick: () => go("agent") },
       { k: "prospect", ico: MkIco.people, label: "Find people", hint: "New people to write to: companies that fit, the right roles there, credits only for the best", on: tab === "prospect", pick: () => go("prospect") },
-      { k: "inbound", ico: MhIco.form, label: "Inbound leads", hint: "Everyone who answers a form: routed, welcomed, scored — and where they come from", on: tab === "inbound", pick: () => go("inbound") },
-      { k: "series", ico: MhIco.spark, label: "Automatic series", hint: "Campaigns that send themselves every week, month or on your dates — with a form if you like", on: tab === "series", pick: () => go("series") },
+      { k: "mcamp", ico: MkIco.mail, label: "Campaigns", hint: "E-mails Maya writes and sends by herself: you give the goal and who, she does the rest", on: tab === "mcamp", pick: () => go("mcamp") },
+      { k: "msocial", ico: MhIco.social, label: "Social", hint: "Posts Maya writes, designs and publishes by herself — LinkedIn, Instagram, Facebook…", on: tab === "msocial", pick: () => go("msocial") },
+      { k: "mlinkedin", ico: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></svg>, label: "Messages", hint: "Direct messages on LinkedIn, Instagram, Facebook, X and TikTok — a conversation first, then the goal you choose", on: tab === "mlinkedin", pick: () => go("mlinkedin") },
+      { k: "mprivacy", ico: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 3v6c0 4.6-3.4 8.4-8 9-4.6-.6-8-4.4-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></svg>, label: "Privacy", hint: "GDPR and LSSI for cold e-mail: the notice, who never gets one, consents, retention, requests", on: tab === "mprivacy", pick: () => go("mprivacy") },
+      { k: "musage", ico: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 18a8 8 0 1 1 16 0" /><path d="M12 18l4-5" /><path d="M8 18h.01M16 18h.01" /></svg>, label: "Usage", hint: "Her AI this month as a share of your allowance, data credits left and the apps connected", on: tab === "musage", pick: () => go("musage") },
     ] : top === "social" ? [
       { k: "posts", ico: MhIco.social, label: "Posts", hint: "LinkedIn, Instagram, X… with their results", count: posts.length || undefined, on: tab === "social", pick: () => go("social") },
       { k: "calendar", ico: MhIco.cal, label: "Calendar", hint: "Posts and e-mails by day — drag to move them", on: tab === "calendar", pick: () => go("calendar") },
@@ -1596,9 +1678,14 @@ export function MarketingPage() {
     ] : [];
 
   return (
-    <div className="mk mkh mk-mod">
+    <div className={`mk mkh mk-mod ${app ? "is-app" : ""}`}>
       <header className="mkh-bar">
         <div className="mkh-lead" ref={setLead} />
+        {app ? (
+          <div className="mkh-bar-id is-maya" key={tab}>
+            <h1>{MAYA_LABEL[tab] ?? AGENT.name}</h1>
+          </div>
+        ) : <>
         <div className="mkh-bar-id">
           <span className="mkh-bar-ico">{MkIco.megaphone}</span>
           <h1>Marketing</h1>
@@ -1606,15 +1693,15 @@ export function MarketingPage() {
         <MkTabs value={top} onChange={goTop}
           options={[
             { value: "agent", ico: <i className="mkh-agent-ico">{AGENT.initial}</i>, label: AGENT.name },
-            { value: "overview", ico: MhIco.grid, label: "Overview" },
             { value: "email", ico: MkIco.mail, label: "E-mail" },
             { value: "social", ico: MhIco.social, label: "Social" },
             { value: "ads", ico: ADS_ICO, label: "Ads" },
             { value: "landing", ico: MhIco.web, label: "Landing" },
           ]} />
         {subs.length > 0 && <MkSubPick items={subs} label={top === "email" ? "E-mail" : top === "agent" ? AGENT.name : top === "social" ? "Social" : "Landing"} />}
-        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" ? "is-on" : ""}`} ref={setBar} />
-        {runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
+        </>}
+        <div className={`mkh-tools ${(tab === "email" && !camp) || tab === "social" || tab === "audiences" || tab === "calendar" || tab === "forms" || tab === "website" || tab === "ads" || tab === "workflows" || tab === "series" || tab === "agent" || tab === "prospect" || tab === "inbound" || tab === "mcamp" || tab === "msocial" ? "is-on" : ""}`} ref={setBar} />
+        {!app && runner.running && <button className="mkh-live" onClick={() => { const c = campaigns.find((x) => x.id === runner.running); if (c) ctx.openCampaign(c.id); }}><i className="mk-pulse" />Sending</button>}
         {(() => {
           // every page: Quick create (deal · contact · company, the menu adds them), Marketing's own "new …", then the page's tools
           const mkNew: ActionItem[] = [
@@ -1632,7 +1719,13 @@ export function MarketingPage() {
           }] : tab === "email" && !camp && emView === "campaigns" && campaigns.length ? [{
             key: "columns", group: "E-mail", icon: MhIco.cols, label: "Columns of the list", hint: "Choose what each campaign shows, and in what order", tone: "slate", shortcut: "C", onSelect: () => setColsTick((n) => n + 1),
           }] : [];
-          return <ActionsMenu items={[...mkNew, ...page]} />;
+          // BASE: in Maya's app, only her own "new …" — no Quick create (contact, company), no Marketing ones
+          const mayaNew: ActionItem[] = [
+            { key: "maya-search", group: AGENT.name, icon: MkIco.people, label: "New search", hint: "Who she should find: companies that fit, the right roles there", tone: "green", shortcut: "F", onSelect: () => { askMayaNew("search"); go("prospect"); } },
+            { key: "maya-campaign", group: AGENT.name, icon: MkIco.mail, label: "New campaign", hint: "E-mails she writes and sends by herself until the demo", tone: "blue", shortcut: "C", onSelect: () => { askMayaNew("campaign"); go("mcamp"); } },
+            { key: "maya-series", group: AGENT.name, icon: MhIco.social, label: "New series", hint: "Social posts she writes, designs and publishes", tone: "violet", shortcut: "S", onSelect: () => { askMayaNew("series"); go("msocial"); } },
+          ];
+          return app ? <ActionsMenu items={mayaNew} quick={false} /> : <ActionsMenu items={[...mkNew, ...page]} />;
         })()}
       </header>
 
@@ -1649,12 +1742,17 @@ export function MarketingPage() {
             pendingTpl = { id: "", name: f.name, subject: f.settings.title || f.name, preheader: f.settings.intro ?? null, body_html: `<p>Hi {{first_name}},</p><p></p>${emailBlock(f)}<p>Best regards,</p>`, used_count: 0, created_by: null, created_at: "", updated_at: "" };
             ctx.openCampaign("new");
           }} />
+          : tab === "agent" ? (coreReady ? <MkAgent w={agentWorld()} /> : <MkLoading />)
+          : tab === "prospect" ? (coreReady ? <MkProspect w={growWorld()} /> : <MkLoading />)
+          : tab === "inbound" ? (coreReady ? <MkInbound w={growWorld()} /> : <MkLoading />)
+          : tab === "mcamp" ? (coreReady ? <MkCampaigns w={growWorld()} /> : <MkLoading />)
+          : tab === "msocial" ? (coreReady ? <MkSocial w={growWorld()} /> : <MkLoading />)
+          : tab === "mlinkedin" ? (coreReady ? <MkLinkedIn w={growWorld()} /> : <MkLoading />)
+          : tab === "mprivacy" ? (coreReady ? <MkPrivacy w={growWorld()} /> : <MkLoading />)
+          : tab === "musage" ? (coreReady ? <MkUsage w={growWorld()} /> : <MkLoading />)
           : !mkReady ? <MkLoading /> : tab === "overview" ? <Overview x={ctx} editing={ovEdit} onEditing={setOvEdit} />
           : tab === "workflows" ? <MkWorkflows w={wfWorld} bar={bar} onBack={() => { setEmView("campaigns"); go("email"); void reloadMk(); }} />
           : tab === "series" ? <MkSeries w={seriesWorld()} />
-          : tab === "agent" ? <MkAgent w={agentWorld()} />
-          : tab === "prospect" ? <MkProspect w={growWorld()} />
-          : tab === "inbound" ? <MkInbound w={growWorld()} />
           : tab === "email" ? (camp ? (!w || !eng ? <MkLoading /> : <CampaignView x={ctx} id={camp.id} brief={camp.brief} onBack={() => setCamp(null)} onOpen={(id) => setCamp({ id })} />) : <EmailTab key={emView} x={ctx} view={emView} />)
           : tab === "social" ? <SocialTab x={ctx} />
           : tab === "calendar" ? <CalendarTab x={ctx} />
@@ -1750,9 +1848,9 @@ function MhModal({ title, sub, onClose, children, foot, wide = false, cls = "" }
 /* ═══════════════════════════ Overview ═══════════════════════════ */
 /* ═══════════════════════════ Overview: a board of cards each person arranges ═══════════════════════════ */
 type MoKey =
-  | "k.reach" | "k.sent" | "k.open" | "k.click" | "k.reply" | "k.bounce" | "k.unsub" | "k.views" | "k.engage" | "k.answers" | "k.planned" | "k.lists"
-  | "agenda" | "campaigns" | "funnel" | "trend" | "todo" | "ai" | "nets" | "posts" | "audiences" | "forms" | "drafts" | "week" | "quick" | "optouts";
-type MoGroup = "Figures" | "E-mail" | "Social" | "Audiences & forms" | "Plan & act";
+  | "k.reach" | "k.sent" | "k.open" | "k.click" | "k.reply" | "k.bounce" | "k.unsub" | "k.planned" | "k.lists"
+  | "agenda" | "campaigns" | "funnel" | "trend" | "todo" | "audiences" | "drafts" | "week" | "quick" | "optouts";
+type MoGroup = "Figures" | "E-mail" | "Audiences" | "Plan & act";
 interface MoDef { title: string; hint: string; group: MoGroup; tone: string; def: [number, number]; min: [number, number]; fig?: boolean; ico: () => React.ReactNode }
 const MO_TONE: Record<string, string> = { green: "#0c9a6a", blue: "#2f6fd6", violet: "#7c4fd8", amber: "#c27a12", rose: "#d14a6a", slate: "#4a6b5e", teal: "#0f8f8a", ink: "#0b241a" };
 const MO: Record<MoKey, MoDef> = {
@@ -1763,29 +1861,23 @@ const MO: Record<MoKey, MoDef> = {
   "k.reply": { title: "Replies", hint: "People who answered a campaign, last 90 days", group: "Figures", tone: "teal", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.reply },
   "k.bounce": { title: "Bounce rate", hint: "Addresses that didn't take the e-mail", group: "Figures", tone: "rose", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.bounce },
   "k.unsub": { title: "Opted out", hint: "Everyone who unsubscribed, and the last 30 days", group: "Figures", tone: "amber", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.x },
-  "k.views": { title: "Social views", hint: "Impressions of your published posts", group: "Figures", tone: "violet", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.social },
-  "k.engage": { title: "Engagement", hint: "Likes, comments and shares ÷ views", group: "Figures", tone: "violet", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.spark },
-  "k.answers": { title: "Form answers", hint: "Answers to all your forms", group: "Figures", tone: "amber", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.form },
-  "k.planned": { title: "Planned", hint: "Posts and e-mails in the next 14 days", group: "Figures", tone: "blue", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.cal },
+  "k.planned": { title: "Planned", hint: "E-mails going out in the next 14 days", group: "Figures", tone: "blue", def: [4, 4], min: [3, 3], fig: true, ico: () => MhIco.cal },
   "k.lists": { title: "Audiences", hint: "Your lists and the people in them", group: "Figures", tone: "slate", def: [4, 4], min: [3, 3], fig: true, ico: () => MkIco.list },
-  agenda: { title: "Coming up", hint: "The next two weeks, day by day", group: "Plan & act", tone: "green", def: [8, 14], min: [6, 6], ico: () => MhIco.cal },
+  agenda: { title: "Coming up", hint: "Your e-mails in the next two weeks, day by day", group: "Plan & act", tone: "green", def: [8, 14], min: [6, 6], ico: () => MhIco.cal },
   campaigns: { title: "Last campaigns", hint: "Open and click rate of each send", group: "E-mail", tone: "green", def: [8, 8], min: [6, 5], ico: () => MkIco.mail },
   funnel: { title: "E-mail funnel", hint: "Delivered → opened → clicked → replied", group: "E-mail", tone: "teal", def: [8, 8], min: [5, 6], ico: () => MkIco.send },
   trend: { title: "Sends by week", hint: "Delivered and opened, the last 12 weeks", group: "E-mail", tone: "blue", def: [12, 7], min: [6, 5], ico: () => MkIco.mail },
-  todo: { title: "Needs you", hint: "Posts to publish, sends running, drafts", group: "Plan & act", tone: "amber", def: [7, 9], min: [5, 5], ico: () => MhIco.bell },
-  ai: { title: "Write with AI", hint: "An e-mail or a series of posts from one line", group: "Plan & act", tone: "violet", def: [7, 7], min: [5, 6], ico: () => MhIco.spark },
-  nets: { title: "Social, by network", hint: "Views, published and scheduled per network", group: "Social", tone: "violet", def: [8, 8], min: [5, 5], ico: () => MhIco.social },
-  posts: { title: "Best posts", hint: "Your published posts with the most views", group: "Social", tone: "rose", def: [8, 8], min: [5, 5], ico: () => MhIco.image },
-  audiences: { title: "Biggest audiences", hint: "Your lists by the people in them", group: "Audiences & forms", tone: "slate", def: [8, 8], min: [5, 5], ico: () => MkIco.people },
-  forms: { title: "Forms", hint: "Live forms, answers and the last one in", group: "Audiences & forms", tone: "amber", def: [8, 7], min: [5, 5], ico: () => MhIco.form },
-  drafts: { title: "Drafts", hint: "E-mails and posts you haven't finished", group: "Plan & act", tone: "slate", def: [8, 7], min: [5, 5], ico: () => MhIco.edit },
+  todo: { title: "Needs you", hint: "Sends running, going out soon, drafts", group: "Plan & act", tone: "amber", def: [7, 9], min: [5, 5], ico: () => MhIco.bell },
+  audiences: { title: "Biggest audiences", hint: "Your lists by the people in them", group: "Audiences", tone: "slate", def: [8, 8], min: [5, 5], ico: () => MkIco.people },
+  drafts: { title: "Drafts", hint: "E-mails you haven't finished", group: "Plan & act", tone: "slate", def: [8, 7], min: [5, 5], ico: () => MhIco.edit },
   week: { title: "This week", hint: "Seven days at a glance", group: "Plan & act", tone: "blue", def: [16, 5], min: [8, 4], ico: () => MhIco.cal },
-  quick: { title: "Quick actions", hint: "Start an e-mail, a post, a list or a form", group: "Plan & act", tone: "ink", def: [8, 7], min: [5, 5], ico: () => MkIco.plus },
-  optouts: { title: "Latest opt-outs", hint: "Who unsubscribed lately, and why", group: "Audiences & forms", tone: "rose", def: [8, 7], min: [5, 5], ico: () => MhIco.x },
+  quick: { title: "Quick actions", hint: "Start an e-mail, a list or a workflow", group: "Plan & act", tone: "ink", def: [8, 7], min: [5, 5], ico: () => MkIco.plus },
+  optouts: { title: "Latest opt-outs", hint: "Who unsubscribed lately, and why", group: "Audiences", tone: "rose", def: [8, 7], min: [5, 5], ico: () => MhIco.x },
 };
 const MO_KEYS = Object.keys(MO) as MoKey[];
-const MO_GROUPS: MoGroup[] = ["Figures", "E-mail", "Social", "Audiences & forms", "Plan & act"];
-const MO_PREF = "mkOverview";
+const MO_GROUPS: MoGroup[] = ["Figures", "E-mail", "Audiences", "Plan & act"];
+/** 2026-12-11: the overview is E-mail's own now (cards about e-mail only) — a new key, so everyone starts from its default */
+const MO_PREF = "mkOverviewEmail";
 /** The overview never scrolls: the board is this many rows, and the rows share the height of the screen. */
 const MO_ROWS = 18;
 const moFits = (items: BoardItem[]) => items.every((i) => i.y + i.h <= MO_ROWS);
@@ -1793,8 +1885,8 @@ interface MoBoard { v: 1; items: BoardItem[] }
 const moItem = (key: MoKey, x: number, y: number, w: number, h: number): BoardItem => ({ id: newId(), key, x, y, w, h });
 function moDefault(): MoBoard {
   return { v: 1, items: compactAll([
-    moItem("k.reach", 0, 0, 4, 4), moItem("k.sent", 4, 0, 4, 4), moItem("k.open", 8, 0, 4, 4), moItem("k.click", 12, 0, 4, 4), moItem("k.views", 16, 0, 4, 4), moItem("k.answers", 20, 0, 4, 4),
-    moItem("agenda", 0, 4, 8, 14), moItem("campaigns", 8, 4, 9, 7), moItem("funnel", 8, 11, 9, 7), moItem("todo", 17, 4, 7, 8), moItem("ai", 17, 12, 7, 6),
+    moItem("k.reach", 0, 0, 4, 4), moItem("k.sent", 4, 0, 4, 4), moItem("k.open", 8, 0, 4, 4), moItem("k.click", 12, 0, 4, 4), moItem("k.reply", 16, 0, 4, 4), moItem("k.bounce", 20, 0, 4, 4),
+    moItem("agenda", 0, 4, 8, 14), moItem("campaigns", 8, 4, 9, 7), moItem("funnel", 8, 11, 9, 7), moItem("todo", 17, 4, 7, 8), moItem("optouts", 17, 12, 7, 6),
   ]) };
 }
 function readMoBoard(v: any): MoBoard | null {
@@ -1859,7 +1951,6 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
   const t0 = today.getTime(), t14 = t0 + 14 * 864e5;
   type Item = { key: string; when: Date; kind: "post" | "email"; title: string; sub: string; nets: Net[]; status: string; due: boolean; open: () => void };
   const items: Item[] = [
-    ...x.posts.filter((p) => postWhen(p) && p.status !== "cancelled").map((p) => ({ key: p.id, when: new Date(postWhen(p)!), kind: "post" as const, title: p.title || p.body.slice(0, 60) || "Untitled post", sub: p.body.replace(/\s+/g, " ").slice(0, 90), nets: p.networks, status: p.status, due: isDue(p), open: () => x.openPost(p) })),
     ...x.campaigns.filter((c) => c.scheduled_at || c.started_at).map((c) => ({ key: c.id, when: new Date(c.status === "scheduled" ? c.scheduled_at! : c.started_at ?? c.scheduled_at!), kind: "email" as const, title: c.name, sub: mkLineText(c.subject), nets: [] as Net[], status: c.status, due: false, open: () => x.openCampaign(c.id) })),
   ];
   const agenda = items.filter((it) => it.when.getTime() >= t0 && it.when.getTime() < t14).sort((a, b) => a.when.getTime() - b.when.getTime());
@@ -1884,47 +1975,27 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
     const g = x.agg.by.get(c.id);
     if (w && g) { w.sent += g.sent; w.opened += g.opened; w.clicked += g.clicked; }
   });
-  // social
-  const pubs = x.posts.filter((p) => p.status === "published");
-  const postImp = (p: MkPost) => Object.values(p.results ?? {}).reduce((s, r) => s + (r.impressions ?? 0), 0);
-  const postReact = (p: MkPost) => Object.values(p.results ?? {}).reduce((s, r) => s + (r.likes ?? 0) + (r.comments ?? 0) + (r.shares ?? 0), 0);
-  const eng = pubs.reduce((a, p) => ({ imp: a.imp + postImp(p), react: a.react + postReact(p) }), { imp: 0, react: 0 });
-  const viewWeeks = weeks.map((w) => pubs.filter((p) => { const t = new Date(postWhen(p) ?? 0).getTime(); return t >= w.start && t < w.start + 7 * 864e5; }).reduce((s, p) => s + postImp(p), 0));
-  const perNet = NET_KEYS.map((n) => {
-    const ps = x.posts.filter((p) => p.networks.includes(n) && p.status !== "cancelled");
-    const imp = ps.reduce((s, p) => s + (p.results?.[n]?.impressions ?? 0), 0);
-    return { n, sched: ps.filter((p) => p.status === "scheduled").length, pub: ps.filter((p) => p.status === "published").length, imp };
-  }).filter((r) => r.sched + r.pub > 0);
-  const maxImp = Math.max(1, ...perNet.map((r) => r.imp));
-  const best = [...pubs].sort((a, b) => postImp(b) - postImp(a)).slice(0, 6);
   const reachable = useMemo(() => {
     const seen = new Set<string>();
     (x.w?.contacts ?? []).forEach((c: any) => { const e = String(c.email ?? "").trim().toLowerCase(); if (EMAIL_RE.test(e) && !c.marketing_opt_out && !x.optOut.has(e)) seen.add(e); });
     return seen.size;
   }, [x.w, x.optOut]);
-  const answers = x.forms.reduce((s, f) => s + (f.response_count || 0), 0);
-  const liveForms = x.forms.filter((f) => f.status === "live").length;
   const listSize = (l: MkList) => x.members.get(l.id)?.length || l.member_count || 0;
   const bigLists = [...x.lists].sort((a, b) => listSize(b) - listSize(a)).slice(0, 6);
   const inLists = x.lists.reduce((s, l) => s + listSize(l), 0);
   const unsub30 = x.unsubs.filter((u) => Date.now() - new Date(u.created_at).getTime() < 30 * 864e5).length;
   const drafts = [
     ...x.campaigns.filter((c) => c.status === "draft").map((c) => ({ key: `c${c.id}`, kind: "email" as const, title: c.name || "Untitled e-mail", when: c.updated_at, go: () => x.openCampaign(c.id) })),
-    ...x.posts.filter((p) => p.status === "draft" || p.status === "idea").map((p) => ({ key: `p${p.id}`, kind: "post" as const, title: p.title || p.body.slice(0, 60) || "Untitled post", when: p.updated_at, go: () => x.openPost(p), nets: p.networks })),
   ].sort((a, b) => String(b.when).localeCompare(String(a.when)));
   const week7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(t0 + i * 864e5); const k = dayKey(d); return { k, d, its: days.get(k) ?? [] }; });
 
   // what needs a hand now
   type Todo = { key: string; tone: string; ico: React.ReactNode; title: string; sub: string; act: string; go: () => void };
   const todos: Todo[] = [
-    ...x.posts.filter(isDue).slice(0, 3).map((p) => ({ key: `due${p.id}`, tone: "amber", ico: MhIco.bell, title: p.title || p.body.slice(0, 50) || "A post", sub: `Ready to publish · ${p.networks.map((n) => NETS[n].label).join(", ")}`, act: "Publish", go: () => x.publish(p) })),
     ...x.campaigns.filter((c) => c.status === "sending" || c.status === "paused").map((c) => ({ key: `run${c.id}`, tone: "green", ico: MkIco.send, title: c.name, sub: c.status === "paused" ? "Paused — waiting to go on" : "Sending now", act: "Open", go: () => x.openCampaign(c.id) })),
     ...x.campaigns.filter((c) => c.status === "scheduled" && c.scheduled_at && new Date(c.scheduled_at).getTime() < Date.now() + 7 * 864e5).map((c) => ({ key: `sch${c.id}`, tone: "violet", ico: MhIco.cal, title: c.name, sub: `Goes out ${fmtWhen(c.scheduled_at)}`, act: "Check", go: () => x.openCampaign(c.id) })),
-    ...x.forms.filter((f) => f.last_response_at && Date.now() - new Date(f.last_response_at).getTime() < 3 * 864e5).slice(0, 2).map((f) => ({ key: `fm${f.id}`, tone: "blue", ico: MhIco.form, title: f.name, sub: `New answers · ${fmtN(f.response_count)} in all`, act: "See", go: () => x.go("forms") })),
     ...x.campaigns.filter((c) => c.status === "draft").slice(0, 3).map((c) => ({ key: `dr${c.id}`, tone: "slate", ico: MhIco.edit, title: c.name, sub: `E-mail draft · edited ${fmtWhen(c.updated_at)}`, act: "Finish", go: () => x.openCampaign(c.id) })),
-    ...x.posts.filter((p) => p.status === "failed").slice(0, 2).map((p) => ({ key: `fl${p.id}`, tone: "red", ico: MhIco.bounce, title: p.title || "A post", sub: "Didn't publish", act: "Fix", go: () => x.openPost(p) })),
   ];
-  const [brief, setBrief] = useState("");
 
   /* ---- the board: saved with the person; while customizing, a draft ---- */
   const [board, setBoard] = useState<MoBoard | null>(null);
@@ -2041,10 +2112,7 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
       case "k.reply": return fig(k, fmtN(tot.replied), tot.sent ? `${fmtPct(tot.replied, tot.sent)} of delivered` : "No sends yet", () => x.go("email"));
       case "k.bounce": return fig(k, tot.sent ? fmtPct(tot.bounced, tot.sent) : "—", tot.sent ? `${fmtN(tot.bounced)} bounced · 90 days` : "No sends yet", () => x.go("email"), <MoRing v={rate(tot.bounced, tot.sent)} tone={tone(k)} />);
       case "k.unsub": return fig(k, fmtN(x.unsubs.length), `${fmtN(unsub30)} in the last 30 days`, () => x.go("audiences"));
-      case "k.views": return fig(k, fmtN(eng.imp), `${fmtN(eng.react)} reactions · ${pubs.length} post${pubs.length === 1 ? "" : "s"}`, () => x.go("social"), <MoSpark vals={viewWeeks} tone={tone(k)} />);
-      case "k.engage": return fig(k, eng.imp ? fmtPct(eng.react, eng.imp) : "—", eng.imp ? `${fmtN(eng.react)} likes, comments, shares` : "No views yet", () => x.go("social"), <MoRing v={Math.min(1, rate(eng.react, eng.imp) * 5)} tone={tone(k)} />);
-      case "k.answers": return fig(k, fmtN(answers), x.forms.length ? `${liveForms} live form${liveForms === 1 ? "" : "s"}` : "No forms yet", () => x.go("forms"));
-      case "k.planned": return fig(k, fmtN(agenda.length), agenda.length ? `${agenda.filter((a) => a.kind === "post").length} posts · ${agenda.filter((a) => a.kind === "email").length} e-mails` : "Nothing planned yet", () => x.go("calendar"));
+      case "k.planned": return fig(k, fmtN(agenda.length), agenda.length ? (agenda.length === 1 ? "1 e-mail goes out" : `${fmtN(agenda.length)} e-mails go out`) : "Nothing planned yet", () => x.go("calendar"));
       case "k.lists": return fig(k, fmtN(x.lists.length), `${fmtN(inLists)} people in them`, () => x.go("audiences"));
       case "agenda": return panel(k, agenda.length ? `${agenda.length} in the next two weeks` : "Nothing planned in the next two weeks", agenda.length ? (
         <div className="mo-agenda">
@@ -2052,7 +2120,7 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
             const dn = dayName(dk);
             return (
               <div key={dk} className="mo-day">
-                <span className="mo-day-h"><b>{dn.main}</b><em>{dn.sub}</em><button type="button" onClick={() => x.newPostAt(dk)} aria-label="Plan a post this day" title="Plan a post this day">{MkIco.plus}</button></span>
+                <span className="mo-day-h"><b>{dn.main}</b><em>{dn.sub}</em></span>
                 {its.map((it) => (
                   <button type="button" key={it.key} className={`mo-ev is-${it.kind} ${it.due ? "is-due" : ""}`} onClick={it.open}
                     style={{ ["--n" as string]: it.kind === "email" ? "#12b57f" : NETS[it.nets[0] ?? "linkedin"].color } as CSSProperties}>
@@ -2065,7 +2133,7 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
             );
           })}
         </div>
-      ) : empty("Your next two weeks are free.", <div className="mo-acts"><button type="button" className="mo-btn" onClick={() => x.newPostAt()}>{MkIco.plus}Post</button><button type="button" className="mo-btn" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.mail}E-mail</button></div>), { label: "Calendar", go: () => x.go("calendar") });
+      ) : empty("No e-mails planned in the next two weeks.", <div className="mo-acts"><button type="button" className="mo-btn" onClick={() => x.openCampaign("new")} disabled={x.missing}>{MkIco.mail}New e-mail</button></div>), { label: "E-mail", go: () => x.go("email") });
       case "campaigns": return panel(k, "Open and click rate", lastSent.length ? (
         <div className="mo-camps">
           {lastSent.map((c) => {
@@ -2122,38 +2190,6 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
           ))}
         </div>
       ) : <div className="mo-empty is-done"><i>{MkIco.check}</i><p>Nothing waiting on you.</p></div>);
-      case "ai": return panel(k, "From one line to a draft", (
-        <div className="mo-ai">
-          <textarea value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="What do you want to tell people? e.g. Invite CFOs to a 30-minute demo of our new Power BI reports." />
-          <div className="mo-acts">
-            <button type="button" className="mo-btn" disabled={!brief.trim() || x.missing} onClick={() => x.openCampaign("new", brief.trim())}>{MkIco.mail}An e-mail</button>
-            <button type="button" className="mo-btn is-main" disabled={!brief.trim()} onClick={() => x.openAi(brief.trim())}>{MhIco.social}A series of posts</button>
-          </div>
-        </div>
-      ), undefined, "is-ai");
-      case "nets": return panel(k, `${x.posts.filter((p) => p.status === "scheduled").length} scheduled`, perNet.length ? (
-        <div className="mo-nets">
-          {perNet.map((r) => (
-            <div key={r.n} className="mo-net" style={{ ["--n" as string]: NETS[r.n].color } as CSSProperties}>
-              <NetBadge n={r.n} size="sm" />
-              <span className="mo-net-t"><b>{NETS[r.n].label}</b><em>{r.pub} out · {r.sched} next</em></span>
-              <span className="mo-net-bar"><i style={{ width: `${(r.imp / maxImp) * 100}%` }} /></span>
-              <b className="mo-net-v">{r.imp ? fmtN(r.imp) : "—"}</b>
-            </div>
-          ))}
-        </div>
-      ) : empty("No posts yet. Plan a few with AI or import them.", <button type="button" className="mo-btn" onClick={() => x.openAi()}>{MhIco.spark}Plan with AI</button>), { label: "Social", go: () => x.go("social") });
-      case "posts": return panel(k, pubs.length ? `${pubs.length} published` : "Nothing published yet", best.length ? (
-        <div className="mo-list">
-          {best.map((p, i) => (
-            <button type="button" key={p.id} className="mo-li" onClick={() => x.openPost(p)}>
-              <span className="mo-rank">{i + 1}</span>
-              <span className="mo-li-t"><b>{p.title || p.body.slice(0, 60)}</b><em>{fmtDay(postWhen(p))} · {p.networks.map((n) => NETS[n].label).join(", ")}</em></span>
-              <span className="mo-li-v"><b>{fmtN(postImp(p))}</b><em>{fmtN(postReact(p))} reactions</em></span>
-            </button>
-          ))}
-        </div>
-      ) : empty("When posts go out, the ones people saw most show here."), { label: "Social", go: () => x.go("social") });
       case "audiences": {
         const max = Math.max(1, ...bigLists.map(listSize));
         return panel(k, `${x.lists.length} list${x.lists.length === 1 ? "" : "s"} · ${fmtN(inLists)} people`, bigLists.length ? (
@@ -2168,17 +2204,6 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
           </div>
         ) : empty("Make a list of who to reach — by any field.", <button type="button" className="mo-btn" onClick={() => x.go("audiences")}>{MkIco.plus}New list</button>), { label: "Audiences", go: () => x.go("audiences") });
       }
-      case "forms": return panel(k, x.forms.length ? `${liveForms} live · ${fmtN(answers)} answers` : "No forms yet", x.forms.length ? (
-        <div className="mo-list">
-          {x.forms.slice(0, 6).map((f) => (
-            <button type="button" key={f.id} className="mo-li" onClick={() => x.go("forms")}>
-              <span className={`mo-dot is-${f.status === "live" ? "live" : "off"}`} />
-              <span className="mo-li-t"><b>{f.name}</b><em>{f.last_response_at ? `Last answer ${fmtWhen(f.last_response_at)}` : f.status === "live" ? "No answers yet" : "Not live"}</em></span>
-              <span className="mo-li-v"><b>{fmtN(f.response_count || 0)}</b><em>answers</em></span>
-            </button>
-          ))}
-        </div>
-      ) : empty("Questions that fill your contacts — share a link or put it in an e-mail.", <button type="button" className="mo-btn" onClick={() => x.go("forms")}>{MkIco.plus}New form</button>), { label: "Forms", go: () => x.go("forms") });
       case "drafts": return panel(k, drafts.length ? `${drafts.length} unfinished` : "Nothing half-done", drafts.length ? (
         <div className="mo-list">
           {drafts.slice(0, 8).map((d) => (
@@ -2193,20 +2218,19 @@ function Overview({ x, editing, onEditing }: { x: HubCtx; editing: boolean; onEd
       case "week": return panel(k, `${week7.reduce((s, d) => s + d.its.length, 0)} planned`, (
         <div className="mo-week">
           {week7.map((d, i) => (
-            <button type="button" key={d.k} className={`mo-wd ${i === 0 ? "is-today" : ""} ${d.its.length ? "has" : ""}`} onClick={() => (d.its[0] ? d.its[0].open() : x.newPostAt(d.k))}
-              title={d.its.length ? d.its.map((it) => `${hhmm(it.when.toISOString())} ${it.title}`).join("\n") : "Plan a post this day"}>
+            <button type="button" key={d.k} className={`mo-wd ${i === 0 ? "is-today" : ""} ${d.its.length ? "has" : ""}`} onClick={() => (d.its[0] ? d.its[0].open() : x.go("email"))}
+              title={d.its.length ? d.its.map((it) => `${hhmm(it.when.toISOString())} ${it.title}`).join("\n") : "No e-mails this day"}>
               <span className="mo-wd-h"><b>{i === 0 ? "Today" : d.d.toLocaleDateString("en-GB", { weekday: "short" })}</b><em>{d.d.getDate()}</em></span>
               <span className="mo-wd-dots">{d.its.slice(0, 4).map((it) => <i key={it.key} style={{ background: it.kind === "email" ? "#12b57f" : NETS[it.nets[0] ?? "linkedin"].color }} />)}{d.its.length > 4 && <small>+{d.its.length - 4}</small>}</span>
               <span className="mo-wd-n">{d.its.length ? `${d.its.length} planned` : "Free"}</span>
             </button>
           ))}
         </div>
-      ), { label: "Calendar", go: () => x.go("calendar") }, "is-week");
+      ), { label: "E-mail", go: () => x.go("email") }, "is-week");
       case "quick": return panel(k, "Start something new", (
         <div className="mo-quick">
           {([
-            [MkIco.mail, "E-mail", "green", () => x.openCampaign("new"), x.missing], [MhIco.social, "Post", "blue", () => x.newPostAt(), false], [MhIco.spark, "Plan with AI", "violet", () => x.openAi(), false],
-            [MkIco.list, "List", "slate", () => x.go("audiences"), false], [MhIco.form, "Form", "amber", () => x.go("forms"), false], [MhIco.upload, "Import posts", "teal", () => x.openImport(), false],
+            [MkIco.mail, "E-mail", "green", () => x.openCampaign("new"), x.missing], [MkIco.list, "List", "slate", () => x.go("audiences"), false], [MhIco.flow, "Workflow", "teal", () => x.go("workflows"), false],
           ] as [React.ReactNode, string, string, () => void, boolean][]).map(([ico, l, t, go, off]) => (
             <button type="button" key={l} className="mo-q" style={{ ["--c" as string]: MO_TONE[t] } as CSSProperties} onClick={go} disabled={off}><i>{ico}</i><span>{l}</span></button>
           ))}
@@ -2286,7 +2310,7 @@ function MoLibrary({ onBoard, onAdd, onRemove, onClose }: { onBoard: Set<string>
   const f = q.trim().toLowerCase();
   const list = MO_KEYS.filter((k) => (grp === "all" || MO[k].group === grp) && (kind === "all" || (kind === "figs" ? MO[k].fig : !MO[k].fig))
     && (!f || `${MO[k].title} ${MO[k].hint} ${MO[k].group}`.toLowerCase().includes(f)));
-  const color = (g: MoGroup) => MO_TONE[g === "Figures" ? "ink" : g === "E-mail" ? "green" : g === "Social" ? "violet" : g === "Audiences & forms" ? "amber" : "blue"];
+  const color = (g: MoGroup) => MO_TONE[g === "Figures" ? "ink" : g === "E-mail" ? "green" : g === "Audiences" ? "amber" : "blue"];
   return createPortal(
     <aside className="hb-lib mo-lib" role="dialog" aria-label="Add to your overview">
       <header className="hb-lib-h">
