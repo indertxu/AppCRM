@@ -7,6 +7,7 @@ import type { Client, ClientStatus, Project, ProjectType, ClientRole } from "./c
 import { projectValue, signedOf, legacyRoleMap, resolvedLinesOf, lineRate, roleNameOf, roleCounts, totalDiscountOf, domainOf, logoCandidates, projectStatusOf, PROJECT_STATUS_LABEL } from "./clientsTypes";
 import { supabase } from "../../api/supabase";
 import { copyIntoClientFolders } from "./ClientDirectory";
+import ClientBridge from "./ClientBridge";
 import ClientExplorer from "./ClientExplorer";
 import { ClientUpsells } from "./ClientsPage";
 import MentionInput, { type MentionPerson, MentionText, mentionsToPlain, registerMentionNames } from "../../framework/MentionInput";
@@ -52,7 +53,7 @@ interface Props {
   onOpenInContracts?: (ckey?: string | null) => void;
 }
 
-type Tab = "overview" | "deals" | "projects" | "contract" | "upsells" | "crosssells" | "tickets" | "emails" | "folders";
+type Tab = "overview" | "deals" | "projects" | "contract" | "upsells" | "crosssells" | "tickets" | "emails" | "folders" | "bridge";
 
 interface Note { id: string; body: string; mentions: string[]; author_id: string | null; created_at: string; src: "client" | "sale"; deal?: string | null; dealId?: string | null }
 interface ContactLog { id: string; contacted_at: string; channel: string | null; contact_name: string | null; reason: string | null; logged_by: string | null; direction?: "in" | "out" | null; source?: string | null }
@@ -649,6 +650,7 @@ const IC: Record<string, string> = {
   users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   pulse: "M22 12h-4l-3 9L9 3l-3 9H2",
   folder: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z",
+  bridge: "M2 17h20M4.5 17V9M19.5 17V9M4.5 9c3.2 4.2 11.8 4.2 15 0M9 17v-4.6M12 17v-4M15 17v-4.6",
   file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8",
   contract: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
   check: "M20 6 9 17l-5-5",
@@ -1754,6 +1756,7 @@ export default function ClientWorkspace({
     { v: "tickets", label: "Tickets", icon: "tasks", hint: "Their requests and incidents" },
     { v: "emails", label: "Emails", icon: "mail", hint: "What their people wrote" },
     { v: "folders", label: "Folders", icon: "folder", hint: "Every file of this client" },
+    { v: "bridge", label: "Bridge", icon: "bridge", hint: "Their own portal: documents, progress, billing" },
   ];
   const SUBS: Record<Tab, { k: string; label: string; n?: number }[]> = {
     overview: [
@@ -1772,6 +1775,7 @@ export default function ClientWorkspace({
     tickets: [],
     emails: [],
     folders: [],
+    bridge: [],
   };
   const subs = SUBS[tab];
   /** Which way the page moves when you switch: down the menu slides up, up the menu slides down. */
@@ -2372,7 +2376,7 @@ export default function ClientWorkspace({
         {/* ---------- body ---------- */}
         <div className={`cw-body ${tab === "folders" || tab === "emails" || tab === "tickets" ? "is-fixed" : ""}`} style={{ viewTransitionName: "cw-body" }} ref={bodyRef} onScroll={() => { hideTip(); spyNow(); }}>
           <div className={`cw-panel is-${tab} is-from-${tabDir.current} ${vtMount.current ? "is-vt" : ""} ${!loaded && (tab === "overview" || tab === "deals") ? "is-loading" : ""}`} key={tab}>
-            {tab !== "folders" && tab !== "emails" && tab !== "tickets" && (() => {
+            {tab !== "folders" && tab !== "emails" && tab !== "tickets" && tab !== "bridge" && (() => {
               const t = TABS.find((x) => x.v === tab);
               return t ? (
                 <header className="cw-tabhead">
@@ -3471,6 +3475,9 @@ export default function ClientWorkspace({
             {/* ===== EMAILS ===== */}
             {tab === "tickets" && <ClientTickets client={client} companyId={str(co.id) || null} />}
             {tab === "emails" && <ClientMail client={client} persons={persons} />}
+
+            {/* ===== BRIDGE: their own portal ===== */}
+            {tab === "bridge" && <ClientBridge clientId={client.id} clientName={client.name} tenantId={tenantId} contacts={persons.map((x) => ({ name: x.name, email: x.email }))} />}
 
             {/* ===== FOLDERS ===== */}
             {tab === "folders" && (

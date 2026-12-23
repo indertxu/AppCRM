@@ -21,6 +21,7 @@ const BaseApp = lazy(() => import("../../base/BaseApp"));
 const LinkedInCapturePage = lazy(() => import("../pages/contacts/LinkedInCapture"));
 const FormPublicPage = lazy(() => import("../pages/contacts/forms/FormPublic"));
 const BookingPublicPage = lazy(() => import("../../base/pages/booking/BookingPublic"));
+const BridgePortalPage = lazy(() => import("../pages/bridge/BridgePortal"));
 // BASE 2026-12-14: a person's own data page, linked from the GDPR art. 14 line of every cold e-mail (SQL 212) — no sign-in
 const PrivacyPublicPage = lazy(() => import("../../base/pages/privacy/PrivacyPublic"));
 // BASE 2026-12-02: a button from a Base billing agent e-mail (approve billing day, send now, mark paid) — no sign-in
@@ -131,6 +132,9 @@ export default function AppRoutes() {
       <Route path="/f/:token" element={<Suspense fallback={null}><FormPublicPage /></Suspense>} />
       {/* someone's booking page, open to anyone: no sign-in (Base, SQL 195 mk_booking_public / mk_booking_request) */}
       <Route path="/b/:slug" element={<Suspense fallback={null}><BookingPublicPage /></Suspense>} />
+      {/* Bridge, a client's own portal: its own accounts, no app sign-in (Enterprise, SQL 222 bridge_*) */}
+      <Route path="/bridge" element={<Suspense fallback={null}><BridgePortalPage /></Suspense>} />
+      <Route path="/bridge/welcome/:token" element={<Suspense fallback={null}><BridgePortalPage /></Suspense>} />
       {/* a person's own data page (Base, SQL 212 mk_privacy_info via manage-users): see, download, erase, object */}
       <Route path="/d/:send" element={<Suspense fallback={null}><PrivacyPublicPage /></Suspense>} />
       {/* a button from a Base billing agent e-mail, open to anyone with the signed link (billing-flows agent_link) */}
